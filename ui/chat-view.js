@@ -50,6 +50,16 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     return d;
   }
 
+  // A call that changed files: the call stays closed and its diff shows
+  // below it, so the command and output only show when opened.
+  function change(call) {
+    if (call.parentElement?.classList.contains("chat-change")) return call.parentElement;
+    const box = node("div", "chat-change");
+    call.replaceWith(box);
+    box.append(call);
+    return box;
+  }
+
   // An Edit, MultiEdit or Write input as a diff. Lines both sides share at
   // the start and end are context; the rest show removed, then added.
   // ponytail: a trim, not a line diff, and no line numbers; the core's
@@ -109,10 +119,10 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
         break;
       case "tool_call": {
         const diff = editDiff(item);
-        row = card("chat-tool", [node("strong", "", toolName(item.tool)), " ", node("span", "", short(item.summary) || "")], diff ? null : item.text);
-        // Edits open, as the terminal shows them.
-        if (diff) { row.append(diff); row.open = true; }
-        if (item.tool_id) { row.dataset.toolId = item.tool_id; calls.set(item.tool_id, row); }
+        const call = card("chat-tool", [node("strong", "", toolName(item.tool)), " ", node("span", "", short(item.summary) || "")], diff ? null : item.text);
+        if (item.tool_id) { call.dataset.toolId = item.tool_id; calls.set(item.tool_id, call); }
+        row = call;
+        if (diff) { row = change(call); row.append(diff); }
         break;
       }
       case "tool_result": {
@@ -122,13 +132,18 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
         if (call) {
           call.append(out);
           // The file's own patch, with line numbers, replaces a diff drawn from the input.
-          if (patch) { for (const d of call.querySelectorAll(".chat-diff")) d.remove(); call.append(patch); call.open = true; unfold(call); }
+          if (patch) {
+            const box = change(call);
+            for (const d of box.querySelectorAll(":scope > .chat-diff")) d.remove();
+            box.append(patch);
+            unfold(box);
+          }
           if (item.cut || item.images) call.append(shortened("Shortened. Open in terminal for all of it."));
           return;
         }
         row = card("chat-tool", ["Result"]);
         row.append(out);
-        if (patch) row.append(patch);
+        if (patch) { row = change(row); row.append(patch); }
         break;
       }
       case "note":
@@ -140,7 +155,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     }
     if (item.cut || item.images) row.append(shortened("Shortened. Open in terminal for all of it."));
     // Calls that changed files stay out, with their diff, as the terminal shows them.
-    const fold = item.kind === "thinking" || item.kind === "tool_result" || item.kind === "tool_call" && !row.querySelector(".chat-diff");
+    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && !row.classList.contains("chat-change");
     if (!fold) { run = null; list.append(row); return; }
     if (!run) { run = node("details", "chat-steps"); run.append(node("summary")); list.append(run); }
     run.append(row);
@@ -158,16 +173,16 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
 
   // A folded call that turned out to change files moves out of its run;
   // the calls after it fold again below it.
-  function unfold(call) {
-    const group = call.parentElement;
+  function unfold(row) {
+    const group = row.parentElement;
     if (!group.classList.contains("chat-steps")) return;
     const later = [];
-    for (let next = call.nextElementSibling; next; next = next.nextElementSibling) later.push(next);
-    group.after(call);
+    for (let next = row.nextElementSibling; next; next = next.nextElementSibling) later.push(next);
+    group.after(row);
     if (later.length) {
       const rest = node("details", "chat-steps");
       rest.append(node("summary"), ...later);
-      call.after(rest);
+      row.after(rest);
       if (run === group) run = rest;
       count(rest);
     } else if (run === group) run = null;

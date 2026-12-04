@@ -7,11 +7,11 @@
   background: color-mix(in srgb, AccentColor 18%, Canvas) }
 #chat .chat-msg.assistant > :first-child { margin-top: 0 }
 #chat .chat-msg.assistant > :last-child { margin-bottom: 0 }
-#chat .chat-msg pre, #chat .chat-card pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto;
+#chat .chat-msg pre, #chat .chat-card pre, #chat .chat-change pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto;
   margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, CanvasText 6%, Canvas); font: 12px ui-monospace, monospace }
 #chat .chat-steps > summary { cursor: pointer; color: var(--muted); font-size: 13px }
 #chat .chat-steps[open] { display: flex; flex-direction: column; gap: 8px }
-#chat .chat-card { border: 1px solid var(--edge); border-radius: 8px; padding: 6px 10px }
+#chat .chat-steps > :not(summary) { margin-left: 16px }
 #chat .chat-card > summary { cursor: pointer; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #chat .chat-tool > summary strong { color: CanvasText }
 #chat .chat-result.error { color: #c0392b }

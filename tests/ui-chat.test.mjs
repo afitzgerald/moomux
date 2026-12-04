@@ -177,7 +177,7 @@ test("a parked session opens its details, not chat", async t => {
   assert.equal((await calls(page)).includes("conversation"), false);
 });
 
-test("edits show as an open diff, with unchanged lines as context", async t => {
+test("edits show their diff below the closed call, with unchanged lines as context", async t => {
   const page = await openApp(t);
   await openChat(page);
   const edit = { file_path: "a.ts", old_string: "keep\nold <img src=x onerror=window.pwned=1>\nend", new_string: "keep\nnew\nend" };
@@ -188,9 +188,9 @@ test("edits show as an open diff, with unchanged lines as context", async t => {
       text: JSON.stringify({ file_path: "c.ts", edits: [{ old_string: "x", new_string: "y" }, { old_string: "p", new_string: "q" }] }) }),
     item("c:0", "tool_call", { tool: "Edit", summary: "d.ts", tool_id: "c1", text: '{"file_path":"d.ts","old_str', cut: true }),
   ] });
-  const lines = id => page.locator(`[data-tool-id="${id}"] .chat-diff > *`).evaluateAll(spans => spans.map(s => `${s.className}|${s.textContent}`));
+  const lines = id => page.locator(`.chat-change:has([data-tool-id="${id}"]) > .chat-diff > *`).evaluateAll(spans => spans.map(s => `${s.className}|${s.textContent}`));
   const editCard = page.locator('[data-tool-id="e1"]');
-  assert.equal(await editCard.evaluate(d => d.open), true, "an edit opens like the terminal shows it");
+  assert.equal(await editCard.evaluate(d => d.open), false, "the call stays closed; its diff shows below it");
   assert.deepEqual(await lines("e1"), ["chat-same|  keep", "chat-del|- old <img src=x onerror=window.pwned=1>", "chat-add|+ new", "chat-same|  end"]);
   assert.equal(await page.locator("#chat img").count(), 0);
   assert.deepEqual(await lines("w1"), ["chat-add|+ one", "chat-add|+ two"]);
@@ -199,7 +199,7 @@ test("edits show as an open diff, with unchanged lines as context", async t => {
   assert.equal(await page.evaluate(() => window.pwned), undefined);
 });
 
-test("a result's patch shows as a numbered diff in its open call", async t => {
+test("a result's patch shows as a numbered diff below its closed call", async t => {
   const page = await openApp(t);
   await openChat(page);
   const edit = { file_path: "/w/a.ts", old_string: "b", new_string: "B" };
@@ -211,13 +211,15 @@ test("a result's patch shows as a numbered diff in its open call", async t => {
     { ...item("e:1", "tool_result", { tool_id: "e2", text: "updated",
       patch: [{ file: "/w/a.ts", hunks: [{ old_start: 9, new_start: 9, lines: ["-b", "+B"] }] }] }), role: "user" },
   ] });
-  const card = page.locator('[data-tool-id="b1"]');
-  assert.equal(await card.evaluate(d => d.open), true);
+  const card = page.locator('.chat-change:has([data-tool-id="b1"])');
+  assert.equal(await page.locator('[data-tool-id="b1"]').evaluate(d => d.open), false);
+  assert.equal(await card.locator(".chat-result").isVisible(), false, "the command's output stays folded");
+  assert.equal(await card.locator(".chat-diff").isVisible(), true);
   assert.deepEqual(await card.locator(".chat-diff > *").evaluateAll(s => s.map(x => `${x.className}|${x.textContent}`)),
     ["chat-same|104  a", "chat-del|105 -b", "chat-add|105 +B", "chat-add|106 +C", "chat-same|107  d"]);
   assert.match(await card.locator(".chat-diff-file").first().textContent(), /x\.ts/);
   assert.match(await card.textContent(), /2 more files/);
-  const edited = page.locator('[data-tool-id="e2"]');
+  const edited = page.locator('.chat-change:has([data-tool-id="e2"])');
   assert.equal(await edited.locator(".chat-diff").count(), 1, "the patch replaces the diff drawn from the input");
   assert.deepEqual(await edited.locator(".chat-diff > *").evaluateAll(s => s.map(x => x.textContent)), ["9 -b", "9 +B"]);
 });
@@ -246,7 +248,7 @@ test("tool calls between messages fold into one closed count", async t => {
   assert.equal(await groups.last().locator(":scope > summary").textContent(), "2 tool calls · Bash, Grep", "a later call joins the open run");
   await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
     patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
-  assert.equal(await page.locator('#chat .chat-list > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the fold");
+  assert.equal(await page.locator('#chat .chat-list > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the fold");
   assert.equal(await groups.last().locator(":scope > summary").textContent(), "1 tool call · Grep");
 });
 
