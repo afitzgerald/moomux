@@ -186,6 +186,11 @@ async fn watch_keeps_sessions_when_optional_update_metadata_is_missing_or_malfor
         let mut request = String::new();
         peer.read_line(&mut request).await.unwrap();
         assert_eq!(request, "{\"method\":\"Watch\"}\n");
+        // Read watch()'s nudge: closing with it unread resets the socket,
+        // and the client can lose the snapshots still in flight.
+        request.clear();
+        peer.read_line(&mut request).await.unwrap();
+        assert_eq!(request, "{\"nudge\":true}\n");
         for update in [
             None,
             Some(serde_json::json!({"latest":42})),
@@ -220,6 +225,11 @@ async fn watcher_warning_preserves_sessions_and_the_next_snapshot_replaces_them(
         let mut request = String::new();
         peer.read_line(&mut request).await.unwrap();
         assert_eq!(request, "{\"method\":\"Watch\"}\n");
+        // Read watch()'s nudge: closing with it unread resets the socket,
+        // and the client can lose the snapshots still in flight.
+        request.clear();
+        peer.read_line(&mut request).await.unwrap();
+        assert_eq!(request, "{\"nudge\":true}\n");
         let snapshots = [
             r#"{"views":{},"sessions":[{"id":"1","name":"trial","project":"p","agent":"codex"}],"err":"agent data unavailable"}"#,
             r#"{"views":{},"sessions":[]}"#,
