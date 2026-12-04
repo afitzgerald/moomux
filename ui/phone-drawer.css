@@ -34,8 +34,10 @@
 .ios :is(#chooser, #manage-sheet).phone-drawer::before { content: none }
 .ios #manage-sheet.phone-drawer { border-radius: 38px 38px 0 0; padding-top: 0 }
 /* Redundant with drag-down and the backdrop on touch (phone-drawer.js marks these).
-   The full-screen Changes sheet has its header back chevron instead. */
-html.ios.touch-input :is(.phone-drawer .drawer-close, #diff-sheet .diff-actions > [data-close]) {
+   The full-screen Changes sheet has its header back chevron instead; the card
+   shown for an empty diff has no chevron, so it keeps Close. */
+html.ios.touch-input :is(.phone-drawer .drawer-close,
+  #diff-sheet:is([data-diff-route="list"], [data-diff-route="page"]) .diff-actions > [data-close]) {
   /* Pinned to the corner: laid out past the right edge it widened the sheet, and
      WebKit scrolled the sheet sideways to reveal it when it took focus. */
   position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0;

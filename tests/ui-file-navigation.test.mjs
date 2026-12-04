@@ -585,6 +585,19 @@ test("iPhone keeps unknown Diff metadata distinct from a clean worktree", async 
   }
 });
 
+test("iPhone can close the Changes card when the diff is empty", async t => {
+  const { page, button } = await openChanges(t, { base: "origin/release", patch: "" });
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains("touch-input")));
+  await page.getByText("No differences returned against origin/release.").waitFor();
+  assert.ok(await button("Back from changes").isHidden(), "the card has no header chevron");
+  if (process.env.IPHONE_EMPTY_CHANGES_EVIDENCE) {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({ path: process.env.IPHONE_EMPTY_CHANGES_EVIDENCE });
+  }
+  await button("Close").tap();
+  await page.locator("#diff-sheet").waitFor({ state: "hidden" });
+});
+
 test("iPhone reviews the complete files before the truncation boundary and shows the omitted-files footer", async t => {
   const path = "bench/render.toml";
   const result = { ...demo["0"].Diff, truncated: true, uncommitted: [path, "omitted.txt"] };
