@@ -136,3 +136,33 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
   assert.ok(await isOpen(phone ? app : sheet));
   assert.equal(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), version);
 });
+
+test("Android: unseen app notes open their sheet once at launch, and stay in the menu", async t => {
+  const browser = await launchBrowser({ firstLaunch: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 412, height: 915 },
+    userAgent: "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36" });
+  await page.addInitScript(() => {
+    localStorage.setItem("host", "fixture.invalid");
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd) {
+      if (cmd === "watch") return new Promise(() => {});
+      if (cmd === "session_action") return { cfg: { projects: {} } };
+      return [];
+    } } };
+  });
+  const sheet = page.getByRole("dialog", { name: "What’s New" });
+  const seen = () => page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion"));
+  await gotoStoredApp(page);
+  await sheet.waitFor();
+  assert.ok((await sheet.innerText()).includes(version));
+  assert.equal(await seen(), version);
+  // On touch, Done is hidden; a tap on the dimmed backdrop closes the sheet.
+  await page.mouse.click(200, 300);
+  await sheet.waitFor({ state: "hidden" });
+  await page.reload();
+  await page.getByRole("button", { name: "List options" }).waitFor();
+  assert.ok(await sheet.isHidden(), "read notes do not open again");
+  await page.getByRole("button", { name: "List options" }).click();
+  await page.getByRole("button", { name: "What’s New" }).click();
+  await sheet.waitFor();
+});

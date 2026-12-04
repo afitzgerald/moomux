@@ -189,7 +189,7 @@ if (desktop || phoneClient) {
     if (!document.querySelector("dialog[open]")) pane?.hide(false);
   };
 }
-const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop, hidden => pane?.hide(hidden), iosClient && !desktop ? () => {
+const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop, hidden => pane?.hide(hidden), phoneClient ? () => {
   if (document.querySelector("dialog[open]")) return false;
   $("phone-notes").showModal();
   return true;

@@ -22,8 +22,11 @@ test("Android terminal retains input and grid across viewport and visibility cha
   await page.setViewportSize(viewport);
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 16)" });
-  await page.addInitScript(() => {
+  const { version } = JSON.parse(await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
+  await page.addInitScript(version => {
     localStorage.setItem("host", "disposable");
+    // As launchBrowser() does: the release-notes sheet would cover the session list.
+    localStorage.setItem("WhatsNew.lastSeenVersion", version);
     window.calls = [];
     window.visibility = [];
     window.moomuxAndroidAppearance = {
@@ -43,7 +46,7 @@ test("Android terminal retains input and grid across viewport and visibility cha
       }
       if (["keys", "resize", "detach"].includes(method)) calls.push({ method, ...args });
     } } };
-  });
+  }, version);
   await page.goto(appUrl);
   await page.getByRole("button", { name: "Lifecycle: working" }).click();
   await page.waitForFunction(() => calls.some(c => c.method === "attach"));
