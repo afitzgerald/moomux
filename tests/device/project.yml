@@ -1,0 +1,20 @@
+name: ReaderTree
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGN_STYLE: Automatic
+targets:
+  ReaderTree:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Probe]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.moomux.rotation-fixture
+schemes:
+  ReaderTree:
+    build:
+      targets:
+        ReaderTree: [test]
+    test:
+      targets: [ReaderTree]

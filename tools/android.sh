@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Sourced by tools/release.sh. Builds and publishes the Android APK.
+
+# Finds the JDK, SDK and NDK: Android Studio's own JDK and the newest installed NDK.
+android_toolchain() {
+    local studio_jdk="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    if [[ -z ${JAVA_HOME:-} && -d $studio_jdk ]]; then
+        export JAVA_HOME=$studio_jdk
+    fi
+    export ANDROID_HOME=${ANDROID_HOME:-$HOME/Library/Android/sdk}
+    if [[ -z ${NDK_HOME:-} ]]; then
+        NDK_HOME=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -1 || true)
+        export NDK_HOME
+    fi
+    if [[ ! -d $ANDROID_HOME || -z $NDK_HOME ]]; then
+        echo "Install the Android SDK and NDK, or set ANDROID_HOME and NDK_HOME." >&2
+        return 1
+    fi
+}
+
+# The toolchain, and the release keystore and its password. A publishing run must sign.
+# A local build without a keystore is left unsigned, with a warning.
+android_env() {
+    android_toolchain || return 1
+    local default_keystore="$HOME/.private_keys/moomux-android.p12"
+    if [[ -z ${ANDROID_KEYSTORE_PATH:-} && -f $default_keystore ]]; then
+        ANDROID_KEYSTORE_PATH=$default_keystore
+    fi
+    if [[ -z ${ANDROID_KEYSTORE_PATH:-} ]]; then
+        if [[ $RELEASE = 1 ]]; then
+            echo "Set ANDROID_KEYSTORE_PATH to the release keystore; see docs/releasing.md." >&2
+            return 1
+        fi
+        echo "WARNING: ANDROID_KEYSTORE_PATH is unset, so the APK is unsigned." >&2
+        return 0
+    fi
+    if [[ ! -f $ANDROID_KEYSTORE_PATH ]]; then
+        echo "The Android keystore is missing: $ANDROID_KEYSTORE_PATH" >&2
+        return 1
+    fi
+    if [[ -z ${ANDROID_KEYSTORE_PASSWORD:-} ]]; then
+        ANDROID_KEYSTORE_PASSWORD=$(security find-generic-password -s moomux-android-keystore -w) || {
+            echo "Set ANDROID_KEYSTORE_PASSWORD, or store it in the login keychain under moomux-android-keystore." >&2
+            return 1
+        }
+    fi
+    export ANDROID_KEYSTORE_PATH ANDROID_KEYSTORE_PASSWORD
+}
+
+# Builds the 64-bit ARM release APK at version $1 into directory $2.
+build_android_apk() (
+    set -euo pipefail
+    version=$1 out=$2
+    outputs=src-tauri/gen/android/app/build/outputs/apk
+    # Gradle pads an APK it rewrites in place, so start from an empty output folder.
+    rm -rf "$outputs"
+    config=$(mktemp -d)
+    trap 'rm -f "$config/version.json"; rmdir "$config"' EXIT
+    printf '{"version":"%s"}\n' "$version" > "$config/version.json"
+    # tauri's build script writes the Kotlin glue (TauriActivity and friends) into this project,
+    # and a fresh checkout such as ./desktop publish's has none. That script does not declare
+    # where it writes, so once it has run for another checkout in a shared target folder,
+    # Cargo does not run it again; a caching rustc wrapper (such as kache) replays it from
+    # elsewhere too. Without the glue Gradle fails, so build without the wrapper and clean
+    # tauri when the glue is missing.
+    export RUSTC_WRAPPER="" CARGO_BUILD_RUSTC_WRAPPER=""
+    if ! compgen -G "src-tauri/gen/android/app/src/main/java/*/*/*/generated/TauriActivity.kt" >/dev/null; then
+        cargo clean --manifest-path src-tauri/Cargo.toml --release --target aarch64-linux-android -p tauri
+    fi
+    cargo tauri android build --apk --target aarch64 --config "$config/version.json"
+    mkdir -p "$out"
+    name="Moomux-${version}-android-arm64"
+    if [[ -n ${ANDROID_KEYSTORE_PATH:-} ]]; then
+        apk="$outputs/universal/release/app-universal-release.apk"
+        apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+        "$apksigner" verify --print-certs "$apk"
+        cp "$apk" "$out/$name.apk"
+    else
+        cp "$outputs/universal/release/app-universal-release-unsigned.apk" "$out/$name-unsigned.apk"
+    fi
+)
+
+# Publishes the android-vX.Y.Z release's APK. Needs tools/desktop-installers.sh sourced,
+# as tools/release.sh does, for publish_release_assets.
+publish_android_apk() {
+    local build=$1 version=$2 dir=$3 commit=$4
+    publish_release_assets "android-v$version" "Android $version (build $build)" "$commit" \
+        "$dir/Moomux-${version}-android-arm64.apk"
+}

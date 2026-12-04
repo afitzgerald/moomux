@@ -1,0 +1,297 @@
+/* FileDiffScreen's page: the path bar and patch span the phone's width. */
+.ios #diff-sheet[data-diff-route="page"] {
+  --reader-surface: light-dark(#fff, #000);
+  --reader-edge: light-dark(#dcdcdc, #424242);
+  --reader-file-bar: light-dark(#f7f9f7, #212322);
+  --reader-bar: light-dark(#f6f8f6, #121312);
+  --reader-blue: light-dark(#007aff, #0a84ff);
+  --reader-glass: linear-gradient(155deg, light-dark(#fff, #262626), light-dark(#f8f9f8, #1e1e1e));
+  --reader-bottom: max(26px, calc(env(safe-area-inset-bottom) - 6px));
+  --reader-nav-height: calc(54px + env(safe-area-inset-top));
+  --reader-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 6 8 8 8-8'/%3E%3C/svg%3E");
+  --reader-find-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='m12.5 12.5 6 6'/%3E%3C/svg%3E");
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--reader-surface);
+
+  & #diff-heading {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    padding-inline: 16px;
+    min-height: var(--reader-nav-height);
+    border: 0;
+    background: var(--reader-surface);
+  }
+  & #diff-heading h2 {
+    margin: 0;
+    text-align: center;
+    font: 600 calc(17rem / 14) system-ui, sans-serif;
+    font: -apple-system-headline;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  & #diff-back, & #diff-reader-more:not([hidden]) {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--reader-edge);
+    border-radius: 50%;
+    background: var(--reader-glass);
+    color: CanvasText;
+    font-size: 0;
+  }
+  & #diff-back::before, & #diff-reader-more::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    background: currentColor;
+  }
+  & #diff-reader-more::before {
+    width: 23px;
+    height: 23px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='12' cy='12' r='10.25' fill='none' stroke='black' stroke-width='2'/%3E%3Ccircle cx='7' cy='12' r='1.45'/%3E%3Ccircle cx='12' cy='12' r='1.45'/%3E%3Ccircle cx='17' cy='12' r='1.45'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  & #diff-reader-more:active, &:has(#diff-reader-menu:popover-open) #diff-reader-more {
+    background: color-mix(in srgb, CanvasText 10%, Canvas);
+  }
+  & #diff-reader-menu {
+    position: fixed;
+    inset: calc(54px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) auto auto;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: min(224px, calc(100% - 32px));
+    max-width: calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--reader-edge);
+    border-radius: 20px;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: 0 8px 28px color-mix(in srgb, CanvasText 20%, transparent);
+  }
+  & #diff-reader-menu :is(button, label):not([hidden]) {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 44px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  & #diff-reader-menu :is(button:disabled, label:has(input:disabled)) { color: GrayText }
+  & #diff-reader-menu :is(button:enabled, label:has(input:enabled)):hover { background: var(--reader-bar) }
+  & #diff-reader-menu label:has(input:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px }
+  & #diff-reader-menu input { margin: 0; accent-color: var(--reader-blue) }
+  & #diff-reader-menu button::after {
+    content: "";
+    flex: 0 0 16px;
+    height: 16px;
+    margin-inline-start: auto;
+    background: currentColor;
+    mask: var(--reader-option-icon) center / contain no-repeat;
+  }
+  & #diff-reader-find { --reader-option-icon: var(--reader-find-icon) }
+  & #diff-reader-markdown {
+    --reader-option-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M4 2H11L16 7V18H4Z M11 2V7H16 M7 10H13 M7 13H13'/%3E%3C/svg%3E");
+  }
+  & #diff-back::before {
+    width: 24px;
+    height: 24px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15.5 4.5-7.5 7.5 7.5 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  & #changed-files > section > h3 { display: none }
+  & [data-review-path] { position: relative }
+  & .phone-diff { margin: 0; border: 0; border-radius: 0; overflow: visible }
+  & .reader-file-header {
+    position: sticky;
+    top: var(--reader-nav-height);
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding-inline: 12px 4px;
+    background: var(--reader-file-bar);
+    border-bottom: 1px solid var(--reader-edge);
+  }
+  & .reader-file-header h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    font: calc(13rem / 14) system-ui, sans-serif;
+    font: -apple-system-footnote;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  & .reader-file-header h3 > :first-child {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
+  }
+  & #changed-files .reader-file-header h3 button { min-height: 40px; color: inherit }
+  & .reader-file-header small {
+    font: calc(12rem / 14) system-ui, sans-serif;
+    font: -apple-system-caption1;
+    font-variant-numeric: tabular-nums;
+  }
+  & .reader-file-header small span:first-child { margin-inline-end: 4px; color: light-dark(#32c759, #30d158) }
+  & .reader-file-header small span:last-child { color: light-dark(#ff3b30, #ff453a) }
+  & #changed-files .reader-collapse {
+    display: grid;
+    place-items: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: GrayText;
+    -webkit-tap-highlight-color: transparent;
+  }
+  & .reader-collapse::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    background: currentColor;
+    mask: var(--reader-chevron) center / contain no-repeat;
+  }
+  & .reader-collapse[aria-expanded="false"]::before { transform: rotate(-90deg) }
+  & .diff-columns { display: none }
+  & .patch {
+    --surface: var(--reader-surface);
+    --diff-addition-color: light-dark(#32c759, #30d158);
+    --diff-deletion-color: light-dark(#ff3b30, #ff453a);
+    --diff-addition-background: light-dark(#e3f7e8, #071d0c);
+    --diff-deletion-background: light-dark(#ffe3e4, #24090a);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    line-height: normal;
+  }
+  & .patch .diff-range {
+    padding: 4px 8px;
+    white-space: pre;
+    font-size: calc(var(--diff-font-size) - 1px);
+    color: var(--reader-blue);
+    background: var(--reader-bar);
+  }
+  & .patch .diff-hunk-title { color: GrayText }
+  & .patch .diff-row {
+    grid-template-columns: 34px 13px minmax(0, 1fr) auto;
+    padding-block: 1px;
+  }
+  & .patch .diff-number:first-child, & .patch .removed .diff-number:nth-child(2) { display: none }
+  & .patch .removed .diff-number:first-child { display: block }
+  & .patch .diff-number { font-size: calc(var(--diff-font-size) - 2px); color: GrayText; opacity: .8 }
+  & .patch .diff-mark { text-align: center }
+  & .added .diff-mark { color: var(--diff-addition-color) }
+  & .removed .diff-mark { color: var(--diff-deletion-color) }
+  & .reader-stepper {
+    display: none;
+    align-items: center;
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    padding-inline: 4px;
+    color: GrayText;
+    border: 1px solid var(--reader-edge);
+    border-radius: 24px;
+    font: 14px system-ui, sans-serif;
+  }
+  & #changed-files .reader-stepper button,
+  & .diff-actions button {
+    border: 0;
+    border-radius: 24px;
+    min-height: 44px;
+    padding-inline: 12px;
+    background: var(--reader-bar);
+    color: CanvasText;
+    font: 500 14px system-ui, sans-serif;
+  }
+  & .diff-actions {
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 12px var(--reader-bottom);
+    background: var(--reader-surface);
+  }
+  & .reader-current .reader-stepper {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(var(--reader-bottom) + 70px);
+    z-index: 4;
+    display: flex;
+    background: var(--reader-glass);
+    backdrop-filter: blur(16px);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  & #changed-files .reader-stepper button {
+    width: auto;
+    background: transparent;
+    text-align: center;
+  }
+  & .reader-stepper span { white-space: nowrap }
+  & #changed-files .reader-stepper :is(.reader-previous, .reader-next) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    width: 44px;
+    font-size: 0;
+  }
+  & #changed-files .reader-stepper :is(.reader-previous, .reader-next)::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    background: currentColor;
+    mask: var(--reader-chevron) center / contain no-repeat;
+  }
+  & #changed-files .reader-stepper .reader-previous::before { transform: rotate(180deg) }
+  & #changed-files .reader-stepper button:disabled { color: GrayText; opacity: .65 }
+  & #diff-refresh {
+    margin-left: auto;
+    width: 44px;
+    font-size: 0;
+  }
+  & #diff-refresh::before { content: "↻" / ""; font-size: 22px }
+  & .diff-actions:has(.diff-find:not([hidden])) {
+    background: var(--reader-surface);
+    z-index: 5;
+  }
+  & #diff-find-open, & .diff-find {
+    order: 1;
+    width: calc(100% - 32px);
+    margin: 8px 16px 0;
+  }
+  & #diff-find-open, & .diff-find input {
+    border: 1px solid var(--reader-edge);
+    border-radius: 24px;
+    padding-inline: 16px;
+    min-height: 46px;
+    text-align: start;
+    background: var(--reader-glass);
+    font-size: 16px;
+  }
+  & #diff-find-open { color: GrayText; font-weight: 400 }
+  & #diff-find-open::after { content: " in changes" }
+  & #diff-find-open::before {
+    content: "";
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    vertical-align: -3px;
+    margin-right: 8px;
+    background: CanvasText;
+    mask: var(--reader-find-icon) center / contain;
+  }
+}

@@ -1,0 +1,257 @@
+use moomux_client::Endpoint;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::TcpListener,
+};
+
+async fn server() -> (TcpListener, Endpoint) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = Endpoint::Tcp {
+        host: "127.0.0.1".into(),
+        port: listener.local_addr().unwrap().port(),
+    };
+    (listener, endpoint)
+}
+
+#[tokio::test]
+async fn watch_nudge_keeps_the_same_socket_and_buffered_frames() {
+    let (listener, endpoint) = server().await;
+    let daemon = async {
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut line = String::new();
+        peer.read_line(&mut line).await.unwrap();
+        assert_eq!(line, "{\"method\":\"Watch\"}\n");
+        peer.write_all(b"{\"sessions\":[],\"views\":{}}\n{\"sessions\":[],\"views\":{},\"err\":\"buffered\"}\n")
+            .await.unwrap();
+        line.clear();
+        peer.read_line(&mut line).await.unwrap();
+        assert_eq!(line, "{\"nudge\":true}\n");
+        peer.write_all(b"{\"sessions\":[],\"views\":{},\"err\":\"refreshed\"}\n").await.unwrap();
+    };
+    let client = async {
+        let mut watch = endpoint.watch().await.unwrap();
+        assert!(watch.next_snapshot().await.unwrap().err.is_none());
+        watch.nudge().await.unwrap();
+        assert_eq!(watch.next_snapshot().await.unwrap().err.as_deref(), Some("buffered"));
+        assert_eq!(watch.next_snapshot().await.unwrap().err.as_deref(), Some("refreshed"));
+    };
+    tokio::join!(daemon, client);
+}
+
+#[tokio::test]
+async fn ghostty_config_wire_formats() {
+    let (listener, endpoint) = server().await;
+    for reply in [
+        include_str!("../../../tests/fixtures/ghostty-config.json"),
+        r#"{"result":{}}"#,
+        r#"{"result":{"ghostty":{"text":"","files":[]}}}"#,
+        r#"{"err":"unknown method \"GhosttyConfig\""}"#,
+        r#"{"err":"temporarily unavailable"}"#,
+    ] {
+        let serve = async {
+            let mut peer = listener.accept().await.unwrap().0;
+            let mut request = String::new();
+            peer.read_to_string(&mut request).await.unwrap();
+            assert_eq!(request, "{\"method\":\"GhosttyConfig\"}\n");
+            let line: serde_json::Value = serde_json::from_str(reply).unwrap();
+            peer.write_all(line.to_string().as_bytes()).await.unwrap();
+            line
+        };
+        let (answer, wire) = tokio::join!(endpoint.action(moomux_client::Action::GhosttyConfig), serve);
+        if let Some(error) = wire["err"].as_str() {
+            assert_eq!(answer.unwrap_err().to_string(), error);
+        } else {
+            assert_eq!(answer.unwrap(), wire["result"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn attach_preserves_first_frame_and_keystroke_channel() {
+    let (listener, endpoint) = server().await;
+    let daemon = tokio::spawn(async move {
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut line = String::new();
+        peer.read_line(&mut line).await.unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&line).unwrap(),
+            serde_json::json!({"method":"Attach","args":{"id":"demo","cols":80,"rows":24}})
+        );
+        peer.write_all(b"{\"result\":{\"ok\":true,\"attach\":\"token\"}}\n\x1b\xff")
+            .await
+            .unwrap();
+        assert_eq!(peer.read_u8().await.unwrap(), b'y');
+        assert!(peer.read_u8().await.is_err());
+    });
+    let mut pane = endpoint.attach("demo", 80, 24).await.unwrap();
+    assert_eq!(pane.resize_token.as_deref(), Some("token"));
+    assert_eq!(pane.stream.read_u16().await.unwrap(), 0x1bff);
+    pane.stream.write_all(b"y").await.unwrap();
+    drop(pane);
+    daemon.await.unwrap();
+}
+
+#[tokio::test]
+async fn failed_list_is_not_an_empty_list() {
+    let (listener, endpoint) = server().await;
+    let daemon = tokio::spawn(async move {
+        let mut peer = listener.accept().await.unwrap().0;
+        let mut request = String::new();
+        peer.read_to_string(&mut request).await.unwrap(); // waits for write-half close
+        assert_eq!(request, "{\"method\":\"Sessions\"}\n");
+        peer.write_all(br#"{"err":"store unavailable"}"#)
+            .await
+            .unwrap();
+    });
+    assert_eq!(
+        endpoint.sessions().await.unwrap_err().to_string(),
+        "store unavailable"
+    );
+    daemon.await.unwrap();
+}
+
+#[tokio::test]
+async fn resize_compatibility_on_the_wire() {
+    let (listener, endpoint) = server().await;
+    for token in [None, Some(""), Some("issued-token")] {
+        let serve = async {
+            let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+            let mut line = String::new();
+            peer.read_line(&mut line).await.unwrap();
+            let mut ack = serde_json::json!({"result":{"ok":true}});
+            if let Some(value) = token {
+                ack["result"]["attach"] = value.into();
+            }
+            peer.write_all(format!("{ack}\n").as_bytes()).await.unwrap();
+        };
+        let (pane, ()) = tokio::join!(endpoint.attach("s", 80, 24), serve);
+        assert_eq!(
+            pane.unwrap().resize_token.as_deref(),
+            token.filter(|s| !s.is_empty())
+        );
+    }
+    for refused in [false, true] {
+        let serve = async {
+            let mut peer = listener.accept().await.unwrap().0;
+            let mut line = String::new();
+            peer.read_to_string(&mut line).await.unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&line).unwrap(),
+                serde_json::json!({"method":"ResizeAttach","args":{"attach":"issued-token","cols":96,"rows":32}})
+            );
+            let reply = if refused {
+                r#"{"err":"ResizeAttach unsupported"}"#
+            } else {
+                r#"{"result":{"ok":true}}"#
+            };
+            peer.write_all(reply.as_bytes()).await.unwrap();
+        };
+        let (reply, ()) = tokio::join!(endpoint.resize("issued-token", 96, 32), serve);
+        assert_eq!(
+            reply.err().map(|e| e.to_string()),
+            refused.then(|| "ResizeAttach unsupported".into())
+        );
+    }
+}
+
+#[tokio::test]
+async fn watch_keeps_sessions_when_optional_update_metadata_is_missing_or_malformed() {
+    let (listener, endpoint) = server().await;
+    let daemon = tokio::spawn(async move {
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut request = String::new();
+        peer.read_line(&mut request).await.unwrap();
+        assert_eq!(request, "{\"method\":\"Watch\"}\n");
+        for update in [
+            None,
+            Some(serde_json::json!({"latest":42})),
+            Some(serde_json::json!({"current":"0.6.99","latest":"0.6.106","url":"https://example.invalid"})),
+        ] {
+            let mut frame = serde_json::json!({"views":{}, "sessions":[{"name":"Fixture","project":"p","id":"fixture"}]});
+            if let Some(update) = update {
+                frame["update_available"] = update;
+            }
+            peer.write_all(format!("{frame}\n").as_bytes()).await.unwrap();
+        }
+    });
+    let mut watch = endpoint.watch().await.unwrap();
+    for available in [false, false, true] {
+        let frame = watch.next_snapshot().await.unwrap();
+        assert_eq!(frame.sessions.unwrap()[0].id, "fixture");
+        let wire = serde_json::to_value(frame.update_available).unwrap();
+        if available {
+            assert_eq!(wire, serde_json::json!({"current":"0.6.99","latest":"0.6.106"}));
+        } else {
+            assert!(wire.is_null());
+        }
+    }
+    daemon.await.unwrap();
+}
+
+#[tokio::test]
+async fn watcher_warning_preserves_sessions_and_the_next_snapshot_replaces_them() {
+    let (listener, endpoint) = server().await;
+    let daemon = tokio::spawn(async move {
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut request = String::new();
+        peer.read_line(&mut request).await.unwrap();
+        assert_eq!(request, "{\"method\":\"Watch\"}\n");
+        let snapshots = [
+            r#"{"views":{},"sessions":[{"id":"1","name":"trial","project":"p","agent":"codex"}],"err":"agent data unavailable"}"#,
+            r#"{"views":{},"sessions":[]}"#,
+        ];
+        for snapshot in snapshots {
+            peer.write_all(snapshot.as_bytes()).await.unwrap();
+            peer.write_all(b"\n").await.unwrap();
+        }
+    });
+    let mut watch = endpoint.watch().await.unwrap();
+    let first = watch.next_snapshot().await.unwrap();
+    assert_eq!(first.err.as_deref(), Some("agent data unavailable"));
+    let sessions = first.sessions.unwrap();
+    assert_eq!(sessions[0].id, "1");
+    assert_eq!(sessions[0].agent.as_deref(), Some("codex"));
+    assert!(watch
+        .next_snapshot()
+        .await
+        .unwrap()
+        .sessions
+        .unwrap()
+        .is_empty());
+    assert!(watch.next_snapshot().await.is_err());
+    daemon.await.unwrap();
+}
+
+#[tokio::test]
+async fn reattach_retries_transport_failures_and_stops_on_core_refusal() {
+    use std::time::Duration;
+    assert_eq!(
+        (0..6).map(|n| moomux_client::reconnect_delay(n).as_secs()).collect::<Vec<_>>(),
+        [1, 2, 4, 8, 8, 8]
+    );
+    let (listener, endpoint) = server().await;
+    let daemon = async {
+        // Two dropped connections, then an acknowledged AttachExisting.
+        for _ in 0..2 {
+            drop(listener.accept().await.unwrap().0);
+        }
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut line = String::new();
+        peer.read_line(&mut line).await.unwrap();
+        assert!(line.contains("AttachExisting"));
+        peer.write_all(b"{\"result\":{\"ok\":true,\"attach\":\"t\"}}\n").await.unwrap();
+        // Then the core says the session is gone: no more retries.
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        line.clear();
+        peer.read_line(&mut line).await.unwrap();
+        peer.write_all(b"{\"err\":\"no such session\"}\n").await.unwrap();
+    };
+    let client = async {
+        let none = |_| Duration::ZERO;
+        let attached = endpoint.reattach("a", 80, 24, none).await.unwrap();
+        assert_eq!(attached.resize_token.as_deref(), Some("t"));
+        let gone = endpoint.reattach("a", 80, 24, none).await.err().unwrap();
+        assert_eq!(gone.to_string(), "no such session");
+    };
+    tokio::join!(daemon, client);
+}

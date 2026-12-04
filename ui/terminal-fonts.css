@@ -1,0 +1,10 @@
+/* Nerd Font icons (prompt branch marks, file icons) for xterm.js. Symbols only:
+   letters still come from Menlo. Nerd Fonts v3.4.0, MIT. */
+@font-face {
+  font-family: "Symbols Nerd Font Mono";
+  src: url("./fonts/SymbolsNerdFontMono-Regular.ttf") format("truetype");
+  font-display: block;
+  /* Private Use Area only (where Nerd Font icons live), so text never draws from it
+     and the file loads only when an icon appears. */
+  unicode-range: U+E000-F8FF, U+F0000-FFFFD;
+}

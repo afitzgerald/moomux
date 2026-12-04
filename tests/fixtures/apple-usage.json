@@ -1,0 +1,19 @@
+{
+  "sessions": [{"id":"trial","name":"Usage fixture","project":"Demo"}],
+  "views": {"trial":{"state":"parked"}},
+  "usage": {
+    "status":"ok",
+    "updated_at":"2026-09-30T19:24:44Z",
+    "windows":[
+      {"kind":"session","name":"5h","percent":82,"resets_at":"2026-09-30T21:49:59Z","level":"warn","headline":true},
+      {"kind":"weekly_all","name":"Week","percent":53,"resets_at":"2026-10-02T13:59:59Z","level":"ok","headline":true},
+      {"kind":"weekly_scoped","name":"Fable","percent":0,"level":"ok","headline":false}
+    ]
+  },
+  "codex_usage": {
+    "status":"idle",
+    "windows":[],
+    "tokens":{"window_days":30,"input":1234,"output":56,"cache_read":78,"cache_write":90}
+  },
+  "usage_setup":"not_installed"
+}

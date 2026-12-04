@@ -1,0 +1,189 @@
+/* SessionViews uses compact alerts for text entry and menus for folder actions. */
+.ios :is(#edit-session-sheet, #organize-sheet, #folder-controls) {
+  width: min(21rem, calc(100% - 32px));
+  max-width: none;
+  max-height: min(90dvh, var(--viewport-height, 100dvh));
+  margin: auto;
+  padding: 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--phone-grouped);
+  color: CanvasText;
+  font: 17px -apple-system, system-ui, sans-serif;
+  font: -apple-system-body;
+  box-shadow: 0 12px 40px #0003;
+  overflow-wrap: anywhere;
+}
+.ios :is(#edit-session-sheet, #organize-sheet, #folder-controls)::backdrop {
+  background: rgb(0 0 0 / 32%);
+}
+.ios :is(#edit-session-sheet, #organize-sheet, #folder-controls) h2 {
+  margin: 0 0 12px;
+  font: inherit;
+  font-weight: 650;
+  text-align: center;
+}
+.ios #apple-session-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ios #apple-session-fields > :not(button) { grid-column: 1 / -1 }
+.ios #edit-session-title { margin-bottom: 4px }
+.ios :is(#edit-identity, #edit-tag-fields, #folder-form label, #organize-sheet > label, #folder-commands) {
+  border-radius: 13px;
+  background: var(--phone-cell);
+}
+.ios :is(#edit-session-sheet, #folder-form, #organize-sheet) label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px;
+  min-height: 48px;
+  font-size: .9em;
+}
+.ios #edit-tag-fields label + label { border-top: 1px solid var(--edge) }
+.ios :is(#edit-session-sheet, #folder-controls, #organize-sheet) :is(input:not([type=checkbox]), select) {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: max(16px, 1em);
+}
+.ios #organize-folder { text-align: end }
+.ios :is(#edit-session-sheet, #folder-controls, #organize-sheet) button {
+  min-height: 44px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--phone-cell);
+  color: var(--phone-tint);
+  font: inherit;
+}
+.ios :is(#save-session-edit, #folder-save, #organize-file):enabled {
+  background: var(--phone-tint);
+  color: light-dark(white, #0a1931);
+  font-weight: 600;
+}
+.ios :is(#edit-session-sheet, #folder-controls, #organize-sheet) button:disabled {
+  color: var(--muted);
+  opacity: .65;
+}
+.ios #folder-scope {
+  margin: 0 4px 12px;
+  font-size: .85em;
+  color: var(--muted);
+}
+.ios #folder-controls #folder-commands {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  gap: 0;
+}
+.ios #folder-commands button {
+  background: transparent;
+  border-radius: 0;
+  text-align: start;
+}
+.ios #folder-commands button + button { border-top: 1px solid var(--edge) }
+.ios #folder-commands #folder-delete { color: var(--phone-destructive) }
+.ios :is(#folder-close, #organize-file, #organize-close) { margin-top: 8px }
+.ios :is(#edit-session-sheet, #organize-sheet, #folder-controls) .error:empty { display: none }
+.ios #edit-session-sheet {
+  width: min(320px, calc(100% - 32px));
+  border-radius: 30px; padding: 22px 16px 16px;
+}
+.ios #edit-session-sheet label > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.ios #edit-session-sheet :is(#edit-tag-fields, #edit-identity) { background: var(--phone-cell) }
+.ios #edit-session-sheet label { padding-inline: 10px }
+.ios #edit-session-sheet input { color: CanvasText; font-size: 17px }
+.ios #organize-sheet #phone-folder-menu {
+  display: grid; background: var(--phone-cell); border-radius: 14px; overflow: hidden;
+}
+.ios #phone-folder-menu button {
+  text-align: start; border-radius: 0; color: CanvasText; background: transparent;
+}
+.ios #phone-folder-menu button:last-child { border-top: 1px solid var(--edge); color: var(--phone-tint) }
+.ios #phone-detail-edits {
+  margin-top: 34px; border-radius: 22px; overflow: hidden;
+  background: var(--phone-cell);
+}
+.ios #phone-detail-edits button {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px;
+  padding: 8px 16px; background: transparent; color: var(--phone-tint);
+  border: 0; text-align: start; font: inherit;
+}
+.ios #phone-detail-edits button + button { border-top: 1px solid var(--edge) }
+.ios #detail-folder span { margin-inline-start: auto; color: var(--muted) }
+.ios #phone-detail-edits button::before {
+  content: ""; width: 23px; height: 23px; background: currentColor; mask: var(--edit-mark) center / contain no-repeat;
+}
+#detail-folder { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM3 9h18'/%3E%3C/svg%3E") }
+#detail-rename { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='m4 16 12-12 4 4L8 20l-5 1zM14 6l4 4'/%3E%3C/svg%3E") }
+#detail-tags { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Crect x='2' y='5' width='20' height='14' rx='3'/%3E%3Cpath d='M6 7v10M18 7v10' stroke-dasharray='2 1'/%3E%3C/svg%3E") }
+.ios #edit-session-sheet {
+  --edit-control: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 13%));
+  background: light-dark(rgb(249 249 251 / 87%), rgb(45 45 48 / 90%));
+  -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+  box-shadow: inset 0 0 0 1px var(--edge), 0 6px 22px #0002; border-radius: 36px;
+}
+.ios #edit-session-sheet::backdrop { background: rgb(0 0 0 / 20%) }
+.ios #edit-session-sheet #edit-session-title { font-weight: 500; margin: 0 0 5px }
+.ios #edit-session-sheet :is(#edit-identity, #edit-tag-fields) {
+  background: var(--edit-control); border-radius: 24px; padding-inline: 15px;
+}
+.ios #edit-session-sheet label { padding: 0; min-height: 48px }
+.ios #edit-session-sheet input { padding-inline: 0; outline-offset: -2px }
+.ios #edit-session-sheet input:focus:not(:focus-visible) { outline: none }
+.ios #edit-session-sheet #apple-session-fields button {
+  min-height: 48px; margin-top: 12px; background: var(--edit-control); color: CanvasText; font-weight: 550;
+}
+.ios #organize-sheet.folder-menu-open {
+  position: fixed; inset: var(--folder-menu-top, 40%) 0 auto; margin: 0 auto;
+  width: min(250px, calc(100% - 32px)); border-radius: 27px;
+  padding: 0 22px; background: var(--phone-cell); box-shadow: 0 6px 24px #0002, inset 0 0 0 1px var(--edge);
+}
+.ios #organize-sheet.folder-menu-open::backdrop { background: transparent }
+.ios #organize-sheet.folder-menu-open #organize-title,
+.ios #organize-sheet.folder-menu-open #organize-close:not(:focus-visible) {
+  position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%);
+}
+.ios #organize-sheet.folder-menu-open #organize-close:focus-visible { position: relative }
+.ios #phone-folder-menu button { min-height: 62px; padding-inline: 6px }
+.ios #phone-folder-menu button:last-child { color: CanvasText }
+.ios #edit-session-sheet {
+  inset: var(--edit-center, 50%) 0 auto; margin: 0 auto; transform: translateY(-50%);
+  max-height: calc(var(--viewport-height, 100dvh) - 16px);
+}
+.ios #edit-session-sheet[data-keyboard] {
+  /* UIKit centers between the safe top and the keyboard proper; the web
+     viewport ends one input-accessory bar earlier. Keep 8px below the alert
+     when a landscape keyboard or wrapped content leaves too little room. */
+  transform: translateY(min(calc(-50% + (env(safe-area-inset-top) + 68px) / 2),
+                            calc(var(--viewport-height, 100dvh) / 2 - 100% - 8px)));
+}
+.ios #edit-session-sheet #apple-session-fields input { color: CanvasText; text-overflow: ellipsis }
+@media (pointer: coarse) {
+  .ios #edit-session-sheet input:focus { outline: none; caret-color: var(--phone-tint) }
+}
+.ios #phone-detail-lifecycle { margin-top: 34px; background: var(--phone-cell); border-radius: 22px; overflow: hidden }
+.ios #phone-detail-lifecycle button {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px;
+  padding: 8px 16px; border: 0; background: transparent; color: var(--phone-destructive);
+  text-align: start; font: inherit;
+}
+.ios #phone-detail-lifecycle button + button { border-top: 1px solid var(--edge) }
+.ios #phone-detail-lifecycle button:disabled { color: var(--muted) }
+.ios #detail-pin { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M8 2h8l-1 8 4 4v2H5v-2l4-4zM12 16v7'/%3E%3C/svg%3E") }
+.ios #detail-archive { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M2 4h20v4H2zM4 8v13h16V8M9 12h6'/%3E%3C/svg%3E") }
+.ios #phone-detail-lifecycle button::before {
+  content: ""; width: 23px; height: 23px; background: currentColor; mask: var(--edit-mark) center / contain no-repeat;
+}
+#detail-park { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Crect x='8' y='8' width='8' height='8' fill='black'/%3E%3C/svg%3E") }
+#detail-delete { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M2 6h20M5 6l1 15h12l1-15M9 6V3h6v3M10 9v9m4-9v9'/%3E%3C/svg%3E") }

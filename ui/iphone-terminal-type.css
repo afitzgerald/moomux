@@ -1,0 +1,303 @@
+@import "./iphone-details-parity.css";
+
+/* WebKit resolves the Apple text styles against the iOS content-size
+   category. Scope them to the chrome: xterm's measured cells use the
+   independent Text Size / pinch preference, just as the Swift pane does. */
+.ios #detail:has(#terminal:not([hidden])) > header,
+.ios #manage-sheet {
+  font: 1rem -apple-system, system-ui, sans-serif;
+  font: -apple-system-body;
+  overflow-wrap: anywhere;
+}
+.ios #detail:has(#terminal:not([hidden])) {
+  overflow-y: auto;
+}
+.ios:has(#terminal:not([hidden])) body {
+  background: light-dark(white, black);
+}
+.ios.docked-keyboard main:has(#terminal:not([hidden])) {
+  padding-bottom: 8px;
+}
+.ios #terminal {
+  min-height: 60px;
+}
+.ios .terminal-surface { inset: 8px 10px }
+/* WKWebView's overlay scrollbar reports zero width, so xterm reserves 15px.
+   Give the fit calculation room for the last column without moving the text origin. */
+.ios .terminal-surface.native-phone-terminal { right: 2px }
+/* Ghostty supplies its own cell padding and has no WebKit scrollbar. */
+.ios .terminal-surface.phone-ghostty-surface { inset: 0 2px 0 0 }
+.ios .terminal-surface .xterm-viewport { scrollbar-gutter: stable }
+.ios .terminal-surface .xterm-viewport::-webkit-scrollbar { width: 5px }
+.ios .terminal-surface .xterm-viewport::-webkit-scrollbar-thumb { background: #ffffff4d; border-radius: 3px }
+.ios #detail:has(#terminal:not([hidden])) > header {
+  flex: none;
+  flex-wrap: wrap;
+}
+.ios #detail:has(#terminal:not([hidden])) > header button,
+.ios #manage-sheet :is(label, button, select) {
+  font: inherit;
+  white-space: normal;
+  max-width: 100%;
+}
+.ios #detail:has(#terminal:not([hidden])) #selected-quip {
+  flex: 1 1 0;
+  font-size: .8em;
+  font: -apple-system-footnote;
+}
+.ios #detail #selected-quip span,
+.ios #detail:has(#terminal:not([hidden])) #title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ios .terminal-keybar {
+  font: clamp(14px, .82rem, 20px) ui-monospace, Menlo, monospace;
+  color: white;
+  background: linear-gradient(
+    light-dark(rgb(35 35 37 / 94%), #080809),
+    light-dark(rgb(47 47 48 / 94%), #111112)
+  );
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid light-dark(rgb(255 255 255 / 20%), rgb(255 255 255 / 11%));
+  border-radius: 26px;
+  box-shadow: inset 0 1px rgb(255 255 255 / 9%), 0 2px 6px rgb(0 0 0 / 14%);
+  box-sizing: border-box;
+  height: 51px;
+  margin: 0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  padding: 0 5px 0 0;
+  gap: 0;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.ios .keybar-modifiers {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: 11px 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.ios .keybar-modifiers::-webkit-scrollbar { display: none }
+.ios .keybar-modifiers [data-key=ArrowPad],
+.ios .keybar-modifiers [data-key=Alt] { margin-inline-start: 10px }
+.ios .terminal-keybar [data-key=Ctrl] { padding-inline: 7px }
+.ios .terminal-keybar button {
+  flex: 0 0 auto;
+  font: inherit;
+  font-family: ui-monospace, Menlo, monospace;
+  min-width: 44px;
+  padding-inline: 0;
+  appearance: none;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: inherit;
+}
+.ios .keybar-modifiers button { touch-action: pan-x }
+.ios .terminal-keybar svg {
+  display: block;
+  width: 1.15em;
+  height: 1.15em;
+  margin: auto;
+  pointer-events: none;
+}
+.ios .terminal-keybar button:active,
+.ios .terminal-keybar button[aria-expanded="true"]:not([data-key=ArrowPad]) {
+  background: rgb(255 255 255 / 17%);
+}
+.ios .terminal-keybar button[aria-pressed="true"] {
+  background: #075dcc;
+  color: white;
+  box-shadow: inset 0 0 0 2px #343436;
+}
+.ios .terminal-keybar button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -4px;
+}
+/* A landscape phone keeps the same list → pane navigation as portrait. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .ios main {
+    container-type: size;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ios body:not(.selected) #detail,
+  .ios body.selected main > aside {
+    display: none;
+  }
+  .ios #detail {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  .ios #detail #back {
+    display: inline-block !important;
+  }
+  /* WKWebView can retain the portrait top inset after rotating with the
+     keyboard docked. Keep a status gutter without losing a terminal row. */
+  .ios.docked-keyboard main:has(#terminal:not([hidden])) {
+    padding-top: min(24px, env(safe-area-inset-top));
+  }
+  .ios #detail:has(#terminal:not([hidden])) > header {
+    min-height: 44px;
+    padding-block: 0;
+  }
+  .ios #detail:has(#terminal:not([hidden])) #selected-quip {
+    flex-basis: auto;
+  }
+  .ios #terminal {
+    min-height: 44px;
+  }
+  /* Query the space left by the keyboard, rather than the layout viewport. */
+  @container (max-height: 200px) {
+    .ios.docked-keyboard #detail:has(#terminal:not([hidden])) {
+      /* WKWebView can lose its horizontal safe area after rotation. Use the
+         host's view-relative inset as a floor without adding it twice. */
+      --pane-safe-left: max(env(safe-area-inset-left, 0px), env(safe-area-max-inset-left, 0px), var(--native-terminal-inset-left, 0px));
+      --pane-safe-right: max(env(safe-area-inset-right, 0px), env(safe-area-max-inset-right, 0px), var(--native-terminal-inset-right, 0px));
+      --pane-occlusion-left: var(--native-terminal-occlusion-left, 0px);
+      --pane-occlusion-right: var(--native-terminal-occlusion-right, 0px);
+      /* Keep the pane centered, with room for the 372px-wide compact pad. */
+      --pane-gutter-space: max(0px, calc(100cqw - 372px));
+      --pane-occlusion-gutter: min(
+        max(var(--pane-occlusion-left), var(--pane-occlusion-right)),
+        calc(var(--pane-gutter-space) / 2),
+        max(0px, calc(var(--pane-gutter-space) - max(var(--pane-safe-left), var(--pane-safe-right))))
+      );
+      --pane-inset-left: max(var(--pane-safe-left), var(--pane-occlusion-gutter));
+      --pane-inset-right: max(var(--pane-safe-right), var(--pane-occlusion-gutter));
+      padding-inline: 0;
+    }
+    .ios.docked-keyboard #detail:has(#terminal:not([hidden])) > #terminal {
+      margin-left: var(--pane-inset-left);
+      margin-right: var(--pane-inset-right);
+    }
+    .ios.docked-keyboard #detail:has(#terminal:not([hidden])) > header {
+      /* The Swift toolbar sits 24 pt outboard of the safe-area pane. */
+      padding-left: max(16px, calc(var(--pane-inset-left) - 24px));
+      padding-right: max(16px, calc(var(--pane-inset-right) - 24px));
+    }
+    .ios.docked-keyboard #detail:has(#terminal:not([hidden])) .keybar-modifiers {
+      /* Inset the scrollport so keys stay clear even after scrolling. The
+         pill keeps its outer alignment. */
+      margin-left: max(0px, calc(max(var(--pane-safe-left), var(--pane-occlusion-left)) - 8px));
+    }
+    .ios.docked-keyboard #detail:has(#terminal:not([hidden])) .terminal-keybar {
+      /* The trailing 8px margin and 1px border already clear part of the edge. */
+      padding-right: max(5px, calc(var(--pane-occlusion-right) - 9px));
+    }
+    .ios #terminal {
+      min-height: 2em;
+    }
+    .ios .terminal-surface { inset-block: 2px }
+    .ios .terminal-keybar { margin: 0 8px }
+  }
+  .ios main:has(#terminal:not([hidden]) .phone-ghostty-surface) {
+    /* The landscape navigation bar leaves a status gutter even when UIKit
+       reports no top safe-area inset. */
+    padding-top: 24px;
+  }
+  .ios.docked-keyboard main:has(#terminal:not([hidden]) .phone-ghostty-surface) {
+    /* UIKit clips the native surface at the accessory boundary. */
+    padding-bottom: 0;
+  }
+  .ios #detail:has(#terminal:not([hidden]) .phone-ghostty-surface) {
+    --ghostty-pane-left: max(env(safe-area-inset-left, 0px), env(safe-area-max-inset-left, 0px), var(--native-terminal-inset-left, 0px));
+    --ghostty-pane-right: max(env(safe-area-inset-right, 0px), env(safe-area-max-inset-right, 0px), var(--native-terminal-inset-right, 0px));
+    padding-inline: 0;
+  }
+  .ios #detail:has(#terminal:not([hidden]) .phone-ghostty-surface) > #terminal {
+    margin-left: var(--ghostty-pane-left);
+    margin-right: var(--ghostty-pane-right);
+  }
+  .ios #detail:has(#terminal:not([hidden]) .phone-ghostty-surface) > header {
+    padding-left: max(16px, calc(var(--ghostty-pane-left) - 24px));
+    padding-right: max(16px, calc(var(--ghostty-pane-right) - 24px));
+  }
+}
+.ios #manage-sheet h2 {
+  font-size: 1.15em;
+  font: -apple-system-headline;
+}
+.ios #manage-sheet :is(button, select, label) {
+  min-height: 44px;
+}
+.ios #manage-sheet button {
+  min-width: 44px;
+}
+
+/* Leave room for the live quip between Back and the pane tools. The button
+   names are shared with desktop; only the phone substitutes glyphs. */
+.phone-glyph { display: none }
+.ios #detail > header .header-label { display: none }
+.ios #detail > header .phone-glyph {
+  display: block; width: 22px; height: 22px; margin: auto;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.ios #detail > header,
+.ios #detail:has(#terminal:not([hidden])) > header {
+  gap: 0; padding: 4px 6px; flex-wrap: nowrap;
+}
+.ios #detail > header button {
+  flex: none; min-width: 44px; min-height: 44px; padding: 0 7px;
+  appearance: none; border: 0; border-radius: 24px; background: transparent; color: CanvasText;
+}
+.ios #detail > header #back { background: color-mix(in srgb, CanvasText 6%, Canvas) }
+.ios #detail > header :is(#detail-computer, #pane-changes, #manage, #detach) {
+  background: color-mix(in srgb, CanvasText 6%, Canvas); border-radius: 0;
+}
+.ios #detail > header #detail-computer { border-radius: 24px 0 0 24px }
+.ios #detail > header :is(#detach, #manage:has(~ #detach[hidden])) { border-radius: 0 24px 24px 0 }
+.ios #detail > header button:active { filter: brightness(.86) }
+.ios #detail > header #title { min-width: 0; margin: 0 auto; padding: 0 6px; text-align: center; overflow-wrap: anywhere }
+.ios #detail > header #selected-quip { justify-content: center }
+.ios #detail #selected-quip::before { width: 20px; height: 20px }
+.ios #detail #selected-quip span {
+  padding-inline: 9px 5px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.ios #detail > header #pane-changes .phone-glyph {
+  stroke-width: 1.75;
+}
+.ios #detail:has(#terminal:not([hidden])) > header {
+  padding: 0 16px 9px;
+}
+.ios #detail:has(#terminal:not([hidden])) > header :is(#detail-computer, #detach) { display: none !important }
+.ios #detail:has(#terminal:not([hidden])) > header :is(#back, #pane-changes, #manage) {
+  background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c));
+  border: 1px solid light-dark(#ddd, #383838);
+  background-clip: padding-box;
+  box-shadow: inset 0 1px light-dark(#ffffffb3, #ffffff10);
+}
+.ios #detail:has(#terminal:not([hidden])) > header :is(#pane-changes, #manage) {
+  min-width: 52px;
+  border-radius: 24px;
+}
+.ios #detail:has(#terminal:not([hidden])) > header #pane-changes:has(+ #manage:not([hidden])) {
+  border-radius: 24px 0 0 24px;
+  border-right: 0;
+}
+.ios #detail:has(#terminal:not([hidden])) > header #pane-changes:not([hidden]) + #manage {
+  border-radius: 0 24px 24px 0;
+  border-left: 0;
+}
+.ios #detail:has(#terminal:not([hidden])) #selected-quip span {
+  display: block; white-space: nowrap; text-overflow: ellipsis;
+}
+
+.ios #placeholder {
+  width: min(100%, 36rem); margin: 0 auto; padding: 16px; text-align: start;
+  font: 1rem -apple-system, system-ui, sans-serif; font: -apple-system-body;
+}
+.ios #placeholder #heading { margin: 0 0 .5em; font-size: 1.3em }
+.ios #placeholder #description { line-height: 1.5 }
+.ios #placeholder :is(#attach, #phone-git-actions button) {
+  display: block; width: 100%; min-height: 44px; padding: .5em 14px;
+  text-align: start; font: inherit; color: LinkText; border: none; border-radius: 12px;
+  background: color-mix(in srgb, CanvasText 5%, Canvas);
+}
+.ios #phone-git-actions { display: block; margin-block: 8px }
+.ios #placeholder #phone-git-actions button:first-child { border-radius: 12px 12px 0 0; border-bottom: 1px solid var(--edge) }
+.ios #placeholder #phone-git-actions button:last-child { border-radius: 0 0 12px 12px }
+.ios #placeholder #phone-git-actions button:disabled { color: var(--muted) }
+/* Vertical drags are scrolled by phone-terminal-scroll.js; the page must not pan. */
+.ios .terminal-surface .xterm { touch-action: none }

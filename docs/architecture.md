@@ -1,0 +1,72 @@
+# Architecture
+
+```
+ui/ (vanilla JS, esbuild)  <->  Tauri 2 bridge (src-tauri)  <->  crates/moomux-client  <->  moomux serve
+                                     |
+                                     +-- native ObjC adapters (Apple)
+                                     +-- native/ghostty (Swift renderer, Mac and iPhone)
+```
+
+- **`crates/moomux-client`.** Rust RPC client for the `moomux serve` daemon.
+  It speaks over a Unix socket or TCP. It implements `Watch`, `Config`, the
+  streamed `Attach` handshake and `AttachExisting`.
+- **`src-tauri`.** The Tauri 2 host. It exposes the client to the UI as
+  commands and events. It also holds the generated Apple and Android hosts.
+- **`ui/`.** Vanilla JavaScript, bundled by esbuild into `dist/`. There is no
+  UI framework. `tools/build-about.mjs` and `tools/build-mermaid.mjs` add the
+  About page and diagram support to the bundle.
+- **Native adapters.** Objective-C code on Apple platforms covers menus,
+  notifications, the status item, QR scanning and the Ghostty surface.
+- **Tests.** `tests/ui-*.test.mjs` run the built UI in headless Chrome against a
+  mock Tauri bridge. `tests/demo_core.py` is a fixture core.
+
+## Terminal renderers
+
+xterm.js is the default everywhere and draws with WebGL (`localStorage.xtermWebgl =
+"false"` opts out; context loss falls back to the DOM renderer). Its glyph cache is
+rebuilt when fonts load, on focus or return from the background, and when the pixel
+density changes, since a stale cache draws garbled letters. Its addons use Unicode 11 widths so emoji line up with
+tmux, copy OSC 52 text to the system clipboard (never reporting the clipboard
+back), and show inline Sixel and iTerm2 images (inside tmux these need
+`set -g allow-passthrough on`; iTerm2 images must carry `size=`, as `imgcat` sends it). On Mac
+and iPhone, Ghostty is an opt-in alternative: it uses `libghostty-spm` through
+the Swift package in `native/ghostty`, and also shows Kitty graphics. libghostty-spm ships no
+themes, so the Mac bundles 69 in `native/ghostty/themes` (refresh with
+`tools/ghostty-themes.sh`) and points `theme = <name>` at them; the iPhone gets resolved colours
+from the computer instead. Both read
+the same Rust `Attach` stream. In measured runs, Ghostty answered keys faster
+and used less CPU at idle. Switch renderers in **Settings > Terminal** (Mac) or
+**Settings > Use Ghostty** (iPhone). The change applies to the next attach and
+leaves an open pane alone. Other platforms have only xterm.js: libghostty-vt
+covers terminal emulation there but ships no renderer.
+
+## Attach behaviour
+
+- A local Mac row attaches directly to tmux through a PTY.
+- Remote and phone terminals stream through `Attach`.
+- Passive opens and reconnects use `AttachExisting`, which never revives a
+  parked session. Older cores lack it. With one, select the row and choose
+  **Attach terminal**, and choose it again after a disconnect.
+- Resize happens in place when the core accepts the resize token. Otherwise the
+  terminal keeps its size. Detach and attach again to refit it.
+
+## Phone sheets
+
+On the phone, the sheets listed in `ui/phone-drawer.js` open as iOS-style drawers: a grab
+handle, drag down to dismiss, and a tap on the backdrop to close. Their Done and Close buttons
+are hidden on touch, but VoiceOver and a hardware keyboard keep them. Add a new phone sheet's id
+to that list. On Android, `ui/android-select-sheet.js` replaces the system `<select>` popup with
+the same sheet. It takes the title from the select's label and leaves out an empty placeholder.
+
+## Settings import
+
+On first launch, the Mac app imports the Swift app's computers, snippets and
+display preferences once. It skips drafts and diff-tool commands.
+
+## Keyboard (Mac)
+
+The Session menu follows the Swift app. Common keys: next and previous session
+with Command-Down and Command-Up, find with Command-F, review in tmux with
+Command-G, tags with Command-T, archive with Command-E, and inspector with
+Command-I. Session Actions is Option-Shift-Command-A. In the terminal, Tab goes
+to the running program.

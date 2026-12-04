@@ -1,0 +1,15 @@
+*
+!package.json
+!package-lock.json
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!crates
+!src-tauri
+src-tauri/gen/schemas
+src-tauri/gen/apple/build
+src-tauri/gen/android/app/build
+!tools
+!ui
+src-tauri/gen/apple/Externals

@@ -1,0 +1,9 @@
+target/
+/node_modules/
+/dist/
+/.build/
+/.envrc
+/native/ghostty/.build/
+__pycache__/
+/src-tauri/gen/schemas/
+.wt-seed-env*.log

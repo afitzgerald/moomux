@@ -1,0 +1,105 @@
+/* Group the phone form without adding layout boxes on desktop. */
+#create-form :is(.create-body, .create-group, .prompt-tools, .prompt-pickers) { display: contents }
+#create-form .prompt-pickers svg { display: none }
+
+#create-sheet.phone-create {
+  --sheet: light-dark(#f2f2f7, #131316);
+  --group: light-dark(white, #242428);
+  --sheet-top: max(env(safe-area-inset-top), 7.2dvh);
+  inset: var(--sheet-top) 0 auto;
+  margin: 0 auto; width: 100%; max-width: none;
+  height: calc(var(--viewport-height, 100dvh) - var(--sheet-top)); max-height: none;
+  padding: 0; border: 0; border-radius: 32px;
+  color: CanvasText; background: var(--sheet);
+  font: 1.21rem -apple-system, system-ui, sans-serif;
+  font: -apple-system-body;
+}
+.ios.docked-keyboard #create-sheet.phone-create {
+  inset-block-start: calc(var(--sheet-top) + var(--viewport-top, 0px));
+}
+.phone-create::backdrop { background: rgb(0 0 0 / .24) }
+.phone-create #create-form { height: 100%; display: flex; flex-direction: column; gap: 0 }
+.phone-create :is(#create-title, .prompt-caption, .prompt-pickers span, #branches legend) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.phone-create #create-form .buttons {
+  margin: 0; padding: 14px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+  justify-content: space-between; flex-wrap: wrap;
+}
+.phone-create #create-form > .buttons button {
+  background: color-mix(in srgb, var(--group) 48%, transparent);
+  box-shadow: inset 0 1px 2px light-dark(#fff, #ffffff14), 0 2px 6px #00000006;
+}
+.phone-create button {
+  min-height: 44px; padding: .4em .9em; font: inherit; color: inherit;
+  border: 1px solid var(--edge); border-radius: 2em; background: var(--group);
+}
+.phone-create #submit-create { color: LinkText; font-weight: 600 }
+.phone-create #submit-create:disabled, .phone-create :disabled { color: GrayText }
+.phone-create #submit-create:disabled { opacity: .58 }
+.phone-create #create-form .create-body {
+  --group-gap: 2.1em;
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--group-gap);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 2em max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.phone-create .create-project:has(+ #create-project-help:not([hidden])) {
+  margin-bottom: calc(8px - var(--group-gap));
+}
+.phone-create #create-project-help {
+  margin: 0 16px -1em;
+  font-size: .77em; line-height: 1.38; color: var(--muted);
+}
+.phone-create #create-form .create-group {
+  display: block; flex: none; min-width: 0; padding: 0 16px;
+  background: var(--group); border: none; border-radius: 1.3em;
+}
+.phone-create #create-form #branches { display: contents }
+.phone-create #create-form label {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0 .5em;
+  min-height: max(52px, 2.8em); font: inherit; color: inherit;
+}
+.phone-create #create-form label:has(input[type=checkbox]) { flex-wrap: nowrap }
+.phone-create #create-form :where(label + label, #branches label) {
+  border-top: 1px solid var(--edge);
+}
+.phone-create #create-form :where(select, input:not([type=checkbox], [type=file]), textarea) {
+  min-width: 0; width: auto; flex: 1 1 7em; min-height: 44px;
+  padding: .35em 0; font: inherit; color: inherit; background: transparent;
+  border: 0; border-radius: 0; text-align: end;
+}
+.phone-create #create-form :is(textarea, input)::placeholder { color: light-dark(#aaa9ae, #98989d) }
+.phone-create #create-form select { color: var(--muted); text-align-last: end }
+.phone-create #create-form :is(select[name=Project], select[name=Thinking]) {
+  appearance: none; padding-inline-end: 15px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16'%3E%3Cpath d='m2.5 6 3.5-3.5L9.5 6m-7 4 3.5 3.5L9.5 10' fill='none' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right center / 11px 15px no-repeat;
+}
+.phone-create #create-form textarea {
+  display: block; width: 100%; min-height: max(166px, 7em);
+  margin: .75em 0 0; padding: .55em .3em; text-align: start; resize: none;
+}
+.phone-create #create-form .prompt-tools {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .3em .6em;
+  padding-block: .84em; border-top: 1px solid var(--edge);
+}
+.phone-create #create-form .prompt-tools > .agent-model-picker { margin-inline-start: auto; flex-wrap: nowrap; min-width: 44px }
+.phone-create #create-form .prompt-tools > select { flex: none; max-width: 100% }
+.phone-create #agent-choice-face.agent-brand { width: 22px; height: 22px }
+.phone-create #create-form .prompt-pickers {
+  display: inline-flex; align-items: center; color: white; background: #454549; border-radius: 2em;
+}
+.phone-create #create-form .prompt-pickers label {
+  position: relative; display: grid; place-items: center;
+  min-width: max(44px, 2.6em); min-height: max(44px, 2.6em); border: 0;
+}
+.phone-create .prompt-pickers label:focus-within { outline: 2px solid Highlight; border-radius: 2em }
+.phone-create .prompt-pickers label:has(input:disabled) { opacity: .5 }
+.phone-create #create-form .prompt-pickers svg {
+  display: block; width: 1.1em; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.phone-create #create-form .prompt-pickers input {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
+}
+.phone-create #upload-recovery, .phone-create .error { overflow-wrap: anywhere }
+.phone-create #upload-recovery { padding-block: .5em }

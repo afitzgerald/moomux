@@ -1,0 +1,354 @@
+/* AppKit points correspond to logical pixels in the Mac webview. */
+.mac-settings {
+  font: 400 13px -apple-system, system-ui, sans-serif;
+  --mac-window: light-dark(#fff, #222223);
+  --mac-sidebar: light-dark(#f2f2f3, #232629);
+  --mac-sheet: light-dark(#f5f5f6, #292a2c);
+  --mac-group: light-dark(#fff, #333436);
+  --mac-button: light-dark(#fff, #383a3c);
+  --mac-hairline: color-mix(in srgb, CanvasText 12%, transparent);
+  --mac-accent: light-dark(#0063cb, #70b6ff);
+  --mac-picker-indicator: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='8' fill='%23808080' fill-opacity='.23'/%3E%3Cpath d='m7.5 8.5 2.5-2.5 2.5 2.5m-5 3 2.5 2.5 2.5-2.5' fill='none' stroke='%23777777' stroke-linecap='round' stroke-width='1.2'/%3E%3C/svg%3E");
+}
+@supports (color: AccentColor) {
+  .mac-settings { --mac-accent: AccentColor }
+}
+.mac-settings main { background: light-dark(#fff, #1e1f20) }
+.mac-settings main > aside {
+  background: var(--mac-sidebar);
+  border-color: color-mix(in srgb, CanvasText 6%, transparent);
+}
+.mac-settings :is(main > aside, #detail) > header {
+  min-height: 48px; padding: 7px 12px; gap: 6px; border-color: transparent;
+}
+.mac-settings #detail > header { padding-inline: 14px }
+.mac-settings #detail > header #title { font-size: 13px; font-weight: 700 }
+.mac-settings #detail > header #title[data-state-label]::after { font-size: 10px; font-weight: 400 }
+.mac-settings #placeholder:not(.mac-inspector) #heading {
+  color: var(--muted); font-size: 17px; font-weight: 700; margin: 0 0 60px;
+}
+.mac-settings #placeholder:not(.mac-inspector) #heading::before {
+  content: ""; display: block; width: min(220px, calc(100vw - 48px)); aspect-ratio: 1;
+  margin: 0 auto 20px;
+  background: url("./marks/peekaboo-plate.svg") center / contain no-repeat;
+}
+.mac-settings #placeholder #description:empty { display: none }
+.mac-settings main > aside .filters { grid-template-columns: auto 1fr; gap: 7px 10px; align-items: center }
+.mac-settings .filters #search {
+  grid-column: 1 / -1; min-height: 28px; padding: 3px 12px; border-radius: 16px;
+  border-color: color-mix(in srgb, CanvasText 5%, transparent);
+  background: light-dark(#e1e1e2, #4a4e52);
+}
+.mac-settings .filters #search::placeholder { color: var(--muted); opacity: 1 }
+.mac-settings .filters label { font-size: 12px }
+.mac-settings :is(main > aside > header, main > aside > footer, #detail > header, #settings-sheet, #project-sheet) button,
+.mac-settings .mac-inspector :is(#attach, #mac-inspector-actions button) {
+  appearance: none; font: inherit; font-size: 13px; line-height: 1.3;
+  min-height: 24px; padding: 2px 9px; border-radius: 6px; color: CanvasText;
+  border: 1px solid var(--mac-hairline); background: var(--mac-button);
+  box-shadow: 0 1px 2px #0001;
+}
+.mac-settings :is(main > aside, #detail) > header button {
+  border-radius: 16px; padding-inline: 11px; min-height: 28px;
+}
+.mac-settings :is(main > aside > header, main > aside > footer, #detail > header, .mac-inspector, #settings-sheet, #project-sheet) button:not(:disabled):hover {
+  background-color: color-mix(in srgb, CanvasText 8%, var(--mac-button));
+}
+.mac-settings :is(main > aside > header, #detail > header, .mac-inspector, #settings-sheet, #project-sheet) button:disabled {
+  color: GrayText; box-shadow: none; background: color-mix(in srgb, CanvasText 4%, var(--mac-window));
+}
+.mac-settings :is(header, footer, .mac-inspector, #settings-sheet, #project-sheet) :is(button, select, input, textarea, summary):focus-visible {
+  outline: 2px solid var(--mac-accent); outline-offset: 1px;
+}
+.mac-settings #sessions, .mac-settings #list-state, .mac-settings .session-folder h3 {
+  font-size: var(--list-font-size);
+  font-family: var(--list-font-family);
+}
+.project-emoji { margin-inline-end: .35em }
+#mac-pair-qr { width: 180px; height: 180px; image-rendering: pixelated }
+#mac-pair-link { font-family: ui-monospace, monospace; overflow-wrap: anywhere }
+.hide-project-emoji .project-emoji { display: none }
+.mac-settings #sessions {
+  padding-inline: 0;
+  padding-block-end: 12px;
+  background: var(--mac-sidebar);
+  --row-accent: #3478f6;
+  /* Like iPhone: no nesting indent. Every chevron is centred in the status
+     icon's column, so icons sit directly under the chevrons. A length, not
+     em, so headers with a smaller font get the same column. */
+  --session-row-inset: 18px;
+  --session-mark-width: calc(var(--list-font-size) * 1.25);
+  --folder-icon-size: var(--session-mark-width);
+}
+.mac-settings #sessions .list-disclosure { gap: 4px }
+.mac-settings #sessions .list-disclosure::before {
+  flex: none; width: 6px; height: 6px;
+  margin-inline: calc((var(--session-mark-width) - 6px) / 2);
+}
+.mac-settings #sessions .session-folder {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+.mac-settings #sessions .session-folder h3 {
+  margin: 0;
+  padding-inline-start: var(--session-row-inset);
+  font-weight: normal;
+}
+.mac-settings #sessions .session-folder .list-disclosure {
+  min-height: calc(1em + 19px);
+}
+@supports (color: AccentColor) {
+  .mac-settings #sessions { --row-accent: AccentColor }
+}
+.mac-settings #sessions > .folder-action-header {
+  min-height: calc(var(--list-font-size) + 19px);
+  padding-inline: 18px 8px;
+}
+.mac-settings #sessions > .folder-action-header h2 { margin: 0 }
+.mac-settings #sessions > .folder-action-header[data-kind=project] {
+  background-color: color-mix(in srgb, CanvasText 10%, transparent);
+  border-start-start-radius: 12px;
+  border-start-end-radius: 12px;
+}
+.mac-settings #sessions > .folder-action-header[data-kind=project]:has([aria-expanded=false]) {
+  border-radius: 12px;
+  border-block: 1px solid transparent;
+  background-clip: padding-box;
+}
+.mac-settings #sessions > .folder-action-header[data-kind=project] h2 {
+  font-size: max(9px, calc(var(--list-font-size) - 2px)); font-weight: 600;
+  text-transform: uppercase; color: light-dark(#626263, #a1a1a3);
+}
+.mac-settings #sessions > .folder-action-header[data-kind=folder] h2 { font: inherit; color: inherit }
+.mac-settings #sessions > .folder-action-header[data-kind=folder] .list-disclosure {
+  min-height: calc(var(--list-font-size) + 19px);
+  gap: 4px;
+}
+.mac-settings #sessions > .folder-action-header[data-kind=folder] .list-disclosure::before {
+  color: var(--muted);
+}
+.mac-settings #sessions .list-disclosure[data-count]::after { content: none }
+.mac-settings #sessions h2 .list-disclosure { text-transform: inherit }
+.mac-settings #sessions .folder-more { opacity: 0 }
+.mac-settings #sessions .folder-action-header:is(:hover, :focus-within) .folder-more { opacity: 1 }
+.mac-settings #sessions .row {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(1em + 19px);
+  padding: 2px 16px 2px var(--session-row-inset);
+  gap: 4px;
+  border-radius: 0;
+}
+.mac-settings #sessions .agent-state { width: var(--session-mark-width); height: var(--session-mark-width) }
+.mac-settings #sessions .row > span[title]:not(.agent-state) { font-size: max(9px, calc(var(--list-font-size) - 3px)) }
+.mac-settings #sessions .row[aria-current=true] { background-color: transparent }
+.mac-settings #sessions .row[aria-current=true]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, var(--row-accent) 15%, transparent);
+}
+.mac-settings #sessions .row[aria-current=true]:focus-within::before {
+  background: color-mix(in srgb, var(--row-accent) 25%, transparent);
+}
+.mac-settings #sessions .row:focus-visible { outline: 2px solid Highlight; outline-offset: -2px }
+#settings-sheet select + label { margin-top: 8px }
+.mac-settings #settings-sheet {
+  border-radius: var(--mac-dialog-radius); color: CanvasText;
+  font: 13px/1.4 -apple-system, system-ui, sans-serif; box-shadow: 0 16px 55px #0004;
+}
+.mac-settings #settings-sheet::backdrop { background: var(--mac-dialog-backdrop) }
+.mac-settings #settings-sheet:focus { outline: none }
+.mac-settings #settings-sheet h2 { margin: 0; font-size: 18px }
+.mac-settings #settings-sheet h3 { font-size: 15px; margin: 8px 0 0 }
+.mac-settings #settings-sheet :is(fieldset, details) {
+  min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--mac-hairline);
+  border-radius: 9px; background: var(--mac-group);
+}
+.mac-settings #settings-sheet legend {
+  float: left; width: 100%; margin: 0 0 6px; padding: 0; font-weight: 600;
+}
+.mac-settings #settings-sheet legend + * { clear: both }
+.mac-settings #settings-sheet p { margin-block: 5px; font-size: 12px }
+.mac-settings #settings-sheet p:empty { display: none }
+.mac-settings #settings-sheet label { color: CanvasText; line-height: 1.55 }
+.mac-settings #settings-sheet :is(select, input:not([type=checkbox]), textarea),
+.mac-settings #detail > header select {
+  color: CanvasText; font: inherit; font-size: 13px; border-radius: 5px;
+  border: 1px solid var(--mac-hairline); padding: 3px 6px; min-height: 24px;
+  background-color: var(--mac-button);
+}
+.mac-settings #settings-sheet {
+  width: min(660px, 94vw); height: min(480px, 85dvh); padding: 0; overflow: hidden;
+  margin: auto; border: 0; background: light-dark(#fff, #292b2b);
+  --mac-button: light-dark(#ededed, #393b3b);
+}
+.mac-settings #settings-sheet form {
+  height: 100%; gap: 0;
+  grid-template-columns: min(160px, 30%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+}
+.mac-settings #settings-categories {
+  padding: 10px; overflow: auto; background: light-dark(#ebecec, #333434);
+}
+.mac-settings #settings-sheet #settings-categories button {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px;
+  border: 0; border-radius: 8px; background: transparent; box-shadow: none; text-align: start;
+}
+.mac-settings #settings-sheet #settings-categories button:is([aria-current=true], :hover) {
+  background: color-mix(in srgb, CanvasText 6%, transparent);
+}
+.mac-settings #settings-categories :is(svg, span) {
+  flex: 0 0 19px; height: 19px; color: var(--muted); text-align: center;
+}
+.mac-settings #settings-categories svg {
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.mac-settings #settings-content { overflow: auto; min-width: 0; padding: var(--mac-dialog-inset); border-left: 1px solid var(--mac-hairline) }
+.mac-settings #settings-content section > fieldset + fieldset,
+.mac-settings #settings-content > :is(#settings-general-pane, #settings-appearance-pane, #settings-terminal-pane) {
+  display: grid; gap: 24px;
+}
+.mac-settings #settings-sheet .settings-section h3 {
+  margin: 0 10px 8px; font-size: 13px; font-weight: 700;
+}
+.mac-settings #settings-sheet .settings-section > fieldset {
+  padding: 0 10px; border: 0; border-radius: 12px; background: var(--mac-compact-group);
+}
+.mac-settings #settings-sheet .settings-caption {
+  margin: 10px 10px 0; color: var(--muted); font-size: 11px; line-height: 1.3;
+}
+.mac-settings #settings-sheet .settings-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px;
+}
+.mac-settings #settings-sheet .settings-row + .settings-row { border-top: 1px solid var(--mac-hairline) }
+.mac-settings #settings-sheet .settings-row > select {
+  appearance: none; width: auto; min-width: 0; max-width: 65%; padding: 2px 24px 2px 4px;
+  border: 0; text-align: end; background: var(--mac-picker-indicator) right center / 19px no-repeat;
+}
+.mac-settings #settings-sheet .settings-value { color: var(--muted); text-align: end; overflow-wrap: anywhere }
+.mac-settings #ghostty-preferences :is(#ghostty-config-paths, .ghostty-diagnostic) {
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+.mac-settings #ghostty-preferences .ghostty-diagnostic { color: light-dark(#984900, #ffad57) }
+.mac-settings #ghostty-config-issue { padding-inline: 10px }
+.mac-settings #settings-sheet .core-connection-row {
+  align-items: stretch; flex-direction: column; gap: 4px; padding-block: 8px;
+}
+.mac-settings #settings-sheet .settings-row-actions { justify-content: flex-start; flex-wrap: wrap; padding-block: 6px }
+.mac-settings #settings-sheet .settings-stepper {
+  display: grid; border-radius: 5px; overflow: hidden; background: var(--mac-button);
+}
+.mac-settings #settings-sheet .settings-stepper button {
+  min-width: 20px; min-height: 12px; padding: 0; border: 0; border-radius: 0;
+  background: transparent; font-size: 13px; line-height: 12px;
+}
+.mac-settings #settings-sheet .settings-stepper button + button { border-top: 1px solid var(--mac-hairline) }
+.mac-settings #settings-sheet .settings-stepper button:focus-visible { outline-offset: -2px }
+.mac-settings #settings-sheet .settings-segments {
+  display: inline-flex; border-radius: 6px; overflow: hidden; background: var(--mac-button);
+}
+.mac-settings #settings-sheet .settings-segments label { position: relative; margin: 0 }
+.mac-settings #settings-sheet .settings-segments span {
+  display: block; min-width: 54px; padding: 2px 8px; border-radius: 5px; text-align: center;
+}
+.mac-settings #settings-sheet .settings-segments :checked + span {
+  background: color-mix(in srgb, CanvasText 16%, transparent);
+}
+.mac-settings #settings-sheet .settings-segments :focus-visible + span { outline: 1px solid var(--muted); outline-offset: -1px }
+.mac-settings #settings-sheet :is(.settings-segments input, .settings-accessible) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.mac-settings #settings-projects-pane, .mac-settings #project-settings { height: 100% }
+.mac-settings #settings-sheet #project-settings:not([hidden]) {
+  position: relative; display: flex; flex-direction: column; padding: 0; border: 0; background: none;
+}
+.mac-settings #settings-sheet #settings-project {
+  flex: 1; min-height: 80px; padding: 10px; background: light-dark(#fff, #242525); overflow-y: auto;
+}
+.mac-settings #settings-sheet #settings-project label {
+  position: relative; display: grid; grid-template-columns: 20px minmax(0,1fr);
+  align-items: center; gap: 8px; padding: 4px 6px; min-height: 39px; border-radius: 5px;
+  font-size: 13px; line-height: 16px; color: CanvasText; cursor: default;
+}
+.mac-settings #settings-project label + label::before {
+  content: ""; position: absolute; top: 0; inset-inline: 16px 0; border-top: 1px solid var(--mac-hairline);
+}
+.mac-settings #settings-project input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.mac-settings #settings-project label:has(:checked) { background: color-mix(in srgb, var(--mac-accent) 24%, transparent) }
+.mac-settings #settings-project label:has(:focus-visible) { outline: 2px solid var(--mac-accent); outline-offset: -2px }
+.mac-settings #settings-project small { font-size: 10px; color: var(--muted) }
+.mac-settings #settings-project .project-path { display: block; min-height: 13px; line-height: 13px; overflow-wrap: anywhere }
+.mac-settings #project-settings .buttons { flex-wrap: wrap; justify-content: flex-start }
+.mac-settings #settings-sheet #project-settings button { padding-inline: 12px; border: 0; box-shadow: none }
+.mac-settings #project-add { min-width: 70px }
+.mac-settings #project-edit { min-width: 48px }
+.mac-settings #project-remove { min-width: 73px }
+.mac-settings #project-up { margin-inline-start: auto }
+.mac-settings #settings-sheet #project-settings p { color: var(--muted); margin: 0; padding-inline: 8px; font-size: 10px; line-height: 13px }
+.mac-settings #project-settings .empty-projects { position: absolute; inset: 40% 12px auto; text-align: center }
+.mac-settings #project-settings:has(#settings-project input) .empty-projects { display: none }
+.mac-settings #settings-sheet form > .buttons:last-child {
+  grid-column: 1 / -1; margin: 0; padding: 12px; border-top: 1px solid var(--mac-hairline);
+}
+.mac-settings #settings-sheet form > .buttons:last-child button {
+  min-width: 56px; background: var(--mac-button); border: 0; box-shadow: none;
+}
+.mac-settings #settings-sheet :is(#core-session-settings, #hidden-agents),
+.mac-settings #model-visibility {
+  min-width: 0; padding: 0; margin: 0; border: 0; background: none;
+}
+.mac-settings #hidden-agents summary { cursor: pointer; padding-block: 5px }
+.mac-settings #agent-visibility { padding-inline-start: 16px }
+.mac-settings :is(#core-session-settings label, #hidden-models-row, #model-visibility label, label:has(#autofocus-new)) {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 30px; border-bottom: 1px solid var(--mac-hairline);
+}
+.mac-settings :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input[type=checkbox] {
+  appearance: none; order: 1; flex: none; width: 26px; height: 16px; margin: 0;
+  border-radius: 12px; background: color-mix(in srgb, CanvasText 28%, Canvas);
+}
+.mac-settings :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input[type=checkbox]::before {
+  content: ""; display: block; margin: 2px; width: 12px; height: 12px;
+  border-radius: 50%; background: white; box-shadow: 0 1px 2px #0003;
+}
+.mac-settings :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input:checked { background: var(--mac-accent) }
+.mac-settings :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input:checked::before { transform: translateX(10px) }
+.mac-settings #settings-appearance-pane .settings-row input[type=checkbox] { width: 35px }
+.mac-settings #settings-appearance-pane .settings-row input[type=checkbox]::before { width: 19px; border-radius: 12px }
+.mac-settings #settings-appearance-pane .settings-row input:checked::before { transform: translateX(12px) }
+.mac-settings #hidden-model-count { margin-inline-start: auto; color: var(--muted) }
+.mac-settings #hidden-models-sheet { width: 460px }
+.mac-settings #model-visibility { max-height: min(520px, 65dvh); overflow: auto }
+.mac-settings #model-visibility fieldset { min-width: 0; margin: 0 0 8px; border: 1px solid var(--mac-hairline); background: var(--mac-group); border-radius: 8px }
+.mac-settings #model-visibility legend { font-weight: 600 }
+.mac-settings #model-visibility label { color: CanvasText; overflow-wrap: anywhere }
+.mac-settings #model-visibility label:last-of-type { border: 0 }
+.mac-settings :is(#model-visibility, #hidden-agents) p { color: var(--muted); font-size: 12px }
+.mac-settings #model-settings-status:empty { display: none }
+.mac-settings #hidden-models-sheet form { display: flex; justify-content: flex-end; margin-top: var(--mac-dialog-gap) }
+.sidebar-divider { display: none }
+@media (min-width: 651px) {
+  /* Swift's split view asks for a 300pt ideal and a 240pt minimum.
+     Below its 900pt default window, yield space to the detail column. */
+  .mac-settings main {
+    --sidebar-width: clamp(240px, 33.333333%, 300px);
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
+  .mac-settings.sidebar-right main { grid-template-columns: minmax(0, 1fr) var(--sidebar-width) }
+  .mac-settings main > aside { position: relative }
+  .sidebar-divider {
+    display: block; position: absolute; z-index: 1; inset-block: 0; right: 0; width: 6px;
+    cursor: col-resize; touch-action: none; user-select: none;
+  }
+  .sidebar-right .sidebar-divider { left: 0; right: auto }
+  .sidebar-divider:is(:focus-visible, :hover) { background: color-mix(in srgb, Highlight 45%, transparent) }
+  .sidebar-right main > aside {
+    grid-column: 2; grid-row: 1;
+    border-right: 0; border-left: 1px solid var(--edge);
+  }
+  .sidebar-right #detail { grid-column: 1; grid-row: 1 }
+}
+/* Inside a folder, one column in: icons sit under the folder's name. */
+.mac-settings #sessions .row.in-folder,
+.mac-settings #sessions .session-folder.in-folder h3 {
+  padding-inline-start: calc(var(--session-row-inset) + var(--session-mark-width) + 4px);
+}

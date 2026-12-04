@@ -1,0 +1,13 @@
+#prompt-attach {
+  width: 32px; min-height: 26px; padding: 3px;
+  color: inherit; background: transparent; border: 0; border-radius: 12px;
+}
+#create-form #prompt-attach svg {
+  display: block; width: 18px; height: 18px; margin: auto; fill: none;
+  stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
+}
+.phone-create #prompt-attach { width: 44px; min-height: 44px }
+.mac-settings #create-form .prompt-pickers {
+  display: flex; align-items: center; min-height: 41px;
+  border-top: 1px solid var(--mac-hairline);
+}

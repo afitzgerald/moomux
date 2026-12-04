@@ -1,0 +1,24 @@
+{
+  "build": {
+    "features": [
+      "ghostty-trial"
+    ],
+    "beforeBuildCommand": "swift build --package-path native/ghostty --configuration release --product MoomuxGhostty && MOOMUX_BUNDLE_GHOSTTY=1 npm run build",
+    "beforeDevCommand": "swift build --package-path native/ghostty --configuration release --product MoomuxGhostty && swift build --package-path native/ghostty --product MoomuxGhostty && MOOMUX_BUNDLE_GHOSTTY=1 npm run build"
+  },
+  "bundle": {
+    "icon": [
+      "icons/icon.icns"
+    ],
+    "resources": {
+      "../native/ghostty/.build/release/GhosttyKit_GhosttyTerminal.bundle/": "GhosttyKit_GhosttyTerminal.bundle/",
+      "icons/moomux-menubar.svg": "MenuBarIcon.svg",
+      "../native/ghostty/themes/": "ghostty-themes/"
+    },
+    "macOS": {
+      "frameworks": [
+        "../native/ghostty/.build/release/libMoomuxGhostty.dylib"
+      ]
+    }
+  }
+}

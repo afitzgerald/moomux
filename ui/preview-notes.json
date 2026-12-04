@@ -1,0 +1,13 @@
+[
+  {
+    "version": "0.7.0",
+    "sections": [
+      {
+        "title": "Sessions",
+        "items": [
+          "Select a live session to open its terminal. Select a parked session to inspect it without starting it."
+        ]
+      }
+    ]
+  }
+]

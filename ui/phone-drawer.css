@@ -1,0 +1,60 @@
+/* iOS-style drawer (phone-drawer.js): bottom sheet, large rounded top, grab handle. */
+.ios dialog.phone-drawer {
+  overscroll-behavior: contain; overflow-x: hidden;
+  transition: translate .22s ease-out;
+}
+/* Sheets that were centered cards become bottom drawers. */
+.ios :is(#chooser, #about-sheet, #notice-history, #select-sheet).phone-drawer {
+  inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 42rem;
+  max-height: calc(100dvh - env(safe-area-inset-top) - 12px); overflow-y: auto;
+  padding: 0 20px max(20px, env(safe-area-inset-bottom));
+  border: 0; box-shadow: none; background: var(--phone-grouped); color: CanvasText;
+}
+.ios :is(#chooser, #about-sheet, #notice-history, #select-sheet, #phone-notes, #phone-usage-sheet, #phone-usage-settings).phone-drawer {
+  border-radius: 38px 38px 0 0;
+}
+.ios :is(#phone-settings).phone-drawer { border-top-left-radius: 38px; border-top-right-radius: 38px }
+.ios :is(#about-sheet, #notice-history, #select-sheet).phone-drawer::backdrop { background: rgb(0 0 0 / 32%) }
+/* The handle sits on an opaque strip pinned to the drawer's top, so content
+   scrolled up slides under it instead of showing above the sheet's header.
+   The side shadows cover the sheet's horizontal padding. */
+.ios .drawer-grabber {
+  position: sticky; top: 0; z-index: 3; display: block; height: 20px; flex: none;
+  background: var(--phone-grouped); pointer-events: none;
+  box-shadow: -40px 0 var(--phone-grouped), 40px 0 var(--phone-grouped);
+}
+.ios .drawer-grabber::after {
+  content: ""; position: absolute; top: 7px; left: 50%; translate: -50% 0;
+  width: 36px; height: 5px; border-radius: 3px; background: light-dark(#c7c7cc, #5a5a5e);
+}
+.ios :is(#phone-notes, #phone-usage-sheet, #phone-usage-settings, #phone-settings).phone-drawer { padding-top: 0 }
+/* Pinned sheet headers stick just below the handle strip. */
+.ios :is(#phone-notes, #phone-usage-sheet, #phone-usage-settings).phone-drawer header { top: 20px }
+/* These sheets drew their own smaller handle; the drawer handle replaces it. */
+.ios :is(#chooser, #manage-sheet).phone-drawer::before { content: none }
+.ios #manage-sheet.phone-drawer { border-radius: 38px 38px 0 0; padding-top: 0 }
+/* Redundant with drag-down and the backdrop on touch (phone-drawer.js marks these).
+   The full-screen Changes sheet has its header back chevron instead. */
+html.ios.touch-input :is(.phone-drawer .drawer-close, #diff-sheet .diff-actions > [data-close]) {
+  /* Pinned to the corner: laid out past the right edge it widened the sheet, and
+     WebKit scrolled the sheet sideways to reveal it when it took focus. */
+  position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+/* Controls that draw their own focus outline: none after a touch either. */
+html.ios.touch-input :is(.agent-model-picker, .prompt-pickers label, #phone-list-options label):focus-within { outline: none }
+/* Android's picker sheet (android-select-sheet.js): grouped rows, a check on the current choice. */
+.ios #select-sheet { font: 1.0625rem -apple-system, system-ui, sans-serif; font: -apple-system-body }
+.ios #select-sheet h2 { margin: 4px 0 14px; text-align: center; font-size: 1em; font-weight: 600 }
+.ios #select-sheet h3 { margin: 18px 16px 6px; color: var(--muted); font-size: .85em; font-weight: 600 }
+.ios #select-sheet .select-sheet-rows { border-radius: 26px; overflow: hidden; background: var(--phone-cell) }
+.ios #select-sheet .select-sheet-rows button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px;
+  padding: 8px 18px; border: 0; background: none; color: CanvasText; font: inherit; text-align: start;
+}
+.ios #select-sheet .select-sheet-rows button + button { box-shadow: inset 0 1px var(--edge) }
+.ios #select-sheet .select-sheet-rows button[aria-pressed=true]::after {
+  content: ""; width: 7px; height: 13px; margin-inline-end: 4px; flex: none;
+  border: solid var(--phone-tint); border-width: 0 2.5px 2.5px 0; rotate: 45deg; translate: 0 -2px;
+}
+.ios #select-sheet .select-sheet-rows button:disabled { color: var(--muted) }

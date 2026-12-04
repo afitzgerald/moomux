@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- App Store distribution requires the sandbox, and TestFlight is App Store distribution.
+	     Only tools/release.sh's Mac TestFlight build signs with this file. A local build
+	     and the Homebrew ZIP are unsandboxed. The sandboxed build gets its own container,
+	     so it starts with no saved computers or preferences, and it cannot reach the core's
+	     Unix socket or start tmux. docs/releasing.md lists what it can and cannot do. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- TCP to a core (on this Mac or another). -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>

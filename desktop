@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Local desktop release entry point. With no arguments, build without publishing.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+usage() {
+    cat <<'HELP'
+Usage: ./desktop [build | publish | publish-windows | publish-ubuntu | publish-android | clean]
+
+  build            Build all packages locally and export the TestFlight builds (default).
+  publish          Publish the next version: Mac, Homebrew, Windows, Ubuntu, Android and TestFlight.
+  publish-windows  Publish the two Windows installers for the current Homebrew version.
+  publish-ubuntu   Publish the two Ubuntu packages for the current Homebrew version.
+  publish-android  Publish the Android APK for the current Homebrew version.
+  clean            Delete build output. Keep screenshots, the APK and packages from the last 7 days.
+
+SKIP_INSTALLERS=1, SKIP_ANDROID=1 or SKIP_TESTFLIGHT=1 leaves that part out of build and publish.
+HELP
+}
+
+# Everything here rebuilds. Screenshots under .build stay, as do .build/apk and
+# the package folders from the last 7 days.
+clean() {
+    rm -rf target src-tauri/target src-tauri/gen/apple/build src-tauri/gen/android/app/build
+    if [[ -d .build ]]; then
+        find .build \( -path .build/apk -o -path .build/packages \) -prune -o \
+            \( -type f -o -type l \) ! -name '*.png' -exec rm -f {} +
+        find .build/packages -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+        find .build -mindepth 1 -depth -type d -empty -delete
+    fi
+    git worktree prune
+    df -h . | tail -1
+}
+
+[[ $# -le 1 ]] || { usage >&2; exit 2; }
+platform=desktop
+case ${1:-build} in
+    build) export RELEASE=0 ;;
+    publish) export RELEASE=1 ;;
+    publish-windows|publish-ubuntu|publish-android) export RELEASE=1; platform=${1#publish-} ;;
+    clean) clean; exit ;;
+    -h|--help|help) usage; exit ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+if [[ $platform = desktop && -z ${MAC_SIGN_IDENTITY:-} ]]; then
+    identities=$(security find-identity -v -p codesigning |
+        sed -nE 's/^ *[0-9]+\) ([[:xdigit:]]+) "Developer ID Application: .*"$/\1/p')
+    if [[ -z $identities || $identities = *$'\n'* ]]; then
+        echo 'Set MAC_SIGN_IDENTITY to the Developer ID Application identity to use.' >&2
+        exit 1
+    fi
+    export MAC_SIGN_IDENTITY="$identities"
+fi
+
+started_colima=false
+release_checkout=
+cleanup() {
+    if [[ -n $release_checkout ]]; then
+        git worktree remove --force "$release_checkout"
+    fi
+    if [[ $started_colima = true ]]; then
+        colima stop
+    fi
+}
+trap cleanup EXIT
+
+# Only the Ubuntu packages build in Docker.
+if [[ ( $platform = desktop && ${SKIP_INSTALLERS:-0} != 1 ) || $platform = ubuntu ]] && ! docker info >/dev/null 2>&1; then
+    context=$(docker context show)
+    if [[ -n ${DOCKER_HOST:-} || ( $context != default && $context != colima ) ]] || ! command -v colima >/dev/null; then
+        echo "Start Docker for context $context, then rerun ./desktop." >&2
+        exit 1
+    fi
+    export DOCKER_CONTEXT=colima
+    if ! docker info >/dev/null 2>&1; then
+        colima start --activate=false
+        started_colima=true
+    fi
+fi
+if [[ $RELEASE = 1 ]]; then
+    git fetch -q origin main
+    mkdir -p .build
+    checkout=$(mktemp -d "$PWD/.build/release.XXXXXX")
+    git worktree add -q --detach "$checkout" FETCH_HEAD
+    release_checkout=$checkout
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+    # The checkout's own scripts, so a publish from an older branch still releases the way
+    # origin/main does. Packages land in this tree's .build/packages, which outlives the checkout.
+    PACKAGES_DIR="$PWD/.build/packages" "$release_checkout/tools/release.sh" "$platform" "$release_checkout"
+else
+    tools/release.sh "$platform"
+fi

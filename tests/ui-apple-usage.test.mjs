@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { before, after, test } from "node:test";
+import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+
+const frame = JSON.parse(readFileSync(new URL("./fixtures/apple-usage.json", import.meta.url)));
+let browser;
+before(async () => { browser = await launchBrowser(); });
+after(async () => { await browser?.close(); });
+
+for (const mac of [true, false]) {
+  test(`${mac ? "Mac" : "iPhone"} renders synthetic Watch quota, resets and stale detail`, async t => {
+    const page = await browser.newPage({ userAgent: mac ? "Macintosh" : "iPhone",
+      viewport: { width: mac ? 1000 : 393, height: 850 } });
+    t.after(() => page.close());
+    await page.clock.install({ time: new Date("2026-09-30T19:24:00Z") });
+    await page.addInitScript(({ mac, frame }) => {
+      window.moomuxDesktop = mac;
+      localStorage.setItem("host", "fixture.example");
+      window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+        if (cmd === "take_pairing_links") return [];
+        if (cmd === "watch") {
+          window.publish = metadata => args.snapshots.onmessage({ sessions: frame.sessions, views: frame.views, ...metadata });
+          window.publish(frame);
+          return new Promise(() => {});
+        }
+        if (cmd === "session_action" && args.action.method === "Config") return { cfg: { projects: { Demo: {} } } };
+      } } };
+    }, { mac, frame });
+    await gotoStoredApp(page);
+    const summary = page.locator("#agent-usage summary"), detail = page.locator("#usage-detail");
+    const publish = data => page.evaluate(data => window.publish(data), data);
+    if (mac) {
+      assert.equal(await page.locator("#detail > header #agent-usage").count(), 1);
+      const usage = await summary.boundingBox();
+      const toolbar = await page.locator("#detail > header").boundingBox();
+      assert.ok(usage.y >= toolbar.y && usage.y + usage.height <= toolbar.y + toolbar.height);
+      const quota = summary.locator(".quota-window").first();
+      assert.deepEqual(await quota.evaluate(el => ({
+        label: el.querySelector(".quota-label").textContent,
+        value: el.querySelector(".quota-value").textContent,
+        trackHeight: getComputedStyle(el, "::after").height,
+        trackRadius: getComputedStyle(el, "::after").borderRadius,
+      })), { label: "5h", value: "82%", trackHeight: "3px", trackRadius: "999px" });
+      if (process.env.MAC_USAGE_CAPTURE) {
+        await page.emulateMedia({ colorScheme: "dark" });
+        const windowAt = (index, percent) => ({ ...frame.usage.windows[index], percent, level: "ok" });
+        await publish({ usage: { status: "ok", windows: [windowAt(0, 2), windowAt(1, 17)] },
+          codex_usage: { status: "ok", windows: [windowAt(1, 59)] } });
+        await page.screenshot({ path: process.env.MAC_USAGE_CAPTURE });
+        await publish(frame);
+      }
+    }
+    await summary.click();
+    if (mac) {
+      await page.locator("#usage-detail:popover-open").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("#agent-usage:not([open])").waitFor();
+      await summary.click();
+      await page.locator("#usage-detail:popover-open").waitFor();
+      assert.deepEqual(await detail.locator("p").allTextContents(), ["5h 82% · resets in 2h 26m",
+        "Week 53% · resets in 1d 18h", "Fable 0%", "Local tokens (30 days): input 1,234, output 56, cache read 78, cache write 90"]);
+      await publish({ ...frame, usage: { ...frame.usage,
+        limit_resets: { available_count: 2, redeemable_count: 1,
+          grants: [{ name: "Disposable quota reset", count: 2, is_redeemable: true }] } },
+      codex_usage: { ...frame.codex_usage, status: "ok", windows: [frame.usage.windows[1]] } });
+      assert.match(await detail.innerText(), /Banked resets · 2 resets \(1 ready\)/);
+      assert.match(await detail.innerText(), /Disposable quota reset × 2 · ready/);
+      await publish(frame);
+    } else {
+      assert.deepEqual(await detail.locator(".quota-scoped .quota-row span").allTextContents(), ["Fable", "0% used"]);
+      const tokens = detail.getByRole("button", { name: "Codex" });
+      assert.equal(await tokens.getAttribute("aria-expanded"), "false");
+      await tokens.click();
+      assert.match(await detail.innerText(), /Local tokens \(30 days\)/);
+    }
+    assert.equal(await summary.locator(".quota-warn").innerText(), "5h 82%");
+    assert.ok(!(await summary.innerText()).includes("Fable"));
+    await page.clock.fastForward("02:26:00");
+    if (mac) assert.equal(await detail.locator("p").first().innerText(), "5h 82%, Fable 0%");
+    else assert.equal(await summary.locator(".quota-ok").innerText(), "53%");
+    assert.equal(await summary.locator(".quota-warn").count(), 0);
+    const windows = structuredClone(frame.usage.windows);
+    windows[2] = { ...windows[2], level: "critical", percent: 96, resets_at: windows[1].resets_at };
+    await publish({ usage: { status: "ok", windows } });
+    if (mac) {
+      assert.equal(await summary.locator(".quota-critical").innerText(), "Fable 96%");
+      assert.match(await detail.innerText(), /Week 53%, Fable 96% · resets in/);
+    } else {
+      assert.equal(await summary.locator(".quota-warn").innerText(), "!");
+      assert.equal(await detail.locator(".quota-block small").count(), 1);
+      const scoped = { ...windows[2], resets_at: "2026-10-03T13:59:59Z" };
+      await publish({ usage: { status: "ok", windows: [windows[0], scoped, windows[1]] } });
+      assert.match(await detail.locator(".quota-scoped small").innerText(), /Resets in 2d/);
+    }
+    await publish({ usage: { status: "stale", windows } });
+    assert.match(await detail.innerText(), /numbers are old/);
+    assert.equal(await summary.locator(".quota-critical,.quota-warn").count(), 0);
+    if (mac) assert.match(await summary.innerText(), /Last known/);
+    else assert.equal(await summary.locator("[title='Last known']").count(), 1);
+    if (process.env.APPLE_USAGE_CAPTURE_DIR) {
+      await page.screenshot({ path: `${process.env.APPLE_USAGE_CAPTURE_DIR}/${mac ? "mac" : "iphone"}.png` });
+    }
+    await publish({ usage: { status: "failed", windows } });
+    assert.match(await detail.innerText(), /Last update failed/);
+    await publish({ usage: { status: "future-status", windows } });
+    assert.match(await detail.innerText(), /numbers are old/);
+    await publish({ usage: { status: "signed_out" } });
+    assert.match(await detail.innerText(), /Claude is signed out — run claude login/);
+    await publish({ usage: { windows: "bad" }, codex_usage: { status: "signed_out" } });
+    assert.deepEqual(await detail.locator("p").allTextContents(), ["Codex is signed out — run codex login"]);
+    await publish({ usage: { status: "failed", windows: [] } });
+    assert.ok(await summary.isHidden());
+    await publish({});
+    assert.ok(await summary.isHidden());
+    assert.ok(await page.getByRole("button", { name: "Usage fixture: parked" }).isVisible());
+    if (mac) {
+      await page.locator("#mac-workspace-options").click();
+      await page.locator("#settings").click();
+      await page.getByRole("button", { name: "General", exact: true }).click();
+      const advice = page.locator("#usage-advice");
+      assert.match(await advice.innerText(), /Not showing/);
+      for (const [reason, text, command] of [
+        ["not_installed", "Not set up.", "brew install"], ["unsupported", "Update both.", "brew upgrade"],
+        ["unreadable", "can't be read", ""], ["no_claude", "give it five minutes", ""],
+      ]) {
+        await publish({ usage_setup: reason });
+        assert.ok((await advice.innerText()).includes(text));
+        assert.equal(await page.locator("#usage-command").isVisible(), !!command);
+        if (command) assert.ok((await page.locator("#usage-command").innerText()).startsWith(command));
+      }
+      await publish(frame);
+      assert.equal(await advice.innerText(), "Showing in the toolbar.");
+      await page.getByLabel("Quota display").selectOption("free");
+      await page.getByRole("button", { name: "Done", exact: true }).click();
+    } else {
+      const inventory = { available_count: 2, redeemable_count: 1, cooldown_until: "2026-10-01T12:00:00Z",
+        grants: [{ name: "Bonus", count: 2, windows: ["five_hour", "seven_day"], is_redeemable: false }] };
+      await publish({ usage: { status: "ok", limit_resets: inventory }, codex_usage: { status: "ok", windows: [windows[1]] } });
+      assert.match(await summary.innerText(), /2 resets \(1 ready\)/);
+      assert.match(await summary.innerText(), /53%/);
+      await summary.click();
+      assert.match(await detail.innerText(), /Bonus × 2 · unavailable · 5-hour, Weekly/);
+      assert.match(await detail.innerText(), /Cooldown until/);
+      await publish({ usage: { status: "failed", limit_resets: inventory } });
+      assert.doesNotMatch(await summary.innerText(), /2 resets/);
+      assert.match(await detail.innerText(), /Banked resets · 2 resets/);
+      await publish({ usage: { status: "ok", windows: [windows[0], windows[2]],
+        limit_resets: { available_count: 2, grants: "bad" } } });
+      assert.equal(await detail.locator(".quota-scoped").count(), 0);
+      assert.match(await detail.innerText(), /Fable/);
+      assert.doesNotMatch(await detail.innerText(), /Banked resets/);
+      await publish({ usage: { status: "idle", limit_resets: inventory } });
+      assert.ok(await summary.isHidden());
+      await publish({ usage_setup: "not_installed" });
+      assert.ok(await summary.isHidden());
+      await page.getByRole("button", { name: "List options" }).click();
+      await page.getByRole("button", { name: "Settings…", exact: true }).click();
+      await page.getByRole("button", { name: /^Usage Settings/ }).click();
+      const settings = page.getByRole("dialog", { name: "Usage Settings" });
+      assert.match(await settings.innerText(), /Not set up/);
+      await settings.getByLabel("Show free quota").check();
+      if (process.env.PHONE_USAGE_EVIDENCE) await page.screenshot({ path: `${process.env.PHONE_USAGE_EVIDENCE}/settings.png` });
+      await settings.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Done" }).click();
+      await publish(frame);
+      await summary.click();
+      assert.ok(await page.locator("#phone-free-quota").isChecked());
+      await page.locator("#open-usage-settings").click();
+      assert.match(await settings.innerText(), /Showing in the toolbar/);
+      await page.evaluate(() => window.publish({ err: "offline", sessions: [] }));
+      assert.match(await settings.innerText(), /Connect to fixture.example/);
+      await settings.getByRole("button", { name: "Done" }).click();
+    }
+    assert.match(await summary.innerText(), mac ? /5h 18%/ : /47%/);
+    await page.reload();
+    assert.match(await summary.innerText(), mac ? /5h 18%/ : /47%|5h 18%/);
+  });
+}

@@ -1,0 +1,7 @@
+{
+  "identifier": "mac-titlebar",
+  "description": "Drag or zoom the main Mac window from its workspace toolbar.",
+  "platforms": ["macOS"],
+  "windows": ["main"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

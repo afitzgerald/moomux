@@ -1,0 +1,11 @@
+[workspace]
+members = ["crates/moomux-client", "src-tauri"]
+resolver = "2"
+
+# Upstream PR tauri-apps/tao#1376, before its GTK 0.19 rebase.
+# Remove when the WebDriver plugin supports the GTK version in Tauri 2.13.
+[patch.crates-io]
+tao = { git = "https://github.com/tauri-apps/tao", rev = "09ca3b1d98576e5ffa4e8d9b290c626de0e513af" }
+
+[profile.dev.package."*"]
+debug = "line-tables-only"

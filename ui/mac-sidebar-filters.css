@@ -1,0 +1,61 @@
+/* Keep the first project directly below search, as in the Swift sidebar. */
+.mac-settings main > aside > .filters {
+  display: flex;
+  gap: 3px;
+  padding: 12px 10px 10px;
+}
+.mac-settings main > aside > .filters #search {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 26px 8px;
+  font-size: 13px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23868686' stroke-width='1.6'%3E%3Ccircle cx='6.7' cy='6.7' r='4.6'/%3E%3Cpath d='m10 10 4 4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 8px center;
+  background-size: 14px;
+}
+.mac-settings main > aside > .filters label {
+  font-size: 0; /* Keep the label as the checkbox's accessible name. */
+}
+.mac-settings :is(.filters, .mac-toolbar-actions) input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mac-settings :is(.filters, .mac-toolbar-actions) input[type="checkbox"]::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  forced-color-adjust: none;
+  background: currentColor;
+  mask: var(--filter-icon) center / contain no-repeat;
+}
+.mac-settings #archived {
+  --filter-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M2 3h16v4H2zM4 7v10h12V7M8 10h4'/%3E%3C/svg%3E");
+}
+.mac-settings #folder-first {
+  --filter-icon: url("./marks/folder.svg");
+}
+.mac-settings .filters input[type="checkbox"]:enabled:hover {
+  background-color: var(--mac-hairline);
+}
+.mac-settings .filters input[type="checkbox"]:checked {
+  color: var(--mac-accent);
+  background-color: color-mix(in srgb, var(--mac-accent) 16%, transparent);
+}
+.mac-settings :is(.filters, .mac-toolbar-actions) input[type="checkbox"]:disabled {
+  opacity: .45;
+  cursor: default;
+}
+.mac-settings .filters input:focus-visible {
+  outline: 2px solid var(--mac-accent);
+  outline-offset: 1px;
+}

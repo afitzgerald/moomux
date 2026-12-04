@@ -1,0 +1,432 @@
+"""Exercise the actual WKWebView, Rust client, and disposable echo pane."""
+import base64
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import ExitStack
+from urllib.request import Request, urlopen
+
+
+def wait(description, check):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        try:
+            if value := check():
+                return value
+        except OSError:
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f"Timed out: {description}")
+
+
+def manage_sessions(js, trace):
+    old = "Restore connection after sleep"
+    name = "Renamed parked session"
+
+    def row(label):
+        return f"[...document.querySelectorAll('#sessions .row')].find(r => r.textContent === {json.dumps(label)})"
+
+    def open_manage(label):
+        js(f"{row(label)}.click(); document.querySelector('#manage').click()")
+        assert js("return document.querySelector('#manage-sheet').open && document.querySelector('#manage-title').textContent") == label
+
+    def twice(selector):
+        js(f"const button = document.querySelector('{selector}'); button.click(); button.click()")
+        wait("management action completed", lambda: js("return !document.querySelector('#manage-sheet').open"))
+
+    assert "watch:open" in trace.read_text()
+    open_manage(old)
+    js("document.querySelector('#edit-session').click()")
+    wait("edit loaded", lambda: js("return !document.querySelector('#save-session-edit').disabled"))
+    js(f"document.querySelector('#apple-session-fields [name=name]').value = {json.dumps(name)}")
+    twice("#save-session-edit")
+    wait("renamed Watch row", lambda: js(f"return !!{row(name)} && !{row(old)}"))
+    open_manage(name)
+    assert js("return document.querySelector('#pin').textContent") == "Pin"
+    twice("#pin")
+
+    # The list has no pin badge. Reopen Manage from the row to read its
+    # latest Watch state; the mutation response does not update this label.
+    def pinned():
+        open_manage(name)
+        if js("return document.querySelector('#pin').textContent") == "Unpin":
+            return True
+        js("document.querySelector('#manage-sheet [data-close]').click()")
+        return False
+
+    wait("pinned Watch selection", pinned)
+    assert js("return document.querySelector('#archive').textContent") == "Archive"
+    twice("#archive")
+    wait("archived row hidden", lambda: js(f"return !{row(name)} && document.querySelectorAll('#sessions .row').length === 3"))
+    js("document.querySelector('#archived').click()")
+    open_manage(name)
+    assert js("return document.querySelector('#archive').textContent") == "Unarchive"
+    twice("#archive")
+    js("document.querySelector('#archived').click()")
+    wait("restored Watch row", lambda: js(f"return !!{row(name)} && document.querySelectorAll('#sessions .row').length === 4"))
+    open_manage(name)
+    assert js("return [document.querySelector('#pin').textContent, document.querySelector('#archive').textContent]") == ["Unpin", "Archive"]
+
+    requests = [json.loads(line[4:]) for line in trace.read_text().splitlines() if line.startswith("rpc:")]
+    mutations = [(req["method"], req["args"]) for req in requests if req["method"] not in ("Watch", "Config", "Sessions")]
+    assert mutations == [
+        ("RenameSession", {"id": "2", "name": name}),
+        ("SetSessionPinned", {"id": "2", "on": True}),
+        ("SetSessionArchived", {"id": "2", "on": True}),
+        ("SetSessionArchived", {"id": "2", "on": False}),
+    ], mutations
+    print(f"PASS Mac Manage: renamed, pinned, archived and restored Watch row; double clicks sent exactly {mutations}")
+
+
+def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=None):
+    def command(method, path, payload=None):
+        data = None if payload is None else json.dumps(payload).encode()
+        request = Request(f"http://127.0.0.1:{port}{path}", data,
+                          {"Content-Type": "application/json"}, method=method)
+        with urlopen(request, timeout=8) as reply:
+            return json.load(reply)["value"]
+
+    wait("driver startup", lambda: command("GET", "/status")["ready"])
+    session = command("POST", "/session", {"capabilities": {"alwaysMatch": {
+        "wdio:tauriServiceOptions": {"windowLabel": "main"}}}})
+    prefix = "/session/" + session["sessionId"]
+
+    def js(script):
+        return command("POST", prefix + "/execute/sync", {"script": script, "args": []})
+
+    def manual_on_legacy():
+        wait("legacy core requires explicit Attach", lambda: js(
+            "return !document.querySelector('#placeholder').hidden && document.querySelector('#pane-error').textContent.includes('Choose Attach terminal')"))
+        js("document.querySelector('#attach').click()")
+
+    retention = "--retention" in sys.argv
+    expected = 2 if retention else 1 if real else 4
+    wait("initial watch snapshot", lambda: js(f"return document.querySelectorAll('.row').length === {expected}"))
+    if "--manage" in sys.argv:
+        manage_sessions(js, trace)
+        Path(".build/mac-manage/restored.png").write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
+        Path(".build/mac-manage/rpc.log").write_bytes(trace.read_bytes())
+        return
+    if reconnect is not None:
+        from tmux_fixture import tmux
+        def sessions():
+            return tmux(server, "list-sessions", "-F", "#{session_name}", capture_output=True, text=True).stdout.splitlines()
+        def clients():
+            return tmux(server, "list-clients", "-F", "#{client_pid}", capture_output=True, text=True).stdout.splitlines()
+        js("document.querySelector('.row').click()")
+        manual_on_legacy()
+        wait("streamed pane rendered", lambda: js("return document.querySelector('#terminal').textContent.includes('Disposable echo pane')"))
+        original = clients()
+        assert len(original) == 1 and reconnect.methods.count("Attach") == 1
+        assert "trial:echo" in reconnect.captures[-1]["result"]["screens"]
+        assert "trial" in sessions()
+        start = time.monotonic()
+        reconnect.interrupt()
+        # Use the normal park command while the app still has a stale live
+        # Watch snapshot, not a direct kill or a synthetic Capture response.
+        js("""document.querySelector('#manage').click();
+            const park = document.querySelector('#park');
+            if (park.textContent !== 'Kill tmux') throw Error('Expected live session');
+            park.click()""")
+        wait("parked tmux session", lambda: "trial" not in sessions())
+        parked = time.monotonic() - start
+        assert parked < 2 and len(reconnect.captures) == 1
+        wait("legacy retry fails closed", lambda: js("""return document.querySelector('#terminal').hidden &&
+            document.querySelector('#pane-error').textContent.includes('Choose Attach terminal')"""))
+        methods = reconnect.methods
+        assert methods.count("Watch") == 1, methods
+        assert [m for m in methods if m in ("Capture", "Attach", "AttachExisting", "KillTmux", "EnsureTmux", "CreateSession")] == [
+            "AttachExisting", "Capture", "Attach", "KillTmux", "AttachExisting"], methods
+        assert not clients() and "trial" not in sessions()
+        assert js("return [...document.querySelectorAll('.row')].some(row => row.textContent === 'Terminal trial')")
+        launches = agent_log.read_text() if agent_log.exists() else ""
+        assert not launches, launches
+        print(f"PASS streamed reconnect: original tmux PID {original[0]}; parked at +{parked:.2f}s; "
+              f"retry rejected at +{time.monotonic()-start:.2f}s; RPCs {methods}; 0 tmux clients, 0 agent launches")
+        return
+    if "--paint" in sys.argv:
+        import shlex
+        import statistics
+        from tmux_fixture import tmux
+        tool = Path(".build/mac-paint")
+        subprocess.run(["swiftc", "-parse-as-library", "tests/mac_paint.swift", "-o", tool], check=True)
+        # Replace only the private fixture's cat; keep the same pane process for all blocks.
+        tmux(server, "respawn-pane", "-k", "-t", "trial", shlex.join([sys.executable, str(Path("tests/paint_pane.py").resolve())]))
+        assert js("return !document.querySelector('#renderer').hidden")
+        order = ["native", "web", "web", "native"] if "--native-first" in sys.argv else ["web", "native", "native", "web"]
+        samples = {"web": [], "native": []}
+        for renderer in order:
+            js(f"document.querySelector('#renderer').value='{renderer}'; document.querySelector('.row').click()")
+            wait("one attached benchmark client", lambda: len(tmux(server, "list-clients", capture_output=True).stdout.splitlines()) == 1)
+            if renderer == "web":
+                js("document.querySelector('.xterm-helper-textarea').focus()")
+            # A newly sized tmux client can initially expose blank cells.
+            # Seed the fixture's colored screen before starting the clock.
+            tmux(server, "send-keys", "-t", "trial", "a")
+            result = subprocess.check_output([tool, str(pid)], text=True, timeout=20)
+            block = list(map(float, result.splitlines()))
+            assert len(block) == 32
+            print(f"{renderer} block: median={statistics.median(block):.2f} ms p95={sorted(block)[30]:.2f} ms")
+            samples[renderer].extend(block)
+            js("document.querySelector('#detach').click()")
+            wait("benchmark detached", lambda: not tmux(server, "list-clients", capture_output=True).stdout)
+        for name, values in samples.items():
+            assert len(values) == 64
+            print(f"{name}: n=64 median={statistics.median(values):.2f} ms p95={sorted(values)[60]:.2f} ms")
+        Path(f".build/paint-{order[0]}-first.json").write_text(json.dumps(samples))
+        return
+    if retention:
+        from tmux_fixture import tmux
+        native = "--ghostty" in sys.argv
+        if native:
+            assert js("return !document.querySelector('#renderer').hidden")
+            js("document.querySelector('#renderer').value = 'native'")
+            key = Path(".build/mac-key")
+            subprocess.run(["swiftc", "tests/mac_key.swift", "-o", key], check=True)
+            image = Path(".build/ghost-retain.png")
+        def position():
+            return tmux(server, "display-message", "-p", "-t", "trial", "#{scroll_position}", capture_output=True, text=True).stdout.strip()
+        def screen(target):
+            return tmux(server, "capture-pane", "-p", "-t", target, capture_output=True, text=True).stdout
+        def check_key(target, output):
+            before = screen(target).rstrip()
+            subprocess.run([key, str(pid), output], check=True)
+            try:
+                wait(f"AppKit key in {target}", lambda: screen(target).rstrip() in (before + "a", before + "\na"))
+            except RuntimeError:
+                print("Screen tail before/after key:", repr(before[-120:]), repr(screen(target).rstrip()[-120:]))
+                raise
+        def choose(name):
+            js(f"[...document.querySelectorAll('.row')].find(row => row.textContent === '{name}').click()")
+        def clients():
+            return dict(line.split() for line in tmux(server, "list-clients", "-F", "#{session_name} #{client_pid}", capture_output=True, text=True).stdout.splitlines())
+        def visible(text):
+            if native:
+                subprocess.run([key, str(pid), image, "--capture-only"], check=True)
+                ocr = subprocess.run(["tesseract", image, "stdout"], capture_output=True, text=True, check=True)
+                return text in ocr.stdout
+            return js(f"return document.querySelector('.terminal-surface:not([inert])')?.textContent.includes('{text}')")
+        choose("Terminal trial")
+        wait("attached A", lambda: visible("Disposable echo"))
+        original = clients()["trial"]
+        # Move the greeting into tmux history, then leave A looking at it.
+        for i in range(65):
+            tmux(server, "send-keys", "-t", "trial", f"history line {i}", "Enter")
+        wait("scrolled past greeting", lambda: visible("line 64") and not visible("Disposable echo"))
+        tmux(server, "copy-mode", "-t", "trial")
+        tmux(server, "send-keys", "-t", "trial", "-X", "history-top")
+        wait("A shows scrollback", lambda: visible("Disposable echo"))
+        scroll = int(position())
+        assert scroll > 0
+        js("window.originalTerminal = document.querySelector('.xterm')")
+        choose("Second pane")
+        wait("B visible", lambda: visible("Second echo pane"))
+        if native:
+            check_key("second", image)
+        both = clients()
+        assert both["trial"] == original and len(both) == 2
+        choose("Terminal trial")
+        wait("A restored", lambda: visible("Disposable echo"))
+        assert clients() == both
+        assert int(position()) == scroll
+        if native:
+            # Exit copy-mode via the fixture, without clicking the terminal
+            # or otherwise moving the application's keyboard focus.
+            tmux(server, "send-keys", "-t", "trial", "-X", "cancel")
+            previous_b = screen("second")
+            check_key("trial", ".build/ghost-key.png")
+            assert screen("second") == previous_b and clients() == both
+            print(f"PASS Ghostty A→B→A: original clients A={original}, B={both['second']}; scroll position {scroll} restored; AppKit key reached B before switching and only A after return")
+            return
+        assert js("return window.originalTerminal === document.querySelector('.terminal-surface:not([inert]) .xterm')")
+        Path(".build/retained.png").write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
+        print(f"PASS A→B→A: A client {original} throughout; B client {both['second']} retained; original xterm shows A's pre-switch history")
+        return
+    js("document.querySelector('.row').click()")
+    if real and "--stream" in sys.argv:
+        manual_on_legacy()
+    try:
+        wait("binary terminal greeting", lambda: js("return document.querySelector('#terminal').textContent.includes('Disposable echo pane')"))
+    except RuntimeError:
+        print(js("return document.body.innerText.slice(0,1500)"), flush=True)
+        print(js("return document.querySelector('#terminal').outerHTML.slice(0,2000)"))
+        if not real: print(trace.read_text())
+        raise
+    if "--keybar" in sys.argv:
+        from mac_keybar import exercise
+        command("POST", prefix + "/window/rect", {"width": 580, "height": 680})
+        wait("compact layout", lambda: js("return matchMedia('(max-width:650px)').matches"))
+        def actions(sequence):
+            command("POST", prefix + "/actions", {"actions": [{
+                "type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
+                "actions": sequence}]})
+        exercise(js, actions, trace, wait)
+        Path(".build/keybar-test/keybar.png").write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
+        return
+    js("""const data = new DataTransfer(); data.setData('text/plain', 'round trip');
+          document.querySelector('.xterm-helper-textarea').dispatchEvent(
+          new ClipboardEvent('paste', {bubbles:true, clipboardData:data}));""")
+    wait("echoed input", lambda: js("return document.querySelector('#terminal').textContent.includes('round trip')"))
+    screenshot = command("GET", prefix + "/screenshot")
+    output = Path(".build/live-tmux.png" if real else ".build/terminal.png")
+    output.parent.mkdir(exist_ok=True)
+    output.write_bytes(base64.b64decode(screenshot))
+    if not real and "--tmux" not in sys.argv and js("return !document.querySelector('#renderer').hidden"):
+        js("const r=document.querySelector('#renderer'); r.value='native'; r.dispatchEvent(new Event('change'))")
+        wait("native-sized attach", lambda: trace.read_text().count("attach:0") == 2)
+        if "--benchmark" in sys.argv:
+            wait("native terminal benchmark", lambda: trace.read_text().count("DSR payload=") == 4)
+        # Send one real AppKit key to this app's pid, never the frontmost app.
+        subprocess.run(["swift", "tests/mac_key.swift", str(pid)], check=True)
+        wait("Ghostty keyboard input on the same socket", lambda: "input:61" in trace.read_text())
+        print("PASS Ghostty surface resize initiated attach; AppKit key reached core")
+    if real and "--stream" not in sys.argv:
+        from tmux_fixture import tmux
+        clients = tmux(server, "list-clients", "-F", "#{client_pid}", capture_output=True, text=True).stdout.splitlines()
+        assert len(clients) == 2
+        children = [p for p in clients if subprocess.check_output(["ps", "-o", "ppid=", "-p", p], text=True).strip() == str(pid)]
+        assert len(children) == 1
+        def client_width():
+            rows = tmux(server, "list-clients", "-F", "#{client_pid} #{client_width}", capture_output=True, text=True).stdout
+            return int(dict(row.split() for row in rows.splitlines())[children[0]])
+        before = client_width()
+        js("document.querySelector('.terminal-surface').style.right = '110px'")
+        wait("direct PTY resize", lambda: client_width() < before)
+        print(f"PASS local PTY resize: {before} → {client_width()} columns")
+        # No synthetic input, status updates or screen changes to wake a
+        # blocked reader during the idle interval or after clicking Detach.
+        time.sleep(2)
+        print(f"Direct local tmux client {children[0]} is a child of preview {pid}; clients before detach: {clients}")
+    js("document.querySelector('#detach').click()")
+    assert js("return document.querySelector('#terminal').hidden")
+    if real:
+        return
+    js("[...document.querySelectorAll('.row')].find(row => row.textContent === 'Restore connection after sleep').click()")
+    assert js("return document.querySelector('#attach').hidden && document.querySelector('#terminal').hidden")
+    js("document.querySelector('#manage').click()")
+    assert js("""return document.querySelector('#park').textContent === 'Start Session' &&
+        document.querySelector('#review').disabled && !document.querySelector('#changes').disabled""")
+    js("document.querySelector('#changes').click()")
+    wait("parked session diff", lambda: js("return document.querySelector('#diff-sheet').open"))
+    assert js("return document.querySelector('#diff-summary').textContent") == "Against main"
+    assert js("return document.querySelector('#patch').textContent") == (
+        "--- a/reconnect.txt\n+++ b/reconnect.txt\n@@ -1 +1 @@\n-offline\n+restored\n")
+    image = Path(".build/mac-review/parked-diff.png")
+    image.parent.mkdir(parents=True, exist_ok=True)
+    image.write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
+    js("document.querySelector('#diff-sheet [data-close]').click()")
+    assert js("return !document.querySelector('#diff-sheet').open && document.querySelector('#terminal').hidden")
+    print("PASS parked session: Start Session available, Review disabled, Changes shows exact main patch, Close returns without a terminal")
+    js("const field = document.querySelector('#search'); field.value='archive search'; field.dispatchEvent(new Event('input'))")
+    assert js("return document.querySelectorAll('.row').length === 1")
+    print("PASS watch, live selection, binary terminal output, echoed input, detach, parked selection, archived search")
+    if "--forms" in sys.argv:
+        js("document.querySelector('#new').click()")
+        wait("new session form", lambda: js("return document.querySelector('#create-sheet').open"))
+        js("""const f=document.querySelector('#create-form');
+          f.elements.Prompt.value='Keep this task'; f.elements.Prompt.dispatchEvent(new Event('input'));
+          f.elements.Name.value='refused'; f.requestSubmit()""")
+        wait("refusal restores draft", lambda: js("""return document.querySelector('#create-sheet').open &&
+          document.querySelector('#create-form .error').textContent.includes('Fixture refused') &&
+          document.querySelector('[name=Prompt]').value==='Keep this task'"""))
+        Path(".build/create.png").write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
+        js("""const f=document.querySelector('#create-form');
+            f.elements.Name.value='Port smoke session'; f.requestSubmit();
+            const field=document.querySelector('#search'); field.value='Port smoke'; field.dispatchEvent(new Event('input'))""")
+        wait("created session on watch", lambda: js("return document.querySelector('.row')?.textContent === 'Port smoke session'"))
+        assert js("return !localStorage.getItem('prompt:local')")
+        print("PASS create refusal, retained draft, successful retry, new session in Watch, cleared draft")
+    if "--benchmark" in sys.argv:
+        print(trace.read_text())
+
+
+def main():
+    manage = "--manage" in sys.argv
+    if manage and sys.argv[1:] != ["--manage"]:
+        raise SystemExit("--manage requires the disposable demo core; run it alone")
+    scratch_parent = Path(".build/mac-manage") if manage else Path(".build/keybar-test") if "--keybar" in sys.argv else Path("/tmp")
+    scratch_parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(prefix="mmx-", dir=scratch_parent) as scratch, ExitStack() as stack:
+        if manage or "--keybar" in sys.argv:
+            # sockaddr_un cannot hold a deep worktree's absolute path.
+            scratch = os.path.relpath(scratch)
+        sock = str(Path(scratch) / "core.sock")
+        trace = Path(scratch) / "trace"
+        flags = [arg for arg in sys.argv[1:] if arg not in ("--forms", "--manage")]
+        real_tmux = "--tmux" in flags
+        if real_tmux:
+            from tmux_fixture import start, tmux
+            server = str(Path(scratch) / "tmux.sock")
+            start(server)
+            flags = ["--tmux-socket", server]
+        reconnect = None
+        agent_log = Path(scratch) / "agent-launches" if "--reconnect" in flags else None
+        real = any(flag in flags for flag in ("--real-core", "--retention", "--paint", "--reconnect"))
+        direct_detach = real and not any(flag in flags for flag in ("--retention", "--stream", "--paint", "--reconnect"))
+        if real:
+            from real_core import real_core
+            from tmux_fixture import tmux
+            server = stack.enter_context(real_core(scratch, sock, second="--retention" in flags, agent_log=agent_log))
+            if direct_detach:
+                tmux(server, "set-option", "-g", "status", "off")
+                env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
+                peer = subprocess.Popen(["tmux", "-S", server, "-C", "attach", "-t", "=trial"],
+                                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, env=env)
+                stack.callback(peer.wait)
+                stack.callback(peer.terminate)
+                wait("independent client", lambda: str(peer.pid) in tmux(server, "list-clients", "-F", "#{client_pid}", capture_output=True, text=True).stdout.splitlines())
+        else:
+            with trace.open("w") as log:
+                core = subprocess.Popen([sys.executable, "tests/demo_core.py", sock, *flags], stdout=log)
+        try:
+            wait("demo socket", lambda: Path(sock).exists())
+            if agent_log is not None:
+                from reconnect_proxy import ReconnectProxy
+                front = str(Path(scratch) / "preview.sock")
+                reconnect = stack.enter_context(ReconnectProxy(front, sock))
+                sock = front
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            env = dict(os.environ, MOOMUX_SOCKET=sock, TAURI_WEBDRIVER_PORT=str(port))
+            if real and "--stream" not in flags and reconnect is None:
+                env["TMUX_TMPDIR"] = scratch
+                env.pop("MOOMUX_STREAM_LOCAL", None)
+            else:
+                env["MOOMUX_STREAM_LOCAL"] = "1"
+            if manage:
+                env.update(HOME=str(Path(scratch).resolve()), CFFIXED_USER_HOME=str(Path(scratch).resolve()))
+            app = subprocess.Popen([os.environ.get("MAC_SMOKE_BINARY", "target/debug/moomux-tauri")], env=env)
+            try:
+                smoke(port, app.pid, trace, real, server if real else None, reconnect, agent_log)
+                if direct_detach:
+                    wait("only independent client remains", lambda: tmux(server, "list-clients", "-F", "#{client_pid}", capture_output=True, text=True).stdout.splitlines() == [str(peer.pid)])
+                    tmux(server, "has-session", "-t", "=trial")
+                    print(f"PASS quiet local detach: peer PID {peer.pid} still attached; session trial alive")
+                elif (real_tmux or real) and "--retention" not in flags and reconnect is None:
+                    try:
+                        wait("tmux detach", lambda: not tmux(server, "list-clients", capture_output=True).stdout)
+                    except RuntimeError:
+                        tmux(server, "list-clients", "-F", "#{client_pid} #{client_flags} #{session_name}")
+                        print(subprocess.run(["lsof", "-a", "-p", str(app.pid), "-U"], capture_output=True, text=True).stdout)
+                        raise
+                    tmux(server, "has-session", "-t", "=trial")
+                    print("PASS real tmux input/output, zero attached clients after detach, session still alive")
+            finally:
+                app.terminate()
+                app.wait()
+        finally:
+            if not real:
+                core.terminate()
+                core.wait()
+            if real_tmux:
+                tmux(server, "kill-server")
+
+
+if __name__ == "__main__":
+    main()

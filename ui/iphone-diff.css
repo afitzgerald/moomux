@@ -1,0 +1,168 @@
+.phone-diff { margin: 12px 0; border: 1px solid var(--edge); border-radius: 6px; overflow: hidden }
+.phone-diff h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; margin: 0; background: color-mix(in srgb, CanvasText 7%, Canvas); font: bold 13px ui-monospace, monospace; overflow-wrap: anywhere }
+.phone-diff h3 small { white-space: nowrap }
+#changed-files .phone-diff button { background: transparent; color: LinkText; border: none; font: inherit; padding: 4px 0 }
+.diff-lines { --diff-font-size: var(--diff-code-size, 12px); --line: var(--edge) }
+.diff-lines .patch { margin: 0; border: 0; border-radius: 0 }
+.diff-columns { font: var(--diff-font-size) ui-monospace, monospace; text-align: right; color: GrayText }
+.diff-columns span { padding-inline-end: 3px }
+.diff-columns span:last-child { text-align: left; padding-inline: 4px }
+[data-original-patch] pre { overflow: auto; max-height: 60dvh }
+.diff-file-raw { overflow: auto; max-height: 60dvh; margin: 0; padding: 8px }
+.diff-truncation { color: var(--muted); margin: .8em 0; font-size: .8em }
+@media (min-width: 700px) {
+  #diff-sheet { width: min(960px, 90vw) }
+}
+.ios #diff-sheet .diff-actions { position: sticky; bottom: 0; padding-block: 4px; background: Canvas }
+.diff-find { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 4px }
+.diff-find input { flex: 1 0 100% }
+.diff-find output { flex: 1; font-variant-numeric: tabular-nums }
+.diff-find button { min-width: 44px; min-height: 44px }
+.diff-lines .current-match { color: HighlightText; background: Highlight }
+.markdown-revisions { overflow-wrap: anywhere }
+.markdown-revisions article { padding: 0 10px; border-left: 2px solid var(--edge) }
+.markdown-revisions pre { overflow-x: auto }
+#diff-heading { border: 0; padding: 0; background: Canvas; min-height: 0 }
+#diff-heading h2 { overflow-wrap: anywhere }
+#diff-sheet:is([data-diff-route="list"], [data-diff-route="page"]) {
+  inset: 0; margin: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0;
+  padding: 0 max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left))
+}
+#diff-sheet:is([data-diff-route="list"], [data-diff-route="page"]) #diff-heading {
+  min-height: calc(52px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); gap: 12px; border-bottom: 1px solid var(--edge)
+}
+#diff-sheet #diff-back { min-height: 44px; border: 0; background: transparent; color: LinkText }
+#diff-sheet[data-diff-route="list"] #diff-heading h2 { font-size: 17px }
+#diff-sheet[data-diff-route="page"] #diff-heading { position: sticky; top: 0; z-index: 2; gap: 12px }
+#diff-sheet[data-diff-route="page"] #diff-heading h2 { font-size: 16px }
+#diff-sheet[data-diff-route="page"] #diff-summary,
+#diff-sheet[data-diff-route="list"] .diff-find,
+#diff-sheet[data-diff-route="list"] #diff-find-open,
+#diff-sheet[data-diff-route="list"] .diff-actions > label { display: none }
+#diff-sheet[data-diff-route="page"] #changed-files::after { content: ""; display: block; height: calc(100dvh - 80px) }
+#diff-sheet[data-diff-route="page"] [data-review-path] { scroll-margin-top: 52px }
+#diff-list [data-list-path] { display: flex; align-items: center; border-bottom: 1px solid var(--edge) }
+#diff-list button { min-height: 44px; background: transparent; border: 0; color: inherit }
+#diff-list button[data-open-diff] { display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: 1; text-align: start; padding: 7px 4px }
+#diff-list strong, #diff-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#diff-list small { grid-column: 1 / -1; color: var(--muted) }
+#diff-list button[data-open-diff] strong { font: 15px ui-monospace, monospace }
+#diff-list .diff-list-counts::after { content: " ›"; color: GrayText }
+
+.ios #diff-sheet[open][data-diff-route="list"] {
+  display: flex;
+  flex-direction: column;
+  --changes-list-background: light-dark(#fff, #000);
+  background: var(--changes-list-background);
+  font: calc(17rem / 14) system-ui, sans-serif;
+  font: -apple-system-body;
+}
+.ios #diff-sheet[data-diff-route="list"] > * { flex-shrink: 0 }
+.ios #diff-sheet[data-diff-route="list"] #diff-heading {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 4px;
+  border: 0;
+  background: var(--changes-list-background);
+  min-height: calc(44px + env(safe-area-inset-top));
+}
+.ios #diff-sheet[data-diff-route="list"] #diff-heading h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 1em;
+  font-weight: 600;
+}
+.ios #diff-sheet[data-diff-route="list"] #diff-back {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c));
+  color: CanvasText;
+  font-size: 0;
+  display: flex; align-items: center; justify-content: center; padding: 0;
+}
+.ios #diff-sheet[data-diff-route="list"] #diff-back::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateX(2px) rotate(45deg);
+}
+.ios #diff-sheet[data-diff-route="list"] #diff-list h3 {
+  margin: calc(2em + 8px) 0 calc(.8em + 5px);
+  color: light-dark(#65676a, #a0a0a6);
+  font-size: 1em;
+  font-weight: 600;
+}
+.ios #diff-list [data-list-path] { min-height: 52px }
+.ios #diff-list button[data-open-diff] {
+  min-width: 0;
+  gap: 2px 8px;
+  padding: 10px 0;
+  align-items: center;
+}
+.ios #diff-list button[data-open-diff] strong {
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.ios #diff-list small {
+  grid-column: 1;
+  font: calc(12rem / 14) system-ui, sans-serif;
+  font: -apple-system-caption1;
+  direction: rtl;
+  text-align: left;
+}
+.ios #diff-list small:empty { display: none }
+.ios #diff-list .diff-list-counts {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font: calc(12rem / 14) system-ui, sans-serif;
+  font: -apple-system-caption1;
+  font-variant-numeric: tabular-nums;
+}
+.ios #diff-list button:has(small:empty) .diff-list-counts { grid-row: 1 }
+.ios #diff-list .diff-list-counts::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline: 10px 2px;
+  border: solid light-dark(#9b9ba0, #8c8c92);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.ios #diff-list .diff-list-removed { margin-inline-start: 4px }
+.ios #diff-list .diff-list-added { color: light-dark(#25713a, #32c759) }
+.ios #diff-list .diff-list-removed { color: light-dark(#bb2c23, #ff5248) }
+.ios #diff-sheet[data-diff-route="list"] #diff-summary {
+  order: 1;
+  margin: auto 0 0;
+  padding: 16px 0 4px;
+  color: var(--muted);
+  text-align: center;
+  font-size: .8em;
+}
+.ios #diff-sheet[data-diff-route="list"]:has([data-list-path]) #diff-summary { display: none }
+.ios #diff-sheet[data-diff-route="list"] .diff-actions {
+  position: static;
+  order: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: auto;
+  background: var(--changes-list-background);
+}
+/* The same round icon as on the file page. */
+.ios #diff-sheet[data-diff-route="list"] .diff-actions #diff-refresh { order: 1; width: 44px; padding: 0; font-size: 0 }
+.ios #diff-sheet[data-diff-route="list"] #diff-refresh::before { content: "↻" / ""; font-size: 22px }
+.ios #diff-sheet[data-diff-route="list"] .diff-actions button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 22px;
+  padding-inline: 16px;
+  background: color-mix(in srgb, CanvasText 6%, Canvas);
+  color: CanvasText;
+}

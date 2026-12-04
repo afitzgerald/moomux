@@ -1,0 +1,39 @@
+{
+  "productName": "Moomux",
+  "version": "0.7.0",
+  "identifier": "app.moomux.Moomux",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Moomux",
+        "width": 1040,
+        "height": 680,
+        "dragDropEnabled": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 18
+        }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://api.github.com; img-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "category": "DeveloperTool",
+    "macOS": {
+      "minimumSystemVersion": "27.0"
+    },
+    "iOS": {
+      "minimumSystemVersion": "27.0"
+    }
+  }
+}

@@ -1,0 +1,141 @@
+import { installSnippets } from "./snippets.js";
+import { installPaneFiles } from "./pane-files.js";
+import { installKeybarModifiers } from "./keybar-modifiers.js";
+import { installKeyboardToggle } from "./keybar-keyboard.js";
+import { installArrowPad } from "./arrow-pad.js";
+import { setKeybarIcon } from "./keybar-icons.js";
+
+const arrows = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D" };
+const keys = { Escape: "\x1b", Tab: "\t", Backspace: "\x7f", Enter: "\r", ClearLine: "\x15" };
+
+export function installKeybar(terminal, getAgent, attachmentOptions) {
+  const template = document.getElementById("terminal-keys");
+  const bar = template.content.firstElementChild.cloneNode(true);
+  template.after(bar);
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  const snippets = getAgent && installSnippets(bar, terminal, getAgent, options);
+  const files = attachmentOptions && installPaneFiles(bar, terminal, attachmentOptions, options);
+  const modifiers = attachmentOptions && installKeybarModifiers(bar, terminal, attachmentOptions.capturePane, options);
+  const row = bar.querySelector(".keybar-modifiers");
+  const pad = modifiers && installArrowPad(row, terminal, { press, repeat: startRepeat, stop });
+  const keyboard = modifiers && installKeyboardToggle(bar, terminal, modifiers, attachmentOptions.capturePane, pad.close);
+  if (modifiers) {
+    const order = ["Ctrl", "Escape", "Tab", "ArrowPad", "Snippets", "Paste", "Attach", "Alt"];
+    row.replaceChildren(...order.map(key => bar.querySelector(`[data-key="${key}"]`)));
+    for (const button of bar.querySelectorAll(":scope > button:not([data-key=Keyboard])")) button.remove();
+    for (const key of ["Snippets", "Attach", "Paste", "ArrowPad"]) {
+      const button = bar.querySelector(`[data-key="${key}"]`);
+      if (key === "Paste") button.setAttribute("aria-label", "Paste");
+      setKeybarIcon(button, key);
+    }
+  }
+  let held = null;
+  let touchId = null;
+  let timer;
+  // Let the browser pan the accessory like Swift's scroll view. Cancel mouse
+  // focus on its buttons so tapping a tool retains the pane's input focus.
+  row?.addEventListener("mousedown", event => event.preventDefault(), options);
+
+  function stop() {
+    clearTimeout(timer);
+    held = null;
+    touchId = null;
+  }
+
+  function press(key) {
+    if (key === "ArrowPad") { snippets?.hide(); pad.toggle(); terminal.focus(); return; }
+    if (key === "ClearLine") modifiers?.reset();
+    if (key === "Keyboard") { snippets?.hide(); keyboard.tap(); return; }
+    if (modifiers?.press(key)) { snippets?.hide(); terminal.focus(); return; }
+    if (key === "Snippets") { snippets.toggle(); return; }
+    snippets?.hide();
+    if (key === "Attach") { files.pick(); return; }
+    const prefix = terminal.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[";
+    terminal.input(keys[key] ?? prefix + arrows[key], true);
+    terminal.focus();
+  }
+
+  function repeatsOnHold(key) {
+    return key === "Backspace" || (getAgent && Object.hasOwn(arrows, key));
+  }
+
+  function startRepeat(key) {
+    press(key);
+    // The Swift arrow pad starts its 120 ms ticker after a 600 ms delay.
+    const singleBarBackspace = !pad && key === "Backspace";
+    function repeat() {
+      press(key);
+      timer = setTimeout(repeat, singleBarBackspace ? 75 : 120);
+    }
+    timer = setTimeout(repeat, singleBarBackspace ? 400 : 720);
+  }
+
+  // WKWebView can dismiss the keyboard after a long press even if pointerdown
+  // was canceled. Handle the touch itself and suppress its default focus/click.
+  const touchOptions = { ...options, passive: false };
+  bar.addEventListener("touchstart", event => {
+    if (row?.contains(event.target)) return;
+    event.preventDefault();
+    const button = event.target.closest("button");
+    if (!button || touchId !== null) return;
+    stop();
+    touchId = event.changedTouches[0].identifier;
+    if (repeatsOnHold(button.dataset.key)) startRepeat(button.dataset.key);
+  }, touchOptions);
+  bar.addEventListener("touchmove", event => {
+    if (row?.contains(event.target)) return;
+    event.preventDefault();
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === touchId);
+    if (touch && !touch.target.contains(document.elementFromPoint(touch.clientX, touch.clientY))) stop();
+  }, touchOptions);
+  bar.addEventListener("touchend", event => {
+    if (row?.contains(event.target)) return;
+    event.preventDefault();
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === touchId);
+    if (!touch) return;
+    stop();
+    const key = touch.target.closest("button").dataset.key;
+    if (key === "Keyboard" && !touch.target.contains(document.elementFromPoint(touch.clientX, touch.clientY))) return;
+    if (repeatsOnHold(key)) terminal.focus();
+    else press(key);
+  }, touchOptions);
+  bar.addEventListener("touchcancel", stop, options);
+
+  bar.addEventListener("pointerdown", event => {
+    const button = event.target.closest("button");
+    if (!button || event.pointerType === "touch" || event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault(); // Keep the terminal textarea and its software keyboard focused.
+    if (!repeatsOnHold(button.dataset.key)) return;
+    stop();
+    held = event.pointerId;
+    button.setPointerCapture(held);
+    startRepeat(button.dataset.key);
+  }, options);
+
+  bar.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    // Held keys were sent on contact. Keyboard and assistive activation
+    // dispatch a click with detail 0 and still need a single byte.
+    if (!repeatsOnHold(button.dataset.key) || event.detail === 0) press(button.dataset.key);
+  }, options);
+
+  bar.addEventListener("contextmenu", event => event.preventDefault(), options);
+  bar.addEventListener("pointermove", event => {
+    if (held !== event.pointerId) return;
+    const rect = event.target.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) stop();
+  }, options);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    bar.addEventListener(type, event => { if (held === event.pointerId) stop(); }, options);
+  }
+  window.addEventListener("blur", stop, options);
+  document.addEventListener("visibilitychange", stop, options);
+  return {
+    pickFiles: files ? () => files.pick() : undefined,
+    hide(hidden) { stop(); if (hidden) { pad?.close(); keyboard?.cancel(); modifiers?.reset(); snippets?.hide(); files?.reset(); } bar.hidden = hidden; },
+    dispose() { stop(); pad?.dispose(); keyboard?.cancel(); keyboard?.dispose(); modifiers?.dispose(); snippets?.dispose(); files?.dispose(); listeners.abort(); bar.remove(); },
+  };
+}

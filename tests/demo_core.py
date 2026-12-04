@@ -1,0 +1,280 @@
+"""Disposable Unix-socket core for the terminal trial. Never opens real sessions."""
+import argparse
+import asyncio
+import base64
+from dataclasses import dataclass, field
+import difflib
+import json
+import os
+from pathlib import Path
+import statistics
+import time
+import uuid
+
+
+CASES = [
+    ("Moomux", "Compare terminal renderers", "needs-input"),
+    ("Moomux", "Preserve scrollback on switch", "working"),
+    ("Moomux", "Restore connection after sleep", "parked"),
+    ("MergeRight", "Review the mobile file list", "done"),
+    ("MergeRight", "Test archive search", "parked"),
+]
+SESSIONS = [
+    dict(id=str(i), project=project, name=name, archived=i == 4)
+    for i, (project, name, _) in enumerate(CASES)
+]
+PARKED_WORKTREE = "/demo/worktrees/restore-connection"
+RECONNECT_PATH = PARKED_WORKTREE + "/reconnect.txt"
+RECONNECT_TEXT = "restored\nConnection notes\nKeep these notes"
+
+@dataclass
+class DemoGit:
+    branch: str
+    # Before/after text for each path changed against main. Only local paths
+    # count toward ChangeSummary.files; committed edits still appear in Diff.
+    files: dict = field(default_factory=dict)
+    local: tuple = ()
+    commits: int = 0
+    base: str = "main"
+
+    def status(self):
+        return {"ok": True, "dirty": bool(self.local), "unpushed": bool(self.commits)}
+
+    def diff(self, session_id):
+        parts = []
+        for path, (before, after) in self.files.items():
+            # The parked-session smoke test checks this exact zero-context patch.
+            parked = session_id == "2"
+            if not parked:
+                parts.append(f"diff --git a/{path} b/{path}\n")
+            parts.extend(difflib.unified_diff(
+                before.splitlines(True), after.splitlines(True),
+                f"a/{path}", f"b/{path}", n=0 if parked else 3))
+        return {"ok": True, "base": self.base, "commit": BASE_COMMIT,
+                "patch": "".join(parts), "uncommitted": self.local}
+
+
+BASE_COMMIT = "a1b2c3d4" * 5
+GIT = {
+    "0": DemoGit("terminal/render-trial", {
+        "terminal.toml": ('renderer = "canvas"\n', 'renderer = "webgl"\n'),
+        "bench/render.toml": ("frames = 30\n", "frames = 120\n"),
+    }, ("terminal.toml", "bench/render.toml"), 2),
+    "1": DemoGit("fix/keep-scrollback", {
+        "scrollback.toml": ("history = 1000\n", "history = 5000\n"),
+    }, commits=1),
+    "2": DemoGit("fix/restore-connection", {
+        "reconnect.txt": (RECONNECT_TEXT.replace("restored", "offline"), RECONNECT_TEXT),
+    }, ("reconnect.txt",)),
+    "3": DemoGit("review/mobile-file-list"),
+    "4": DemoGit("test/archive-search"),
+}
+VIEWS = {}
+for session, (_, _, state) in zip(SESSIONS, CASES):
+    sid = session["id"]
+    git = GIT[sid]
+    session.update(branch=git.branch, worktree_path="/demo/worktrees/" + git.branch.split("/")[-1])
+    VIEWS[sid] = {"id": sid, "state": state, "git_ok": True,
+                  "dirty": bool(git.local), "unpushed": bool(git.commits)}
+SESSIONS[0].update(ticket="DEMO-42", pr="https://code.example.invalid/demo/moomux/pull/17")
+VIEWS["0"]["pr"] = {"state": "OPEN", "mergeable": "MERGEABLE", "ci": "PASSING", "unresolved": 1}
+
+
+def git_reply(method, args):
+    sid = args["id"]
+    if sid not in GIT:
+        return {"err": "Unknown demo session"}
+    git = GIT[sid]
+    if method == "WorktreeStatus":
+        result = git.status()
+    elif method == "ChangeSummary":
+        result = {"ok": True, "files": len(git.local), "commits": git.commits}
+    elif method == "Diff":
+        result = git.diff(sid)
+    else:
+        session = next(s for s in SESSIONS if s["id"] == sid)
+        root = session["worktree_path"] + "/"
+        path = args["path"]
+        name = path.removeprefix(root) if method == "ReadFile" else path
+        if method == "ReadBaseFile" and args.get("commit") not in (None, "", BASE_COMMIT):
+            return {"err": "Unknown demo base commit"}
+        if name not in git.files:
+            return {"result": {"ok": False}} if method == "ReadBaseFile" else {"err": "Unknown demo file"}
+        before, after = git.files[name]
+        text = before if method == "ReadBaseFile" else after
+        result = {"ok": True, "path": root + name,
+                  "data": base64.b64encode(text.encode()).decode("ascii")}
+        if method == "ReadBaseFile":
+            result["commit"] = BASE_COMMIT
+    return {"result": result}
+
+
+def line(value):
+    return (json.dumps(value) + "\n").encode()
+
+
+async def benchmark(reader, writer):
+    # DSR replies come from the emulator after it has consumed the preceding
+    # bytes. This is an end-to-end parser/input-path metric, not time to paint.
+    for size in (0, 65536):
+        samples = []
+        payload = (b"\x1b[36mRender trial\x1b[0m 0123456789\r\n" * 2048)[:size]
+        for i in range(33):
+            start = time.perf_counter_ns()
+            writer.write(payload + b"\x1b[6n")
+            await writer.drain()
+            await asyncio.wait_for(reader.readuntil(b"R"), timeout=5)
+            if i:
+                samples.append((time.perf_counter_ns() - start) / 1e6)
+        print(f"DSR payload={len(payload)} bytes n={len(samples)} "
+              f"median={statistics.median(samples):.2f} ms p95={sorted(samples)[30]:.2f} ms", flush=True)
+    writer.write(b"\x1b[2J\x1b[H")
+
+
+async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, keybar=False, legacy_attach=False,
+                omit_watch_view=None):
+    method = None
+    try:
+        first_line = await reader.readline()
+        if not first_line:
+            return
+        request = json.loads(first_line)
+        method = request["method"]
+        print("rpc:" + json.dumps(request), flush=True)
+        if method == "Watch":
+            print("watch:open", flush=True)
+            while True:
+                views = {sid: view for sid, view in VIEWS.items() if sid != omit_watch_view}
+                writer.write(line({"sessions": SESSIONS, "views": views}))
+                await writer.drain()
+                try:
+                    if not await asyncio.wait_for(reader.read(1), timeout=1):
+                        break
+                except asyncio.TimeoutError:
+                    continue
+        elif method in ("Attach", "AttachExisting"):
+            if legacy_attach and method == "AttachExisting":
+                writer.write(line({"err": 'unknown method "AttachExisting"'}))
+                await writer.drain()
+                return
+            session = SESSIONS[int(request["args"]["id"])]
+            if method == "AttachExisting" and VIEWS[session["id"]]["state"] == "parked":
+                writer.write(line({"err": "session is parked"}))
+                await writer.drain()
+                return
+            print(f"attach:{session['id']}", flush=True)
+            token = str(uuid.uuid4())
+            writer.write(line({"result": {"ok": True, "attach": token}}))
+            if tmux_socket:
+                from tmux_fixture import attach
+                args = request["args"]
+                await attach(tmux_socket, reader, writer, token, sizes, args["cols"], args["rows"])
+                return
+            if measure:
+                await benchmark(reader, writer)
+            writer.write(b"\x1b[32mMoomux terminal trial\x1b[0m\r\n")
+            writer.write(b"Disposable echo pane. Type to check input and rendering.\r\n\r\n> ")
+            await writer.drain()
+            while data := await reader.read(16384):
+                print(f"input:{data.hex()}", flush=True)
+                if keybar:
+                    # Model a program entering application cursor mode. The marker
+                    # lets WebDriver wait until xterm has parsed DECCKM.
+                    if b"\t" in data:
+                        writer.write(b"\x1b[?1h\r\nApplication cursor mode\r\n")
+                else:
+                    writer.write(data.replace(b"\r", b"\r\n> "))
+                await writer.drain()
+            print(f"attach-eof:{session['id']}", flush=True)
+        elif method == "Sessions":
+            writer.write(line({"result": {"sessions": SESSIONS}}))
+        elif method in ("WorktreeStatus", "ChangeSummary", "Diff", "ReadFile", "ReadBaseFile"):
+            writer.write(line(git_reply(method, request["args"])))
+        elif method == "Config":
+            writer.write(line({"result": {"cfg": {"projects": {
+                "Moomux": {"base_branch": "main", "agent": "claude"},
+                "MergeRight": {"base_branch": "main", "prompt_agent": True}
+            }, "order": ["Moomux", "MergeRight"], "auto_submit_default": True}}}))
+        elif method == "AgentOptions":
+            writer.write(line({"result": {"agents": [{"name": "claude", "thinking": ["high"]}, {"name":"codex"}]}}))
+        elif method == "CreateSession":
+            req = request["args"]["req"]
+            if req["Name"] == "refused":
+                writer.write(line({"err": "Fixture refused this name"}))
+            else:
+                session = dict(id=str(len(SESSIONS)), project=req["Project"],
+                               name=req["Name"] or req["Prompt"], archived=False)
+                sid = session["id"]
+                git = DemoGit(req.get("Branch") or f"demo/session-{sid}", base=req.get("BaseBranch") or "main")
+                GIT[sid] = git
+                session.update(branch=git.branch, worktree_path=f"/demo/worktrees/session-{sid}")
+                SESSIONS.append(session)
+                VIEWS[sid] = {"id": sid, "state": "working", "git_ok": True, "dirty": False, "unpushed": False}
+                writer.write(line({"result": {"session": session, "hint": "Created in disposable core"}}))
+        elif method == "RenameSession":
+            args = request["args"]
+            session = next(s for s in SESSIONS if s["id"] == args["id"])
+            session["name"] = args["name"]
+            writer.write(line({"result": {"session": session}}))
+        elif method in ("SetSessionPinned", "SetSessionArchived"):
+            args = request["args"]
+            session = next(s for s in SESSIONS if s["id"] == args["id"])
+            key = "pinned" if method == "SetSessionPinned" else "archived"
+            session[key] = args["on"]
+            writer.write(line({"result": {"session": session}}))
+        elif method == "Capture":
+            ids = request["args"]["ids"]
+            screens = {s["id"]: s["name"] + "\n> " for s in SESSIONS
+                       if s["id"] in ids and VIEWS[s["id"]]["state"] != "parked"}
+            writer.write(line({"result": {"screens": screens}}))
+        elif method == "ResizeAttach":
+            if tmux_socket:
+                from tmux_fixture import resize
+                args = request["args"]
+                resize(sizes[args["attach"]], args["cols"], args["rows"])
+            writer.write(line({"result": {"ok": True}}))
+        else:
+            writer.write(line({"err": "Unsupported demo call"}))
+        await writer.drain()
+    except (ConnectionError, BrokenPipeError):
+        pass
+    finally:
+        if method == "Watch":
+            print("watch:closed", flush=True)
+        writer.close()
+
+
+async def main(socket, measure, tmux_socket, keybar=False, host="127.0.0.1", port=45876, legacy_attach=False,
+               omit_watch_view=None):
+    sizes = {}
+    async def connection(reader, writer):
+        await serve(reader, writer, measure, tmux_socket, sizes, keybar, legacy_attach, omit_watch_view)
+    if socket is None:
+        server = await asyncio.start_server(connection, host, port)
+        print(f"port:{server.sockets[0].getsockname()[1]}", flush=True)
+        print("ready", flush=True)
+        async with server:
+            await server.serve_forever()
+    if Path(socket).exists():
+        raise SystemExit("Choose an unused demo socket path")
+    server = await asyncio.start_unix_server(connection, socket)
+    os.chmod(socket, 0o600)
+    async with server:
+        await server.serve_forever()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("socket", nargs="?")
+    group.add_argument("--loopback", action="store_true", help="serve the iPhone simulator on localhost:45876")
+    parser.add_argument("--benchmark", action="store_true")
+    parser.add_argument("--tmux-socket")
+    parser.add_argument("--keybar", action="store_true")
+    parser.add_argument("--legacy-attach", action="store_true", help="reject AttachExisting like core 0.6.106")
+    parser.add_argument("--omit-watch-view", choices=VIEWS, help="send the session without its Watch view")
+    parser.add_argument("--host", choices=("127.0.0.1", "::1"), default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=45876, help="loopback TCP port; 0 assigns a free port")
+    args = parser.parse_args()
+    asyncio.run(main(args.socket, args.benchmark, args.tmux_socket, args.keybar, args.host, args.port,
+                     args.legacy_attach, args.omit_watch_view))

@@ -1,0 +1,9 @@
+.folder-action-header { display: flex; align-items: center }
+.folder-action-header > :is(h2, h3) { flex: 1; min-width: 0 }
+.folder-more { background: transparent; color: var(--muted); border: 0; padding: 3px 8px }
+.ios .folder-more { min-width: 44px; min-height: 44px }
+.folder-new { display: inline-flex; align-items: center; justify-content: center }
+.folder-new::before {
+  content: ""; width: 1.25em; height: 1.25em; background: currentColor;
+  mask: url("./marks/folder-plus.svg") center / contain no-repeat;
+}

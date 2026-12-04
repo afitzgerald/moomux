@@ -1,0 +1,23 @@
+.list-disclosure { display: flex; width: 100%; align-items: center; gap: 5px; padding: 3px 0; color: inherit; font: inherit; text-align: start; border: 0; background: transparent }
+.list-disclosure::before { content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
+.list-disclosure[aria-expanded=false]::before { transform: rotate(-45deg) }
+.list-disclosure[data-count]::after { content: attr(data-count); margin-inline-start: auto }
+.ios .list-disclosure { min-height: 36px }
+/* Folder rows on Mac and iPhone: the folder icon replaces the chevron and
+   sits in the status icon's column; open or filled shows the fold state. */
+#sessions .list-disclosure:has(> .folder-icon)::before { content: none }
+#sessions .folder-icon {
+  flex: none; width: var(--folder-icon-size, 1.25em); height: var(--folder-icon-size, 1.25em); background: var(--muted);
+  mask: url("./marks/folder-open.svg") center / contain no-repeat;
+}
+#sessions [aria-expanded=false] > .folder-icon { mask-image: url("./marks/folder-filled.svg") }
+#sessions .folder-icon + span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.list-disclosure.file-target { outline: 2px solid Highlight; outline-offset: 1px }
+.mac-settings #sessions .row[data-drop-edge] {
+  /* Swift List.onMove marks the gap, not the row as a folder target. */
+  background-image: linear-gradient(var(--row-accent), var(--row-accent));
+  background-size: calc(100% - 12px) 2px;
+  background-position: center top;
+  background-repeat: no-repeat;
+}
+.mac-settings #sessions .row[data-drop-edge="after"] { background-position: center bottom }

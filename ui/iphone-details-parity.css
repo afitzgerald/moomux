@@ -1,0 +1,232 @@
+/* List and terminal navigation share the same inset-grouped Details destination. */
+.ios main:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) {
+  --phone-grouped: light-dark(#f2f2f7, #000);
+  --phone-cell: light-dark(#fff, #1c1c1e);
+  background: var(--phone-grouped);
+}
+.ios body.selected main:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) {
+  padding-bottom: 0;
+}
+.ios #detail:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) > header {
+  background: var(--phone-grouped);
+  border-bottom: 0;
+  padding-inline: 12px;
+}
+.ios #detail:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) #title {
+  font-size: 17px;
+  font: -apple-system-headline;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.15;
+}
+.ios #detail #placeholder:has(#phone-git-actions:not([hidden])) {
+  /* UIKit's translucent secondary label sits on both white cells and the
+     grouped section background. Use WebKit's adaptive colors when available. */
+  --details-secondary: light-dark(rgb(60 60 67 / 60%), rgb(235 235 245 / 60%));
+  --details-action-icon-size: 1.4em;
+  --details-action-icon-gap: .8em;
+  --phone-tint: light-dark(#0088ff, #0091ff);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  margin: 0 auto;
+  padding: 36px 16px max(24px, env(safe-area-inset-bottom));
+  font-size: 17px;
+  font: -apple-system-body;
+}
+@supports (color: -apple-system-secondary-label) {
+  .ios #detail #placeholder:has(#phone-git-actions:not([hidden])) {
+    --details-secondary: -apple-system-secondary-label;
+  }
+}
+@supports (color: -apple-system-blue) {
+  .ios #detail #placeholder:has(#phone-git-actions:not([hidden])) {
+    --phone-tint: -apple-system-blue;
+  }
+}
+.ios #detail #placeholder > * { flex-shrink: 0 }
+.ios #placeholder:has(#phone-git-actions:not([hidden])) #heading {
+  /* The navigation title already shows the name. Keep the document heading. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ios #detail #placeholder :is(#attach, #phone-git-actions button) {
+  min-height: 54px;
+  padding-inline: 16px;
+  background: var(--phone-cell);
+  color: var(--phone-tint);
+  border-radius: 22px;
+}
+.ios #detail #placeholder #attach {
+  order: -1;
+  margin-bottom: 36px;
+}
+.ios #detail #placeholder #attach:has(+ .parked-picker:not([hidden])) { margin-bottom: 8px }
+.ios #detail #placeholder .parked-picker { order: -1; margin-bottom: 36px }
+.ios #detail #placeholder .parked-picker summary {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 54px; padding-inline: 16px; border: 0; border-radius: 22px;
+  background: var(--phone-cell); color: var(--phone-tint);
+  -webkit-tap-highlight-color: transparent;
+}
+.ios #detail #placeholder .parked-picker summary::after {
+  content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.ios #detail #placeholder .parked-picker[open] summary::after { transform: rotate(225deg) }
+.ios #detail #placeholder .parked-picker > div {
+  position: static; gap: 0; margin-block-start: 4px; padding: 0 16px;
+  border: 0; border-radius: 22px; background: var(--phone-cell); overflow: clip;
+}
+.ios #detail #placeholder .parked-picker button {
+  min-height: 44px; padding: 0; border: 0; background: transparent; color: CanvasText; text-align: start;
+}
+.ios #detail #placeholder .parked-picker button + button { border-block-start: 1px solid var(--edge) }
+.ios #detail #placeholder :is(#description, #detail-pr-fields, #first-prompt-text, #detail-links) {
+  background: var(--phone-cell);
+  border-radius: 22px;
+  overflow: hidden;
+  margin: 0;
+}
+.ios #placeholder #session-context .context-row {
+  margin: 0 16px;
+  padding: .65em 0;
+  min-height: 52px;
+  align-items: center;
+  border-radius: 0;
+  color: CanvasText;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.ios #placeholder #session-context .context-row > span { flex: none }
+.ios #placeholder #description .context-row:has(b:empty) { min-height: 60px }
+.ios:has(.phone-list) #placeholder #description .context-row:has(b:empty) > span {
+  /* The extra 8pt in Swift's empty Doing row sits below its label. */
+  translate: 0 -4px;
+}
+.ios #session-context .context-row .agent-state { margin-inline-end: 6px; vertical-align: -.12em }
+.ios #placeholder #session-context .context-row b {
+  color: var(--details-secondary);
+  font-weight: 400;
+}
+.ios #detail #placeholder :is(#detail-pr, #phone-first-prompt) { margin: 28px 0 0; border: 0 }
+.ios #detail #placeholder #detail-pr { margin-top: 25px }
+.ios #session-context #detail-pr h2, .ios #placeholder #first-prompt-title {
+  color: var(--muted);
+  font-size: 1em;
+  font-weight: 600;
+  margin: 0 16px 10px;
+}
+.ios #placeholder :is(#detail-pr h2, #first-prompt-title) {
+  color: var(--details-secondary);
+  font: -apple-system-headline;
+}
+.ios #detail #placeholder #first-prompt-text, .ios #session-context .permission-warning {
+  display: block;
+  padding: 14px 16px;
+}
+.ios #detail #placeholder #first-prompt-text {
+  color: CanvasText;
+  font-size: .9412em;
+  font: -apple-system-callout;
+}
+.ios #detail #placeholder #detail-links { margin-top: 34px }
+.ios #detail-links a {
+  display: flex; align-items: center; min-height: 52px; padding-inline: 16px;
+  color: var(--phone-tint); text-decoration: none;
+}
+.ios #detail-links a:not([hidden]) ~ a:not([hidden]) { border-top: 1px solid var(--edge) }
+.ios #detail-links a::before {
+  content: ""; width: 1.4em; height: 1.4em; margin-inline-end: .8em; background: currentColor;
+  mask: var(--details-icon) center / contain no-repeat;
+}
+.ios #detail-ticket-link {
+  --details-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.5' viewBox='0 0 24 24'%3E%3Cpath d='M2 6h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4zM8 7v3m0 3v3'/%3E%3C/svg%3E");
+}
+.ios #detail-pr-link {
+  --details-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.5' viewBox='0 0 24 24'%3E%3Cpath d='M6 7v10M19 17v-5q0-6-6-6h-1m4-4-4 4 4 4'/%3E%3Ccircle cx='6' cy='5' r='2'/%3E%3Ccircle cx='6' cy='19' r='2'/%3E%3Ccircle cx='19' cy='19' r='2'/%3E%3C/svg%3E");
+}
+.ios #detail-merge-link {
+  --details-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.5' viewBox='0 0 24 24'%3E%3Cpath d='M10 5H4v15h15v-6M12 3h9v9M21 3 10 14'/%3E%3C/svg%3E");
+}
+.ios #detail-change-status { margin-top: 35px; background: var(--phone-cell); border-radius: 22px; overflow: hidden }
+.ios #session-context #detail-change-status .context-row {
+  flex-wrap: wrap;
+  row-gap: .25em;
+  padding-block: .85em;
+  border-bottom: 0;
+}
+.ios #session-context #detail-change-status .context-row b { text-align: start }
+.ios #detail-protect { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Crect x='4' y='10' width='16' height='12' rx='2'/%3E%3Cpath d='M7 10V7a5 5 0 0 1 10 0v3'/%3E%3C/svg%3E") }
+.ios #session-context #detail-review-hint { display: block; margin: 8px 16px 0; color: var(--muted) }
+.ios #placeholder #session-context #detail-review-hint {
+  color: var(--details-secondary);
+  font: -apple-system-footnote;
+}
+.ios #placeholder #detail-folder span { color: var(--details-secondary) }
+.ios #detail #placeholder #phone-git-actions { margin: 35px 0 0 }
+.ios #detail #placeholder #phone-git-actions #phone-changes {
+  min-height: 60px; border-radius: 22px 22px 0 0; color: CanvasText;
+  border-bottom-color: transparent;
+}
+.ios #detail #placeholder #phone-changes::after {
+  content: ""; float: right; width: 8px; height: 8px; margin: .45em .2em;
+  border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg);
+}
+.ios:has(.phone-list) #detail #placeholder #phone-changes { position: relative; padding-inline-end: 2em }
+.ios:has(.phone-list) #detail #placeholder #phone-changes::after {
+  position: absolute;
+  inset-inline-end: 1.06em;
+  top: calc(50% + 1px);
+  width: .47em;
+  height: .71em;
+  margin: 0;
+  border: 0;
+  transform: translateY(-50%);
+  background: light-dark(rgb(60 60 67 / 30%), rgb(235 235 245 / 30%));
+  background: -apple-system-tertiary-label;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='m1.5 1 5 5-5 5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.ios #detail #placeholder #phone-git-actions #phone-review {
+  position: relative;
+  border-radius: 0 0 22px 22px;
+}
+.ios #detail #placeholder #phone-review::after {
+  /* Paint over the transparent border, starting at the View Changes title. */
+  content: "";
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: calc(16px + var(--details-action-icon-size) + var(--details-action-icon-gap)) 16px;
+  border-block-start: 1px solid var(--edge);
+  pointer-events: none;
+}
+.ios #detail #placeholder #phone-git-actions #phone-changes:disabled { color: var(--muted) }
+.ios #detail #placeholder #phone-git-actions button:disabled { color: var(--muted) }
+.ios #detail #placeholder :is(#attach, #phone-changes, #phone-review)::before {
+  content: "";
+  display: inline-block;
+  width: var(--details-action-icon-size);
+  height: var(--details-action-icon-size);
+  margin-inline-end: var(--details-action-icon-gap);
+  vertical-align: -.32em;
+  background: currentColor;
+  mask: var(--details-icon) center / contain no-repeat;
+}
+.ios #placeholder #attach {
+  --details-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.5' viewBox='0 0 24 24'%3E%3Crect x='1' y='4' width='22' height='16' rx='2'/%3E%3Cpath d='m5 8 4 3-4 3m6 0h5'/%3E%3C/svg%3E");
+}
+.ios #placeholder #phone-changes {
+  --details-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.5' viewBox='0 0 24 24'%3E%3Cpath d='M12 21H4V2h14v9M7 6h8M7 9h8'/%3E%3Ccircle cx='16' cy='16' r='4'/%3E%3Cpath d='m19 19 4 4'/%3E%3C/svg%3E");
+}
+.ios #placeholder #phone-review {
+  --details-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.5' viewBox='0 0 24 24'%3E%3Cpath d='M2 7h8M6 3v8M5 22 19 2m-5 16h8'/%3E%3C/svg%3E");
+}
+.ios #detail #placeholder #pane-error:empty { display: none }

@@ -1,0 +1,97 @@
+#create-form .prompt-pickers:has(#prompt-snippets:not([hidden])) {
+  display: inline-flex; align-items: center;
+  color: CanvasText; background: light-dark(#eeeeef, #414146);
+  border-radius: 2em; min-height: 0;
+}
+.mac-settings #create-form .prompt-tools .prompt-pickers:has(#prompt-snippets:not([hidden])) {
+  min-height: 26px; border: 0;
+}
+#create-form #prompt-snippets {
+  anchor-name: --prompt-snippets;
+  width: 32px; min-height: 26px; padding: 3px;
+  border: 0; border-radius: 2em; color: inherit; background: transparent;
+}
+#create-form #prompt-snippets svg {
+  display: block; width: 15px; height: 15px; margin: auto;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round;
+}
+.phone-create #create-form #prompt-snippets,
+.phone-create #create-form .prompt-pickers:has(#prompt-snippets:not([hidden])) #prompt-attach {
+  width: 44px; min-height: 51px;
+}
+#prompt-snippet-menu {
+  position-anchor: --prompt-snippets; inset: auto; top: anchor(bottom); left: anchor(left);
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  box-sizing: border-box; margin: 4px 0; padding: 4px;
+  width: min(240px, 86vw); max-height: min(50dvh, 340px); overflow: auto;
+  border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 4px 16px #0003;
+  background: Canvas; color: CanvasText;
+}
+#create-form #prompt-snippet-menu button {
+  display: block; width: 100%; min-height: 28px; padding: 4px 10px;
+  border: 0; border-radius: 6px; color: inherit; background: transparent;
+  text-align: start; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#create-form #prompt-snippet-menu button:is(:hover, :focus-visible) { background: color-mix(in srgb, CanvasText 10%, Canvas) }
+#create-form #prompt-snippet-menu button:not(:only-child):last-child { border-top: 1px solid var(--edge) }
+.phone-create #create-form #prompt-snippet-menu button { min-height: 44px }
+.mac-settings .snippet-editor {
+  --sheet: light-dark(#fff, #292a2a); --group: var(--mac-compact-group);
+  inset: 0; margin: auto; width: 420px; height: fit-content; max-height: min(520px, 85dvh);
+  padding: 19px; background: var(--sheet); overflow: hidden;
+}
+.mac-settings .snippet-editor[open] { display: flex; flex-direction: column; gap: 12px }
+.mac-settings .snippet-content {
+  min-height: 0; padding: 20px; overflow: auto;
+  background: var(--mac-compact-surface);
+}
+.mac-settings .snippet-editor header {
+  position: static; justify-content: start; min-height: 0; padding: 0 10px;
+  margin-bottom: 10px; background: transparent;
+}
+.mac-settings .snippet-editor footer {
+  flex: none; min-height: 0; border: 0; padding: 0; font: inherit;
+}
+.mac-settings .snippet-editor footer .restore { width: auto; color: var(--red) }
+.mac-settings .snippet-editor footer .done { position: static; margin-inline-start: auto; min-width: 56px }
+.mac-settings .snippet-group { border-radius: 12px; background: var(--group); padding-inline: 10px }
+.mac-settings .snippet-group > p {
+  margin: 0; padding-block: 9px; color: var(--muted); border-bottom: 1px solid var(--mac-hairline);
+}
+.mac-settings .snippet-group .snippet-rows { background: transparent }
+.mac-settings .snippet-group .snippet-rows:empty { display: none }
+.mac-settings .snippet-editor .snippet-rows > div {
+  min-height: 36px; margin: 0; border-color: var(--mac-hairline);
+}
+.mac-settings .snippet-editor .snippet-rows input {
+  font-size: 13px; padding: 2px 0; color: inherit; border-radius: 0; outline: none;
+}
+.mac-settings .snippet-editor .snippet-rows input::selection {
+  color: HighlightText; background: Highlight;
+}
+.mac-settings .snippet-editor .snippet-rows button {
+  width: 19px; min-width: 19px; min-height: 24px; font-size: 14px; border-radius: 4px;
+}
+.mac-settings .snippet-editor .snippet-rows [aria-pressed=false] { opacity: .55 }
+.mac-settings .snippet-editor .snippet-rows .snippet-delete {
+  color: var(--muted); background: transparent; font-size: 0;
+}
+.mac-settings .snippet-editor .snippet-delete::before {
+  content: ""; display: block; width: 13px; height: 13px; margin: auto;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0ZM4 7.4h8v1.2H4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.mac-settings .snippet-editor .snippet-delete:hover { color: var(--red) }
+.mac-settings .snippet-editor .snippet-grip { flex-basis: 16px; font-size: 12px; align-self: center }
+.mac-settings .snippet-rows > :only-child :is(.up, .down, .snippet-grip) { display: none }
+.mac-settings .snippet-rows > div:not(:hover, :has(:is(.up, .down):focus-visible)) :is(.up, .down, .snippet-grip) {
+  opacity: 0;
+}
+.mac-settings .snippet-editor .add {
+  min-height: 36px; padding: 0; border-radius: 0; color: var(--muted); background: transparent;
+}
+.mac-settings .snippet-editor .add::before { margin-inline-end: 10px; font-size: 16px }
+.mac-settings .snippet-editor .snippet-content button:focus-visible {
+  outline: 1px solid var(--muted); outline-offset: -1px;
+}
+.mac-settings .snippet-content > p { margin: 8px 10px 0; color: var(--muted); font-size: 11px; line-height: 17px }

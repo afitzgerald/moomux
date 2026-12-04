@@ -1,0 +1,70 @@
+# Runs the Rust and UI tests on every pull request and every push to main.
+# The app links macOS frameworks, so it builds only on a macOS runner.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the run in flight.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Before the Rust steps: tauri embeds dist/ at compile time.
+      - name: Build the UI
+        run: |
+          npm ci
+          npm run build
+
+      # tauri.macos.conf.json bundles these release-build files, and tauri-build checks they exist.
+      - name: Build Ghostty
+        run: swift build --package-path native/ghostty --configuration release --product MoomuxGhostty
+
+      # The zero-warnings rule as an exit code. `cargo check` reports every warning without the
+      # cost of linking.
+      - name: Warnings are errors
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo check --workspace --all-targets
+
+      - name: Rust tests
+        run: cargo test -p moomux-client
+
+      - name: Swift tests
+        run: swift test --package-path native/ghostty
+
+      # tests/ui-browser.mjs drives the runner's installed Google Chrome (channel "chrome"),
+      # so there is no browser to download.
+      - name: UI tests
+        run: node --test --test-concurrency=4 tests/*.test.mjs
+
+  # Nothing under 72 hours old gets in: a crate that Cargo.lock adds or changes, or an action
+  # in a workflow. Actions must also be pinned to a commit SHA. See tools/dependency_age.sh.
+  dependency-age:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install ripgrep
+        run: sudo apt-get install -y ripgrep
+
+      - name: Check dependency age
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: tools/dependency_age.sh

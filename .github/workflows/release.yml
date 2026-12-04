@@ -1,0 +1,296 @@
+# Manually dispatch an Apple release through tools/release.sh, or build Windows and
+# Ubuntu installers on native runners. Only main can publish a GitHub release.
+# docs/releasing.md describes each option and its credentials.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Build target (both sends iOS and Mac to TestFlight)
+        type: choice
+        default: both
+        options: [both, macos, ios, zip, windows-ubuntu]
+      release:
+        description: Publish the GitHub release (main only)
+        type: boolean
+        default: true
+
+# One run at a time: two in the same minute would share a build number, and App Store Connect
+# rejects a repeat. A second dispatch queues rather than cancelling one somebody started.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# contents: write for the GitHub release that tools/release.sh creates.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: inputs.platform != 'windows-ubuntu'
+    runs-on: ${{ vars.RELEASE_RUNNER || 'macos-latest' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify the toolchain
+        run: |
+          xcodebuild -version
+          rustc --version
+
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version '^2' --locked
+
+      - name: Add the iPhone Rust target
+        if: inputs.platform == 'both' || inputs.platform == 'ios'
+        run: rustup target add aarch64-apple-ios
+
+      # The App Store Connect API key replaces the Apple ID. -allowProvisioningUpdates plus an
+      # Admin-role key is cloud signing, which mints the distribution certificate and profiles
+      # on Apple's side and authenticates the upload.
+      - name: Write the App Store Connect key
+        if: inputs.platform != 'zip'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/asc.p8"
+          chmod 600 "$RUNNER_TEMP/asc.p8"
+
+      # The archive signs with an Apple Development identity, and on a runner's empty keychain
+      # -allowProvisioningUpdates mints a new one through the API key on every run, then
+      # discards its private key. Each run would leak a certificate until the account hit its
+      # limit. One identity imported here is found and reused. A missing secret fails loudly,
+      # because carrying on would quietly go back to minting. See docs/releasing.md.
+      - name: Import the signing certificate
+        if: inputs.platform == 'both' || inputs.platform == 'ios'
+        env:
+          DEV_CERT_P12: ${{ secrets.DEV_CERT_P12 }}
+          DEV_CERT_PASSWORD: ${{ secrets.DEV_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # A pipe, a paste or raw base64 output can each carry a stray return, and either
+          # secret carrying one fails only as "passphrase not correct". Base64 has no
+          # whitespace and a password has no line break, so strip both.
+          P12=$(printf '%s' "$DEV_CERT_P12" | tr -d ' \t\r\n')
+          PW=${DEV_CERT_PASSWORD%%[$'\r\n']*}
+          if [ -z "$P12" ]; then
+            echo "::error::Missing signing certificate. See docs/releasing.md"
+            exit 1
+          fi
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PW=$(openssl rand -base64 24)
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/dev.p12"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/dev.p12" -P "$PW" -f pkcs12 -k "$KC" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PW" "$KC"
+          # Prepend to the search list, keeping the login keychain, or xcodebuild never sees it.
+          keychains=("$KC")
+          while IFS= read -r path; do
+            keychains+=("$path")
+          done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"//; s/"$//')
+          security list-keychains -d user -s "${keychains[@]}"
+          rm -f "$RUNNER_TEMP/dev.p12"
+          security find-identity -v -p codesigning "$KC"
+
+      - name: Build and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEVELOPMENT_TEAM: ${{ vars.DEVELOPMENT_TEAM }}
+          RELEASE: ${{ inputs.release && github.ref == 'refs/heads/main' && '1' || '0' }}
+          XC_AUTH: >-
+            -authenticationKeyPath ${{ runner.temp }}/asc.p8
+            -authenticationKeyID ${{ secrets.ASC_KEY_ID }}
+            -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          PLATFORM: ${{ inputs.platform }}
+        run: tools/release.sh "$PLATFORM"
+
+      - name: Shred the credentials
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/asc.p8" "$RUNNER_TEMP/dev.p12"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+
+  desktop-version:
+    if: inputs.platform == 'windows-ubuntu'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.version.outputs.build }}
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - run: sudo apt-get install -y ripgrep
+
+      - name: Check dependency age
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/dependency_age.sh
+
+      - name: Assign one version to all four installers
+        id: version
+        run: |
+          build=$(( ($(date +%s) - 1750000000) / 60 ))
+          source tools/desktop-installers.sh
+          version=$(homebrew_release_version)
+          commit=$(mac_release_commit "$version")
+          {
+            echo "commit=$commit"
+            echo "build=$build"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+  desktop-build:
+    needs: desktop-version
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            asset_suffix: ubuntu-amd64.deb
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            asset_suffix: ubuntu-arm64.deb
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            asset_suffix: windows-x64-setup.exe
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            asset_suffix: windows-arm64-setup.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      PACKAGE_VERSION: ${{ needs.desktop-version.outputs.version }}
+      RUST_TARGET: ${{ matrix.target }}
+      ASSET: ${{ format('Moomux-{0}-{1}', needs.desktop-version.outputs.version, matrix.asset_suffix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out the app source used for the Homebrew release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.desktop-version.outputs.commit }}
+          path: app-source
+
+      - name: Install Ubuntu build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake file pkg-config libwebkit2gtk-4.1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Set up Windows test signing
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING: ${{ secrets.WINDOWS_TEST_SIGNING }}
+        run: |
+          if (-not $env:WINDOWS_SIGNING) { throw 'Set the WINDOWS_TEST_SIGNING secret. See docs/releasing.md.' }
+          $signing = ConvertFrom-Json -InputObject $env:WINDOWS_SIGNING
+          $pfx = Join-Path $env:RUNNER_TEMP 'windows-test-signing.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($signing.pfx))
+            $password = ConvertTo-SecureString $signing.password -AsPlainText -Force
+            $certificate = Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My
+          } finally {
+            Remove-Item -LiteralPath $pfx -ErrorAction SilentlyContinue
+          }
+          $null = New-Item -ItemType Directory -Force dist
+          $publicCert = Export-Certificate -Cert $certificate -FilePath dist/Moomux-Windows.cer
+          $null = Import-Certificate -FilePath $publicCert.FullName -CertStoreLocation Cert:\LocalMachine\Root
+          $config = @{bundle = @{windows = @{signCommand = @{
+            cmd = 'pwsh.exe'
+            args = @('-NoProfile', '-NonInteractive', '-File', (Resolve-Path tools/sign-windows.ps1).Path, '%1')
+          }}}} | ConvertTo-Json -Compress -Depth 8
+          "MOOMUX_WINDOWS_SIGN_THUMBPRINT=$($certificate.Thumbprint)" >> $env:GITHUB_ENV
+          "MOOMUX_WINDOWS_SIGN_CONFIG=$config" >> $env:GITHUB_ENV
+
+      - name: Build installer
+        shell: bash
+        run: |
+          rustup target add "$RUST_TARGET"
+          cargo install tauri-cli --version '^2' --locked
+          source tools/desktop-installers.sh
+          output="$PWD/dist"
+          cd app-source
+          npm ci
+          build_desktop_installer "$RUST_TARGET" "$PACKAGE_VERSION" "$output"
+
+      - name: Check Ubuntu package and install it
+        if: runner.os == 'Linux'
+        run: |
+          test "$(dpkg-deb -f "dist/$ASSET" Architecture)" = "$(dpkg --print-architecture)"
+          test "$(dpkg-deb -f "dist/$ASSET" Version)" = "$PACKAGE_VERSION"
+          sudo apt-get install -y "./dist/$ASSET"
+          test -x /usr/bin/moomux-tauri
+
+      - name: Check Windows installer and install it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item "dist/$env:ASSET"
+          function Assert-TestSignature($file) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:MOOMUX_WINDOWS_SIGN_THUMBPRINT) {
+              throw "Invalid test signature for $($file.Name): $($signature.StatusMessage)"
+            }
+          }
+          Assert-TestSignature $installer
+          $result = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer exited with $($result.ExitCode)" }
+          $app = Get-Item "$env:LOCALAPPDATA/Moomux/moomux-tauri.exe"
+          Assert-TestSignature $app
+          if ($app.VersionInfo.ProductVersion -ne $env:PACKAGE_VERSION) {
+            throw "Installed version $($app.VersionInfo.ProductVersion) differs from $env:PACKAGE_VERSION"
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ASSET }}
+          path: dist/${{ env.ASSET }}
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        with:
+          name: Moomux-Windows-certificate
+          path: dist/Moomux-Windows.cer
+          if-no-files-found: error
+
+  desktop-publish:
+    needs: [desktop-version, desktop-build]
+    if: inputs.release && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Moomux-*
+          path: dist
+          merge-multiple: true
+      - name: Publish the Windows and Ubuntu release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BUILD: ${{ needs.desktop-version.outputs.build }}
+          APP_COMMIT: ${{ needs.desktop-version.outputs.commit }}
+          PACKAGE_VERSION: ${{ needs.desktop-version.outputs.version }}
+        run: |
+          source tools/desktop-installers.sh
+          publish_desktop_installers "$RELEASE_BUILD" "$PACKAGE_VERSION" dist "$APP_COMMIT"

@@ -1,0 +1,69 @@
+# Contributing
+
+## Build and test
+
+```sh
+npm ci
+npm run build                                        # bundles ui/ into dist/
+cargo test -p moomux-client                          # RPC client and transport
+npm run test:ui    # builds dist, then the UI tests in headless Chrome, four files at a time
+swift test --package-path native/ghostty             # Mac Ghostty config (theme lookup)
+```
+
+Run all four before you open a pull request. Tauri embeds `dist/` at compile time, so build
+the UI before `cargo check` or `cargo test` on the app crate. The UI tests need Google Chrome,
+or Chromium through `CHROME_BIN`. CI also runs
+`RUSTFLAGS='-D warnings' cargo check --workspace --all-targets`. The README has the build
+commands for each platform. [docs/releasing.md](docs/releasing.md) covers signing, TestFlight
+and releases.
+
+Put new logic that can fail without anyone noticing under a test: protocol mapping, parsing,
+state that survives a reload. Trivial code needs none. Add a browser case for each new UI
+interaction first. Use a simulator or a device only for what the browser cannot check.
+
+Browser-test notes:
+
+- A test that reloads the page and expects `localStorage` to survive must open the app with
+  `gotoStoredApp` (`tests/ui-browser.mjs`), not `appUrl`. On `file:` URLs storage persistence
+  depends on the browser, and those tests flake when files run in parallel.
+- Headless Chrome reports `navigator.webdriver`, so the app skips the WebGL renderer and xterm.js
+  draws with the DOM. A test that needs WebGL sets `window.moomuxTestWebgl = true` first.
+
+## Screenshots for UI changes
+
+Capture a screenshot of each affected platform for visible UI changes. Show the affected screen
+in the state that demonstrates the change. Include the screenshots when sharing the result for
+review and in the pull request description.
+
+## Pull request titles are release notes
+
+Releases use GitHub's generated notes, and the app shows them as What's New
+([docs/releasing.md](docs/releasing.md)). Each pull request's title is its line, and its label
+picks the heading (`.github/release.yml`). Titles are final at merge. Retitling afterwards does
+not change a published release.
+
+- **Title.** Say what a user can now do, or no longer suffers, as an imperative sentence:
+  "Let parked sessions resume with another agent". No `feat:` or `fix:` prefix, no file or type
+  names, no ticket numbers, no trailing period. Say which platform it affects when it is not
+  all of them.
+- **Label, exactly one.**
+  - `enhancement` goes under **New**.
+  - `bug` goes under **Fixed**.
+  - `internal` is for anything a user cannot notice, such as CI or refactors. It is left out.
+  - `documentation` is for docs. It is left out.
+  - An unlabelled pull request ships under **Other changes**. That is a sign a label was missed.
+
+## Dependencies
+
+Nothing published less than 72 hours ago gets in: a crate that `Cargo.lock` adds or changes,
+or an action in a workflow. Pin actions to a commit SHA with the version as a trailing comment.
+CI runs `tools/dependency_age.sh`. An urgent security fix that cannot wait goes through with
+`MIN_AGE_HOURS=0`, said out loud in the pull request.
+
+## Code and comments
+
+- Comments explain why, not what. Keep them sparing.
+- Mark a deliberate shortcut with a plain comment that names its ceiling and the upgrade path.
+- Describe the shape of a case in comments, commit messages and docs ("a parked session lost
+  its worktree"). Do not cite the private repository, pull request or ticket where you found
+  it. Readers outside that project cannot open the link, and it goes stale.

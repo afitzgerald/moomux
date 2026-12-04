@@ -1,0 +1,21 @@
+.session-with-details { position: relative; overflow: hidden }
+.session-with-details > .row { touch-action: pan-y pinch-zoom }
+.session-with-details.actions-open > .row-details { visibility: hidden }
+.actions-open > .row { transform: translateX(calc(0px - var(--row-drag, 0px))) }
+.row-action-tray {
+  position: absolute; inset: 0 0 0 auto; display: flex;
+  background: Canvas; border-radius: 5px; overflow: hidden;
+  transform: translateX(calc(100% - var(--row-drag, 0px)));
+}
+.row-action-tray button { border: 0; min-height: 44px; padding: 0 10px; color: white; background: #55595d }
+.row-action-tray button:nth-child(2) { background: #995400 }
+.row-action-tray button:last-child { background: #514296 }
+.leading-actions > .row { transform: translateX(var(--row-drag)) }
+.leading-actions .row-action-tray { inset: 0 auto 0 0; transform: translateX(calc(var(--row-drag) - 100%)) }
+.leading-actions .row-action-tray button { background: #2569a0 }
+.leading-actions .row-action-tray .swipe-primary { background: #18756e }
+.full-swipe .row-action-tray { left: 0; right: 0 }
+.full-swipe .row-action-tray button:not(.swipe-primary) { display: none }
+.full-swipe .swipe-primary { flex: 1 }
+#phone-git-actions { display: flex; justify-content: center; gap: 8px; margin-block: 10px }
+#phone-git-actions button { min-height: 44px }

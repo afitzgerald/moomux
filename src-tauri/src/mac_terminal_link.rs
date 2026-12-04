@@ -1,0 +1,101 @@
+use crate::{endpoint, ActiveComputer};
+use moomux_client::Action;
+use crate::web_url::web_url;
+use std::ffi::{c_char, CString};
+use tauri::{State, WebviewWindow};
+
+extern "C" {
+    fn moomux_mac_terminal_binary(name: *const c_char, data: *const c_char) -> bool;
+    fn moomux_reveal_terminal_file(path: *const c_char) -> bool;
+    fn moomux_open_terminal_url(url: *const c_char, merge_right: bool) -> bool;
+}
+
+fn require_main_window(window: &WebviewWindow) -> Result<(), String> {
+    let origin = window.url().map_err(|e| e.to_string())?;
+    if window.label() == "main"
+        && origin.scheme() == "tauri"
+        && origin.host_str() == Some("localhost")
+    {
+        return Ok(());
+    }
+    Err("Only the local terminal pane can open files.".into())
+}
+
+#[tauri::command]
+pub async fn open_mac_terminal_binary(
+    window: WebviewWindow,
+    active: State<'_, ActiveComputer>,
+    host: String,
+    instance: String,
+    name: String,
+    data: String,
+) -> Result<(), String> {
+    require_main_window(&window)?;
+    if name.len() > 1024 || data.len() > (8 * 1024 * 1024usize).div_ceil(3) * 4 {
+        return Err("Terminal file is too large.".into());
+    }
+    let name = CString::new(name).map_err(|_| "Invalid file name.")?;
+    let data = CString::new(data).map_err(|_| "Invalid file data.")?;
+    let _operation = active.operations.read().await;
+    let connections = active.connections.lock().unwrap();
+    if connections.host.as_deref() != Some(&host) || !connections.panes.contains_key(&instance) {
+        return Err("The terminal connection changed.".into());
+    }
+    if unsafe { moomux_mac_terminal_binary(name.as_ptr(), data.as_ptr()) } {
+        Ok(())
+    } else {
+        Err("Could not open this file type.".into())
+    }
+}
+
+/// Command-click on a terminal URL. Opens through the system, via MergeRight
+/// when preferred; the same http(s) validation as inspector tags applies.
+#[tauri::command]
+pub fn open_mac_terminal_url(
+    window: WebviewWindow,
+    url: String,
+    merge_right: Option<bool>,
+) -> Result<(), String> {
+    require_main_window(&window)?;
+    let url = web_url(&url).ok_or("Expected an absolute HTTP or HTTPS URL.")?;
+    let text = CString::new(url.as_str()).map_err(|e| e.to_string())?;
+    if unsafe { moomux_open_terminal_url(text.as_ptr(), merge_right.unwrap_or(false)) } {
+        Ok(())
+    } else {
+        Err("Could not open this link.".into())
+    }
+}
+
+#[tauri::command]
+pub async fn reveal_mac_terminal_file(
+    window: WebviewWindow,
+    active: State<'_, ActiveComputer>,
+    instance: String,
+    id: String,
+    path: String,
+) -> Result<(), String> {
+    require_main_window(&window)?;
+    let matching_pane = || {
+        let connections = active.connections.lock().unwrap();
+        connections.host.as_deref() == Some("")
+            && connections.panes.get(&instance).is_some_and(|pane| pane.session == id)
+    };
+    let _operation = active.operations.read().await;
+    if !matching_pane() {
+        return Err("The local terminal connection changed.".into());
+    }
+    let resolved = endpoint("")?
+        .action(Action::ResolveFile { id: id.clone(), path })
+        .await
+        .map_err(|error| error.to_string())?;
+    let path = resolved["path"].as_str().ok_or("The core could not resolve the path.")?;
+    let path = CString::new(path).map_err(|_| "Invalid file path.")?;
+    if !matching_pane() {
+        return Err("The local terminal connection changed.".into());
+    }
+    if unsafe { moomux_reveal_terminal_file(path.as_ptr()) } {
+        Ok(())
+    } else {
+        Err("The resolved file could not be found in Finder.".into())
+    }
+}

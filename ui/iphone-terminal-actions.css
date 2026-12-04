@@ -1,0 +1,154 @@
+#manage-sheet :is(.manage-header, .manage-content, .manage-card) { display: contents }
+#manage-sheet :is(.manage-grabber, .manage-icon, .manage-extra-heading) { display: none }
+
+.ios #manage-sheet.terminal-actions[open] {
+  --actions-accent: light-dark(#0061cc, #6cb3ff);
+  --actions-secondary: light-dark(#64646b, #aaaab2);
+  --actions-separator: light-dark(#dfdfe5, #454548);
+  --actions-max: calc(var(--viewport-height, 100dvh) - 16px);
+  display: grid;
+  grid-template-rows: 20px auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  inset: auto 0 8px;
+  margin: 0 auto;
+  width: min(550px, calc(100% - 16px));
+  max-width: none;
+  height: min(calc(100dvh - max(62px, env(safe-area-inset-top)) - 18px), var(--actions-max));
+  max-height: var(--actions-max);
+  border-radius: 32px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--phone-grouped);
+  font: max(17px, 1rem) -apple-system, system-ui, sans-serif;
+  font: -apple-system-body;
+}
+.ios #manage-sheet.terminal-actions::before { content: none }
+/* The drawer's drag (phone-drawer.js) dismisses; this sheet draws its own grabber in its grid. */
+.ios #manage-sheet.terminal-actions > .drawer-grabber { display: none }
+.ios #manage-sheet.terminal-actions .manage-grabber {
+  display: grid;
+  grid-row: 1;
+  grid-column: 1;
+  justify-items: center;
+  align-items: start;
+  padding-top: 6px;
+  touch-action: none;
+  cursor: grab;
+}
+.ios #manage-sheet.terminal-actions .manage-grabber::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, CanvasText 28%, transparent);
+}
+.ios #manage-sheet.terminal-actions .manage-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.85fr) minmax(0, 1fr);
+  grid-row: 2;
+  grid-column: 1;
+  align-items: center;
+  padding: 0 12px;
+  min-height: 44px;
+}
+.ios #manage-sheet.terminal-actions h2 {
+  grid-column: 2;
+  margin: 0;
+  outline: none;
+  font-size: 1em;
+  line-height: 1.15;
+  font-weight: 650;
+}
+.ios #manage-sheet.terminal-actions > [data-close] {
+  grid-row: 2;
+  grid-column: 1;
+  place-self: center end;
+  width: auto;
+  max-width: 26%;
+  margin-inline-end: 12px;
+  padding: 4px 10px;
+  color: var(--actions-accent);
+}
+.ios #manage-sheet.terminal-actions .manage-content {
+  grid-row: 3;
+  grid-column: 1;
+  display: block;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 12px max(16px, calc(env(safe-area-inset-bottom) - 8px));
+}
+.ios #manage-sheet.terminal-actions .buttons { display: contents }
+.ios #manage-sheet.terminal-actions .manage-card {
+  display: grid;
+  min-width: 0;
+  margin: 0 0 16px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--phone-cell);
+}
+.ios #manage-sheet.terminal-actions .manage-card:not(:has(> :is(button, label):not([hidden]))) { display: none }
+.ios #manage-sheet.terminal-actions .manage-card > :is(button, label) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 8px 15px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--actions-accent);
+}
+.ios #manage-sheet.terminal-actions .manage-card > :is(button, label):has(~ :is(button, label):not([hidden]))::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 46px;
+  border-bottom: 1px solid var(--actions-separator);
+  pointer-events: none;
+}
+.ios #manage-sheet.terminal-actions .manage-card > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.ios #manage-sheet.terminal-actions .manage-card > button:active {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.ios #manage-sheet.terminal-actions .manage-icon {
+  display: block;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ios #manage-sheet.terminal-actions .manage-destructive button { color: var(--phone-destructive) }
+.ios #manage-sheet.terminal-actions .manage-card button:disabled { color: var(--actions-secondary); opacity: .7 }
+.ios #manage-sheet.terminal-actions :is(#manage-size, #manage-reader, #organize) { color: CanvasText }
+.ios #manage-sheet.terminal-actions #manage-size { flex-wrap: wrap }
+.ios #manage-sheet.terminal-actions :is(.manage-folder, #phone-terminal-size) {
+  color: var(--actions-secondary);
+  margin-inline-start: auto;
+}
+.ios #manage-sheet.terminal-actions .manage-folder { min-width: 0; text-align: end }
+.ios #manage-sheet.terminal-actions #phone-terminal-size {
+  flex: none;
+  min-width: 44px;
+  max-width: 100%;
+  min-height: 44px;
+  margin-block: -7px;
+  padding-inline: 2px;
+  color-scheme: inherit;
+}
+.ios #manage-sheet.terminal-actions #terminal-screen-reader { order: 1; margin-inline-start: auto }
+.ios #manage-sheet.terminal-actions .manage-extra-heading {
+  display: block;
+  padding: 10px 15px 0;
+  margin: 0;
+  color: var(--actions-secondary);
+  font-size: .8em;
+  font-weight: 600;
+}
+.ios #manage-sheet.terminal-actions .error:empty { display: none }

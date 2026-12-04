@@ -1,0 +1,189 @@
+/* Keep viewport overscroll from moving the workspace; panes still scroll independently. */
+html.mac-settings { overscroll-behavior: none }
+.mac-settings :is(main > aside > header, #detail > header, #status, #list-state, #sessions h2, #sessions .row) {
+  -webkit-user-select: none; user-select: none;
+}
+.mac-settings :is(#title, #selected-quip, #status, #list-state) { cursor: default }
+
+/* AppKit's unified toolbar occupies the first 52 points of the window. */
+.mac-settings :is(main > aside, #detail) > header {
+  flex: none; height: 52px; min-height: 52px; padding: 0 8px;
+  border: 0;
+}
+.mac-settings #detail > header {
+  padding-inline: 4px 8px; background: light-dark(#fff, #242727);
+  box-shadow: inset 0 -1px color-mix(in srgb, CanvasText 5%, transparent);
+}
+.mac-settings #detail:has(#terminal:not([hidden])) > header {
+  background: light-dark(#fff, #262728);
+  box-shadow: inset 0 -1px light-dark(transparent, #fff1);
+}
+.mac-settings main > aside > header { justify-content: flex-end }
+.mac-settings main > aside > .filters { padding: 8px 10px 10px }
+.mac-settings main > aside > .filters #search { height: 28px }
+.mac-settings :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) {
+  display: inline-flex; align-items: center; flex: none;
+}
+.mac-settings #detail > header .mac-toolbar-terminal-actions:not(:has(> button:not([hidden]))) { display: none }
+.mac-settings #detail > header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: auto }
+.mac-settings header > #agent-usage {
+  min-width: 0; max-height: none; padding: 0; margin-inline: auto; overflow: visible; border: 0;
+}
+.mac-settings header > #agent-usage summary {
+  display: block; padding: 4px; border-radius: 6px; overflow: hidden;
+}
+.mac-settings header > #agent-usage summary::-webkit-details-marker { display: none }
+.mac-settings header > #agent-usage #usage-line { flex-wrap: nowrap; gap: 8px; white-space: nowrap }
+.mac-settings #usage-line .mac-quota-agent {
+  display: inline-flex; align-items: center; gap: 9px; padding: 5px 9px;
+  border-radius: 9px; background: color-mix(in srgb, CanvasText 5.5%, transparent);
+}
+.mac-settings #usage-line .agent-brand { margin-inline-end: 0; color: var(--muted) }
+.mac-settings #usage-line .quota-window {
+  position: relative; border: 0; font-size: 12px; line-height: 1.2; font-weight: 400;
+  --meter-fill: color-mix(in srgb, currentColor 50%, transparent);
+}
+.mac-settings #usage-line .quota-window:is(.quota-warn, .quota-critical) {
+  --meter-fill: color-mix(in srgb, currentColor 90%, transparent);
+}
+.mac-settings #usage-line .quota-window::after {
+  content: ""; display: block; height: 3px; margin-top: 3px; border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 12%, transparent);
+}
+.mac-settings #usage-line .quota-window::before {
+  content: ""; position: absolute; inset: auto auto 0 0; width: var(--quota); height: 3px;
+  border-radius: 999px; background: var(--meter-fill);
+}
+.mac-settings #usage-line .quota-label { font-size: 11px; color: var(--muted) }
+.mac-settings #usage-line .quota-value { font-weight: 500 }
+.mac-settings #usage-line :is(.quota-warn, .quota-critical) .quota-value { font-weight: 600 }
+.mac-settings :is(#usage-detail, #mac-workspace-menu):popover-open {
+  inset: var(--toolbar-popover-top, 52px) auto var(--toolbar-popover-bottom, auto) var(--toolbar-popover-left, 8px);
+  margin: 0; overflow: auto;
+  max-inline-size: calc(100vw - 16px); max-block-size: var(--toolbar-popover-height, calc(100dvh - 60px));
+}
+.mac-settings #usage-detail:popover-open {
+  box-sizing: border-box; width: max-content;
+  padding: 8px 12px; border: 1px solid var(--mac-hairline); border-radius: 14px;
+  background: color-mix(in srgb, var(--mac-sheet) 93%, transparent);
+  color: CanvasText; box-shadow: 0 6px 20px #0003; backdrop-filter: blur(15px);
+}
+.mac-settings #detail > header:has(> #agent-usage:not([hidden])) > :is(#title, #selected-quip) { flex: 0 1 auto }
+.mac-settings #detail > header #selected-quip {
+  position: relative; gap: 14px;
+  --quip-fill: color-mix(in srgb, CanvasText 10%, transparent);
+}
+.mac-settings #selected-quip::before { width: 28px; height: 28px }
+.mac-settings #selected-quip::after {
+  content: ""; position: absolute; inset-inline-start: 36px; top: 50%;
+  width: 7px; height: 12px; transform: translateY(-50%);
+  background: var(--quip-fill); clip-path: polygon(0 50%, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+.mac-settings #selected-quip span {
+  padding: 4px 10px 4px 8px; border-radius: 999px; clip-path: none;
+  background: var(--quip-fill); font-size: 13px; line-height: 15px;
+}
+.mac-settings #detail > header:has(> #agent-usage:not([hidden])) > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: 0 }
+.mac-settings header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions),
+.mac-settings :is(main > aside, #detail) > header #mac-toggle-sidebar {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: none; border-radius: 20px; height: 36px;
+  border: 1px solid color-mix(in srgb, CanvasText 6%, transparent);
+  background: var(--toolbar-platter, light-dark(#efefef, #373b3c));
+}
+.mac-settings #detail:has(#terminal:not([hidden])) > header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) {
+  --toolbar-platter: light-dark(#efefef, #393b3c);
+}
+.mac-settings main > aside > header #mac-toggle-sidebar {
+  --toolbar-platter: light-dark(#e9e9ea, #363a3e);
+  color: light-dark(#535456, #c0c3c4);
+}
+.mac-settings :is(main > aside, #detail) > header #mac-toggle-sidebar { width: 36px; padding: 0 }
+.mac-settings #mac-toggle-sidebar::before,
+.mac-settings :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) button::before {
+  display: block; content: ""; width: 17px; height: 17px;
+  background: currentColor; mask: var(--toolbar-icon) center / contain no-repeat;
+}
+.mac-settings #mac-toggle-sidebar {
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'%3E%3Crect x='1.75' y='3.2' width='17.5' height='13.6' rx='2.5'/%3E%3Cpath d='M8.75 3.2v13.6M4.15 6.8h2.2m-2.2 2.6h2.2m-2.2 2.6h2.2'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-actions #new {
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' stroke='black' stroke-width='1.6'%3E%3Cpath d='M10 2v16M2 10h16'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-actions #computer {
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5'%3E%3Crect x='2' y='3' width='16' height='11' rx='2'/%3E%3Cpath d='M10 14v3m-4 0h8'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-actions #mac-workspace-options {
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='4' cy='10' r='1.6'/%3E%3Ccircle cx='10' cy='10' r='1.6'/%3E%3Ccircle cx='16' cy='10' r='1.6'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-actions #mac-refresh {
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.4 4.3A6.7 6.7 0 1 0 17.2 11.2M10.4 1.3l3 3-3 3'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-terminal-actions #detach {
+  width: 39px;
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 6V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2M8 10h10m-3-3 3 3-3 3'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-terminal-actions #terminal-info {
+  width: 41px;
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'%3E%3Crect x='1' y='3.2' width='18' height='13.6' rx='2.5'/%3E%3Cpath d='M12 3.2v13.6m2.4-10h2.2m-2.2 2.6h2.2m-2.2 2.6h2.2'/%3E%3C/svg%3E");
+}
+.mac-settings :is(#mac-toggle-sidebar, .mac-toolbar-actions #mac-refresh)::before,
+.mac-settings .mac-toolbar-terminal-actions button::before { width: 20px; height: 20px }
+.mac-settings .mac-toolbar-terminal-actions :is(.header-label, .phone-glyph) { display: none }
+.mac-settings #mac-workspace-menu {
+  min-width: min(190px, calc(100vw - 16px));
+  padding: 5px; border-radius: 10px; border: 1px solid var(--mac-hairline);
+  background: var(--mac-sheet); color: CanvasText; box-shadow: 0 6px 20px #0003;
+}
+.mac-settings #mac-workspace-menu:popover-open { display: grid }
+.mac-settings #mac-workspace-menu button {
+  min-height: 26px; text-align: start; padding: 3px 10px; color: inherit;
+  border: 0; border-radius: 5px; background: transparent;
+}
+.mac-settings #mac-workspace-menu button:enabled:hover { background: var(--mac-hairline) }
+.mac-settings #mac-workspace-menu button:disabled { color: GrayText }
+.mac-settings :is(main > aside, #detail) > header :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) :is(button, input[type="checkbox"]) {
+  display: flex; align-items: center; justify-content: center; height: 34px; margin: 0;
+  padding: 0; font-size: 0; border: 0; box-shadow: none; border-radius: 16px;
+  background-color: transparent; color: light-dark(#535456, #c0c3c4);
+}
+.mac-settings .mac-toolbar-actions > button,
+.mac-settings .mac-toolbar-actions > label > #archived { width: 36px }
+.mac-settings .mac-toolbar-actions > label > #folder-first { width: 38px }
+.mac-settings .mac-toolbar-actions > label > :is(#folder-first, #archived)::before { width: 20px; height: 20px }
+.mac-settings .mac-toolbar-actions #archived {
+  --filter-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='3' width='15' height='3.7' rx='.9'/%3E%3Cpath d='m3.7 6.7.5 8.6a1.6 1.6 0 0 0 1.6 1.5h8.4a1.6 1.6 0 0 0 1.6-1.5l.5-8.6'/%3E%3Crect x='7.4' y='8.9' width='5.2' height='1.9' rx='.95' fill='black' stroke='none'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-actions label { font-size: 0 }
+.mac-settings :is(main > aside, #detail) > header :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) :is(input:checked, button[aria-pressed=true], #terminal-info[aria-expanded=true]) {
+  color: var(--mac-accent); background-color: color-mix(in srgb, var(--mac-accent) 16%, transparent);
+}
+.mac-settings :is(main > aside, #detail) > header :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) :is(button, input):enabled:hover { background-color: var(--mac-hairline) }
+.mac-settings #detail > header .mac-toolbar-terminal-actions button:disabled { color: GrayText }
+.mac-settings :is(main > aside, #detail) > header { overflow: hidden }
+.mac-settings #detail:has(#terminal:not([hidden])) > header #title { min-width: 0 }
+@media (min-width: 651px) {
+  .mac-settings.mac-sidebar-hidden main { grid-template-columns: minmax(0, 1fr) }
+  .mac-settings.mac-sidebar-hidden main > aside { display: none }
+  .mac-settings.mac-sidebar-hidden #detail { grid-column: 1 }
+  .mac-desktop:is(.sidebar-right, .mac-sidebar-hidden) #detail > header { padding-inline-start: 90px }
+}
+@media (max-width: 650px) {
+  .mac-settings :is(main > aside, #detail) > header { height: auto }
+  .mac-desktop :is(main > aside, #detail) > header { padding-inline-start: 90px }
+  .mac-settings #detail:has(#terminal:not([hidden])) > header #title { flex-basis: 5em }
+}
+
+.mac-settings #mac-busy {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin-inline-end: 6px;
+  color: var(--muted); font-size: 11px; white-space: nowrap;
+}
+.mac-settings #mac-busy[hidden] { display: none }
+.mac-settings #mac-busy span:last-child { overflow: hidden; text-overflow: ellipsis; max-width: 160px }
+.mac-spinner {
+  flex: none; width: 10px; height: 10px; border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor; border-radius: 50%; animation: mac-spin .8s linear infinite;
+}
+@keyframes mac-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .mac-spinner { animation-duration: 3s } }

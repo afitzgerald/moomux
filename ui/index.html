@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Moomux</title>
+<link rel="stylesheet" href="app.css">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="glyph-working" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" pathLength="24" stroke-width="1" stroke-dasharray=".05 .95"/></symbol>
+  <symbol id="glyph-background" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5 8h.1M8 8h.1M11 8h.1" stroke-width="2"/></symbol>
+  <symbol id="glyph-done" viewBox="0 0 16 16"><g stroke-width="1.15"><circle cx="8" cy="8" r="6.45"/><path d="m5.3 8.3 2 2.2 3.5-4.8"/></g></symbol>
+  <symbol id="glyph-needs-input" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm-.8 3h1.6l-.2 5H7.4Zm0 6.5h1.6V12H7.2Z"/></symbol>
+  <symbol id="glyph-parked" viewBox="0 0 16 16"><path stroke-width="1.05" d="M5.2 4.8a5.6 5.6 0 1 0 7.6 7.6 6.1 6.1 0 0 1-7.6-7.6Z"/><path stroke-width=".85" d="M9 .8h2l-2 2.4h2m1.1.3h1.6l-1.6 2h1.6m-4.3.5h1.5L9.4 8h1.5"/></symbol>
+  <symbol id="glyph-unknown" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6.2 6.1c0-2.1 4-2.1 4 0 0 1.4-2.2 1.4-2.2 3M8 11h.1"/></symbol>
+</svg>
+<main>
+  <aside>
+    <header><strong>Moomux</strong><button id="new" disabled aria-label="New session">New…</button><button id="computer" aria-label="Choose computer">Computer…</button></header>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Find a session" aria-label="Find a session">
+      <label><input id="archived" type="checkbox"> Archived Only</label>
+      <label id="lens-control" hidden><input id="folder-first" type="checkbox" disabled> Group by Folder</label>
+    </div>
+    <p id="list-state" aria-live="polite" hidden></p>
+    <nav id="sessions" aria-label="Sessions"></nav>
+    <details id="agent-usage" hidden>
+      <summary aria-label="Agent usage"><span id="usage-line"></span></summary>
+      <div id="usage-detail"></div>
+      <label id="phone-quota-pref" hidden><input type="checkbox" id="phone-free-quota"> Show free quota</label>
+    </details>
+    <footer><span id="status" role="status">Connecting…</span>
+      <button id="mac-notes-history" aria-haspopup="dialog" hidden>What’s New</button>
+      <button id="about" aria-haspopup="dialog" hidden>About…</button>
+      <button id="recent-messages" type="button" aria-haspopup="dialog" hidden>Recent Messages…</button>
+      <button id="settings" aria-haspopup="dialog" hidden>Settings…</button>
+    </footer>
+    <section class="release-notes" aria-label="Release notes">
+      <p id="core-update" hidden></p>
+      <details id="mac-core-update" hidden>
+        <summary></summary>
+        <p>Update the core on the computer running <code>moomux serve</code>. For a Homebrew install, run <code>brew update &amp;&amp; brew upgrade moomux</code>; otherwise use the original install method. Restart the core after upgrading. This does not update Moomux.</p>
+      </details>
+      <details id="mac-app-update" hidden><summary></summary><p></p></details>
+      <details id="app-notes" hidden><summary></summary><div></div></details>
+      <details id="core-notes" hidden><summary></summary><div></div></details>
+    </section>
+  </aside>
+  <dialog id="mac-notes-sheet" class="mac-compact-dialog" aria-labelledby="mac-notes-title">
+    <h2 id="mac-notes-title">What’s New</h2>
+    <div class="mac-notes-body"></div>
+    <form method="dialog"><button autofocus data-close>Done</button></form>
+  </dialog>
+  <dialog id="phone-usage-sheet" aria-label="Usage">
+    <header><h2>Usage</h2><form method="dialog"><button data-close>Done</button></form></header>
+    <button id="open-usage-settings" type="button">Usage Settings</button>
+    <button id="usage-agent-settings" type="button" hidden>Manage Agents &amp; Models</button>
+  </dialog>
+  <dialog id="phone-usage-settings" aria-label="Usage Settings">
+    <header><h2>Usage Settings</h2><form method="dialog"><button data-close>Done</button></form></header>
+    <h3>Display on This Device</h3>
+    <label><input id="settings-free-quota" type="checkbox"> Show Free Quota</label>
+    <h3 id="phone-usage-host"></h3>
+    <p id="phone-usage-advice"></p><code id="phone-usage-command"></code>
+  </dialog>
+  <dialog id="select-sheet" aria-labelledby="select-sheet-title"><h2 id="select-sheet-title"></h2><div class="select-sheet-list"></div></dialog>
+  <dialog id="phone-notes" aria-labelledby="phone-notes-title">
+    <header><h2 id="phone-notes-title">What’s New</h2><form method="dialog"><button data-close>Done</button></form></header>
+  </dialog>
+  <dialog id="about-sheet" class="mac-compact-dialog" aria-labelledby="about-title">
+    <h2 id="about-title">About Moomux</h2>
+    <template><iframe title="Version and acknowledgements" sandbox src="about.html"></iframe></template>
+    <form method="dialog"><button autofocus data-close>Done</button></form>
+  </dialog>
+  <section id="detail">
+    <header><button id="back" aria-label="‹ Sessions" title="Back to sessions"><span class="header-label">‹ Sessions</span><svg class="phone-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg></button><strong id="title">Workspace</strong>
+      <span id="selected-quip" hidden><span></span></span>
+      <button id="detail-computer" aria-label="Choose computer" title="Choose computer">
+        <svg aria-hidden="true" width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1" y="1" width="16" height="10" rx="2"/><path d="M9 11v3m-4 0h8"/></svg>
+      </button>
+      <button id="pane-changes" type="button" aria-label="View Changes" title="View Changes" hidden><span class="header-label">+/−</span><svg class="phone-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5v6m-3-3h6m-2 13L18 3m-2 15h6"/></svg></button>
+      <button id="manage" aria-label="Actions…" title="Actions…" hidden><span class="header-label">Actions…</span><svg class="phone-glyph" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h.1m3.9 0h.1m3.9 0h.1"/></svg></button>
+      <button id="terminal-info" type="button" title="Session details (⌘I)" aria-controls="placeholder" aria-expanded="false" aria-keyshortcuts="Meta+I" hidden>Info</button>
+      <button id="detach" aria-label="Detach from tmux" aria-description="The tmux session keeps running." title="Detach from tmux — keep the session running" hidden><span class="header-label">Detach</span><svg class="phone-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 4H5v16h6m-1-8h11m-5-5 5 5-5 5"/></svg></button></header>
+    <div id="placeholder"><div id="session-context"><h1 id="heading">Select a session</h1>
+      <section id="create-hint" hidden><h2>Last Action</h2><p id="create-hint-text"></p></section>
+      <p id="description">Choose a session to see its status and terminal.</p>
+      <div id="phone-git-actions" hidden><button id="phone-changes">View Changes</button><button id="phone-review">Review in tmux</button><small id="detail-review-hint" hidden>Review needs a live session.</small></div>
+      <div id="detail-change-status" hidden><span class="context-row"><span>Changes</span><b></b></span></div>
+      <section id="detail-pr" hidden><h2>Pull Request</h2><div id="detail-pr-fields"></div></section>
+      <section id="phone-first-prompt" aria-labelledby="first-prompt-title" hidden>
+        <h2 id="first-prompt-title">First Prompt</h2>
+        <p id="first-prompt-text"></p>
+      </section>
+      </div><p id="pane-error" role="alert"></p><button id="attach" hidden>Attach terminal</button>
+      <div id="detail-links" role="navigation" aria-label="Session links" hidden><a id="detail-ticket-link">Ticket</a><a id="detail-pr-link">Pull Request</a><a id="detail-merge-link" hidden>Open in MergeRight</a></div>
+      <div id="phone-detail-edits" hidden>
+        <button id="detail-folder">Folder <span></span></button>
+        <button id="detail-pin">Pin to Top</button><button id="detail-protect">Protect from Deletion</button><button id="detail-archive">Archive</button>
+        <button id="detail-rename">Rename…</button><button id="detail-tags">Tags…</button>
+      </div>
+      <div id="phone-detail-lifecycle" hidden><button id="detail-park">Kill tmux</button><button id="detail-delete">Delete Session…</button></div>
+      <span id="mac-inspector-actions" hidden><button id="inspector-review">Review</button> <button id="inspector-diff-tool">Open in Diff Tool</button></span>
+      <dl id="mac-inspector-fields" hidden></dl>
+    </div>
+    <div id="terminal" hidden></div>
+    <template id="terminal-keys">
+      <div class="terminal-keybar" role="group" aria-label="Terminal keys">
+        <button data-key="Escape" aria-label="Send Escape">Esc</button>
+        <button data-key="Tab" aria-label="Send Tab">Tab</button>
+        <button data-key="ArrowLeft" aria-label="Send Arrow Left">←</button>
+        <button data-key="ArrowDown" aria-label="Send Arrow Down">↓</button>
+        <button data-key="ArrowUp" aria-label="Send Arrow Up">↑</button>
+        <button data-key="ArrowRight" aria-label="Send Arrow Right">→</button>
+        <button data-key="Backspace" aria-label="Send Backspace">⌫</button>
+      </div>
+    </template>
+    <template id="snippet-editor">
+      <dialog class="snippet-editor mac-compact-dialog" aria-label="Snippets">
+        <header><strong>Snippets</strong><button class="done">Done</button></header>
+        <div class="snippet-rows"></div>
+        <button class="add">Add Snippet</button>
+        <p>↵ sends Return after pasting. Turn it off for a command you want to finish yourself; a trailing space is kept.</p>
+        <button class="restore">Restore Defaults</button>
+        <div class="confirm" hidden>
+          <p>Replace your snippets with the defaults?</p>
+          <button class="replace">Restore Defaults</button> <button class="cancel">Cancel</button>
+        </div>
+      </dialog>
+    </template>
+  </section>
+</main>
+<output id="notice" hidden role="status"></output>
+<dialog id="notice-history" class="mac-compact-dialog" aria-labelledby="notice-history-title">
+  <h2 id="notice-history-title">Recent Messages</h2>
+  <p class="notice-history-empty">No messages yet.</p>
+  <ol aria-label="Messages"></ol>
+  <form method="dialog" class="buttons"><button autofocus data-close>Done</button></form>
+</dialog>
+<dialog id="phone-settings" aria-labelledby="phone-settings-title">
+  <header>
+    <button id="phone-settings-back" hidden>Back</button>
+    <h2 id="phone-settings-title">Settings</h2>
+    <form method="dialog"><button autofocus data-close>Done</button></form>
+  </header>
+  <div class="phone-settings-body">
+    <section id="phone-settings-root">
+      <button id="phone-agent-settings" class="destination">Agents &amp; Models</button>
+      <fieldset id="phone-new-defaults"><legend>New Sessions</legend></fieldset>
+      <p>Opening new sessions is a device preference. The prompt and terminal pane defaults are shared on <span class="settings-computer"></span>.</p>
+      <fieldset id="phone-device-prefs"><legend>This Device</legend></fieldset>
+      <fieldset id="phone-renderer-prefs" hidden>
+        <legend>Terminal Renderer</legend>
+        <label><input id="phone-use-ghostty" type="checkbox" role="switch" aria-describedby="phone-renderer-help">Use Ghostty</label>
+        <p id="phone-renderer-help">Turn off to use xterm.js. Both use the same colors, from the Ghostty config file on the computer. Applies the next time you open a terminal.</p>
+      </fieldset>
+      <button id="list-usage-settings" class="destination" type="button">Usage Settings</button>
+    </section>
+    <section id="phone-settings-agents" hidden></section>
+    <p id="phone-settings-message" role="status"></p>
+    <button id="phone-settings-retry" hidden>Reload Shared Settings</button>
+  </div>
+</dialog>
+<dialog id="settings-sheet" aria-label="Settings">
+  <form method="dialog">
+    <nav id="settings-categories" aria-label="Settings categories">
+      <button type="button" aria-controls="settings-projects-pane" aria-current="true"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 15.5v-11h6l2 2h8v9z"/></svg>Projects</button>
+      <button type="button" aria-controls="settings-general-pane"><span aria-hidden="true">⚙︎</span>General</button>
+      <button type="button" aria-controls="settings-appearance-pane"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m8 11 7-8c1-1 3 0 2 2l-7 8zM9 13c-1-2-4-2-4 1 0 1-1 2-3 2 3 2 8 1 7-3z"/></svg>Appearance</button>
+      <button type="button" aria-controls="settings-terminal-pane"><svg aria-hidden="true" viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="m5 7 3 3-3 3m5 0h4"/></svg>Terminal</button>
+    </nav>
+    <div id="settings-content">
+    <p id="core-settings-status" role="status"></p>
+    <button id="retry-core-settings" type="button" hidden>Reload core settings</button>
+    <section id="settings-projects-pane" aria-label="Projects">
+    <fieldset id="project-settings" aria-label="Projects on this core" hidden>
+      <div id="settings-project" role="radiogroup" aria-label="Project"></div>
+      <p class="empty-projects">No projects. Add a repository to get started.</p>
+      <div class="buttons">
+        <button id="project-add" type="button" aria-label="Add project…"><span aria-hidden="true">＋</span> Add</button>
+        <button id="project-edit" type="button" aria-label="Edit project…">Edit</button>
+        <button id="project-remove" type="button" aria-label="Remove project…">Remove</button>
+        <button id="project-up" type="button" aria-label="Move project up" title="Move project up">↑</button>
+        <button id="project-down" type="button" aria-label="Move project down" title="Move project down">↓</button>
+      </div>
+      <p id="project-status" role="status"></p>
+      <p>Removing a project only drops it from moomux’s config. Nothing on disk is touched, and its sessions have to be deleted first.</p>
+    </fieldset>
+    </section>
+    <section id="settings-general-pane" aria-label="General" hidden>
+    <div class="settings-section"><h3>Core</h3>
+    <fieldset aria-label="Core">
+      <div class="settings-row"><span>Host</span><span class="settings-value" id="core-host-name"></span></div>
+      <div class="settings-row"><span>Port</span><span class="settings-value" id="core-port-number"></span></div>
+      <div class="settings-row core-connection-row"><span>Connected to</span><span class="settings-value" id="core-endpoint"></span></div>
+      <div class="settings-row settings-row-actions">
+      <button id="change-core" type="button">Change core…</button>
+      <button id="pair-iphone" type="button">Pair iPhone…</button>
+      </div>
+      <p id="pair-progress" role="status" hidden></p>
+      <section id="mac-pair-result" hidden>
+        <img id="mac-pair-qr" alt="Pairing QR code">
+        <p id="mac-pair-link"></p>
+        <p id="mac-pair-owner"></p>
+      </section>
+    </fieldset>
+    <p class="settings-caption" id="pair-help"></p></div>
+    <div class="settings-section" id="usage-settings" hidden><h3>Agent usage</h3>
+      <fieldset aria-label="Agent usage">
+        <label class="settings-row">Quota display<select id="quota-display"><option value="used">Used</option><option value="free">Free</option></select></label>
+        <div class="settings-row" id="usage-advice"></div>
+        <div class="settings-row" id="usage-install" hidden><code id="usage-command"></code> <button type="button" id="copy-usage-command">Copy</button></div>
+      </fieldset>
+      <p class="settings-caption">Claude and Codex quota and local token totals, in the toolbar. Codex requires agent-usage 0.1.3 or later.</p>
+    </div>
+    <div class="settings-section"><h3>Sessions</h3>
+    <fieldset aria-label="Sessions">
+    <fieldset id="core-session-settings" aria-label="Sessions on this core" hidden>
+      <details id="hidden-agents"><summary>Hidden Agents</summary>
+        <div id="agent-visibility"></div>
+        <p>Turn off an agent to hide it from session pickers on this core. At least one agent must stay visible.</p>
+      </details>
+      <label title="Turns manual reordering off"><input id="sort-recent" type="checkbox"> Sort Sessions by Last Opened</label>
+      <label title="The starting state of the new-session form’s send toggle"><input id="send-first" type="checkbox"> Send First Prompt by Default</label>
+      <label title="Open a shell beside the agent in new sessions unless the project overrides it"><input id="terminal-pane" type="checkbox"> Include a Terminal Pane</label>
+      <div id="hidden-models-row" title="Models left out of the model pickers">Hidden Models <span id="hidden-model-count"></span><button type="button" id="choose-models">Choose…</button></div>
+      <p id="visibility-status" role="status"></p>
+    </fieldset>
+      <label><input id="autofocus-new" type="checkbox" aria-describedby="autofocus-help"> Open New Sessions</label>
+    </fieldset>
+    <p class="settings-caption" id="autofocus-help">Off leaves the sidebar selection where it was.</p></div>
+    <div class="settings-section" id="desktop-tools-settings"><h3>Tools</h3>
+    <fieldset aria-label="Tools">
+      <label>Diff tool executable<input id="diff-tool-path" placeholder="None" spellcheck="false"></label>
+      <label>Diff tool arguments (one per line)<textarea id="diff-tool-args" rows="2" spellcheck="false"></textarea></label>
+      <p>Enter an absolute executable path or command name. The selected local worktree is passed as the final argument.</p>
+      <label><input id="mergeright-links" type="checkbox"> Open PRs in MergeRight</label>
+      <p>Open GitHub pull requests and Asana task links from session details in MergeRight when installed.</p>
+    </fieldset></div>
+    </section>
+    <section id="settings-appearance-pane" aria-label="Appearance" hidden>
+    <div class="settings-section"><h3>Appearance</h3>
+      <fieldset aria-label="Appearance">
+        <label class="settings-row">Appearance<select id="app-appearance" aria-label="Appearance">
+          <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+        </select></label>
+      </fieldset>
+      <p class="settings-caption">System follows this computer’s light or dark setting. This setting applies to this app, and to terminal themes that have a light and a dark variant.</p>
+    </div>
+    <div class="settings-section"><h3>Session List</h3>
+      <fieldset aria-label="Session List">
+        <label class="settings-row">Font<select id="list-font-family" aria-label="Font"><option value="">System</option></select></label>
+        <div class="settings-row"><span>Text Size: <output id="list-font-size-value"></output> pt</span>
+          <div class="settings-stepper" role="group" aria-label="Text size">
+            <button type="button" aria-label="Increase text size" data-size-step="1">⌃</button>
+            <button type="button" aria-label="Decrease text size" data-size-step="-1">⌄</button>
+          </div>
+        </div>
+        <div class="settings-row"><span id="settings-side-label">Side</span>
+          <div id="sidebar-side" class="settings-segments" role="radiogroup" aria-labelledby="settings-side-label">
+            <label><input type="radio" name="sidebar-position" value="left"><span>Left</span></label>
+            <label><input type="radio" name="sidebar-position" value="right"><span>Right</span></label>
+          </div>
+        </div>
+        <label class="settings-row"><input id="list-emoji" type="checkbox"> Show Project Emoji</label>
+        <label class="settings-row"><input id="folder-projects" type="checkbox"> Projects in Folders</label>
+      </fieldset>
+      <p class="settings-caption">Font and size set the whole sidebar, headers included; Side puts it on either edge of the window. These settings apply to this app. Projects in Folders applies when the list is grouped by folder.</p>
+    </div>
+    <div class="settings-section" id="menu-bar-settings"><h3>Menu Bar</h3>
+      <fieldset aria-label="Menu Bar">
+        <label class="settings-row"><input id="menu-bar-emoji" type="checkbox"> Show Project Emoji <span class="settings-accessible">in Menu Bar</span></label>
+      </fieldset>
+      <p class="settings-caption">Separate from the session list’s switch. With it off, each waiting session is shown as project · name.</p>
+    </div>
+    <div class="settings-section" id="core-theme-settings" hidden><h3>Theme</h3>
+      <fieldset><label class="settings-row">Theme<select id="core-theme" aria-label="Theme"></select></label></fieldset>
+      <p class="settings-caption">The session palette is shared with the terminal UI.</p>
+    </div>
+    </section>
+    <section id="settings-terminal-pane" aria-label="Terminal" hidden>
+      <div class="settings-section"><h3>Terminal renderer</h3>
+      <fieldset aria-label="Terminal renderer">
+        <label class="settings-row">Renderer<select id="renderer" aria-label="Terminal renderer">
+          <option value="web">xterm.js (default)</option><option value="native">Ghostty</option>
+        </select></label>
+      </fieldset>
+      <p class="settings-caption" id="settings-renderer"></p></div>
+      <div class="settings-section" id="terminal-colors"><h3>Terminal Colors</h3>
+        <p class="settings-caption">Every renderer uses the same colors. They come from the Ghostty config file on the connected computer, so you do not need Ghostty installed or selected. The theme, colors, palette, cursor, minimum contrast and background opacity all apply to xterm.js too. Write <code>theme = light:Name,dark:Name</code> to follow Appearance.</p>
+      </div>
+      <div class="settings-section" id="ghostty-preferences" hidden>
+        <fieldset aria-label="Ghostty configuration">
+          <div class="settings-row"><span>Config</span><span id="ghostty-config-paths" class="settings-value"></span></div>
+          <div class="settings-row" id="ghostty-config-reveal-row" hidden><button id="ghostty-config-reveal" type="button">Reveal in Finder</button></div>
+          <div class="settings-row" id="ghostty-config-ignored-row" hidden><span>Ignored</span>
+            <div class="settings-value"><div id="ghostty-config-ignored" class="ghostty-diagnostic"></div>
+              <small>Ghostty rejected these; the rest of the config loaded.</small>
+            </div>
+          </div>
+          <p id="ghostty-config-issue" class="ghostty-diagnostic" role="status" hidden></p>
+        </fieldset>
+        <p class="settings-caption">The Ghostty renderer reads this file on this Mac, for colors and its other settings. When another computer is connected, xterm.js uses that computer’s file. Changes apply after restarting Moomux. Use a Nerd Font to display icons in prompts and status lines.</p>
+      </div>
+    </section>
+    </div>
+    <div class="buttons"><button>Done</button></div>
+  </form>
+</dialog>
+<dialog id="hidden-models-sheet" class="mac-compact-dialog" aria-label="Hidden models">
+  <fieldset id="model-visibility" aria-label="Model visibility"></fieldset>
+  <p role="status" id="model-settings-status"></p>
+  <form method="dialog" class="buttons"><button>Done</button></form>
+</dialog>
+<dialog id="project-sheet" class="mac-compact-dialog" aria-labelledby="project-title">
+  <h2 id="project-title"></h2>
+  <form id="project-form">
+    <fieldset id="project-fields">
+      <div class="project-field-group">
+        <div class="project-path-row">
+          <label><span>Repo path</span><input name="repo" aria-label="Repo path on the core" required placeholder="~/src/example"></label>
+          <button type="button" id="project-choose" hidden>Choose…</button>
+        </div>
+        <label><span>Name</span><input name="name" aria-label="Project name" placeholder="From the folder"></label>
+        <label data-git-project><span>Base branch</span><input name="base_branch" placeholder="main"></label>
+      </div>
+      <div class="project-field-group">
+        <label><input type="checkbox" name="dangerous"> Skip permission prompts</label>
+      </div>
+      <details class="project-field-group" id="project-options">
+        <summary>More options</summary>
+        <label data-git-project><span>Branch prefix</span><input name="branch_prefix" placeholder="Optional, e.g. work/"></label>
+        <label data-git-project><input type="checkbox" name="no_worktree"> One folder, no worktrees</label>
+        <label><span>Emoji</span><input name="emoji" aria-label="Project emoji" placeholder="None"></label>
+      </details>
+    </fieldset>
+    <p id="project-message" role="status"></p>
+    <div class="buttons wrap">
+      <button type="button" id="project-cancel">Cancel</button>
+      <button type="submit" id="project-submit">Save</button>
+      <button type="button" id="project-init" hidden>Init a git repo</button>
+      <button type="button" id="project-plain" hidden>Add as plain folder</button>
+      <button type="button" id="project-confirm-remove" hidden>Remove project</button>
+    </div>
+  </form>
+</dialog>
+<div id="phone-computer-menu" popover="auto" role="group" aria-label="Choose computer">
+  <div id="phone-computer-choices"></div>
+  <button type="button" id="manage-computers">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6v2h2v1H8v-1h2v-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v9h16V7Z"/></svg>
+    <span>Manage Computers…</span>
+  </button>
+</div>
+<dialog id="chooser" class="mac-compact-dialog" aria-labelledby="computers-title">
+  <h2 id="computers-title">Computers</h2>
+  <h3 class="phone-section-title saved-heading">Saved computers</h3>
+  <div id="computers" role="group" aria-label="Saved computers"></div>
+  <div id="phone-computer-manage" hidden>
+    <button type="button" id="add-computer">Add computer</button>
+    <button type="button" id="close-computers" data-close>Close</button>
+  </div>
+  <h3 id="add-computer-heading" class="phone-section-title">Add a computer</h3>
+  <div id="qr-scan" hidden>
+    <button type="button" id="scan-qr">Scan QR code</button>
+    <p class="error" id="scan-error" role="alert"></p>
+  </div>
+  <form id="connection">
+    <label>Tailnet hostname<input id="host" placeholder="e.g. studio.tailnet.ts.net" aria-describedby="host-help" required autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+    <small id="host-help">Optionally include a port, e.g. studio:45877 or [::1]:45877.</small>
+    <div class="buttons"><button type="button" id="cancel" data-close>Close</button><button id="save-computer">Save computer</button></div>
+  </form>
+  <a id="tailscale-link" href="https://tailscale.com/download" target="_blank" rel="noopener noreferrer" hidden>New to Tailscale?</a>
+</dialog>
+<dialog id="computer-action" class="mac-compact-dialog" aria-labelledby="computer-action-title">
+  <form method="dialog">
+    <h2 id="computer-action-title"></h2>
+    <label id="nickname-label">Nickname<input id="computer-nickname" autocomplete="off"></label>
+    <p id="forget-help">Scan its code again to add it back.</p>
+    <div class="buttons"><button type="button" id="computer-action-cancel">Cancel</button><button id="computer-action-save"></button></div>
+  </form>
+</dialog>
+<dialog id="pairing" class="mac-compact-dialog" aria-labelledby="pairing-title" aria-describedby="pairing-address">
+  <h2 id="pairing-title"></h2>
+  <p id="pairing-address"></p>
+  <label id="pairing-name-label" hidden>Name<input id="pairing-name" autocomplete="off" maxlength="64"></label>
+  <div class="buttons">
+    <button id="pairing-dismiss" autofocus>Cancel</button>
+    <button id="pairing-connect">Connect</button>
+  </div>
+</dialog>
+<dialog id="create-sheet" class="mac-compact-dialog" aria-labelledby="create-title">
+  <form id="create-form">
+    <h2 id="create-title">New session</h2>
+    <div class="create-body">
+      <p class="error" role="alert"></p>
+      <div class="create-group create-project">
+        <label><span id="create-project-label">Project</span><select name="Project" aria-labelledby="create-project-label" required></select></label>
+      </div>
+      <small id="create-project-help" hidden>Choose the project to start the session in.</small>
+      <div class="create-group">
+        <label><span class="prompt-caption">First prompt</span><textarea name="Prompt" rows="4" placeholder="What should the agent do?"></textarea></label>
+        <div class="prompt-tools">
+          <div class="prompt-pickers">
+            <button type="button" id="prompt-attach" aria-label="Attach" title="Attach" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 15 8-8a2 2 0 1 0-3-3l-7 7a4 4 0 0 0 6 6L21 8"/></svg>
+            </button>
+            <button type="button" id="prompt-snippets" popovertarget="prompt-snippet-menu" aria-label="Snippets" title="Snippets" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 2-10 12h7l-1 8 10-13h-7z"/></svg>
+            </button>
+            <div id="prompt-snippet-menu" popover role="group" aria-label="Prompt snippets"></div>
+            <label>
+              <span>Attach files</span>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 15 8-8a2 2 0 1 0-3-3l-7 7a4 4 0 0 0 6 6L21 8"/></svg>
+              <input type="file" id="files" multiple>
+            </label>
+          </div>
+          <label class="agent-model-picker">
+            <span id="agent-choice-face" aria-hidden="true"></span>
+            <select name="Agent" aria-label="Agent and model"></select>
+          </label>
+          <button type="button" id="mac-agent-model" aria-haspopup="menu"
+            popovertarget="mac-agent-model-menu" hidden><span aria-hidden="true"></span></button>
+          <div id="mac-agent-model-menu" popover role="menu"></div>
+          <select name="Thinking" aria-label="Thinking"></select>
+        </div>
+        <label id="opencode-row" hidden>OpenCode agent<select name="OpenCodeAgent"></select></label>
+        <small id="opencode-note" role="status" hidden></small>
+        <label hidden id="permission"><input type="checkbox" name="Dangerous"> Skip permissions for this session</label>
+        <div id="upload-recovery" hidden>
+          <p id="upload-error" role="alert"></p>
+          <p id="upload-remaining"></p>
+          <button type="button" id="retry-upload">Retry upload</button>
+          <button type="button" id="skip-upload">Skip remaining files</button>
+        </div>
+      </div>
+      <div class="create-group">
+        <label>Name<input name="Name" placeholder="From branch or prompt"></label>
+        <fieldset id="branches"><legend>Branch</legend>
+          <label><span id="create-branch-label">Resume existing</span><input name="Branch" placeholder="Existing branch"></label>
+          <label>Base branch<input name="BaseBranch" placeholder="The repo’s default"></label>
+        </fieldset>
+      </div>
+      <div class="create-group">
+        <label>Ticket<input name="Ticket"></label>
+        <label><span id="create-pr-label">Pull request</span><input name="PR"></label>
+      </div>
+    </div>
+    <div class="buttons"><button type="button" data-close>Cancel</button><button id="submit-create">Create session</button></div>
+  </form>
+</dialog>
+<dialog id="manage-sheet" class="mac-compact-dialog" aria-labelledby="manage-title">
+  <div class="manage-grabber" aria-hidden="true"></div>
+  <div class="manage-header">
+    <h2 id="manage-title" tabindex="-1" autofocus></h2>
+  </div>
+  <div class="manage-content">
+    <div class="pane-actions manage-card" role="group" aria-label="Terminal">
+      <button id="pane-new" type="button" hidden>New Session</button>
+      <button id="pane-browser" type="button" hidden>Browser</button>
+      <button id="pane-attach-files" type="button" hidden>Attach Files</button>
+      <button id="pane-details" type="button" hidden>Details</button>
+      <button id="pane-detach" type="button" aria-description="The tmux session keeps running." hidden>Detach from tmux</button>
+      <label id="manage-size" hidden><span id="phone-size-label">Text Size</span> <select id="phone-terminal-size" aria-labelledby="phone-size-label"></select></label>
+    </div>
+    <form id="session-fields">
+      <label>Name<input name="name" required></label>
+      <label>Folder<input name="folder" placeholder="Top level"></label>
+      <label>Ticket<input name="ticket"></label><label>Pull request<input name="pr"></label>
+      <button>Save changes</button>
+    </form>
+    <div class="buttons wrap">
+      <div class="manage-card" role="group" aria-label="Links">
+        <button id="phone-ticket-link" hidden>Ticket</button><button id="phone-pr-link" hidden>Pull Request</button>
+        <button id="phone-merge-link" hidden>Open in MergeRight</button>
+      </div>
+      <div class="manage-card" role="group" aria-label="Manage session">
+        <button id="organize" hidden><span class="action-label">Organize…</span><span class="manage-folder" aria-hidden="true" hidden></span></button>
+        <button id="pin"><span class="action-label"></span></button>
+        <button id="manage-protect" hidden><span class="action-label"></span></button>
+        <button id="archive"><span class="action-label"></span></button>
+        <button id="edit-session" hidden><span class="action-label">Edit…</span></button>
+        <button id="edit-tags" hidden><span class="action-label">Tags…</span></button>
+      </div>
+      <div class="manage-card manage-destructive" role="group" aria-label="Stop or delete session">
+        <button id="park"><span class="action-label"></span></button>
+        <button id="delete"><span class="action-label">Delete Session…</span></button>
+      </div>
+      <div class="manage-card" role="group" aria-label="More Tools">
+        <p class="manage-extra-heading" aria-hidden="true">More Tools</p>
+        <button id="review">Review in tmux</button><button id="changes">View Changes</button>
+        <button id="pane-computer" type="button" hidden>Choose Computer</button>
+        <label id="manage-reader" hidden><input id="terminal-screen-reader" type="checkbox"><span>Screen Reader Mode for Web Terminals</span></label>
+      </div>
+    </div>
+    <p class="error" role="alert"></p>
+  </div>
+  <button data-close type="button">Close</button>
+</dialog>
+<dialog id="edit-session-sheet" class="mac-compact-dialog" aria-labelledby="edit-session-title">
+  <form id="apple-session-fields">
+    <h2 id="edit-session-title"></h2>
+    <div id="edit-identity"><label><span>Name</span><input name="name" placeholder="Name" autocapitalize="none"></label>
+      <div id="edit-agent-fields"><div class="edit-agent-row"><label for="session-agent">Agent</label><select id="session-agent" name="agent"></select></div>
+        <label><input type="checkbox" name="dangerous"> Skip permission prompts</label>
+      </div>
+    </div>
+    <p id="edit-session-help" hidden>Renaming also renames the tmux session. A new agent takes effect the next time this session is opened — the one already running keeps what it was launched with.</p>
+    <div id="edit-tag-fields"><label><span>Ticket URL</span><input name="ticket" placeholder="Ticket URL" autocapitalize="none"></label>
+      <label><span>PR URL</span><input name="pr" placeholder="PR URL" autocapitalize="none"></label></div>
+    <p class="error" role="alert"></p>
+    <button type="button" id="cancel-session-edit">Cancel</button><button id="save-session-edit">Save</button>
+  </form>
+</dialog>
+<dialog id="organize-sheet" class="mac-compact-dialog" aria-labelledby="organize-title">
+  <h2 id="organize-title"></h2>
+  <label>Move to folder<select id="organize-folder"></select></label>
+  <div id="phone-folder-menu" hidden></div>
+  <label id="new-session-folder-field" hidden><span>Name</span><input id="new-session-folder" autocapitalize="none"></label>
+  <button id="organize-file">Move to folder</button>
+  <div id="move-controls" class="buttons"><button id="move-up">Move Up</button><button id="move-down">Move Down</button></div>
+  <p id="organize-error" class="error" role="alert"></p><button id="organize-close">Close</button>
+</dialog>
+<dialog id="folder-controls" class="mac-compact-dialog" aria-labelledby="folder-title">
+  <h2 id="folder-title"></h2>
+  <p id="folder-scope"></p>
+  <div id="folder-commands" class="buttons wrap">
+    <button id="folder-rename">Rename…</button><button id="folder-archive">Archive All</button>
+    <button id="folder-unarchive">Unarchive All</button><button id="folder-delete">Delete folder</button>
+  </div>
+  <form id="folder-form" hidden>
+    <label><span>Name</span><input id="folder-name" required></label><button id="folder-save"></button>
+  </form>
+  <p id="folder-error" class="error" role="alert"></p><button id="folder-close">Close</button>
+  <button id="folder-confirm-delete" hidden>Delete</button>
+</dialog>
+<dialog id="action-confirmation" class="mac-compact-dialog" aria-labelledby="action-title" aria-describedby="hazards">
+  <h2 id="action-title"></h2><p id="hazards"></p>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button id="cancel-action" autofocus>Cancel</button><button id="confirm-action"></button></div>
+</dialog>
+<dialog id="diff-sheet" class="mac-compact-dialog" aria-label="Changes">
+  <header id="diff-heading">
+    <button id="diff-back" aria-label="Back to changed files" hidden>‹ Changes</button>
+    <h2 id="diff-title">Changes</h2>
+    <button id="diff-reader-more" type="button" aria-label="More" popovertarget="diff-reader-menu" hidden>⋯</button>
+    <div id="diff-reader-menu" popover role="group" aria-label="File review options">
+      <button id="diff-reader-markdown" type="button" hidden>Show Rendered, Before and After</button>
+      <button id="diff-reader-find" type="button" disabled>Find</button>
+    </div>
+  </header>
+  <p id="diff-summary"></p><div id="diff-list" hidden></div><div id="changed-files" role="group" aria-label="Current files"></div><pre id="patch"></pre>
+  <div class="diff-actions">
+    <div class="diff-find" hidden>
+      <input type="search" aria-label="Find in changes" placeholder="Find in changes" autocapitalize="none" spellcheck="false">
+      <output aria-live="polite"></output>
+      <button aria-label="Previous Match">↑</button><button aria-label="Next Match">↓</button>
+      <button aria-label="Close find">Done</button>
+    </div>
+    <label hidden><input type="checkbox" id="diff-whitespace"> Hide Whitespace Changes</label>
+    <button id="diff-find-open" hidden>Find</button> <button id="diff-refresh" hidden>Refresh Changes</button> <button data-close>Close</button>
+  </div>
+</dialog>
+<dialog id="file-sheet" class="mac-compact-dialog" aria-labelledby="file-title"><button id="file-back" data-close>‹ Changes</button><h2 id="file-title"></h2><p id="file-status" role="status"></p><pre id="file-content"></pre></dialog>
+<script src="app.js"></script>
+</html>

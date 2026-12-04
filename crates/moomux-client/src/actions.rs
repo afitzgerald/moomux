@@ -1,0 +1,268 @@
+use super::Endpoint;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{io, time::Duration};
+
+/// The core decodes this nested request by Go field name rather than the
+/// snake_case keys used everywhere else on the wire.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", deny_unknown_fields)]
+pub struct CreateSession {
+    pub project: String,
+    pub name: String,
+    pub agent: String,
+    #[serde(rename = "OpenCodeAgent", skip_serializing_if = "Option::is_none")]
+    pub open_code_agent: Option<String>,
+    pub branch: String,
+    pub base_branch: String,
+    pub ticket: String,
+    #[serde(rename = "PR")]
+    pub pr: String,
+    pub model: String,
+    pub thinking: String,
+    pub prompt: String,
+    pub auto_submit: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dangerous: Option<bool>,
+}
+
+/// Deliberately closed set: web content doesn't get a generic socket tunnel.
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "method", content = "args")]
+pub enum Action {
+    Config,
+    GhosttyConfig,
+    Pair,
+    AddProject {
+        name: String,
+        proj: serde_json::Map<String, Value>,
+    },
+    InitProjectAndAdd {
+        name: String,
+        proj: serde_json::Map<String, Value>,
+    },
+    AddPlainProject {
+        name: String,
+        proj: serde_json::Map<String, Value>,
+    },
+    UpdateProject {
+        name: String,
+        proj: serde_json::Map<String, Value>,
+    },
+    RemoveProject {
+        name: String,
+    },
+    MoveProject {
+        name: String,
+        delta: i8,
+    },
+    Themes,
+    SetTheme {
+        theme: String,
+        appearance: String,
+    },
+    SetSortRecentFirst {
+        on: bool,
+    },
+    SetAutoSubmitDefault {
+        on: bool,
+    },
+    SetTerminalPane {
+        on: bool,
+    },
+    AgentOptions,
+    SetAgentExcluded {
+        agent: String,
+        on: bool,
+    },
+    SetModelExcluded {
+        agent: String,
+        model: String,
+        on: bool,
+    },
+    OpenCodeModelCatalog,
+    OpenCodeOptions {
+        project: String,
+    },
+    SaveFile {
+        name: String,
+        data: String,
+    },
+    CreateSession {
+        req: CreateSession,
+    },
+    RenameSession {
+        id: String,
+        name: String,
+    },
+    SelectWindow {
+        id: String,
+        delta: i8,
+    },
+    SetSessionAgent {
+        id: String,
+        agent: String,
+        dangerous: bool,
+    },
+    SetSessionArchived {
+        id: String,
+        on: bool,
+    },
+    SetSessionPinned {
+        id: String,
+        on: bool,
+    },
+    SetSessionProtected {
+        id: String,
+        on: bool,
+    },
+    SetSessionFolder {
+        id: String,
+        name: String,
+    },
+    ReorderSessions {
+        ids: Vec<String>,
+    },
+    SetFolderCollapsed {
+        name: String,
+        on: bool,
+    },
+    CreateFolder {
+        name: String,
+    },
+    RenameFolder {
+        name: String,
+        new_name: String,
+    },
+    DeleteFolder {
+        name: String,
+    },
+    SetProjectCollapsed {
+        project: String,
+        on: bool,
+    },
+    SetSessionTags {
+        id: String,
+        ticket: String,
+        pr: String,
+    },
+    WorktreeStatus {
+        id: String,
+    },
+    ChangeSummary {
+        id: String,
+    },
+    DeleteSession {
+        id: String,
+    },
+    EnsureTmux {
+        id: String,
+    },
+    StartFresh {
+        id: String,
+        agent: String,
+    },
+    KillTmux {
+        id: String,
+    },
+    Review {
+        id: String,
+    },
+    Diff {
+        id: String,
+    },
+    ReadFile {
+        id: String,
+        path: String,
+    },
+    ResolveFile {
+        id: String,
+        path: String,
+    },
+    ReadBaseFile {
+        id: String,
+        path: String,
+        commit: String,
+    },
+}
+
+impl Endpoint {
+    pub async fn action(&self, action: Action) -> io::Result<Value> {
+        if matches!(action, Action::Pair) {
+            match self {
+                #[cfg(unix)]
+                Endpoint::Unix(_) => {}
+                _ => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "Pair is served on this computer's local socket only",
+                    ));
+                }
+            }
+        }
+        // Worktree creation and user scripts can legitimately take minutes.
+        // Never retry a mutation: a lost reply isn't proof the write failed.
+        let reply = self
+            .call_with_timeout(json!(action), Duration::from_secs(600))
+            .await?;
+        if matches!(action, Action::AddProject { .. })
+            && reply.code.as_deref() == Some("not_git_repo")
+            && reply.err.as_ref().is_some_and(|err| !err.is_empty())
+        {
+            return Ok(json!({"code":"not_git_repo"}));
+        }
+        let mut result: Value = reply.into_result()?;
+        if matches!(action, Action::Diff { .. })
+            && result["ok"] != false
+            && result["truncated"] != true
+        {
+            if let Some(patch) = result["patch"].as_str() {
+                let files = hunkwork::parse_git_diff(patch);
+                // Older cores may send unified hunks without Git file headers.
+                // Keep the raw-only reply when Hunkwork cannot identify files.
+                if !files.is_empty() {
+                    result["hunkwork_files"] = serde_json::to_value(files)?;
+                }
+            }
+        }
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod pairing_tests {
+    use super::*;
+    use tokio::io::{AsyncBufReadExt, BufReader};
+
+    #[tokio::test]
+    async fn pair_wire_request_and_replies_without_a_listener() {
+        let (client, peer) = tokio::io::duplex(128);
+        let mut client: crate::Stream = Box::new(client);
+        crate::request(&mut client, json!(Action::Pair))
+            .await
+            .unwrap();
+        let mut request = String::new();
+        BufReader::new(peer).read_line(&mut request).await.unwrap();
+        assert_eq!(request, "{\"method\":\"Pair\"}\n");
+
+        let pairing = json!({"link":"moomux://connect?host=fixture.ts.net", "name":"Lab",
+            "owner":"fixture@example.invalid","turned_on":true});
+        let reply: crate::Response<Value> =
+            serde_json::from_value(json!({"result":{"pairing":pairing}})).unwrap();
+        assert_eq!(reply.into_result().unwrap()["pairing"], pairing);
+        let refused: crate::Response<Value> =
+            serde_json::from_value(json!({"err":"server cannot pair"})).unwrap();
+        assert_eq!(
+            refused.into_result().unwrap_err().to_string(),
+            "server cannot pair"
+        );
+        let remote = Endpoint::Tcp {
+            host: "unused.invalid".into(),
+            port: 0,
+        };
+        assert_eq!(
+            remote.action(Action::Pair).await.unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
+}

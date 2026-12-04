@@ -1,0 +1,18 @@
+.mac-batch { padding: 6px 10px; border-bottom: 1px solid var(--mac-hairline); }
+.mac-batch > strong { margin-right: 8px; }
+.mac-batch-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.mac-settings .mac-batch button {
+  min-height: 22px; padding: 2px 6px; font: inherit; font-size: 11px;
+  border: 1px solid var(--mac-hairline); border-radius: 5px;
+  color: CanvasText; background: var(--mac-button);
+}
+.mac-settings .mac-batch button:disabled { color: GrayText }
+.mac-settings .mac-batch button[data-action="Delete"]:enabled { color: light-dark(#b62329, #ff8085) }
+/* The selection mark leads the row, ahead of the status icon. */
+.mac-settings #sessions .row[aria-pressed]::after {
+  content: "○"; order: -1; flex: none; width: 1em; text-align: center; color: GrayText;
+}
+.mac-settings #sessions .row[aria-pressed="true"]::after { content: "✓"; color: AccentColor; }
+.mac-batch-confirm { max-width: min(32rem, 90vw); }
+.mac-batch-confirm ul { padding-left: 1.4em; max-height: 35vh; overflow-y: auto; }
+.mac-batch-confirm [role="alert"]:empty { display: none; }

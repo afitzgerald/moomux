@@ -1,0 +1,460 @@
+@import "./iphone-computers-parity.css";
+@import "./iphone-terminal-actions.css";
+
+/* Phone chrome behaves like native controls: no tap flash, no focus ring left
+   by a touch, and no long-press text selection on buttons, rows and headers.
+   Text fields, the terminal and readable text keep their own behaviour. */
+html.ios { -webkit-tap-highlight-color: transparent }
+html.ios.touch-input :focus { outline: none }
+html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+
+/* The Swift chooser uses an inset-grouped list in a medium/large sheet.
+   Preserve its two surfaces in both appearances, including on the keyboard. */
+.phone-section-title { display: none }
+.ios {
+  --phone-grouped: light-dark(#f2f2f7, #1c1c1e);
+  --phone-cell: light-dark(#fff, #2c2c2e);
+  --phone-tint: light-dark(#005ac1, #79b8ff);
+  --phone-destructive: light-dark(#b52528, #ff8079);
+}
+.ios :is(#chooser, #manage-sheet, #computer-action, #pairing) {
+  color: CanvasText; background: var(--phone-grouped);
+  border: 0; border-radius: 24px; padding: 20px;
+  box-shadow: 0 10px 42px #0003;
+  font: 1rem -apple-system, system-ui, sans-serif;
+  font: -apple-system-body;
+}
+.ios :is(#chooser, #manage-sheet)::backdrop { background: rgb(0 0 0 / 32%) }
+.ios :is(#chooser, #manage-sheet) h2 {
+  margin: 4px 0 18px; text-align: center; font: inherit; font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.ios .phone-section-title {
+  display: block; margin: 16px 12px 6px; font-size: .78em; color: var(--muted);
+  font-weight: 600;
+}
+.ios .saved-heading:has(+ #computers:empty) { display: none }
+.ios #computers, .ios #manage-sheet .buttons, .ios #manage-sheet .pane-actions {
+  border-radius: 14px; background: var(--phone-cell); overflow: hidden;
+}
+.ios #computers .saved-computer + .saved-computer { border-top: 1px solid var(--edge) }
+.ios #computers button { border: 0; font: inherit }
+.ios #computers button[data-host] { min-width: 0; flex: 1; padding: 10px 12px }
+.ios #computers button[aria-current=true]::after { color: var(--phone-tint) }
+.ios #computers .computer-action { min-width: 44px; font-size: .82em; color: var(--phone-tint) }
+.ios #computers .computer-action:last-child { color: var(--phone-destructive) }
+.ios #chooser #qr-scan { margin-bottom: 8px }
+.ios #chooser #scan-qr {
+  background: var(--phone-cell); color: var(--phone-tint); font: inherit;
+  border: 0; border-radius: 14px; text-align: start; padding: 10px 12px;
+}
+.ios :is(#chooser, #computer-action) label {
+  padding: 10px 12px; border-radius: 14px; background: var(--phone-cell);
+  color: var(--muted); font-size: .82em; font-weight: 550;
+}
+.ios :is(#chooser, #computer-action) input {
+  margin-top: 4px; min-height: 36px; padding: 4px 0; font-size: max(16px, 1em);
+  font-weight: 400; border: 0; color: CanvasText; background: transparent;
+}
+.ios #host-help { padding-inline: 12px; color: var(--muted); font-size: .78em }
+.ios :is(#chooser, #pairing, #computer-action) .buttons button,
+.ios #manage-sheet > [data-close] {
+  min-height: 44px; padding: 6px 18px; border: 0; border-radius: 24px;
+  background: var(--phone-cell); color: var(--phone-tint); font: inherit; font-weight: 600;
+}
+.ios :is(#chooser, #pairing, #computer-action) .buttons button:last-child:not(:disabled) {
+  background: var(--phone-tint); color: light-dark(white, #0a1931);
+}
+.ios #chooser button:disabled { color: var(--muted); opacity: .65 }
+.ios #manage-sheet .buttons, .ios #manage-sheet .pane-actions {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch;
+  gap: 0; margin: 10px 0;
+}
+.ios #manage-sheet .pane-actions:not(:has(> :not([hidden]))) { display: none }
+.ios #manage-sheet :is(.buttons, .pane-actions) button {
+  min-height: 44px; border: 0; border-bottom: 1px solid var(--edge); border-radius: 0;
+  padding: 10px 14px; text-align: start; font: inherit;
+  background: transparent; color: var(--phone-tint);
+}
+.ios #manage-sheet button:last-child { border-bottom: 0 }
+.ios #manage-sheet #delete { color: var(--phone-destructive) }
+.ios #manage-sheet .buttons button:disabled { color: var(--muted) }
+.ios #manage-sheet :is(#manage-reader, #manage-size) {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  background: var(--phone-cell); color: CanvasText; font: inherit;
+}
+.ios #manage-sheet #phone-terminal-size { width: auto; margin-inline-start: auto }
+.ios #manage-sheet #manage-size { border-radius: 0 0 14px 14px }
+.ios #manage-sheet #manage-reader { border-radius: 14px 14px 0 0; border-bottom: 1px solid var(--edge) }
+.ios #manage-sheet #phone-terminal-size {
+  border: 0; padding: 4px; background: transparent; color: var(--phone-tint); min-height: 44px;
+}
+.ios #manage-sheet > [data-close] { display: block; width: 100% }
+.ios #action-confirmation {
+  width: min(320px, calc(100% - 40px)); padding: 22px 18px 12px;
+  background: var(--phone-grouped); color: CanvasText; border: 0; border-radius: 24px;
+  box-shadow: 0 12px 50px #0003; font: 1.15rem -apple-system, system-ui, sans-serif;
+  font: -apple-system-body; text-align: center; overflow-wrap: anywhere;
+}
+.ios #action-confirmation::backdrop { background: #0005 }
+.ios #action-title { margin: 0 0 .5em; font: inherit; font-weight: 650 }
+.ios #hazards { color: inherit; font-size: .88em; line-height: 1.4; margin: 0 }
+.ios #action-confirmation .buttons {
+  margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 6px;
+}
+.ios #action-confirmation button {
+  flex: 1 0 auto; max-width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 0; border-radius: 20px; font: inherit; color: var(--phone-tint); background: var(--phone-cell);
+}
+.ios #action-confirmation .buttons { flex-direction: column-reverse }
+.ios #action-confirmation #confirm-action { color: var(--phone-destructive) }
+.ios #confirm-action:disabled { color: var(--muted) }
+.phone-list .filters { position: relative }
+.phone-list .filters::before {
+  content: ""; position: absolute; left: 43px; top: calc(50% - 9px);
+  width: 11px; height: 11px; border: 1.7px solid var(--muted); border-radius: 50%;
+  pointer-events: none;
+}
+.phone-list .filters::after {
+  content: ""; position: absolute; left: 55px; top: calc(50% + 3px);
+  width: 6px; height: 2px; background: var(--muted); transform: rotate(45deg);
+  pointer-events: none;
+}
+.phone-list #search {
+  min-height: 50px; padding-inline-start: 41px;
+  background: color-mix(in srgb, var(--phone-cell) 42%, transparent);
+  border: 1px solid var(--edge); border-radius: 25px;
+  box-shadow: inset 0 1px 3px light-dark(#fff, #ffffff12), 0 3px 10px #00000005;
+}
+.phone-list > .filters { padding-bottom: 6px }
+/* The search capsule can extend into the home-indicator inset; its text
+   stays above the indicator. Keep the outer WebKit canvas grouped too. */
+html.ios:has(.phone-list):not(:has(body.selected)),
+html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, #000) }
+.ios body:not(.selected) main:has(.phone-list) {
+  padding-bottom: min(env(safe-area-inset-bottom), 21px);
+}
+.ios body:not(.selected):has(.phone-list) #notice {
+  bottom: calc(68px + min(env(safe-area-inset-bottom), 21px));
+  pointer-events: none;
+}
+/* Same side inset as the search bar and + at the bottom, clear of the rounded screen corners. */
+.phone-list > header { padding-inline: 28px }
+.ios #phone-list-options { inset-inline-start: calc(env(safe-area-inset-left) + 28px) }
+.phone-list > header > button:first-child, .phone-list .phone-trailing:has(> :not([hidden])) {
+  background: linear-gradient(165deg, light-dark(#fff9, #ffffff23), transparent 60%),
+    color-mix(in srgb, var(--phone-cell) 42%, transparent);
+  box-shadow: inset 0 0 0 1px light-dark(#0002, #fff2),
+    inset 0 1px 2px light-dark(#fff, #ffffff24), 0 2px 6px #00000009;
+}
+.phone-list > header > button:first-child { display: grid; place-items: center; font-size: 0 }
+.phone-list > header > button:first-child::before {
+  content: ""; width: 22px; height: 22px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='9.8' fill='none' stroke='black' stroke-width='2'/%3E%3Ccircle cx='6.8' cy='11' r='1.3'/%3E%3Ccircle cx='11' cy='11' r='1.3'/%3E%3Ccircle cx='15.2' cy='11' r='1.3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.phone-list #computer::after {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 2px 3px 8px;
+  padding: 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.phone-list .phone-trailing button { min-width: 49px }
+.ios .phone-list > .filters { grid-template-columns: minmax(0, 1fr) auto; align-items: center }
+.phone-list #new, .phone-selection-bar button, .phone-list.selecting-sessions .phone-trailing > button:last-child {
+  min-width: 44px; min-height: 44px; padding: 6px 13px; border-radius: 24px;
+  border: 1px solid var(--edge); color: CanvasText; background: var(--phone-cell);
+  font: -apple-system-body;
+}
+.phone-list #new { font-size: 28px; font-weight: 350; width: 50px; height: 50px; padding: 0 }
+.phone-selection-bar:not([hidden]) {
+  display: flex; flex: none; justify-content: space-between; gap: 8px; padding: 4px 20px 8px;
+}
+.phone-selection-bar button[data-action=Delete] { color: var(--phone-destructive, #d43030) }
+.phone-selection-bar button:disabled { color: GrayText }
+.ios .phone-batch-confirm[open] {
+  position: fixed; inset: env(safe-area-inset-top) 0 auto; margin: 0 auto;
+  width: min(100%, 36rem); max-width: 100%;
+  height: calc(var(--viewport-height, 100dvh) - env(safe-area-inset-top)); max-height: none;
+  display: flex; flex-direction: column; gap: 12px;
+  border: 0; border-radius: 36px 36px 54px 54px;
+  padding: 14px 16px calc(env(safe-area-inset-bottom) + 11px);
+  background: light-dark(white, var(--phone-grouped)); color: CanvasText;
+  font: -apple-system-body;
+}
+.ios .phone-batch-confirm::backdrop { background: light-dark(#0003, #000b) }
+.ios .phone-batch-confirm h2 { margin: 0; font: -apple-system-headline; line-height: 1.2 }
+.ios .phone-batch-confirm ul {
+  flex: 1 1 auto; min-height: 65px; max-height: none; margin: 0;
+  padding: 35px 16px 16px; overflow-y: auto; list-style: none;
+  background: light-dark(#eff0f4, var(--phone-grouped));
+}
+.ios .phone-batch-confirm li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  column-gap: 8px; min-height: 65px; padding: 12px 16px;
+  border-radius: 24px; background: var(--phone-cell);
+}
+.ios .phone-batch-confirm li + li { margin-top: 2px }
+.ios .phone-batch-confirm .batch-session-name {
+  grid-column: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.ios .phone-batch-confirm li small { grid-column: 1; color: var(--muted); font: -apple-system-caption1 }
+.ios .phone-batch-confirm .batch-session-risk {
+  grid-column: 2; grid-row: 1 / span 2; width: min(145px, 36vw);
+  font: -apple-system-caption1; color: var(--muted); text-transform: uppercase;
+}
+.ios .phone-batch-confirm .batch-session-risk:not(:empty) { white-space: pre-line; overflow-wrap: anywhere; font-weight: 600 }
+.ios .phone-batch-confirm .batch-session-risk[data-risk] { color: light-dark(#ad5100, #ff9e3d) }
+.ios .phone-batch-confirm p { margin: 0; color: CanvasText; white-space: pre-line; font-size: .95em; line-height: 1.31 }
+.ios .phone-batch-confirm .batch-risk-summary { margin-block-end: 8px }
+.ios .phone-batch-confirm .buttons { margin: -7px 0 0 }
+.ios .phone-batch-confirm .buttons button {
+  position: relative; isolation: isolate; min-width: 44px; min-height: 44px;
+  padding: 0; border: 0; background: none; color: var(--phone-tint); font: inherit;
+}
+.ios .phone-batch-confirm .buttons button:last-child { padding-inline: 12px; color: white }
+.ios .phone-batch-confirm .buttons button:last-child::before {
+  content: ""; position: absolute; z-index: -1; inset: 5px 0;
+  border-radius: 24px; background: light-dark(#df2630, #ff453a);
+}
+.ios .phone-batch-confirm .buttons button:disabled { opacity: .55 }
+.phone-selection-bar .selection-count {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.ios .phone-list.selecting-sessions :is(.filters, .row-details, #phone-connection) { display: none }
+.phone-reorder-handle { display: none }
+.ios .phone-list.selecting-sessions .phone-reorder-handle {
+  display: grid; place-items: center; flex: 0 0 44px; width: 44px; min-height: 44px;
+  margin-inline-end: 6px; padding: 0; border: 0; background: none;
+  color: light-dark(#aeaeb2, #98989f); touch-action: none; -webkit-user-select: none; user-select: none;
+  cursor: grab;
+}
+.ios .phone-list.selecting-sessions .session-with-details > .phone-reorder-handle { align-self: stretch }
+.ios .phone-list.selecting-sessions .folder-action-header:has(> .phone-reorder-handle) > .folder-more { display: none }
+.ios .phone-list.selecting-sessions #sessions .row:has(~ .phone-reorder-handle) { padding-inline-end: 0 }
+.phone-reorder-handle::before {
+  content: ""; width: 21px; height: 1.5px; border-radius: 2px;
+  background: currentColor; box-shadow: 0 -5px currentColor, 0 5px currentColor;
+}
+.phone-reorder-handle[data-dragging] { cursor: grabbing; color: var(--phone-tint) }
+.ios #sessions :is(.row, [data-fold-key^='["project",']) { -webkit-touch-callout: none }
+.ios #sessions :is(.row, .list-disclosure)[data-dragging] { opacity: .65 }
+.ios #sessions [data-phone-drop-edge] {
+  background-image: linear-gradient(var(--phone-tint), var(--phone-tint));
+  background-repeat: no-repeat; background-size: 100% 2px; background-position: center top;
+}
+.ios #sessions [data-phone-drop-edge="after"] { background-position: center bottom }
+.ios .phone-list.selecting-sessions #sessions .row {
+  position: relative; padding-inline-start: calc(var(--phone-row-indent) + 28px);
+  padding-inline-end: 16px; background-color: transparent;
+}
+.ios .phone-list.selecting-sessions #sessions .session-with-details:has(.row[aria-pressed=true]) {
+  background-color: light-dark(#d1d1d6, #3a3a3c);
+}
+.ios .phone-list.selecting-sessions .row::before {
+  content: ""; position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--edge);
+  display: grid; place-items: center; box-sizing: border-box;
+}
+.ios .phone-list.selecting-sessions .row[aria-pressed=true]::before {
+  content: "✓"; color: white; background: var(--phone-tint); border-color: transparent; font: 600 16px system-ui;
+}
+@media (max-width: 650px) {
+  .ios .phone-list #sessions { padding-block-start: 10px; padding-inline: 0; --phone-row-gap: 5px }
+  /* One full-width grouped list, as wide as the terminal. Project headers draw
+     a tertiary band on the same secondary surface as their rows. */
+  .phone-list-groups {
+    overflow: clip;
+    background: light-dark(#fff, #1c1c1e);
+  }
+  /* The group card rounds its own corners; a row must not, or the selected
+     highlight rounds under the project header. The :is() matches the
+     specificity of the first-row rule in session-state.css. */
+  .ios #sessions .phone-list-groups :is(.session-with-details, :not(.session-with-details) + .session-with-details) {
+    border-radius: 0; background: transparent;
+  }
+  .phone-list-groups .session-folder {
+    margin: 0; padding: 0; border: 0;
+  }
+  .phone-list-groups > .folder-action-header { position: relative; isolation: isolate }
+  .phone-list-groups > .folder-action-header:has([data-fold-key^='["project",'])::before {
+    content: ""; position: absolute; z-index: -1; inset: 0;
+    background: light-dark(#e5e5ea, #2c2c2e);
+  }
+  .phone-list-groups > .folder-action-header:has([data-fold-key^='["project",'][aria-expanded=false])::before {
+    inset-block: 2px;
+  }
+  .ios #sessions .phone-list-groups h2 { margin-block: 0; color: inherit }
+  .ios #sessions .phone-list-groups h3 { margin: 0 7px 0 21px }
+  .ios #sessions .phone-list-groups .list-disclosure { min-height: 52px }
+  .phone-list-groups .list-disclosure[data-count]::after { content: none }
+}
+/* SessionViews.swift: the single-line name and state use Body, while
+   trailing badges have their own Caption 2 scale and layout priority. */
+.ios .phone-list #sessions,
+.ios .phone-list > header,
+.ios .phone-list #list-state,
+.ios .phone-list #sessions .name,
+.ios .phone-list #search {
+  font: calc(17rem / 14) -apple-system, system-ui, sans-serif;
+  font: -apple-system-body;
+}
+.ios .phone-list #sessions { --phone-mark-size: 1.1em; --folder-icon-size: var(--phone-mark-size); container-type: inline-size }
+.phone-list > #core-update { text-align: center }
+.ios .phone-list > header { container: phone-list-toolbar / inline-size }
+.ios .phone-list #sessions .row > .row-badge[title] {
+  font: calc(11rem / 14) -apple-system, system-ui, sans-serif;
+  font: -apple-system-caption2;
+}
+.ios .phone-list #sessions .row > .ticket-number[title] { font-weight: 600 }
+/* SessionRow places a six-point spacer between the name and badge group,
+   with a four-point HStack gap on each side. */
+@container (min-width: 10.001em) {
+  .ios .phone-list:not(.selecting-sessions) #sessions .name + span {
+    margin-inline-start: calc(14px - var(--phone-row-gap, 7px));
+  }
+}
+.ios .phone-list #computer {
+  font: 600 calc(17rem / 14) -apple-system, system-ui, sans-serif;
+  font: -apple-system-headline;
+}
+.ios .phone-list #sessions h2 {
+  font: calc(13rem / 14) -apple-system, system-ui, sans-serif;
+  font: -apple-system-footnote;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.ios .phone-list #sessions h3,
+.ios .phone-list #sessions h2:has([data-fold-key^='["folder",']) {
+  font: calc(15rem / 14) -apple-system, system-ui, sans-serif;
+  font: -apple-system-subheadline;
+  text-transform: none;
+}
+.ios .phone-list #sessions :is(h2, h3):has([data-fold-key^='["folder",']) { font-weight: 500 }
+.ios .phone-list #sessions .list-disclosure { overflow-wrap: anywhere; text-transform: inherit }
+/* At accessibility sizes the badges can leave little room for the name.
+   Keep its one-line tail truncation
+   and move the badges together below it only when the list is that narrow. */
+@container (max-width: 10em) {
+  .ios .phone-list #sessions .row { flex-wrap: wrap }
+  .ios .phone-list #sessions .row .name { flex: 1 0 calc(100% - var(--phone-mark-size) - var(--phone-row-gap, 7px)) }
+  .ios .phone-list #sessions .name + span { margin-inline-start: auto }
+}
+@container phone-list-toolbar (max-width: 10em) {
+  .ios .phone-list > header .phone-trailing { grid-row: 1; grid-column: 3 }
+  .ios .phone-list > header #computer {
+    grid-row: 2; grid-column: 1 / -1; max-width: 100%; padding-inline: 0;
+  }
+}
+.ios #phone-list-options {
+  inset-block-start: var(--phone-list-menu-top, calc(env(safe-area-inset-top) + 44px));
+  width: min(252px, 90vw);
+  max-height: calc(100dvh - var(--phone-list-menu-top, env(safe-area-inset-top)) - env(safe-area-inset-bottom) - 8px);
+  overflow: auto; padding: 5px;
+  border-radius: 24px; box-shadow: 0 6px 26px #0002;
+  background: color-mix(in srgb, var(--phone-cell) 88%, transparent);
+  backdrop-filter: blur(12px) saturate(1.2);
+}
+.ios #phone-list-options :is(label,button) {
+  width: 100%; padding: 7px 12px; text-align: start; font: inherit;
+  font-size: max(16px, 1em); color: inherit; border-radius: 12px;
+}
+.ios #phone-list-options label:has(:disabled) { color: var(--muted) }
+.ios #phone-list-options label:focus-within { outline: 2px solid var(--phone-tint); outline-offset: -2px }
+.ios #phone-list-options input {
+  appearance: none; flex: 0 0 18px; width: 18px; height: 18px; margin: 0;
+}
+.ios #phone-list-options input:checked::after {
+  display: block; content: "✓"; color: var(--phone-tint); font-size: 17px; font-weight: 700;
+}
+.ios #phone-list-options button { padding-inline-start: 38px }
+.ios #phone-list-options .phone-select-sessions {
+  position: relative;
+  margin-block-end: 8px;
+}
+.ios .phone-select-sessions::before {
+  content: "✓"; position: absolute; inset-inline-end: 13px; inset-block-start: 50%;
+  translate: 0 -50%; display: grid; place-items: center;
+  box-sizing: border-box; width: 17px; height: 17px;
+  border: 1px solid currentColor; border-radius: 50%; font-size: 11px;
+}
+.ios .phone-select-sessions::after {
+  content: ""; position: absolute; inset-inline: 12px; inset-block-end: -4px;
+  border-block-end: 1px solid var(--edge);
+}
+.ios #phone-archived-chip:not([hidden]) {
+  align-self: flex-start; justify-self: start; width: fit-content; margin: 4px 16px 6px; padding: 5px 12px;
+  border: 0; border-radius: 14px; font: 600 14px system-ui, sans-serif;
+  color: var(--phone-tint); background: color-mix(in srgb, var(--phone-tint) 14%, transparent);
+}
+/* A bottom sheet over a dimmed list, like Usage, so it stands apart from the cards behind it. */
+.ios #phone-notes {
+  inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 42rem;
+  max-height: calc(100dvh - env(safe-area-inset-top) - 12px); padding: 0 0 env(safe-area-inset-bottom); border: 0;
+  border-radius: 20px 20px 0 0; background: var(--phone-grouped); color: CanvasText;
+}
+.ios #phone-notes::backdrop { background: #0005 }
+.ios #phone-notes header {
+  position: sticky; top: 0; justify-content: space-between; background: var(--phone-grouped);
+}
+.ios #phone-notes h2 { margin: 0; font-size: 1.2em }
+.ios #phone-notes button {
+  min-height: 44px; padding-inline: 16px; border: 0; border-radius: 24px;
+  color: var(--phone-tint); background: var(--phone-cell); font: inherit; font-weight: 600;
+}
+.ios #phone-notes .release-notes { max-height: none; padding: 12px; font-size: 1em }
+.ios #phone-notes details { background: var(--phone-cell); border: 0; border-radius: 14px; margin-bottom: 8px }
+.ios #phone-notes summary {
+  display: flex; align-items: center; justify-content: space-between; list-style: none;
+  padding-block: 12px; font-weight: 600;
+}
+.ios #phone-notes summary::-webkit-details-marker { display: none }
+/* The parked picker's chevron, not the default triangle. */
+.ios #phone-notes summary::after {
+  content: ""; flex: none; width: 8px; height: 8px; margin-inline-start: 12px;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.ios #phone-notes details[open] > summary::after { transform: rotate(225deg) }
+.ios #session-context .context-row {
+  display: block; padding: .52em .8em; background: var(--phone-cell); color: var(--muted);
+  border-bottom: 1px solid var(--edge);
+}
+.ios #session-context .context-row:not(.context-section) {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1em;
+}
+.ios #session-context .context-row b { min-width: 0; text-align: end; font-weight: 550; color: CanvasText }
+.ios #session-context .context-row:first-of-type,
+.ios #session-context .context-section + .context-row { border-radius: 14px 14px 0 0 }
+.ios #session-context .context-row:first-of-type { margin-top: .85em }
+.ios #session-context .context-row:last-child,
+.ios #session-context .context-row:has(+ .context-section) { border-radius: 0 0 14px 14px; border-bottom: 0 }
+.ios #session-context .context-section { margin-top: 1em; padding: 0 .5em .35em; background: none; border: 0; font-weight: 650; font-size: .88em }
+@media (max-width: 650px) {
+  .ios :is(#chooser, #manage-sheet) {
+    inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 100%;
+    max-height: min(90dvh, var(--viewport-height, 100dvh));
+    border-radius: 24px 24px 0 0;
+    padding: 8px 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .ios :is(#chooser, #manage-sheet)::before {
+    content: ""; display: block; width: 32px; height: 4px; margin: 0 auto 8px;
+    border-radius: 4px; background: color-mix(in srgb, CanvasText 25%, transparent);
+  }
+}
+/* A folder row lines up with session rows: its folder icon takes the status
+   icon's column, its name the session name's. */
+.ios .phone-list #sessions .folder-action-header :is(h2, h3):has(> .list-disclosure > .folder-icon) {
+  margin-inline-start: var(--phone-row-indent, 16px);
+}
+.ios .phone-list #sessions .list-disclosure:has(> .folder-icon) { gap: var(--phone-row-gap, 7px) }
+/* Body size, like a row, so 1.1em matches the status icon. */
+.ios .phone-list #sessions .folder-icon {
+  font: calc(17rem / 14) -apple-system, system-ui, sans-serif;
+  font: -apple-system-body;
+}
+/* Inside a folder, one column in: icons sit under the folder's name. */
+.ios .phone-list #sessions .row.in-folder {
+  padding-inline-start: calc(var(--phone-row-indent, 16px) + var(--phone-mark-size) + var(--phone-row-gap, 7px));
+}
+.ios .phone-list #sessions .session-folder.in-folder h3 {
+  margin-inline-start: calc(21px + var(--phone-mark-size) + var(--phone-row-gap, 7px));
+}

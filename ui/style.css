@@ -1,0 +1,242 @@
+:root { color-scheme: light dark; font: 14px -apple-system, system-ui, sans-serif; --edge: color-mix(in srgb, CanvasText 17%, transparent); --muted: color-mix(in srgb, CanvasText 65%, Canvas); }
+* { box-sizing: border-box }
+body { margin: 0; color: CanvasText; background: Canvas }
+main { height: var(--viewport-height, 100dvh); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); display: grid; grid-template-columns: clamp(250px, 30vw, 375px) 1fr }
+aside, #detail { min-width: 0; min-height: 0; display: flex; flex-direction: column }
+aside { background: color-mix(in srgb, CanvasText 4%, Canvas); border-right: 1px solid var(--edge) }
+header, footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--edge); min-height: 49px }
+header strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+footer { font-size: 12px; color: var(--muted); border-top: 1px solid var(--edge); border-bottom: none }
+footer #status { flex: 1; overflow-wrap: anywhere }
+#about-sheet iframe { display: block; width: 100%; height: min(55dvh, 470px); border: 0; margin-bottom: 12px }
+#settings-sheet h3 { margin: 0 }
+button, input { font: inherit }
+button { cursor: pointer }
+.filters { display: grid; gap: 8px; padding: 12px }
+.phone-list {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  background: light-dark(#f2f2f7, #000);
+  border-inline-end: 0;
+}
+.phone-list > header {
+  display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px; gap: 0;
+  align-items: center; min-height: 44px; padding: 0 12px; border: 0;
+}
+.phone-list > header:has(#agent-usage:not([hidden])) {
+  grid-template-columns: minmax(44px, 1fr) fit-content(50%) minmax(max-content, 1fr);
+}
+.phone-list > header > button:first-child { justify-self: start }
+.phone-trailing { justify-self: end; display: flex; align-items: center; border-radius: 22px; background: Canvas }
+.phone-trailing button, #phone-list-options button { min-width: 44px; min-height: 44px; border: 0; color: inherit; background: transparent; font-size: 20px }
+#phone-connection {
+  flex: none; min-height: 44px; margin: 2px 16px 0; padding: 8px 16px;
+  text-align: start; border: 0; border-radius: 22px;
+  color: light-dark(#955100, #ffc05a); background: light-dark(#fff, #1c1c1e);
+}
+#phone-connection.connecting { display: grid; place-items: center; min-width: 44px; padding: 0; color: inherit }
+#phone-connection.connecting::before {
+  content: ""; width: 18px; height: 18px; border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor; border-radius: 50%; box-sizing: border-box; animation: phone-spin .8s linear infinite;
+}
+@keyframes phone-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { #phone-connection.connecting::before { animation-duration: 3s } }
+.phone-list > footer { flex: none; min-height: 0; padding: 4px 16px; border: 0 }
+.phone-list:not(.show-status) > footer {
+  position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%);
+}
+.phone-trailing #agent-usage { padding: 0; max-height: none; overflow: visible; border: 0 }
+.phone-trailing summary { display: grid; place-items: center; min-width: 44px; min-height: 44px }
+.phone-trailing summary::-webkit-details-marker { display: none }
+.phone-trailing #usage-line { flex-wrap: nowrap; gap: 8px; font-size: 12px; padding-inline: 5px }
+.phone-trailing #usage-line .agent-brand { width: 12px; height: 12px }
+.phone-list > header > strong { display: none }
+.phone-list > header > button {
+  min-width: 44px; min-height: 44px; border: 0; border-radius: 22px;
+  color: inherit; background: Canvas; font-size: 20px;
+}
+.phone-list #computer {
+  justify-self: center; max-width: 100%; padding-inline: 8px; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; background: transparent; font-size: 17px; font-weight: 600;
+}
+.phone-list #computer::after { content: "⌄"; padding-inline-start: 4px }
+.phone-list > header > button:disabled { opacity: .5 }
+.phone-list > .filters { flex: none; padding: 4px 28px 8px }
+.phone-list input[type=search] {
+  min-height: 44px; border-radius: 24px; padding-inline: 16px; font-size: 17px;
+}
+#phone-list-options {
+  position: fixed; inset: auto; inset-block-start: calc(env(safe-area-inset-top) + 44px);
+  inset-inline-start: calc(env(safe-area-inset-left) + 12px);
+  margin: 0; padding: 4px 12px; border: 1px solid var(--edge); border-radius: 12px;
+  color: CanvasText; background: Canvas;
+}
+#phone-list-options label { min-height: 44px; display: flex; gap: 8px; align-items: center; font-size: 16px }
+input[type=search], #host { width: 100%; padding: 7px; border: 1px solid var(--edge); border-radius: 6px; background: Canvas }
+label { color: var(--muted); font-size: 13px }
+nav { flex: 1; overflow: auto; padding: 0 8px }
+#list-state { margin: 8px 16px }
+nav h2 { margin: 14px 7px 5px; font-size: 12px; color: var(--muted) }
+.session-folder { margin-inline-start: 8px; padding-inline-start: 8px; border-inline-start: 1px solid var(--edge) }
+.session-folder h3 { margin: 10px 7px 2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere }
+.row { width: 100%; border: 0; border-radius: 5px; padding: 7px; text-align: start; background: transparent; color: inherit; display: flex; align-items: center; gap: 7px }
+.row:hover { background: color-mix(in srgb, CanvasText 7%, transparent) }
+.row[aria-current=true] { background: color-mix(in srgb, Highlight 23%, transparent) }
+.session-with-details { display: flex; align-items: stretch }
+.ios .row { min-height: 44px; min-width: 0 }
+.row-details {
+  position: absolute; inset: 0 0 0 auto; min-width: 44px; min-height: 44px;
+  padding-inline: 12px; border: 0; background: Canvas; color: LinkText;
+}
+/* Swipe exposes the touch actions. Keep Details in the accessibility tree
+   and show its label when tabbed to, without reserving a column. */
+.row-details:not(:focus-visible) { clip-path: inset(50%); pointer-events: none }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.row-pin { margin-inline-start: auto; flex: 0 0 14px; height: 14px; background: var(--muted); transform: rotate(35deg);
+  clip-path: polygon(25% 4%, 75% 4%, 75% 17%, 67% 21%, 67% 45%, 84% 60%, 84% 69%, 55% 69%, 50% 100%, 45% 69%, 16% 69%, 16% 60%, 33% 45%, 33% 21%, 25% 17%) }
+.dot { flex: 0 0 8px; height: 8px; border-radius: 50%; background: GrayText }
+.working, .background { background: #3988c6 } .needs-input { background: #d38c20 } .done { background: #339765 }
+#placeholder { margin: auto; padding: 24px; text-align: center }
+.ios #placeholder { min-height: 0; max-width: 100%; overflow: auto; overflow-wrap: anywhere }
+.permission-warning { color: light-dark(#895000, #ffbf62) }
+#phone-first-prompt { margin-top: 1.5em; border-top: 1px solid var(--edge); text-align: start }
+#first-prompt-title { font-size: 1em }
+#first-prompt-text { white-space: pre-wrap; -webkit-user-select: text; user-select: text }
+h1 { font-size: 21px } p { color: var(--muted) }
+#terminal { flex: 1; min-height: 0; position: relative; background: #181a1d }
+.terminal-surface { position: absolute; inset: 6px }
+.mac-settings #terminal:has(.terminal-surface > .xterm) { background: #282c34 }
+.mac-settings .terminal-surface:has(> .xterm) { inset: 2px }
+.mac-settings #terminal .terminal-surface { left: 0 }
+.mac-settings #terminal .native-mac-terminal { inset: 0 }
+/* Keep text off the sidebar edge. FitAddon subtracts this padding when it sizes the grid. */
+.mac-settings #terminal .terminal-surface > .xterm { padding-inline: 8px }
+/* Match the native Mac glyph weight while keeping xterm's colors and cell metrics. */
+.mac-settings .terminal-surface .xterm-rows { -webkit-font-smoothing: antialiased }
+/* Let FitAddon measure the scrollbar even when macOS hides overlay scrollbars. */
+.mac-settings .terminal-surface .xterm-viewport { scrollbar-gutter: stable }
+.mac-settings .terminal-surface .xterm-viewport::-webkit-scrollbar { width: 5px }
+.mac-settings .terminal-surface .xterm-viewport::-webkit-scrollbar-thumb { background: #ffffff4d; border-radius: 3px }
+.arrow-pad:not([hidden]) {
+  position: absolute; z-index: 1; display: grid; pointer-events: none;
+  width: min(100%, calc(196px * max(.75, var(--pad-scale))));
+  height: calc(220px * var(--pad-scale));
+  gap: calc(8px * var(--pad-scale));
+  grid-template: calc(16px * var(--pad-scale)) repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+}
+.arrow-pad button {
+  min-width: 0; min-height: 0; padding: 0; color: white;
+  border: 1px solid #ffffff24;
+  border-radius: calc(22px * var(--pad-scale));
+  background: linear-gradient(#080809df, #000e);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: inset 0 1px #ffffff12;
+  -webkit-tap-highlight-color: transparent;
+  pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.arrow-pad button:active { background: #444550 }
+.arrow-pad svg { display: block; margin: auto; width: min(100%, calc(24px * max(.4, var(--pad-scale)))); height: 100%; pointer-events: none }
+.arrow-pad .arrow-pad-grip {
+  grid-column: span 3; cursor: move; height: calc(24px * var(--pad-scale));
+  align-self: start; border: 0; background: none; box-shadow: none;
+}
+.arrow-pad-grip::before {
+  content: ""; display: block; margin: auto; border-radius: 8px; background: #ffffff73;
+  width: calc(40px * max(.5, var(--pad-scale))); height: calc(5px * var(--pad-scale));
+}
+.arrow-pad button:last-child { grid-column: 2 }
+/* With the landscape keyboard open, three rows make each tile too short
+   to hit comfortably. Keep the arrows adjacent and the drag handle separate. */
+.arrow-pad.compact:not([hidden]) {
+  width: min(100%, 372px);
+  height: min(var(--pad-available-height), 68px);
+  gap: 6px;
+  grid-template: min(16px, 24%) minmax(0, 1fr) / repeat(7, minmax(0, 1fr));
+}
+.arrow-pad.compact button {
+  grid-row: 2;
+  grid-column: var(--compact-column);
+  border-radius: 16px;
+}
+.arrow-pad.compact .arrow-pad-grip { grid-area: 1 / 1 / 2 / -1; height: 100% }
+.arrow-pad.compact .arrow-pad-grip::before { width: 40px; height: 4px }
+.arrow-pad.compact svg { width: 24px }
+.arrow-pad.compact [data-key=Backspace] { --compact-column: 1 }
+.arrow-pad.compact [data-key=ClearLine] { --compact-column: 2 }
+.arrow-pad.compact [data-key=ArrowLeft] { --compact-column: 3 }
+.arrow-pad.compact [data-key=ArrowDown] { --compact-column: 4 }
+.arrow-pad.compact [data-key=ArrowUp] { --compact-column: 5 }
+.arrow-pad.compact [data-key=ArrowRight] { --compact-column: 6 }
+.arrow-pad.compact [data-key=Enter] { --compact-column: 7 }
+.terminal-keybar { display: none; flex: none; gap: 3px; padding: 3px max(3px, env(safe-area-inset-right)) 3px max(3px, env(safe-area-inset-left)); border-top: 1px solid var(--edge); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+.ios .terminal-keybar { display: flex }
+.keybar-modifiers button[aria-pressed=true] { background: Highlight; color: HighlightText }
+.keybar-modifiers button[data-state=locked] { text-decoration: underline double }
+.terminal-keybar button { min-width: 0; flex: 1; min-height: 44px; padding: 0; border: 1px solid var(--edge); border-radius: 6px; color: CanvasText; background: Canvas; touch-action: none }
+.terminal-keybar button:active { background: color-mix(in srgb, Highlight 24%, Canvas) }
+#detail:has(#terminal:not([hidden])) > header :is(button, select) { min-height: 24px }
+.ios #detail:has(#terminal:not([hidden])) > header :is(button, select) { min-height: 44px; min-width: 44px }
+.snippet-menu { position: absolute; z-index: 2; right: 4px; bottom: 4px; max-height: calc(100% - 8px); overflow: auto; width: min(210px, 90%); border: 1px solid var(--edge); border-radius: 10px; background: Canvas; box-shadow: 0 3px 15px #0004 }
+.snippet-menu button { width: 100%; display: block; min-height: 44px; padding: 7px 14px; text-align: start; overflow-wrap: anywhere; border: 0; border-bottom: 1px solid var(--edge); background: transparent; color: inherit }
+.snippet-menu button:last-child { border: 0; color: LinkText }
+.snippet-editor header { padding: 0 0 8px; touch-action: none; user-select: none }
+.snippet-editor button { min-height: 40px }
+.snippet-rows > div { display: flex; gap: 3px; margin: 6px 0 }
+.snippet-rows input { min-width: 0; font-family: ui-monospace, monospace }
+.snippet-rows button { min-width: 32px }
+.snippet-rows [aria-pressed=true] { color: Highlight; font-weight: bold }
+#back, #detail-computer, [hidden] { display: none !important }
+dialog { border: 1px solid var(--edge); border-radius: 10px; max-width: 90vw }
+dialog form { display: grid; gap: 8px }
+dialog { width: min(460px, 94vw); max-height: 85dvh; padding: 18px }
+#computers { margin: 0 0 14px }
+#qr-scan { margin-bottom: 14px }
+#scan-qr { min-height: 44px; width: 100% }
+#computers button { display: flex; align-items: center; justify-content: space-between; text-align: start; width: 100%; min-height: 44px; overflow-wrap: anywhere; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--edge); color: inherit; background: transparent }
+#computers button[aria-current=true]::after { content: "✓"; font-weight: bold; margin-left: 8px }
+#computers button:hover { background: color-mix(in srgb, CanvasText 5%, Canvas) }
+.saved-computer { display: flex }
+#computers .computer-action { flex: none; width: auto; color: LinkText }
+#computer-action-title { overflow-wrap: anywhere }
+dialog h2 { margin: 0 0 10px }
+#pairing { overflow-wrap: anywhere }
+dialog label { display: block }
+dialog input:not([type=checkbox]), dialog textarea, dialog select { display: block; width: 100%; font: inherit; font-size: 16px; padding: 5px }
+dialog textarea { resize: vertical }
+dialog details, dialog fieldset { border: 1px solid var(--edge); border-radius: 5px; padding: 8px }
+dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin: 8px 0 }
+.wrap { flex-wrap: wrap }
+.error:not(:empty) { color: #bc5638 }
+.error:empty { display: none }
+#patch { overflow: auto; max-height: 60dvh; font: 12px ui-monospace, monospace }
+#changed-files button { display: block; width: 100%; min-height: 44px; text-align: start; overflow-wrap: anywhere }
+#file-back { min-height: 44px; margin-bottom: 12px }
+#file-title { overflow-wrap: anywhere }
+#file-content { max-height: 58dvh; overflow: auto; font: 13px ui-monospace, monospace }
+#notice { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); right: 12px; padding: 8px 12px; border: 1px solid var(--edge); background: Canvas; border-radius: 8px; max-width: 65vw }
+#notice { pointer-events: none; overflow-wrap: anywhere; white-space: pre-line }
+.mac-settings:not(:has(dialog:modal)) #notice[data-native-notice] { opacity: 0 }
+#notice-history h2 { margin-bottom: 10px }
+#notice-history ol { list-style: none; max-height: 50dvh; overflow: auto; margin: 0 0 12px; padding: 0 }
+#notice-history ol:empty { display: none }
+#notice-history li { padding: 8px 0 }
+#notice-history li + li { border-top: 1px solid var(--edge) }
+#notice-history :is(time, .notice-history-empty) { color: var(--muted) }
+#notice-history time { font-size: .85em }
+#notice-history li p { margin: 3px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text }
+.mac-settings #notice-history { width: 520px }
+@media(max-width:650px) {
+  .terminal-keybar { display: flex }
+  input[type=search], #host { font-size: 16px }
+  main { display: flex } aside, #detail { width: 100% }
+  body:not(.selected) #detail, body.selected aside { display: none }
+  #back, #detail-computer { display: inline-block !important }
+  #detail-computer svg { vertical-align: middle }
+  #detail header { flex-wrap: wrap; gap: 6px; padding: 8px }
+}
+.release-notes { max-height: 22vh; overflow: auto; font-size: 12px; overflow-wrap: anywhere }
+.release-notes :is(details, p) { padding: 5px 12px; margin: 0 }
+.release-notes summary { cursor: pointer }
+.release-notes h3 { font-size: 1em; margin: 8px 0 4px }
+.release-notes ul { padding-inline-start: 1.4em; margin: 4px 0 }
+

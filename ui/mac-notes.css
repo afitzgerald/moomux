@@ -1,0 +1,41 @@
+.mac-settings main > aside > footer {
+  flex: none; min-height: 27px; padding: 2px 7px; gap: 2px;
+  border: 0; color: var(--muted); font-size: 11px;
+}
+.mac-settings main > aside > footer:has(.connection-host) { display: none }
+.mac-settings main > aside > footer > :is(#about, #settings, #mac-notes-history) { display: none }
+.mac-settings main > aside > footer #status {
+  min-width: 0; margin-inline-end: auto; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.mac-settings main > aside > footer #status .connection-host {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.mac-settings main > aside > footer:not(:has(.connection-host)) {
+  flex-wrap: wrap;
+}
+.mac-settings main > aside > footer #status:not(:has(.connection-host)) {
+  flex-basis: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+.mac-settings aside > .release-notes { flex: none; overflow: visible; max-height: none }
+.mac-settings #mac-core-update, .mac-settings #mac-app-update {
+  position: relative; padding: 0 10px 6px; color: var(--muted); font-size: 11px;
+}
+.mac-settings #mac-core-update p, .mac-settings #mac-app-update p {
+  position: absolute; z-index: 2; bottom: 100%; margin: 4px; inset-inline: 4px;
+  padding: 12px; border: 1px solid var(--mac-hairline); border-radius: 8px;
+  color: CanvasText; background: var(--mac-sheet); box-shadow: 0 4px 16px #0003;
+}
+.mac-settings #mac-notes-sheet {
+  width: 440px; max-height: min(480px, 85dvh);
+}
+.mac-settings #mac-notes-sheet[open] { display: flex; flex-direction: column; gap: var(--mac-dialog-gap) }
+.mac-settings #mac-notes-title { font-size: 18px }
+.mac-notes-body { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere }
+.mac-notes-body section + section { margin-top: 16px }
+.mac-notes-body h4 { margin: 16px 0 10px; font-size: 12px; color: var(--muted) }
+.mac-notes-body h3 { margin: 0; font-size: 15px; color: CanvasText }
+.mac-notes-body ul { margin: 6px 0 10px; padding-inline-start: 19px }
+.mac-notes-body li + li { margin-top: 6px }
+.mac-notes-body li::marker { color: var(--muted) }
+#mac-notes-sheet form { align-self: flex-end }

@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { appUrl, launchBrowser } from "./ui-browser.mjs";
+
+async function fixture(t, phone = false, colorScheme = "light") {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({userAgent:phone ? "iPhone" : "Macintosh", colorScheme,
+    viewport:phone ? {width:390,height:844} : {width:1050, height:680}});
+  page.setDefaultTimeout(15000);
+  await page.addInitScript(phone => {
+    window.moomuxDesktop = !phone;
+    localStorage.setItem("host", "fixture.invalid");
+    const sessions = ["pane", "one", "two"].map(id => ({id, name:id, project:"Example", worktree_path:`/demo/${id}`}));
+    const views = Object.fromEntries(sessions.map(s => [s.id, {state:"working"}]));
+    let order = ["Example", "Second"];
+    views.one.pr = {state:"MERGED"};
+    window.trace = [];
+    let publish;
+    window.editFixture = (id, patch) => {
+      Object.assign(sessions.find(s => s.id === id), patch);
+      publish();
+    };
+    window.__TAURI__ = {core:{Channel:class {}, async invoke(method, args) {
+      if (method === "watch") {
+        publish = () => args.snapshots.onmessage(structuredClone({sessions, views}));
+        publish();
+        return new Promise(() => {});
+      }
+      if (method === "attach") {
+        trace.push(["attach", args.request.id]);
+        args.bytes.onmessage(new TextEncoder().encode("Fixture pane"));
+        return new Promise(() => {});
+      }
+      if (method !== "session_action") return;
+      const { method: action, args: data } = args.action;
+      const id = data?.id;
+      trace.push(action === "MoveProject" ? [action, data.name, data.delta] :
+        [action, id, data?.on ?? data?.name ?? data?.ids]);
+      if (action === "Config") return {cfg:{projects:{Example:{}, Second:{}}, order, folders:{Inbox:{}}}};
+      if (action === "MoveProject") order = [...order].reverse();
+      if (action === "WorktreeStatus") return {ok:window.unknown !== id, dirty:id === "one"};
+      if (action === "ChangeSummary") return {ok:true, files:id === "one" ? (window.fixtureFileCount || 2) : 0, commits:0};
+      if (action === window.refuse && id === "two") throw Error("Fixture refusal");
+      const flag = {SetSessionProtected:"protected", SetSessionArchived:"archived", SetSessionPinned:"pinned"}[action];
+      if (flag) editFixture(id, {[flag]:data.on});
+      if (action === "SetSessionFolder") editFixture(id, {folder:data.name});
+      if (action === "ReorderSessions") {
+        sessions.sort((a, b) => data.ids.indexOf(a.id) - data.ids.indexOf(b.id));
+        publish();
+      }
+      if (action === "KillTmux") { views[id].state = "parked"; publish(); }
+      if (action === "DeleteSession") { sessions.splice(sessions.findIndex(s => s.id === id), 1); delete views[id]; publish(); }
+      return {};
+    }}};
+  }, phone);
+  await page.goto(appUrl);
+  const row = id => page.locator(`#sessions .row[data-session-id="${id}"]`);
+  if (phone) await page.getByRole("button", {name:"List options"}).click();
+  else {
+    await row("pane").click();
+    await page.waitForFunction(() => trace.some(([m]) => m === "attach"));
+    await page.locator("#mac-workspace-options").click();
+  }
+  await page.getByRole("button", {name:/^select sessions$/i}).click();
+  const bar = page.getByRole("region", {name:"Selected session actions"});
+  const action = name => bar.getByRole("button", {name, exact:true});
+  const dialog = page.locator("dialog.mac-batch-confirm");
+  const trace = method => page.evaluate(method => window.trace.filter(([m]) => m === method), method);
+  const markBoth = async () => { await row("one").click(); await row("two").click(); };
+  return {page, row, bar, action, dialog, trace, markBoth};
+}
+
+test("iPhone: reorder handles retain marked rows and submit the full project order", async t => {
+  const {page, row, action, trace} = await fixture(t, true);
+  await page.evaluate(() => editFixture("pane", {archived:true}));
+  await row("one").click();
+  const grip = page.getByRole("button", {name:"Reorder one", exact:true});
+  const from = await grip.boundingBox();
+  const to = await row("two").boundingBox();
+  await grip.click();
+  assert.deepEqual(await trace("ReorderSessions"), []);
+  assert.equal(await row("one").getAttribute("aria-pressed"), "true");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height * .8, {steps:8});
+  await page.locator('[data-phone-drop-edge="after"]').waitFor();
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector("#sessions .row")?.dataset.sessionId === "two");
+  assert.deepEqual(await trace("ReorderSessions"), [["ReorderSessions", undefined, ["pane", "two", "one"]]]);
+  assert.equal(await row("one").getAttribute("aria-pressed"), "true");
+  assert.equal(await row("two").getAttribute("aria-pressed"), "false");
+  assert.ok(await action("Delete (1)").isEnabled());
+  assert.deepEqual(await trace("attach"), []);
+  await page.getByRole("button", {name:"Done", exact:true}).click();
+  assert.ok(await grip.isHidden());
+});
+
+test("iPhone: a project handle moves its group without clearing the selection", async t => {
+  const {page, row, trace} = await fixture(t, true);
+  await page.evaluate(() => editFixture("pane", {project:"Second"}));
+  await row("one").click();
+  const grip = await page.getByRole("button", {name:"Reorder Example", exact:true}).boundingBox();
+  const lastRow = await row("pane").boundingBox();
+  const x = grip.x + grip.width / 2;
+  await page.mouse.move(x, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, lastRow.y + lastRow.height * .8, {steps:8});
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector("[data-drag-project]")?.dataset.dragProject === "Second");
+  assert.deepEqual(await trace("MoveProject"), [["MoveProject", "Example", 1]]);
+  assert.equal(await row("one").getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await trace("attach"), []);
+});
+
+for (const theme of ["light","dark"]) test(`iPhone ${theme}: selection replaces search, checks risks and skips protected sessions`, async t => {
+  const {page, row, action, dialog, trace} = await fixture(t, true, theme);
+  assert.ok(await page.getByRole("searchbox").isHidden());
+  assert.ok(await page.getByRole("button", {name:"New session",exact:true}).isHidden());
+  assert.ok(await action("Delete (0)").isDisabled());
+  await action("Merged or Closed").click();
+  assert.equal(await row("one").getAttribute("aria-pressed"), "true");
+  await page.evaluate(() => editFixture("two", {protected:true}));
+  await row("two").click();
+  await action("Delete (1)").click();
+  const warning = dialog.getByText(/Kills their tmux/);
+  await warning.waitFor();
+  await dialog.getByText(/Protected sessions will stay: two/).waitFor();
+  await dialog.getByText(/2 changed files/).waitFor();
+  const summary = dialog.getByText(/1 of them has work that goes with it/);
+  await summary.waitFor();
+  const cancel = dialog.getByRole("button", {name:"Cancel"});
+  const [sheet, list, risk, footer, button] = await Promise.all(
+    [dialog, dialog.getByRole("list"), summary, warning, cancel].map(el => el.boundingBox()));
+  assert.ok(sheet.height > page.viewportSize().height * 0.9);
+  assert.ok(list.y + list.height <= risk.y && footer.y + footer.height <= button.y);
+  await cancel.click();
+  assert.equal(await row("one").getAttribute("aria-pressed"), "true");
+  assert.equal(await row("two").getAttribute("aria-pressed"), "true");
+  assert.ok(await action("Delete (1)").isEnabled());
+  assert.deepEqual(await trace("DeleteSession"), []);
+  await page.getByRole("button", {name:"Done", exact:true}).click();
+  await page.getByRole("searchbox").waitFor();
+  await page.getByRole("button", {name:"List options"}).click();
+  await page.getByRole("button", {name:"Select Sessions",exact:true}).click();
+  assert.ok(await action("Delete (0)").isDisabled());
+  await row("one").click();
+  await action("Delete (1)").click();
+  await dialog.getByRole("button", {name:"Delete 1 Sessions",exact:true}).click();
+  await page.getByRole("searchbox").waitFor();
+  assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one"]);
+  assert.deepEqual(await trace("attach"), []);
+});
+
+test("Mac: marking and filing keeps the pane; flags reach each marked ID and partial failure leaves only unfinished work", async t => {
+  const {page, row, bar, action, dialog, trace, markBoth} = await fixture(t);
+  await action("Select merged or closed").click();
+  assert.equal(await row("one").getAttribute("aria-pressed"), "true");
+  await row("two").click();
+  await page.evaluate(() => { window.refuse = "SetSessionPinned"; });
+  await action("Pin").click();
+  await page.getByText(/1 of 2 processed.*Fixture refusal/).waitFor();
+  assert.equal(await row("one").getAttribute("aria-pressed"), "false");
+  assert.equal(await row("two").getAttribute("aria-pressed"), "true");
+  await page.evaluate(() => { window.refuse = ""; });
+  await action("Pin").click();
+  await markBoth();
+  await action("Protect").click();
+  await markBoth();
+  await bar.getByText("2 selected · 2 protected").waitFor();
+  assert.ok(await action("Delete").isDisabled());
+  await action("Unprotect").click();
+  await markBoth();
+  await action("File").click();
+  await dialog.getByRole("combobox").selectOption("Inbox");
+  await dialog.getByRole("button", {name:"File"}).click();
+  await markBoth();
+  await action("Archive").click();
+  await row("two").waitFor({state:"hidden"});
+  for (const method of ["SetSessionFolder", "SetSessionArchived"]) {
+    assert.deepEqual((await trace(method)).map(r => r[1]), ["one","two"]);
+  }
+  assert.deepEqual(await trace("attach"), [["attach","pane"]]);
+  assert.equal(await row("pane").getAttribute("aria-current"), "true");
+});
+
+test("Mac: park/delete inspect every target and refuse changed risks, unknown status, replacement IDs and protected targets", async t => {
+  const {page, row, action, dialog, trace, markBoth} = await fixture(t);
+  await markBoth();
+  // Like Swift, Kill tmux asks nothing: the worktree stays and Attach brings it back.
+  await action("Park").click();
+  await page.waitForFunction(() => trace.filter(r => r[0] === "KillTmux").length === 2);
+  assert.deepEqual((await trace("KillTmux")).map(r => r[1]), ["one","two"]);
+  assert.equal(await dialog.evaluate(d => d.open), false);
+  const cancel = () => dialog.getByRole("button", {name:"Cancel"}).click();
+  await markBoth();
+  await page.evaluate(() => { window.unknown = "two"; });
+  await action("Delete").click();
+  await dialog.getByText("Example · two — ⚠︎ couldn't check").waitFor();
+  assert.ok(await dialog.getByRole("button", {name:"Delete"}).isEnabled());
+  await cancel();
+  await page.evaluate(() => { window.unknown = ""; });
+  await action("Delete").click();
+  await page.evaluate(() => editFixture("two", {protected:true}));
+  await dialog.getByText(/two is protected from deletion/).waitFor();
+  await cancel();
+  assert.ok(await action("Delete").isEnabled()); // protected members are skipped, not blocking
+  await page.evaluate(() => editFixture("two", {protected:false}));
+  await action("Delete").click();
+  await page.evaluate(() => editFixture("two", {id:"replacement"}));
+  await dialog.getByText(/two is no longer available/).waitFor();
+  await cancel();
+  assert.deepEqual(await trace("DeleteSession"), []);
+  await action("Delete").click();
+  await dialog.getByRole("button", {name:"Delete"}).click();
+  assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one"]);
+  assert.equal(await row("pane").getAttribute("aria-current"), "true");
+  assert.deepEqual(await trace("attach"), [["attach","pane"]]);
+});

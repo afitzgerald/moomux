@@ -1,0 +1,11 @@
+# Copy to .envrc and fill in, then `direnv allow`. .envrc is gitignored.
+# An App Store Connect API key lets xcodebuild sign and upload, and notarytool notarize,
+# without an Apple ID session in Xcode. The key needs the Admin role (see docs/releasing.md).
+# Keep the .p8 outside the repo. Apple lets you download it once.
+export ASC_KEY_PATH=$HOME/.private_keys/AuthKey_XXXXXXXXXX.p8
+export ASC_KEY_ID=XXXXXXXXXX
+export ASC_ISSUER_ID=00000000-0000-0000-0000-000000000000
+
+# Android release signing (docs/releasing.md). The password can live in the login keychain
+# under moomux-android-keystore instead of ANDROID_KEYSTORE_PASSWORD.
+export ANDROID_KEYSTORE_PATH=$HOME/.private_keys/moomux-android.p12

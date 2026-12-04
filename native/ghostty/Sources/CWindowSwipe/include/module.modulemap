@@ -1,0 +1,4 @@
+module CWindowSwipe {
+    header "WindowSwipe.h"
+    export *
+}

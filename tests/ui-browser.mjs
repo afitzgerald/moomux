@@ -1,0 +1,48 @@
+import { chromium } from "playwright-core";
+import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+
+export const appUrl = process.env.MOOMUX_DIST ? new URL(`file://${process.env.MOOMUX_DIST}/index.html`).href : new URL("../dist/index.html", import.meta.url).href;
+
+// localStorage persistence on file: URLs is browser-specific. Give reload
+// tests an ordinary origin while fulfilling the real bundle entirely locally.
+// `csp` serves the page under the app's real Content-Security-Policy from tauri.conf.json.
+export async function gotoStoredApp(page, { csp = false } = {}) {
+  const origin = "https://moomux.test";
+  const policy = csp && JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url))).app.security.csp;
+  // Serve every built file (bundle, fonts, About page) from the dist folder.
+  await page.route(`${origin}/**`, route => {
+    const name = new URL(route.request().url()).pathname.slice(1) || "index.html";
+    const headers = policy && name === "index.html" ? { "content-security-policy": policy } : {};
+    return route.fulfill({ path: fileURLToPath(new URL(name, appUrl)), headers });
+  });
+  await page.goto(`${origin}/index.html`);
+}
+
+// Use an installed browser; running the UI suite needs no native app, SDK,
+// emulator, or downloaded Playwright browser.
+export async function launchBrowser({ firstLaunch = false, swiftImport = false } = {}) {
+  const executablePath = process.env.CHROME_BIN;
+  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+  const { version } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
+  return {
+    close: () => browser.close(),
+    contexts: () => browser.contexts(),
+    async newPage(options) {
+      const page = await browser.newPage(options);
+      // Keep the suite off the network: the Mac update check sees no release.
+      // A test's own route for the same URL is registered later, so it wins.
+      await page.route("https://api.github.com/**", route => route.fulfill({ status: 404, body: "{}" }));
+      // Other tests assert exact invoke lists; only the import tests want the one-time Swift read.
+      if (!swiftImport) await page.addInitScript(() => {
+        if (window === window.top && ["http:", "https:", "file:"].includes(location.protocol) &&
+            !localStorage.getItem("swiftSettingsImported")) localStorage.setItem("swiftSettingsImported", "skip");
+      });
+      if (!firstLaunch) await page.addInitScript(version => {
+        if (window !== window.top || !["http:", "https:", "file:"].includes(location.protocol)) return;
+        if (!localStorage.getItem("WhatsNew.lastSeenVersion")) localStorage.setItem("WhatsNew.lastSeenVersion", version);
+      }, version);
+      return page;
+    },
+  };
+}

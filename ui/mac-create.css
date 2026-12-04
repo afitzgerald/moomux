@@ -1,0 +1,127 @@
+.mac-settings #create-sheet {
+  --mac-dialog-inset: 20px;
+  --create-group: light-dark(#f7f7f7, #282929);
+  --create-separator: light-dark(#0001, #fff1);
+  width: 460px;
+  border: 0; border-radius: 16px;
+  background: light-dark(#fff, #232527);
+}
+.mac-settings #create-form {
+  grid-template-rows: minmax(0, 1fr) auto; gap: 12px;
+  max-height: calc(85dvh - 2 * var(--mac-dialog-inset));
+}
+.mac-settings #create-form :is(#create-title, .prompt-caption, #branches legend) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.mac-settings #create-form .create-body {
+  display: flex; flex-direction: column; gap: 10px; padding: 20px;
+  max-height: 660px; overflow: auto;
+  background: light-dark(#fff, #212222);
+}
+.mac-settings #create-form .create-group {
+  display: block; flex: none; min-width: 0; border: 0; border-radius: 12px;
+  padding: 0 10px; background: var(--create-group);
+}
+.mac-settings #create-form #branches { display: contents }
+.mac-settings #create-form label {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 40px; color: inherit; font: inherit;
+}
+.mac-settings #create-form .create-project label { min-height: 38px }
+.mac-settings #create-form label:has(input[type=checkbox]) { justify-content: flex-start }
+.mac-settings #create-form :is(label + label, #branches label) { min-height: 41px }
+.mac-settings #create-form :is(label + label, #branches label, .prompt-tools, #opencode-row, #opencode-note) {
+  border-top: 1px solid var(--create-separator);
+}
+.mac-settings #create-form :is(input, select, textarea) {
+  min-width: 0; max-width: 100%; font: inherit;
+}
+.mac-settings #create-form label:has(input:not([type=checkbox], [type=file])) { padding-bottom: 4px }
+.mac-settings #create-form input:not([type=checkbox]) {
+  width: min(200px, 56%); height: 26px; padding: 2px 6px; text-align: end;
+  border: 1px solid color-mix(in srgb, CanvasText 9%, transparent);
+  border-radius: 7px; background: light-dark(#fefefe, #191919); color: CanvasText;
+}
+.mac-settings #create-form input:disabled { color: var(--muted); opacity: .65 }
+.mac-settings #create-form input::placeholder { color: light-dark(#777, #a3a3a3) }
+.mac-settings #create-form textarea::placeholder { color: light-dark(#767676, #777) }
+.mac-settings #create-form select { width: auto; max-width: 65%; padding: 2px }
+.mac-settings #create-form :is(select[name=Project], select[name=Thinking], select[name=OpenCodeAgent]) {
+  appearance: none; border: 0; min-height: 24px; color: inherit;
+  padding-inline: 4px 28px; text-align: end; border-radius: 5px;
+  background: var(--mac-picker-indicator) right center / 25px no-repeat;
+}
+.mac-settings #create-form :is(#opencode-row, #opencode-note) {
+  height: 41px;
+}
+.mac-settings #create-form #opencode-note { overflow: auto }
+.mac-settings #create-form select[name=Thinking] { color: var(--muted) }
+.mac-settings #create-form textarea {
+  min-height: 80px; height: 80px; margin: 10px 0; padding: 5px 7px; resize: none;
+  border: 1px solid var(--create-separator); border-radius: 5px;
+  background: var(--create-group); color: CanvasText;
+}
+.mac-settings #create-form .prompt-tools {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 45px;
+}
+.mac-settings #create-form .prompt-tools .prompt-pickers {
+  border-top: 0; margin-right: auto;
+}
+.mac-settings #create-form .prompt-pickers:has(#prompt-snippets:not([hidden])) {
+  background: light-dark(#ebebeb, #3b3d3d);
+}
+.mac-settings #create-form > .buttons button {
+  min-height: 24px; border: 0;
+  background: light-dark(#ececec, #333537);
+}
+#create-form .agent-model-picker {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; color: var(--muted);
+  min-width: 2.5em; max-width: 100%; justify-content: center;
+}
+#create-form .agent-model-picker::after { content: "⌄"; font-size: .8em }
+.agent-brand.brand-opencode { mask-image: url("./marks/opencode.svg") }
+.agent-brand.brand-antigravity { mask-image: url("./marks/antigravity.svg") }
+.agent-brand.brand-terminal {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5'%3E%3Crect x='1' y='2' width='14' height='12' rx='2'/%3E%3Cpath d='m4 5 3 3-3 3m4 0h4'/%3E%3C/svg%3E");
+}
+#create-form .agent-model-picker:focus-within { outline: 2px solid Highlight; border-radius: 4px }
+#create-form .agent-model-picker select {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; cursor: pointer;
+}
+#create-form #opencode-note { display: block; padding-block: .5em; color: var(--muted); overflow-wrap: anywhere }
+
+.mac-settings #mac-agent-model {
+  anchor-name: --mac-agent-model;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 32px; min-height: 25px; padding: 2px 4px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--muted); font: inherit;
+}
+.mac-settings #mac-agent-model::after { content: "⌄"; font-size: 11px }
+.mac-settings #mac-agent-model .agent-brand { width: 20px; height: 20px; margin: 0; color: #090909 }
+.mac-settings #mac-agent-model:hover { background: color-mix(in srgb, CanvasText 7%, transparent) }
+.mac-settings #mac-agent-model:focus-visible { outline: 1px solid var(--muted); outline-offset: -1px }
+.mac-settings #mac-agent-model-menu {
+  position-anchor: --mac-agent-model;
+  inset: auto; top: anchor(bottom); left: anchor(left);
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  min-width: min(222px, 90vw); max-width: 90vw; max-height: min(55dvh, 480px);
+  margin: 3px 0; padding: 5px; border: 1px solid var(--mac-hairline); border-radius: 12px;
+  background: color-mix(in srgb, var(--mac-sheet) 90%, transparent);
+  backdrop-filter: blur(18px); color: CanvasText; box-shadow: 0 6px 20px #0004;
+}
+.mac-settings #mac-agent-model-menu [role=group] + [role=group] {
+  margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--mac-hairline);
+}
+.mac-settings #mac-agent-model-menu button {
+  display: grid; grid-template-columns: 14px 14px minmax(0, 1fr); align-items: center; gap: 6px;
+  width: 100%; min-height: 24px; padding: 2px 5px; border: 0; border-radius: 5px; text-align: start;
+  background: transparent; color: inherit; font: inherit; overflow-wrap: anywhere;
+}
+.mac-settings #mac-agent-model-menu button::before { content: ""; text-align: center }
+.mac-settings #mac-agent-model-menu [aria-checked=true]::before { content: "✓" }
+.mac-settings #mac-agent-model-menu button:focus {
+  outline: none; background: color-mix(in srgb, CanvasText 12%, transparent);
+}
+.mac-settings #mac-agent-model-menu .agent-brand { margin: 0; color: CanvasText }
+
+.mac-settings #create-sheet input[aria-invalid] { outline: 1px solid #ff3b30; outline-offset: -1px }

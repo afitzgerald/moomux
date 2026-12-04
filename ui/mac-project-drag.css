@@ -1,0 +1,9 @@
+.mac-settings #sessions :is(.folder-action-header, .row, h3)[data-project-drop-edge] {
+  background-image: linear-gradient(var(--row-accent), var(--row-accent));
+  background-size: calc(100% - 12px) 2px;
+  background-position: center top;
+  background-repeat: no-repeat;
+}
+.mac-settings #sessions :is(.folder-action-header, .row, h3)[data-project-drop-edge="after"] {
+  background-position: center bottom;
+}

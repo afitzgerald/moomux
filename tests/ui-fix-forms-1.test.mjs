@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { appUrl, launchBrowser } from "./ui-browser.mjs";
+
+let browser;
+before(async () => { browser = await launchBrowser(); });
+after(async () => { await browser?.close(); });
+
+async function open(t, mac) {
+  const page = await browser.newPage({ userAgent: mac ? "Macintosh" : "iPhone",
+    viewport: { width: mac ? 1100 : 393, height: 820 } });
+  t.after(() => page.close());
+  await page.addInitScript(mac => {
+    window.moomuxDesktop = mac;
+    localStorage.setItem("host", "forms.test");
+    window.calls = [];
+    const sessions = ["a", "b"].map(id => ({ id, name: id, project: "Demo", ticket: "T" }));
+    window.sessions = sessions;
+    const views = { a: { state: "parked" }, b: { state: "parked" } };
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+      if (cmd === "take_pairing_links") return [];
+      if (cmd === "watch") {
+        window.publish = () => args.snapshots.onmessage(structuredClone({ sessions, views }));
+        window.drop = () => args.snapshots.onmessage({ err: "offline" });
+        window.publish();
+        return new Promise(() => {});
+      }
+      if (cmd !== "session_action") return;
+      const { method, args: a } = args.action;
+      if (method === "Config") return { cfg: { projects: { Demo: {} } } };
+      if (method === "AgentOptions") return { agents: [{ name: "claude" }] };
+      window.calls.push([method, a.id]);
+      if (method === "WorktreeStatus" && window.statusFails) throw Error("status refused");
+      if (method === "WorktreeStatus") return { ok: true };
+      if (method === "ChangeSummary") return {};
+      if (method === "DeleteSession") sessions.splice(sessions.findIndex(s => s.id === a.id), 1);
+      return {};
+    } } };
+  }, mac);
+  await page.goto(appUrl);
+  return page;
+}
+
+test("Mac: row-menu Delete confirms for a row that is not selected, and survives a failed status check", async t => {
+  const page = await open(t, true);
+  const row = id => page.locator(`[data-session-id="${id}"].row`);
+  const confirm = page.locator("#confirm-action");
+  await row("a").click();
+  await page.evaluate(() => { window.statusFails = true; });
+  await row("b").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete Session…" }).click();
+  await page.locator("#hazards").getByText(/Couldn't check.*Anything not pushed is lost/).waitFor();
+  assert.ok(await confirm.isEnabled());
+  await confirm.click();
+  await page.locator("#action-confirmation").waitFor({ state: "hidden" });
+  const calls = await page.evaluate(() => window.calls.filter(c => c[0] === "DeleteSession"));
+  assert.deepEqual(calls, [["DeleteSession", "b"]]);
+});
+
+test("iPhone: a successful delete returns to the session list", async t => {
+  const page = await open(t, false);
+  await page.locator('[data-session-id="a"].row').click();
+  await page.locator("#manage").click();
+  await page.locator("#delete").click();
+  await page.locator("#confirm-action").click();
+  await page.locator("#action-confirmation").waitFor({ state: "hidden" });
+  await page.waitForFunction(() => !document.body.classList.contains("selected"));
+});
+
+test("New Session blocks prompts over 4000 characters and shows the count", async t => {
+  const page = await open(t, true);
+  await page.locator("#new").click();
+  const sheet = page.locator("#create-sheet");
+  const prompt = sheet.locator("textarea[name=Prompt]");
+  const submit = page.locator("#submit-create");
+  await prompt.fill("x".repeat(4000));
+  assert.ok(await submit.isEnabled());
+  await prompt.fill("x".repeat(4001));
+  await sheet.getByText("The prompt is 4001 characters; the limit is 4000.", { exact: false }).waitFor();
+  assert.ok(await submit.isDisabled());
+  await prompt.fill("x".repeat(10));
+  assert.ok(await submit.isEnabled());
+  assert.equal(await sheet.locator("#prompt-limit").isVisible(), false);
+});
+
+test("Edit keeps typed text and recovers when Watch drops and returns", async t => {
+  const page = await open(t, true);
+  await page.locator('[data-session-id="a"].row').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit Session…" }).click();
+  const name = page.locator("#apple-session-fields").getByLabel("Name");
+  const save = page.locator("#save-session-edit");
+  await name.fill("typed name");
+  await page.evaluate(() => window.drop());
+  await page.locator("#edit-session-sheet .error").getByText(/no longer available/).waitFor();
+  assert.ok(await save.isDisabled());
+  await page.evaluate(() => window.publish());
+  await page.waitForFunction(() => !document.querySelector("#edit-session-sheet .error").textContent);
+  assert.equal(await name.inputValue(), "typed name");
+  assert.ok(await save.isEnabled());
+});
+
+test("iPhone folder delete asks first and counts the sessions", async t => {
+  const page = await open(t, false);
+  await page.evaluate(() => { sessions[0].folder = sessions[1].folder = "F"; window.publish(); });
+  await page.getByRole("button", { name: "Folder actions for F" }).click();
+  await page.getByRole("button", { name: "Delete folder", exact: true }).click();
+  await page.locator("#folder-controls").getByText(/2 sessions lose this folder/).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls.filter(c => c[0] === "DeleteFolder")), []);
+});

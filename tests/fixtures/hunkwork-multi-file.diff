@@ -1,0 +1,97 @@
+diff --git a/added.go b/added.go
+new file mode 100644
+index 0000000..5786b13
+--- /dev/null
++++ b/added.go
+@@ -0,0 +1,2 @@
++brand
++new
+diff --git a/blob.bin b/blob.bin
+new file mode 100644
+index 0000000..0f49c4a
+Binary files /dev/null and b/blob.bin differ
+diff --git a/moved.txt b/dir/moved.txt
+similarity index 100%
+rename from moved.txt
+rename to dir/moved.txt
+diff --git a/doomed.rb b/doomed.rb
+deleted file mode 100644
+index 6eeb8d8..0000000
+--- a/doomed.rb
++++ /dev/null
+@@ -1,2 +0,0 @@
+-gone
+-forever
+diff --git a/empty.txt b/empty.txt
+new file mode 100644
+index 0000000..e69de29
+diff --git a/main.swift b/main.swift
+index e031777..7e09756 100644
+--- a/main.swift
++++ b/main.swift
+@@ -1,4 +1,4 @@
+-one
++ONE
+ two
+ three
+ four
+@@ -9,4 +9,5 @@ eight
+ nine
+ ten
+ eleven
+-twelve
++TWELVE
++thirteen
+diff --git a/my file.txt b/my file.txt
+index 587be6b..206b378 100644
+--- a/my file.txt	
++++ b/my file.txt	
+@@ -1 +1,2 @@
+ x
++z
+diff --git "a/na\303\257ve.txt" "b/na\303\257ve.txt"
+index 975fbec..1a78173 100644
+--- "a/na\303\257ve.txt"
++++ "b/na\303\257ve.txt"
+@@ -1 +1 @@
+-y
++y2
+diff --git a/old name.txt b/new name.txt
+similarity index 80%
+rename from old name.txt
+rename to new name.txt
+index 600d48a..cdafba1 100644
+--- a/old name.txt	
++++ b/new name.txt	
+@@ -1,5 +1,5 @@
+ alpha
+ beta
+-gamma
++GAMMA
+ delta
+ epsilon
+diff --git a/nonl.txt b/nonl.txt
+index eeed123..418f7b6 100644
+--- a/nonl.txt
++++ b/nonl.txt
+@@ -1 +1,2 @@
+-tail
+\ No newline at end of file
++tail
++more
+\ No newline at end of file
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/main.swift b/copy.swift
+similarity index 92%
+copy from main.swift
+copy to copy.swift
+index 7e09756..4c75c7b 100644
+--- a/main.swift
++++ b/copy.swift
+@@ -11,3 +11,4 @@ ten
+ eleven
+ TWELVE
+ thirteen
++extra
