@@ -282,6 +282,46 @@
     background: var(--reader-glass);
     font-size: 16px;
   }
+  /* MergeRight's find pill: ˄ 1 of 2 ˅ | Done */
+  & .diff-find-steps {
+    display: flex;
+    align-items: center;
+    margin-top: 4px;
+    padding-inline: 4px;
+    border: 1px solid var(--reader-edge);
+    border-radius: 24px;
+    background: var(--reader-glass);
+    font: 17px system-ui, sans-serif;
+  }
+  & .diff-find-steps output { order: 0; flex: none; color: GrayText; padding-inline: 4px }
+  & .diff-find-steps button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    background: transparent;
+    color: var(--reader-blue);
+    font: 17px system-ui, sans-serif;
+  }
+  & .diff-find-steps button:disabled { color: GrayText; opacity: .65 }
+  & .diff-find-steps button:not(:last-child) { padding: 0; font-size: 0 }
+  & .diff-find-steps button:not(:last-child)::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    background: currentColor;
+    mask: var(--reader-chevron) center / contain no-repeat;
+  }
+  & .diff-find-steps button:first-child::before { transform: rotate(180deg) }
+  & .diff-find-steps button:last-child { margin-inline-start: 8px; padding-inline: 16px 14px }
+  & .diff-find-steps button:last-child::before {
+    content: "";
+    position: absolute;
+    inset: 12px auto 12px 0;
+    width: 1px;
+    background: var(--reader-edge);
+  }
   & #diff-find-open { color: GrayText; font-weight: 400 }
   & #diff-find-open::after { content: " in changes" }
   & #diff-find-open::before {
