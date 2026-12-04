@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
 // Settings → Appearance defaults to System, and Light or Dark overrides the system on every platform.
 for (const [name, options, openSettings] of [
@@ -26,7 +26,7 @@ for (const [name, options, openSettings] of [
       return [];
     } } };
   }, name === "Mac");
-  await page.goto(appUrl);
+  await gotoStoredApp(page);
   const scheme = () => page.evaluate(() => getComputedStyle(document.body).colorScheme + " " +
     getComputedStyle(document.body).backgroundColor);
   const select = page.locator("#app-appearance");
