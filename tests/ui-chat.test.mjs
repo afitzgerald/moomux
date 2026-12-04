@@ -221,6 +221,7 @@ test("a result's patch shows as a numbered diff below its closed call", async t 
   assert.match(await card.textContent(), /2 more files/);
   const edited = page.locator('.chat-change:has([data-tool-id="e2"])');
   assert.equal(await edited.locator(".chat-diff").count(), 1, "the patch replaces the diff drawn from the input");
+  assert.equal(await edited.locator(".chat-diff-file").count(), 0, "the call already names its file");
   assert.deepEqual(await edited.locator(".chat-diff > *").evaluateAll(s => s.map(x => x.textContent)), ["9 -b", "9 +B"]);
 });
 
@@ -341,4 +342,17 @@ test("notes show plain labels, and an image shows as one line", async t => {
   assert.deepEqual(await page.locator("#chat .chat-note > summary").allTextContents(),
     ["Conversation compacted", 'Background command "build" completed (exit code 0)']);
   assert.equal(await page.locator("#chat .chat-list > :last-child").textContent(), "Image not shown in chat");
+});
+
+test("a plan waiting for approval shows outside the fold", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "p0" }),
+    item("a:1", "tool_call", { tool: "ExitPlanMode", tool_id: "p1", text: JSON.stringify({ plan: "# Viewer\n\n- step **one**" }) }),
+  ] });
+  const card = page.locator("#chat .chat-list > .chat-plan");
+  assert.equal(await card.locator("h1").textContent(), "Viewer");
+  assert.equal(await card.locator("strong", { hasText: "one" }).count(), 1);
+  assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).isVisible(), true);
 });

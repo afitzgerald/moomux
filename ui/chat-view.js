@@ -102,6 +102,16 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     return box;
   }
 
+  // A plan Claude waits on approval for, drawn as markdown.
+  function plan(args) {
+    if (typeof args?.plan !== "string") return null;
+    const box = node("div", "chat-ask chat-plan");
+    const body = node("div", "chat-msg assistant");
+    body.innerHTML = renderSafeMarkdown(args.plan);
+    box.append(node("p", "chat-ask-q", "Plan for approval"), body, terminalButton("Answer in terminal"));
+    return box;
+  }
+
   // A call that changed files: the call stays closed and its diff shows
   // below it, so the command and output only show when opened.
   function change(call) {
@@ -139,11 +149,11 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
 
   // The files a call changed, as the terminal shows them: each line numbered
   // in the file it is from (removed: old, otherwise new).
-  function patchDiff(item) {
+  function patchDiff(item, named) {
     if (!Array.isArray(item.patch) || !item.patch.length) return null;
     const box = node("div", "chat-patch");
     for (const file of item.patch) {
-      box.append(node("p", "chat-diff-file", short(file.file) || ""));
+      if (short(file.file) !== named) box.append(node("p", "chat-diff-file", short(file.file) || ""));
       const pre = node("pre", "chat-diff");
       for (const [i, hunk] of (file.hunks || []).entries()) {
         if (i) pre.append(node("span", "chat-gap", "⋯"));
@@ -172,7 +182,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
         break;
       case "tool_call": {
         const args = parse(item.text);
-        const ask = item.tool === "AskUserQuestion" && question(args);
+        const ask = item.tool === "AskUserQuestion" ? question(args) : item.tool === "ExitPlanMode" ? plan(args) : null;
         const diff = editDiff(item);
         const label = item.tool === "Bash" && typeof args?.description === "string" ? args.description : short(item.summary);
         const call = ask || card("chat-tool", [node("strong", "", toolName(item.tool)), " ", node("span", "", label || "")], diff ? null : inputText(item, args));
@@ -184,7 +194,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
       case "tool_result": {
         const out = node("pre", item.error ? "chat-result error" : "chat-result", plain(item.text || "") || "(no output)");
         const call = calls.get(item.tool_id);
-        const patch = patchDiff(item);
+        const patch = patchDiff(item, call?.querySelector("summary > span")?.textContent);
         if (call) {
           call.append(out);
           call.querySelector(":scope > .chat-open-terminal")?.remove();
