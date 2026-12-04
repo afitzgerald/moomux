@@ -996,7 +996,20 @@ function draw() {
     }
   }
   const focusedHeader = document.activeElement?.dataset.foldKey;
-  $("sessions").replaceChildren(items);
+  // WebKit drops the scroll offset when the list's children are replaced.
+  // Keep the first visible row where it was on screen.
+  const list = $("sessions"), scroll = list.scrollTop;
+  const keyed = () => [...list.querySelectorAll("[data-session-id], [data-fold-key]")];
+  const key = el => el.dataset.sessionId ?? el.dataset.foldKey;
+  const offset = el => el.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  const anchor = list.clientHeight ? keyed().find(el => el.getBoundingClientRect().bottom > list.getBoundingClientRect().top) : null;
+  const anchorKey = anchor && key(anchor), anchorOffset = anchor && offset(anchor);
+  list.replaceChildren(items);
+  if (list.clientHeight) {
+    list.scrollTop = scroll;
+    const same = anchor && keyed().find(el => key(el) === anchorKey);
+    if (same) list.scrollTop += offset(same) - anchorOffset;
+  }
   macBatch?.refresh();
   phoneBatch?.refresh();
   updateSessionCommands?.();
