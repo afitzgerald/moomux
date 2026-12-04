@@ -463,6 +463,10 @@ const screenTabs = "─────────────────\n←  �
 test("the composer sends a message, and Shift+Enter starts a new line", async t => {
   const page = await openApp(t);
   await openChat(page);
+  for (const name of ["Attach", "Send"]) {
+    assert.equal(await button(page, name).textContent(), "", `${name} is an icon`);
+    assert.equal(await button(page, name).locator("svg").count(), 1);
+  }
   const box = page.getByRole("textbox", { name: "Message" });
   await box.fill("fix the test");
   await box.press("Shift+Enter");

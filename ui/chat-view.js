@@ -375,10 +375,19 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   file.type = "file";
   file.multiple = true;
   file.hidden = true;
-  const attach = node("button", "chat-attach", "Attach");
+  // Attach and Send are icons; their names stay for screen readers and tooltips.
+  const iconButton = (className, name, title, path) => {
+    const b = node("button", className);
+    b.setAttribute("aria-label", name);
+    b.title = title;
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+    return b;
+  };
+  const attach = iconButton("chat-attach", "Attach", "Attach a file",
+    "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48");
   attach.type = "button";
   attach.onclick = () => file.click();
-  const send = node("button", "chat-send", "Send");
+  const send = iconButton("chat-send", "Send", "Send (Enter)", "M12 19V5M5 12l7-7 7 7");
   send.type = "submit";
   form.append(attach, box, send, file);
   foot.append(menu, error, form);
