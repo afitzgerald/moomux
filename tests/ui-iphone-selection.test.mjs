@@ -92,3 +92,42 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
   assert.equal(await page.evaluate(() => copied.length),4);
   assert.deepEqual(await page.evaluate(() => input),[]);
 });
+
+test("iPhone tap clicks the tmux pane under the finger once the double-tap window passes", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent:"iPhone", isMobile:true, hasTouch:true, viewport:{width:393,height:852} });
+  await page.addInitScript(() => {
+    localStorage.setItem("host","fixture.invalid");
+    window.input = [];
+    window.__TAURI__ = {core:{Channel:class {}, async invoke(cmd,args) {
+      if (cmd === "watch") args.snapshots.onmessage({sessions:[{id:"one",name:"Panes",project:"Demo"}],views:{one:{state:"working"}}});
+      if (cmd === "attach") {
+        // What tmux `mouse on` sends a TERM=xterm-256color client.
+        args.bytes.onmessage(new TextEncoder().encode("\x1b[?1000h\x1b[?1002h\x1b[?1006hleft pane | right pane\r\n").buffer);
+        return new Promise(() => {});
+      }
+      if (cmd === "keys") input.push(new TextDecoder().decode(new Uint8Array(args.data)));
+    }}};
+  });
+  await page.goto(appUrl);
+  await page.getByRole("button",{name:"Panes: working"}).tap();
+  const row = page.locator(".xterm-rows > div").filter({hasText:"left pane"});
+  await row.waitFor();
+  const box = await row.boundingBox();
+  const cell = await row.locator("span").first().evaluate(el => {
+    const r = document.createRange(); r.setStart(el.firstChild,0); r.setEnd(el.firstChild,1);
+    return r.getBoundingClientRect().width;
+  });
+  // Column 15 ("right pane"), row 1, both 1-based in SGR.
+  await page.touchscreen.tap(box.x + cell * 14.5, box.y + box.height/2);
+  await page.waitForFunction(() => input.length === 2, null, { timeout: 2000 });
+  assert.deepEqual(await page.evaluate(() => input), ["\x1b[<0;15;1M", "\x1b[<0;15;1m"]);
+  // A double tap selects a word instead and never clicks.
+  await page.evaluate(() => { input.length = 0; });
+  await page.touchscreen.tap(box.x + cell * 2.5, box.y + box.height/2);
+  await page.touchscreen.tap(box.x + cell * 2.5, box.y + box.height/2);
+  await page.getByRole("button",{name:"Copy",exact:true}).waitFor();
+  await page.waitForTimeout(400);
+  assert.deepEqual(await page.evaluate(() => input), []);
+});

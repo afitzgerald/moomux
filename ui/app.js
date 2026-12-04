@@ -42,6 +42,7 @@ import { installSessionEdit } from "./session-edit.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
 import { installMacTerminalDrop, uploadDroppedFile } from "./mac-terminal-drop.js";
 import { activatePhoneTerminalLink, installPhoneTerminalLinks, isDevServer } from "./phone-terminal-links.js";
+import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
 import { openPhoneGhostty } from "./phone-ghostty.js";
 import { installPhoneWindowSwipe } from "./phone-window-swipe.js";
 import { installPhoneTerminalScroll } from "./phone-terminal-scroll.js";
@@ -494,6 +495,7 @@ if (phoneClient) installRowActions($("sessions"), {
 // Null on a WebView without the native bridge; the chooser then only takes typing.
 const androidScan = android ? installAndroidScanner() : null;
 const androidLinks = android ? installAndroidPairingLinks() : null;
+const androidPreview = android ? installAndroidTerminalPreview() : null;
 const canScanQR = iosClient || !!androidScan;
 if (android) installAndroidAppearance();
 applyAppearance();
@@ -1262,11 +1264,16 @@ function openPane(explicit = false, justLaunched = false) {
     reveal: !host && (path => invoke("reveal_mac_terminal_file", { instance, id, path })),
     notice: showNotice,
   });
-  const phoneLink = iosClient && {
+  const phoneLink = (iosClient || android) && {
     read: path => sessionAction("ReadFile", { id, path }),
-    present: destination => destination.web && isDevServer(destination.web.url)
-      ? invoke("phone_browser", { instance, url: destination.web.url })
-      : invoke("phone_terminal_link", { destination, mergeRight: mergeRightLinks() }), notice: showNotice,
+    requireComplete: android,
+    present(destination) {
+      if (android) return androidPreview(destination, showTerminalFile);
+      return destination.web && isDevServer(destination.web.url)
+        ? invoke("phone_browser", { instance, url: destination.web.url })
+        : invoke("phone_terminal_link", { destination, mergeRight: mergeRightLinks() });
+    },
+    notice: showNotice,
   };
   if (phoneGhostty) {
     let latestLink = 0;
@@ -1469,9 +1476,12 @@ function openPane(explicit = false, justLaunched = false) {
     capture: capturePane, focus: () => terminal.focus(), paste: text => terminal.paste(text),
     save: payload => sessionAction("SaveFile", payload), notice: showNotice,
   });
-  const cancelLinks = iosClient && installPhoneTerminalLinks(terminal, {
+  const cancelLinks = phoneLink && installPhoneTerminalLinks(terminal, {
     ...phoneLink,
-    current: () => current() && pane?.instance === instance && online && !switching && !surface.inert,
+    capture() {
+      const active = capturePane();
+      return () => active() && !surface.inert && !document.hidden;
+    },
   });
   // Observe before pinch takes ownership of a second finger.
   const disposeSwipe = iosClient && installPhoneWindowSwipe(surface, terminal, capturePane, cancelLinks,
@@ -1536,7 +1546,20 @@ function openPane(explicit = false, justLaunched = false) {
     surface.inert = hidden;
     surface.style.visibility = hidden ? "hidden" : "";
     if (!hidden) { if (staleGlyphs) refreshGlyphs(); fit.fit(); terminal.focus(); }
-  }, dispose() { if (terminalColors) terminalColors.detach(terminal); if (disposeSwipe) disposeSwipe(); if (disposeMacSwipe) disposeMacSwipe(); if (disposeSize) disposeSize(); if (disposeScroll) disposeScroll(); if (phoneSelection) phoneSelection.dispose(); keybar.dispose(); glyphEvents.abort(); observer.disconnect(); terminal.dispose(); surface.remove(); } };
+  }, dispose() {
+    if (cancelLinks) cancelLinks();
+    if (terminalColors) terminalColors.detach(terminal);
+    if (disposeSwipe) disposeSwipe();
+    if (disposeMacSwipe) disposeMacSwipe();
+    if (disposeSize) disposeSize();
+    if (disposeScroll) disposeScroll();
+    if (phoneSelection) phoneSelection.dispose();
+    keybar.dispose();
+    glyphEvents.abort();
+    observer.disconnect();
+    terminal.dispose();
+    surface.remove();
+  } };
   panes.set(id, pane);
   pane.awaitingLive = justLaunched && snapshot.views[id]?.state === "parked";
   if (desktop && revealHints.delete(id)) infoInstance = instance;
@@ -2237,7 +2260,7 @@ function focusCreatedSession() {
   selectSession(id);
   if (!pane && snapshot.views[id].state === "parked") attachWhenLive = id;
 }
-const { showChanges, openTerminalFile, askDelete } = installForms({
+const { showChanges, openTerminalFile, showTerminalFile, askDelete } = installForms({
   canCreate: () => online && !switching && !noPhoneProjects(),
   reviewTarget: id => online && !switching && selected === id &&
     snapshot.sessions?.find(s => s.id === id),

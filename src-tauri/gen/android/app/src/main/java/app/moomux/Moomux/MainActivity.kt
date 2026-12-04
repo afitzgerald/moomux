@@ -1,6 +1,7 @@
 package app.moomux.Moomux
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -8,10 +9,13 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraManager
+import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
@@ -21,6 +25,9 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.net.URI
+import java.util.UUID
 
 class MainActivity : TauriActivity() {
   private var appearanceReply: JavaScriptReplyProxy? = null
@@ -118,6 +125,24 @@ class MainActivity : TauriActivity() {
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Terminal", text))
       }
     }
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidTerminalPreview", app) { _, message, _, isMainFrame, reply ->
+      if (!isMainFrame) return@addWebMessageListener
+      val answer = JSONObject()
+      try {
+        val request = JSONObject(message.data ?: "")
+        answer.put("id", request.getLong("id"))
+        if (request.has("url")) {
+          openTerminalUrl(request.getString("url"))
+        } else {
+          openTerminalPdf(request.getString("name"), request.getString("data"))
+        }
+      } catch (error: ActivityNotFoundException) {
+        answer.put("error", "No installed Android app can open this link or PDF.")
+      } catch (error: Exception) {
+        answer.put("error", "Unable to open this terminal link or PDF.")
+      }
+      reply.postMessage(answer.toString())
+    }
   }
 
   private fun hasPairingCamera(): Boolean = try {
@@ -151,6 +176,41 @@ class MainActivity : TauriActivity() {
         scanning = false
         reply.postMessage(JSONObject().put("error", "Could not open the scanner.").toString())
       }
+    }
+  }
+
+  private fun openTerminalUrl(url: String) {
+    val target = URI(url)
+    require(target.scheme in listOf("http", "https") && target.host != null && target.userInfo == null)
+    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.toASCIIString()))
+      .addCategory(Intent.CATEGORY_BROWSABLE))
+  }
+
+  private fun openTerminalPdf(name: String, data: String) {
+    val maxBytes = 8 * 1024 * 1024
+    require(data.length <= (maxBytes + 2) / 3 * 4)
+    val bytes = Base64.decode(data, Base64.NO_WRAP)
+    val magic = "%PDF-".toByteArray()
+    require(bytes.size in magic.size..maxBytes && magic.indices.all { bytes[it] == magic[it] })
+
+    val previews = File(cacheDir, "terminal-previews")
+    // Readers may still need the file after we resume; clear old copies on a later open.
+    val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
+    previews.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+    val dir = File(previews, UUID.randomUUID().toString())
+    val safeName = name.takeIf {
+      it.isNotBlank() && it.toByteArray().size <= 200 && it.none { c -> c == '/' || c == '\\' || c.isISOControl() }
+    } ?: "Preview.pdf"
+    val file = File(dir, if (safeName.endsWith(".pdf", ignoreCase = true)) safeName else "$safeName.pdf")
+    try {
+      check(dir.mkdirs())
+      file.writeBytes(bytes)
+      val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+      startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    } catch (error: Exception) {
+      dir.deleteRecursively()
+      throw error
     }
   }
 
