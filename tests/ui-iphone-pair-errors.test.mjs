@@ -161,8 +161,8 @@ test("iPhone scanner failures, false codes and repeated cancels preserve the att
 
 test("iPhone distinguishes an unread hangup from an unreachable computer", async t => {
   const host = "100.64.0.1";
-  const refused = "Workshop refused this iPhone. Sign in to Tailscale here with the same account as Workshop.";
-  const unreachable = "Can't reach Workshop. Check that Tailscale is on, on this iPhone and on Workshop, and that it's awake.";
+  const refused = "Workshop refused this phone. Sign in to Tailscale here with the same account as Workshop.";
+  const unreachable = "Can't reach Workshop. Check that Tailscale is on, on this phone and on Workshop, and that it's awake.";
   for (const [error, expected, answered] of [
     ["status stream ended", refused], ["Connection reset by peer (os error 54)", refused],
     ["Connection refused (os error 61)", unreachable], ["deadline has elapsed", unreachable],
