@@ -448,6 +448,13 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       b.type = "button";
       b.onclick = async () => {
         for (const other of row.children) other.disabled = true;
+        // The menu may have changed since it was drawn, answered in the
+        // terminal or followed by another: a key then goes only to the menu
+        // shown now, after it is drawn again.
+        const reply = await action("Capture", { ids: [id] }).catch(() => null);
+        if (!live) return;
+        const now = readMenu(reply?.screens?.[id]);
+        if (JSON.stringify(now) !== key) return showMenu(now);
         const ok = await action("SendKeys", { id, keys: [k] }).then(() => true, e => { if (live) error.textContent = String(e); });
         if (ok && live && typed(label)) return onTerminal();
         shown = "";

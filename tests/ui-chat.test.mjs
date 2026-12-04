@@ -510,7 +510,10 @@ test("a plan's own numbered steps are not menu options; Next moves between quest
   await menu.waitFor();
   assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. Yes, and use auto mode", "2. Yes, manually approve edits"]);
   assert.equal(await menu.locator("pre").textContent(), "Would you like to proceed?");
-  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenTabs);
+  // The questions show once the key is pressed.
+  await page.evaluate(([plan, tabs]) => {
+    window.reply = a => a.method === "Capture" ? { screens: { 7: window.pressed ? tabs : plan } } : (a.method === "SendKeys" && (window.pressed = true), {});
+  }, [screenPlan, screenTabs]);
   await press(page, button(page, "1. Yes, and use auto mode"));
   await button(page, "Next").waitFor();
   assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. [✔] Cheese", "2. [ ] Ham", "3. Chat about this", "Next", "Cancel"]);
@@ -540,6 +543,18 @@ test("an option that asks for typed text presses its key and opens the terminal 
   await press(page, button(page, "3. Type something."));
   await page.locator("#terminal:not([hidden])").waitFor();
   assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["3"] } }]);
+});
+
+test("a menu that changed on screen since it was drawn shows again instead of taking the key", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenAsk);
+  await page.evaluate(() => window.publish("needs-input"));
+  await button(page, "2. Green").waitFor();
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenPerm);
+  await press(page, button(page, "2. Green"));
+  await button(page, "2. No").waitFor();
+  assert.deepEqual(await sent(page, "SendKeys"), []);
 });
 
 test("an attached file's path goes into the message", async t => {
