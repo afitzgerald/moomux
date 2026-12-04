@@ -1,4 +1,4 @@
-import { renderSafeMarkdown } from "./iphone-markdown.js";
+import { renderSafeMarkdown, mountMarkdownDiagrams } from "./iphone-markdown.js";
 import { chartFor } from "./chat-chart.js";
 import "./chat-view.css";
 
@@ -24,6 +24,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const inputs = new Map();
   const shells = new Map();
   const linked = new Set();
+  // The last plan Claude wrote to its plans folder; ExitPlanMode's input no longer carries it.
+  let planText = null;
   // The run of tool calls and thinking since the last message, folded.
   let run = null;
 
@@ -125,10 +127,10 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   }
   function links(call, item) {
     const input = inputs.get(item.tool_id);
-    if (/^mcp__.*artifacts__(publish|edit)/.test(input?.tool || "")) {
-      const r = parse(item.text);
-      if (typeof r?.url === "string") link(call, "Artifact: ", r.title || r.url, r.url);
-    }
+    // The result is JSON, sometimes with prose after it, so find the URL by its shape.
+    const artifact = /^mcp__.*artifacts__(publish|edit)/.test(input?.tool || "")
+      && /https:\/\/claude\.ai\/artifact\/[\w-]+/.exec(item.text || "")?.[0];
+    if (artifact) link(call, "Artifact: ", /"title":"([^"]+)"/.exec(item.text)?.[1] || input.args?.title || artifact, artifact);
     const pr = input?.tool === "Bash" && /\bgh pr create\b/.test(input.args?.command || "")
       && /https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/(\d+)/.exec(item.text || "");
     if (pr) link(call, "", `Pull request #${pr[1]}`, pr[0]);
@@ -140,12 +142,31 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
 
   // A plan Claude waits on approval for, drawn as markdown.
   function plan(args) {
-    if (typeof args?.plan !== "string") return null;
+    const text = typeof args?.plan === "string" ? args.plan : planText;
+    if (typeof text !== "string") return null;
     const box = node("div", "chat-ask chat-plan");
     const body = node("div", "chat-msg assistant");
-    body.innerHTML = renderSafeMarkdown(args.plan);
+    body.innerHTML = renderSafeMarkdown(text);
     box.append(node("p", "chat-ask-q", "Plan for approval"), body, terminalButton("Answer in terminal"));
     return box;
+  }
+
+  // An answered question or plan: each answer under its question, or
+  // "Approved". False when the result has another shape; it then shows as is.
+  function answers(call, item) {
+    const tool = inputs.get(item.tool_id)?.tool;
+    if (tool === "ExitPlanMode" && /approved your plan/.test(item.text || "")) {
+      call.append(node("p", "chat-ask-a", "Approved"));
+      return true;
+    }
+    if (tool !== "AskUserQuestion") return false;
+    const pairs = [...(item.text || "").matchAll(/"((?:[^"\\]|\\.)*)"="((?:[^"\\]|\\.)*)"/g)];
+    for (const [, q, a] of pairs) {
+      const answer = node("p", "chat-ask-a", `Answer: ${a}`);
+      const options = [...call.querySelectorAll(":scope > .chat-ask-q")].find(p => p.textContent === q)?.nextElementSibling;
+      options ? options.after(answer) : call.append(answer);
+    }
+    return pairs.length > 0;
   }
 
   // A call that changed files: the call stays closed and its diff shows
@@ -211,13 +232,18 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     switch (item.kind) {
       case "text":
         if (item.role === "user") row = userText(item.text || "");
-        else { row = node("div", "chat-msg assistant"); row.innerHTML = renderSafeMarkdown(item.text || ""); }
+        else {
+          row = node("div", "chat-msg assistant");
+          row.innerHTML = renderSafeMarkdown(item.text || "");
+          mountMarkdownDiagrams(row);
+        }
         break;
       case "thinking":
         row = card("chat-thinking", ["Thinking"], item.text);
         break;
       case "tool_call": {
         const args = parse(item.text);
+        if (item.tool === "Write" && /\/\.claude\/plans\/[^/]+\.md$/.test(args?.file_path || "")) planText = args.content;
         const ask = item.tool === "AskUserQuestion" ? question(args) : item.tool === "ExitPlanMode" ? plan(args) : null;
         const diff = editDiff(item);
         const label = item.tool === "Bash" && typeof args?.description === "string" ? args.description : short(item.summary);
@@ -234,7 +260,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         const call = calls.get(item.tool_id);
         const patch = patchDiff(item, call?.querySelector("summary > span")?.textContent);
         if (call) {
-          call.append(out);
+          if (!answers(call, item)) call.append(out);
           call.querySelector(":scope > .chat-open-terminal")?.remove();
           const shell = /running in background with ID: (\w+)/.exec(item.text || "");
           if (shell) shells.set(shell[1], call.querySelector("summary > span")?.textContent || shell[1]);
@@ -322,6 +348,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       inputs.clear();
       shells.clear();
       linked.clear();
+      planText = null;
       run = null;
       if (frame.more) list.append(shortened("Earlier messages are in the terminal."));
     }

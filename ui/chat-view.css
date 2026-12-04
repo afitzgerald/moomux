@@ -64,3 +64,4 @@
 #chat .chat-bar { display: grid; grid-template-columns: minmax(0, 14em) 1fr auto; gap: 8px; align-items: center; font-size: 12px }
 #chat .chat-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #chat .chat-bar-fill { height: 10px; border-radius: 2px; background: #4e79a7; justify-self: start }
+#chat .chat-ask-a { margin: 0 0 8px; font-weight: 600 }

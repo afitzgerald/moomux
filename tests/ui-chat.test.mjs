@@ -402,3 +402,51 @@ test("charts from easel and Datadog draw below their call", async t => {
   const bars = page.locator('.chat-change:has([data-tool-id="c2"]) .chat-bar');
   assert.deepEqual(await bars.allTextContents(), ["/a10", "/b5"]);
 });
+
+test("an artifact link shows when the result has text after its JSON", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "mcp__claude-artifacts__publish_files", tool_id: "l1", text: '{"title":"Mockups"}' }),
+    { ...item("r:0", "tool_result", { tool_id: "l1", text: '{"slug":"x","title":"Tool card mockups","url":"https://claude.ai/artifact/abc-1"}\nOnce this session\'s watch connects, comments wake it.' }), role: "user" },
+  ] });
+  assert.deepEqual(await page.locator("#chat .chat-list > .chat-link").allTextContents(), ["Artifact: Tool card mockups"]);
+  assert.equal(await page.locator("#chat .chat-link a").getAttribute("href"), "https://claude.ai/artifact/abc-1");
+});
+
+test("a plan saved to a file shows for approval, then as approved", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Write", summary: "/h/.claude/plans/p.md", tool_id: "w1", text: JSON.stringify({ file_path: "/h/.claude/plans/p.md", content: "# Viewer\n\n- step **one**" }) }),
+    item("a:1", "tool_call", { tool: "ExitPlanMode", tool_id: "p1", text: "{}" }),
+  ] });
+  const card = page.locator("#chat .chat-list > .chat-plan");
+  assert.equal(await card.locator("h1").textContent(), "Viewer");
+  await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "p1", text: "User has approved your plan. You can now start coding." }), role: "user" }] });
+  assert.equal(await card.locator(".chat-ask-a").textContent(), "Approved");
+  assert.equal(await card.locator(".chat-result").count(), 0);
+  assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).count(), 0);
+});
+
+test("a question's answers show under each question", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const ask = { questions: [
+    { question: "Which batch next?", options: [{ label: "Plan mode" }, { label: "Artifacts" }] },
+    { question: "Which layout?", options: [{ label: "Expanded card", preview: "┌ box" }] }] };
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "AskUserQuestion", tool_id: "q1", text: JSON.stringify(ask) }),
+    { ...item("r:0", "tool_result", { tool_id: "q1", text: 'Your questions have been answered: "Which batch next?"="Plan mode, Artifacts", "Which layout?"="Expanded card" selected preview:\n┌ box\n. You can now continue with these answers in mind.' }), role: "user" },
+  ] });
+  const card = page.locator("#chat .chat-list > .chat-ask");
+  assert.deepEqual(await card.locator(".chat-ask-a").allTextContents(), ["Answer: Plan mode, Artifacts", "Answer: Expanded card"]);
+  assert.equal(await card.locator(".chat-result").count(), 0);
+});
+
+test("a mermaid block in a message draws as a diagram", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "```mermaid\ngraph LR; A --> B\n```" })] });
+  await page.locator('#chat .chat-msg :is(iframe[sandbox], img[alt="Mermaid diagram"])').first().waitFor({ state: "attached", timeout: 5000 });
+});
