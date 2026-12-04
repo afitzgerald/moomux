@@ -30,23 +30,34 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
     const r = document.createRange(); r.setStart(el.firstChild,0); r.setEnd(el.firstChild,1);
     return r.getBoundingClientRect().width;
   });
-  const tapWord = () => page.touchscreen.tap(box.x + cell * 8, box.y + box.height/2);
-  await tapWord(); await tapWord();
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type,points) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points});
+  // Repeat taps count only within 300 ms of TouchEvent time. Stamp them, as a busy runner can
+  // space real taps further apart, and wait out the stamps so later events stay in order.
+  const taps = async (x, y, count) => {
+    const base = Date.now()/1000;
+    for (let i = 0; i < count; i++) {
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}],timestamp:base+i*0.1});
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[],timestamp:base+i*0.1+0.03});
+    }
+    const ahead = (base + count*0.1)*1000 - Date.now();
+    if (ahead > 0) await new Promise(resolve => setTimeout(resolve, ahead));
+  };
+  const tapWord = (count = 1) => taps(box.x + cell * 8, box.y + box.height/2, count);
+  await tapWord(2);
   const copy = page.getByRole("button",{name:"Copy",exact:true});
   const highlight = page.locator(".xterm-selection div");
-  assert.ok(await copy.isVisible());
+  await copy.waitFor();
   await highlight.first().waitFor();
   await copy.tap();
   assert.deepEqual(await page.evaluate(() => copied),["界面"]);
   const noInput = async stage => assert.deepEqual(await page.evaluate(() => input),[],stage);
   await noInput("double tap");
-  await tapWord(); await tapWord(); await tapWord();
+  await tapWord(3);
   await copy.tap();
   assert.equal(await page.evaluate(() => copied.at(-1)),"build: 界面 ready");
   await noInput("triple tap");
 
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type,points) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points});
   const pos = {x:box.x+cell*8,y:box.y+box.height/2};
   await touch("touchStart",[pos]);
   await copy.waitFor();
@@ -64,7 +75,7 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
   const link = page.locator(".xterm-rows > div").filter({hasText:"https://"});
   const linkBox = await link.boundingBox();
   const tapLink = () => page.touchscreen.tap(linkBox.x+cell*10,linkBox.y+linkBox.height/2);
-  await tapLink(); await tapLink();
+  await taps(linkBox.x+cell*10,linkBox.y+linkBox.height/2,2);
   await copy.waitFor();
   await page.waitForTimeout(320);
   assert.deepEqual(await page.evaluate(() => links),[]);
@@ -86,7 +97,7 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
   await touch("touchMove",[{x:140,y:pos.y}]);
   await touch("touchEnd",[]);
   await page.evaluate(() => output("\x1b[?1003l\x1b[?1006l"));
-  await tapWord(); await tapWord();
+  await tapWord(2);
   await copy.tap();
   assert.equal(await page.evaluate(() => copied.at(-1)),"界面");
   assert.equal(await page.evaluate(() => copied.length),4);
