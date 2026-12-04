@@ -626,3 +626,24 @@ test("iPhone: failed Create restores all fields and a deliberate retry submits o
   assert.equal(await field("Prompt").inputValue(), "");
   assert.deepEqual(await creates(), [expected, expected]);
 });
+
+test("iPhone opens a new session that is still parked when Create replies", async t => {
+  const page = await iphone(t);
+  const created = { id: "new", name: "New work", project: "App" };
+  const publish = state => page.evaluate(([s, state]) => window.publish({ sessions: [s], views: { new: { state } } }), [created, state]);
+  await page.getByRole("button", { name: "New session" }).tap();
+  await page.locator("#create-sheet").getByLabel("Project", { exact: true }).selectOption("App");
+  await page.getByRole("button", { name: "Create session" }).tap();
+  await page.locator("#create-sheet").waitFor({ state: "hidden" });
+  // The core lists the row before tmux starts; the reply can beat the next snapshot.
+  await publish("parked");
+  await page.evaluate(session => completeCreate({ session, hint: "tmux session started in background" }), created);
+  await page.getByText("tmux session started in background", { exact: true }).last().waitFor();
+  assert.deepEqual(await page.evaluate(() => window.attachments || []), []);
+  if (process.env.CREATE_FOCUS_EVIDENCE) await page.screenshot({ path: `${process.env.CREATE_FOCUS_EVIDENCE}/iphone-parked-wait.png` });
+  await publish("working");
+  await page.waitForFunction(() => window.attachments?.includes("new"));
+  assert.equal(await page.locator("#title").textContent(), "New work");
+  assert.ok(await page.locator("#terminal").isVisible());
+  if (process.env.CREATE_FOCUS_EVIDENCE) await page.screenshot({ path: `${process.env.CREATE_FOCUS_EVIDENCE}/iphone-parked-create.png` });
+});

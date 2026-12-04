@@ -2143,13 +2143,21 @@ function sessionAction(method, args) {
 function showNotice(message, options) { notices.show(message, options); }
 $("recent-messages").hidden = !desktop && !phoneListToolbar;
 $("recent-messages").onclick = notices.open;
-let pendingCreatedId;
+let pendingCreatedId, attachWhenLive;
 const openDesktopSettings = desktop ? installDesktopSettings(hidden => pane?.hide(hidden), focusCreatedSession,
   macDesktop ? () => invoke("list_font_families") : null, () => {
     updateCoreSettings(online && !switching);
     updateDesktopConnection(online && !switching);
   }, macDesktop ? updateWaitingMenuEmoji : null) : null;
 function focusCreatedSession() {
+  // The Create reply can beat the snapshot where tmux is up, so the new
+  // session opens parked on details. Attach once it goes live, if still there.
+  if (attachWhenLive && (attachWhenLive !== selected || pane || switching ||
+      (phoneClient && !document.body.classList.contains("selected")))) attachWhenLive = null;
+  if (attachWhenLive && canAttach(snapshot.views[attachWhenLive])) {
+    attachWhenLive = null;
+    openPane();
+  }
   if (!pendingCreatedId) return;
   const shouldFocus = autofocusNewSession() &&
     (phoneClient ? !document.body.classList.contains("selected") : desktop);
@@ -2163,6 +2171,7 @@ function focusCreatedSession() {
   const id = pendingCreatedId;
   pendingCreatedId = null;
   selectSession(id);
+  if (!pane && snapshot.views[id].state === "parked") attachWhenLive = id;
 }
 const { showChanges, openTerminalFile, askDelete } = installForms({
   canCreate: () => online && !switching && !noPhoneProjects(),
