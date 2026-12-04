@@ -34,8 +34,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     const words = text => text.replace(/_/g, " ");
     return `${words(m[1].replace(/^claude_ai_|^plugin_[^_]+_/, ""))}: ${words(m[2])}`;
   };
-  function terminalButton() {
-    const b = node("button", "chat-open-terminal", "Open in terminal");
+  function terminalButton(text = "Open in terminal") {
+    const b = node("button", "chat-open-terminal", text);
     b.type = "button";
     b.onclick = onTerminal;
     return b;
@@ -48,6 +48,58 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     d.append(s);
     if (body) d.append(node("pre", "", body));
     return d;
+  }
+
+  const parse = text => { try { const v = JSON.parse(text); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; } };
+  // A call's input as plain text: a Bash command as typed, other tools as key: value lines.
+  function inputText(item, args) {
+    if (!args) return item.text;
+    if (item.tool === "Bash" && typeof args.command === "string") return args.command;
+    return Object.entries(args).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n");
+  }
+  // Tool output without terminal color codes. ponytail: stripped, not drawn in color.
+  const plain = text => text.replace(/\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "");
+  const noteTitle = item => item.summary === "compacted" ? "Conversation compacted"
+    : item.summary === "task-notification" ? /<summary>([^<]*)<\/summary>/.exec(item.text || "")?.[1] || "Background task update"
+    : item.summary;
+
+  // A user's message. Pasted text drops its tags; a long paste folds.
+  function userText(text) {
+    const row = node("div", "chat-msg user");
+    const parts = text.trim().split(/<pasted_content[^>]*>\n?([\s\S]*?)\n?<\/pasted_content[^>]*>/);
+    const folds = i => i % 2 === 1 && i < parts.length && parts[i].split("\n").length > 8; // odd parts are pastes
+    parts.forEach((part, i) => {
+      if (folds(i)) {
+        const d = node("details", "chat-paste");
+        d.append(node("summary", "", `Pasted text · ${part.split("\n").length} lines`), part);
+        row.append(d);
+        return;
+      }
+      if (i % 2 === 0 && folds(i - 1)) part = part.replace(/^\n/, "");
+      if (i % 2 === 0 && folds(i + 1)) part = part.replace(/\n$/, "");
+      if (part) row.append(part);
+    });
+    return row;
+  }
+
+  // A question Claude waits on: each option, its preview, and where to answer.
+  function question(args) {
+    if (!Array.isArray(args?.questions)) return null;
+    const box = node("div", "chat-ask");
+    for (const q of args.questions) {
+      box.append(node("p", "chat-ask-q", q?.question || ""));
+      const options = node("ol");
+      for (const o of Array.isArray(q?.options) ? q.options : []) {
+        const li = node("li");
+        li.append(node("strong", "", o?.label || ""));
+        if (o?.description) li.append(" ", node("span", "chat-ask-d", o.description));
+        if (o?.preview) li.append(node("pre", "", o.preview));
+        options.append(li);
+      }
+      box.append(options);
+    }
+    box.append(terminalButton("Answer in terminal"));
+    return box;
   }
 
   // A call that changed files: the call stays closed and its diff shows
@@ -93,7 +145,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     for (const file of item.patch) {
       box.append(node("p", "chat-diff-file", short(file.file) || ""));
       const pre = node("pre", "chat-diff");
-      for (const hunk of file.hunks || []) {
+      for (const [i, hunk] of (file.hunks || []).entries()) {
+        if (i) pre.append(node("span", "chat-gap", "⋯"));
         let old = hunk.old_start, now = hunk.new_start;
         for (const line of hunk.lines || []) {
           const sign = line[0];
@@ -111,26 +164,31 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     let row;
     switch (item.kind) {
       case "text":
-        if (item.role === "user") row = node("div", "chat-msg user", item.text);
+        if (item.role === "user") row = userText(item.text || "");
         else { row = node("div", "chat-msg assistant"); row.innerHTML = renderSafeMarkdown(item.text || ""); }
         break;
       case "thinking":
         row = card("chat-thinking", ["Thinking"], item.text);
         break;
       case "tool_call": {
+        const args = parse(item.text);
+        const ask = item.tool === "AskUserQuestion" && question(args);
         const diff = editDiff(item);
-        const call = card("chat-tool", [node("strong", "", toolName(item.tool)), " ", node("span", "", short(item.summary) || "")], diff ? null : item.text);
+        const label = item.tool === "Bash" && typeof args?.description === "string" ? args.description : short(item.summary);
+        const call = ask || card("chat-tool", [node("strong", "", toolName(item.tool)), " ", node("span", "", label || "")], diff ? null : inputText(item, args));
         if (item.tool_id) { call.dataset.toolId = item.tool_id; calls.set(item.tool_id, call); }
         row = call;
         if (diff) { row = change(call); row.append(diff); }
         break;
       }
       case "tool_result": {
-        const out = node("pre", item.error ? "chat-result error" : "chat-result", item.text || "(no output)");
+        const out = node("pre", item.error ? "chat-result error" : "chat-result", plain(item.text || "") || "(no output)");
         const call = calls.get(item.tool_id);
         const patch = patchDiff(item);
         if (call) {
           call.append(out);
+          call.querySelector(":scope > .chat-open-terminal")?.remove();
+          if (call.parentElement?.classList.contains("chat-steps")) count(call.parentElement);
           // The file's own patch, with line numbers, replaces a diff drawn from the input.
           if (patch) {
             const box = change(call);
@@ -147,7 +205,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
         break;
       }
       case "note":
-        row = card("chat-note", [item.summary], item.text);
+        if (item.summary === "image" && !item.text) { run = null; list.append(node("p", "chat-cut", "Image not shown in chat")); return; }
+        row = card("chat-note", [noteTitle(item)], item.text);
         break;
       default:
         row = card("chat-unknown", [`Not shown in chat: ${item.summary || item.kind}`], item.text);
@@ -155,7 +214,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     }
     if (item.cut || item.images) row.append(shortened("Shortened. Open in terminal for all of it."));
     // Calls that changed files stay out, with their diff, as the terminal shows them.
-    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && !row.classList.contains("chat-change");
+    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && row.tagName === "DETAILS";
     if (!fold) { run = null; list.append(row); return; }
     if (!run) { run = node("details", "chat-steps"); run.append(node("summary")); list.append(run); }
     run.append(row);
@@ -169,6 +228,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     for (const tool of tools) tally.set(tool, (tally.get(tool) || 0) + 1);
     const names = [...tally].sort((a, b) => b[1] - a[1]).map(([tool, n]) => n > 1 ? `${tool} ${n}` : tool).join(", ");
     group.firstChild.textContent = tools.length ? `${tools.length} tool call${tools.length === 1 ? "" : "s"} · ${names}` : "Thinking";
+    const failed = group.querySelectorAll(":scope > .chat-tool > .chat-result.error").length;
+    if (failed) group.firstChild.append(" · ", node("span", "chat-failed", `${failed} failed`));
   }
 
   // A folded call that turned out to change files moves out of its run;

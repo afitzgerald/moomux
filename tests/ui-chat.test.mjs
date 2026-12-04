@@ -79,7 +79,7 @@ test("chat renders each kind of message, with tool output as text", async t => {
   assert.match(await call.textContent(), /<img src=x onerror/);
   assert.equal(await chat.locator("img").count(), 0);
   assert.equal(await page.evaluate(() => window.pwned), undefined);
-  assert.equal(await chat.locator("details", { hasText: "task-notification" }).count(), 1);
+  assert.equal(await chat.locator("details", { hasText: "Background task update" }).count(), 1);
   assert.equal(await chat.locator("details", { hasText: "server_tool_use" }).count(), 1);
   assert.ok(await chat.getByText("Earlier messages are in the terminal.").count());
   await press(page, chat.getByRole("button", { name: "Open in terminal" }).last());
@@ -266,4 +266,79 @@ test("paths show from the session's folder, and MCP tools by name", async t => {
   assert.equal(await page.locator('[data-tool-id="p1"] > summary').textContent(), "Read src/a.ts");
   assert.deepEqual(await page.locator(".chat-diff-file").allTextContents(), ["src/b.ts", "/elsewhere/c.ts"]);
   assert.equal(await page.locator("#chat .chat-steps > summary").last().textContent(), "2 tool calls · Claude Docs: update, linear: save issue");
+});
+
+test("a question shows its options outside the fold, until it is answered", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const ask = { questions: [{ question: "Which batch next?", header: "Next", multiSelect: true,
+    options: [{ label: "Plan mode", description: "plan-approval card" }, { label: "Artifacts", preview: "● Bash  ls\n● Edit  a.ts" }] }] };
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "q0" }),
+    item("a:1", "tool_call", { tool: "AskUserQuestion", tool_id: "q1", text: JSON.stringify(ask) }),
+  ] });
+  const card = page.locator("#chat .chat-list > .chat-ask");
+  assert.equal(await card.count(), 1);
+  assert.match(await card.textContent(), /Which batch next\?.*Plan mode.*plan-approval card.*Artifacts/s);
+  assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).isVisible(), true);
+  assert.equal(await card.locator("pre").first().textContent(), "● Bash  ls\n● Edit  a.ts", "an option's preview shows as drawn");
+  await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "q1", text: 'User answered: "Plan mode"' }), role: "user" }] });
+  assert.match(await card.textContent(), /User answered/);
+  assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).count(), 0);
+});
+
+test("a paste shows without its tags, and a long one folds", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const long = Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n");
+  await push(page, { reset: true, more: false, items: [
+    { ...item("u:0", "text", { text: '\n\n<pasted_content id="a1">\nshort paste\n</pasted_content id="a1">' }), role: "user" },
+    { ...item("u:1", "text", { text: `<pasted_content id="b2">\n${long}\n</pasted_content id="b2">\nsee above` }), role: "user" },
+  ] });
+  const bubbles = page.locator("#chat .chat-msg.user");
+  assert.equal(await bubbles.first().textContent(), "short paste");
+  const paste = bubbles.last().locator(".chat-paste");
+  assert.equal(await paste.evaluate(d => d.open), false);
+  assert.equal(await paste.locator("summary").textContent(), "Pasted text · 12 lines");
+  assert.match(await bubbles.last().textContent(), /see above$/);
+});
+
+test("calls show as plain text: Bash by its description, output without color codes", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "c1", text: JSON.stringify({ command: "ls\npwd", description: "List files" }) }),
+    { ...item("r:0", "tool_result", { tool_id: "c1", error: true, text: "\x1b[31mred\x1b[0m ok" }), role: "user" },
+    item("a:1", "tool_call", { tool: "Read", summary: "/w/a.ts", tool_id: "c2", text: JSON.stringify({ file_path: "/w/a.ts", limit: 5 }) }),
+  ] });
+  const bash = page.locator('[data-tool-id="c1"]');
+  assert.equal(await bash.locator("summary").textContent(), "Bash List files");
+  assert.equal(await bash.locator("pre").first().textContent(), "ls\npwd");
+  assert.equal(await bash.locator(".chat-result").textContent(), "red ok");
+  assert.equal(await page.locator('[data-tool-id="c2"] pre').first().textContent(), "file_path: /w/a.ts\nlimit: 5");
+  assert.equal(await page.locator("#chat .chat-steps > summary").textContent(), "2 tool calls · Bash, Read · 1 failed");
+});
+
+test("a diff marks the gap between hunks", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", summary: "sed", tool_id: "h1" }),
+    { ...item("r:0", "tool_result", { tool_id: "h1", text: "", patch: [{ file: "/w/a.ts", hunks: [
+      { old_start: 1, new_start: 1, lines: ["-a", "+b"] }, { old_start: 40, new_start: 40, lines: [" c"] }] }] }), role: "user" },
+  ] });
+  assert.deepEqual(await page.locator("#chat .chat-patch .chat-diff > *").allTextContents(), ["1 -a", "1 +b", "⋯", "40  c"]);
+});
+
+test("notes show plain labels, and an image shows as one line", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    { ...item("n:0", "note", { summary: "compacted", text: "summary text", cut: true }), role: "user" },
+    { ...item("n:1", "note", { summary: "task-notification", text: '<task-notification>\n<status>completed</status>\n<summary>Background command "build" completed (exit code 0)</summary>\n</task-notification>' }), role: "user" },
+    { ...item("n:2", "note", { summary: "image", images: 1 }), role: "user" },
+  ] });
+  assert.deepEqual(await page.locator("#chat .chat-note > summary").allTextContents(),
+    ["Conversation compacted", 'Background command "build" completed (exit code 0)']);
+  assert.equal(await page.locator("#chat .chat-list > :last-child").textContent(), "Image not shown in chat");
 });
