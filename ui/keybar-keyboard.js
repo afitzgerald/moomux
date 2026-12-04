@@ -42,7 +42,9 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
     textarea.blur();
     terminal.focus();
   }
-  if (android) {
+  {
+    // Android swipes and iOS native sheets (file previews) both drop the
+    // keyboard while the textarea keeps focus; the next tap reopens it.
     let start = null;
     const options = { capture: true, passive: true, signal: listeners.signal };
     terminal.element.addEventListener("touchstart", e => {
@@ -93,6 +95,11 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
       }, 300);
     },
     cancel,
+    dismissed() {
+      if (document.activeElement !== textarea || hidden) return;
+      dismissed = true;
+      label();
+    },
     dispose() { listeners.abort(); },
   };
 }

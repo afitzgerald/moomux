@@ -135,6 +135,7 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
   document.addEventListener("visibilitychange", stop, options);
   return {
     pickFiles: files ? () => files.pick() : undefined,
+    keyboardDismissed() { keyboard?.dismissed(); },
     hide(hidden) { stop(); if (hidden) { pad?.close(); keyboard?.cancel(); modifiers?.reset(); snippets?.hide(); files?.reset(); } bar.hidden = hidden; },
     dispose() { stop(); pad?.dispose(); keyboard?.cancel(); keyboard?.dispose(); modifiers?.dispose(); snippets?.dispose(); files?.dispose(); listeners.abort(); bar.remove(); },
   };

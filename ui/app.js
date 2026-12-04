@@ -1489,7 +1489,7 @@ function openPane(explicit = false, justLaunched = false) {
   };
   const observer = new ResizeObserver(() => { if (!surface.inert && surface.clientWidth) fit.fit(); });
   pane = { instance, renderer: "web", get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
-    pickFiles: keybar.pickFiles, zoom(command) {
+    pickFiles: keybar.pickFiles, keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
     if (!macDesktop || !visible()) return;
     const size = command === "zoom-reset" ? macFontSize :
       terminal.options.fontSize + (command === "zoom-in" ? 1 : -1);
@@ -1632,6 +1632,10 @@ if (phoneClient) {
   window.addEventListener("moomux-browser-done", ({detail}) => {
     if (pane?.instance === detail) pane.restoreBrowserFocus?.();
   });
+  // xterm: iOS raises the keyboard only for a user tap, so let the next tap
+  // refocus. Ghostty's native view can take focus back right away.
+  window.addEventListener("moomux-preview-done", () =>
+    pane?.keyboardDismissed ? pane.keyboardDismissed() : pane?.restoreBrowserFocus?.());
   $("pane-browser").onclick = () => {
     if (!pane || !$("manage-sheet").open) return;
     const { instance } = pane;

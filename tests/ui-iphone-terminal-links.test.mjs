@@ -82,6 +82,18 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
     ...Array(2).fill({ file: { name: "resolved name.rs", data: Buffer.from("fixture text").toString("base64") } }),
   ];
   assert.deepEqual(await page.evaluate(() => links), expectedLinks);
+  // A closed file preview took the iOS keyboard while the textarea kept DOM
+  // focus. The next terminal tap must blur and refocus to raise it again.
+  await textarea.focus();
+  await page.evaluate(() => window.dispatchEvent(new Event("moomux-preview-done")));
+  await button("Show Keyboard").waitFor();
+  await textarea.evaluate(el => {
+    window.refocused = 0;
+    el.addEventListener("blur", () => { el.addEventListener("focus", () => { window.refocused++; }, { once: true }); }, { once: true });
+  });
+  await page.locator(".xterm-rows > div").last().tap();
+  assert.equal(await page.evaluate(() => window.refocused), 1);
+  await button("Hide Keyboard").waitFor();
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
   for (const label of ["bad script", "bad scheme", "ssh://example.invalid"]) {
