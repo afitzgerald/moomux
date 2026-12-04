@@ -41,8 +41,12 @@ const calls = page => page.evaluate(() => window.calls);
 
 async function openChat(page) {
   await press(page, page.getByRole("button", { name: "Lens: working" }));
-  await press(page, button(page, "Chat"));
+  const chat = button(page, "Chat");
+  const at = await chat.boundingBox();
+  await press(page, chat);
   await page.waitForFunction(() => window.chat);
+  // Mac: the switch stays under the pointer, so a second click hits no other action.
+  if (await page.evaluate(() => window.moomuxDesktop)) assert.deepEqual(await button(page, "Terminal").boundingBox(), at);
 }
 
 const item = (id, kind, fields) => ({ id, ts: "2026-12-04T10:00:00Z", role: "assistant", kind, ...fields });
@@ -97,6 +101,7 @@ test("Terminal goes back to an attached terminal", async t => {
   await openChat(page);
   const before = (await calls(page)).filter(c => c === "attach").length;
   await press(page, button(page, "Terminal"));
+  await button(page, "Chat").waitFor();
   await page.locator("#terminal:not([hidden])").waitFor();
   const after = await calls(page);
   assert.ok(after.includes("conversation_stop"));
@@ -130,4 +135,5 @@ test("iPhone: the header switches a session to chat", async t => {
   await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "hello from claude" })] });
   await page.locator("#chat").getByText("hello from claude").waitFor();
   assert.equal(await page.locator("#terminal").isHidden(), true);
+  assert.equal(await page.locator("#manage").evaluate(el => getComputedStyle(el).borderRadius), "0px", "Chat joins the pill");
 });

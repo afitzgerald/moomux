@@ -25,11 +25,11 @@
 /* Phone: Chat is the last segment of the pane tools' pill. Three 44px
    segments leave the quip the room it had before. */
 .ios #detail > header #view-toggle { background: color-mix(in srgb, CanvasText 6%, Canvas); border-radius: 0 24px 24px 0 }
-.ios #detail > header #manage:has(+ #view-toggle:not([hidden])) { border-radius: 0 }
+.ios #detail > header #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-radius: 0 }
 .ios #detail:has(#terminal:not([hidden])) > header #view-toggle {
   background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c)); background-clip: padding-box;
   border: 1px solid light-dark(#ddd, #383838); border-left: 0; box-shadow: inset 0 1px light-dark(#ffffffb3, #ffffff10);
 }
 .ios #detail:has(#terminal:not([hidden])):has(#view-toggle:not([hidden])) > header :is(#pane-changes, #manage) { min-width: 44px }
-.ios #detail:has(#terminal:not([hidden])) > header #manage:has(+ #view-toggle:not([hidden])) { border-right: 0; border-radius: 0 }
-.ios #detail:has(#terminal:not([hidden])) > header #pane-changes[hidden] + #manage:has(+ #view-toggle:not([hidden])) { border-radius: 24px 0 0 24px }
+.ios #detail:has(#terminal:not([hidden])) > header #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-right: 0; border-radius: 0 }
+.ios #detail:has(#terminal:not([hidden])) > header #pane-changes[hidden] + #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-radius: 24px 0 0 24px }
