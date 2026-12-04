@@ -24,6 +24,8 @@ test("iPhone keybar: one-shot and locked modifiers, plain and bracketed clipboar
       if (method === "keys") bytes.push(...args.data);
     } } };
   });
+  // The page clock lets the double tap below land inside the 300 ms lock window on a slow runner.
+  await page.clock.install();
   await page.goto(appUrl);
   const button = name => page.getByRole("button", { name, exact: true });
   await button("Keys: working").tap();
@@ -34,8 +36,11 @@ test("iPhone keybar: one-shot and locked modifiers, plain and bracketed clipboar
   await page.keyboard.type("cx");
   await tap("Alt");
   await page.keyboard.insertText("é");
+  // A double tap locks. Two Playwright taps can be over 300 ms apart under load, so pause time.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await tap("Ctrl");
   await tap("Ctrl");
+  await page.clock.resume();
   await page.keyboard.type("ad");
   await tap("Ctrl");
   await page.keyboard.type("q");

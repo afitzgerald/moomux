@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
 test("iPhone notification callback survives a host switch; only the originating live pane attaches", async t => {
   const browser = await launchBrowser();
@@ -52,7 +52,7 @@ test("iPhone notification callback survives a host switch; only the originating 
       return mockNative(command,args);
     }}};
   },{alpha,beta,id});
-  await page.goto(appUrl);
+  await gotoStoredApp(page);
   // Wait for the *new* host's Watch, not just the storage write before reload.
   await page.waitForFunction(() => performance.getEntriesByType("navigation")[0].type === "reload" && typeof tick === "function");
   const attaches = () => calls.filter(c => c.command === "attach").map(c => c.args);

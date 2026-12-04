@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
 async function fixture(t) {
   const browser = await launchBrowser();
@@ -47,7 +47,7 @@ async function fixture(t) {
       }
     } } };
   });
-  await page.goto(appUrl);
+  await gotoStoredApp(page);
   const button = name => page.getByRole("button", { name, exact: true });
   await button("First: working").tap();
   const attach = button("Attach");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -34,7 +34,7 @@ async function phone(t, host = "", failure = "", answered = false, launchLink = 
       if (command === "attach") return new Promise(() => {});
     } } };
   }, { host, failure, answered, launchLink });
-  await page.goto(appUrl);
+  await gotoStoredApp(page);
   return page;
 }
 
