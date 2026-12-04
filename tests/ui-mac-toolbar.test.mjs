@@ -81,7 +81,7 @@ test("Mac attached terminal actions share the toolbar and remain keyboard-access
   if (process.env.MAC_TERMINAL_CAPTURE) await page.screenshot({ path: process.env.MAC_TERMINAL_CAPTURE });
   const actionIds = group => group.locator("button:visible").evaluateAll(buttons => buttons.map(button => button.id));
   const workspace = page.getByRole("group", { name: "Workspace actions" });
-  assert.deepEqual(await actionIds(workspace), ["mac-workspace-options", "new", "mac-refresh", "detach", "terminal-info"]);
+  assert.deepEqual(await actionIds(workspace), ["mac-workspace-options", "new", "mac-refresh", "view-toggle", "detach", "terminal-info"]);
   const platter = await workspace.boundingBox();
   assert.equal(platter.y, 8);
   assert.equal(platter.height, 36);
@@ -119,7 +119,7 @@ test("Mac attached terminal actions share the toolbar and remain keyboard-access
   await page.setViewportSize({ width: 360, height: 760 });
   const narrowActions = detail.locator("header > .mac-toolbar-terminal-actions");
   await narrowActions.waitFor();
-  assert.deepEqual(await actionIds(narrowActions), ["detach", "terminal-info"]);
+  assert.deepEqual(await actionIds(narrowActions), ["view-toggle", "detach", "terminal-info"]);
   assert.ok(await info.evaluate(button => button === document.activeElement));
   const narrowInfo = await info.boundingBox();
   assert.ok(narrowInfo.x + narrowInfo.width <= 360);

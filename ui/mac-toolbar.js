@@ -36,7 +36,7 @@ export function installDesktopToolbar($, refreshWorkspace, macDesktop) {
   terminalActions.className = "mac-toolbar-terminal-actions";
   terminalActions.setAttribute("role", "group");
   terminalActions.setAttribute("aria-label", "Terminal actions");
-  terminalActions.append($("detach"), $("terminal-info"));
+  terminalActions.append($("view-toggle"), $("detach"), $("terminal-info"));
   for (const id of ["new", "computer"]) $(id).title = $(id).getAttribute("aria-label");
   const more = document.createElement("button");
   more.id = "mac-workspace-options";

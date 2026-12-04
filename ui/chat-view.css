@@ -1,0 +1,35 @@
+#chat { overflow-y: auto; padding: 12px 16px 24px; flex: 1; min-height: 0 }
+#chat .chat-list { display: flex; flex-direction: column; gap: 8px; max-width: 760px; margin: 0 auto }
+#chat .chat-status:empty { display: none }
+#chat .chat-status { color: var(--muted); text-align: center }
+#chat .chat-msg { line-height: 1.45; overflow-wrap: anywhere }
+#chat .chat-msg.user { align-self: flex-end; max-width: 85%; white-space: pre-wrap; padding: 8px 12px; border-radius: 14px;
+  background: color-mix(in srgb, AccentColor 18%, Canvas) }
+#chat .chat-msg.assistant > :first-child { margin-top: 0 }
+#chat .chat-msg.assistant > :last-child { margin-bottom: 0 }
+#chat .chat-msg pre, #chat .chat-card pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto;
+  margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, CanvasText 6%, Canvas); font: 12px ui-monospace, monospace }
+#chat .chat-card { border: 1px solid var(--edge); border-radius: 8px; padding: 6px 10px }
+#chat .chat-card > summary { cursor: pointer; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat .chat-tool > summary strong { color: CanvasText }
+#chat .chat-result.error { color: #c0392b }
+#chat .chat-cut { color: var(--muted); font-size: 12px; margin: 4px 0 0 }
+#chat .chat-open-terminal { font-size: 12px }
+.mac-settings .mac-toolbar-terminal-actions #view-toggle {
+  width: 39px;
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M3 4h14v10H8l-4 3v-3H3z'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-terminal-actions #view-toggle[data-mode=chat] {
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5l5 5-5 5m7 0h6'/%3E%3C/svg%3E");
+}
+/* Phone: Chat is the last segment of the pane tools' pill. Three 44px
+   segments leave the quip the room it had before. */
+.ios #detail > header #view-toggle { background: color-mix(in srgb, CanvasText 6%, Canvas); border-radius: 0 24px 24px 0 }
+.ios #detail > header #manage:has(+ #view-toggle:not([hidden])) { border-radius: 0 }
+.ios #detail:has(#terminal:not([hidden])) > header #view-toggle {
+  background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c)); background-clip: padding-box;
+  border: 1px solid light-dark(#ddd, #383838); border-left: 0; box-shadow: inset 0 1px light-dark(#ffffffb3, #ffffff10);
+}
+.ios #detail:has(#terminal:not([hidden])):has(#view-toggle:not([hidden])) > header :is(#pane-changes, #manage) { min-width: 44px }
+.ios #detail:has(#terminal:not([hidden])) > header #manage:has(+ #view-toggle:not([hidden])) { border-right: 0; border-radius: 0 }
+.ios #detail:has(#terminal:not([hidden])) > header #pane-changes[hidden] + #manage:has(+ #view-toggle:not([hidden])) { border-radius: 24px 0 0 24px }

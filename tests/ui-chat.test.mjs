@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+
+const mac = { userAgent: "Macintosh", viewport: { width: 1060, height: 800 } };
+const phone = { userAgent: "iPhone", viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true };
+
+async function openApp(t, { device = mac, oldCore = false } = {}) {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage(device);
+  await page.addInitScript(([desktop, oldCore]) => {
+    window.moomuxDesktop = desktop;
+    localStorage.setItem("host", "fixture.invalid");
+    localStorage.setItem("WhatsNew.lastSeenVersion", "999.0.0");
+    window.calls = [];
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+      window.calls.push(method);
+      if (method === "watch") {
+        args.snapshots.onmessage({ sessions: [{ id: "7", project: "Test", name: "Lens" }], views: { 7: { state: "working" } } });
+        return new Promise(() => {});
+      }
+      if (method === "take_pairing_links") return [];
+      if (method === "attach") return new Promise(() => {});
+      if (method === "conversation") {
+        if (oldCore) throw 'unknown method "Conversation"';
+        window.chat = args;
+        return new Promise(() => {});
+      }
+      if (method === "session_action") return args.action.method === "Config" ? { cfg: { projects: { Test: {} } } } : {};
+    } } };
+  }, [device === mac, oldCore]);
+  await gotoStoredApp(page);
+  return page;
+}
+
+const press = (page, locator) => page.evaluate(() => window.moomuxDesktop) .then(desktop => desktop ? locator.click() : locator.tap());
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const push = (page, frame) => page.evaluate(frame => window.chat.frames.onmessage(frame), frame);
+const calls = page => page.evaluate(() => window.calls);
+
+async function openChat(page) {
+  await press(page, page.getByRole("button", { name: "Lens: working" }));
+  await press(page, button(page, "Chat"));
+  await page.waitForFunction(() => window.chat);
+}
+
+const item = (id, kind, fields) => ({ id, ts: "2026-12-04T10:00:00Z", role: "assistant", kind, ...fields });
+
+test("chat renders each kind of message, with tool output as text", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const order = await calls(page);
+  assert.ok(order.indexOf("detach") < order.indexOf("conversation"), "the terminal detaches before the chat opens");
+  assert.equal(await page.evaluate(() => window.chat.id), "7");
+  await push(page, { reset: true, more: true, items: [
+    { ...item("u:0", "text", { text: "fix it" }), role: "user" },
+    item("a:0", "text", { text: "**bold** done" }),
+    item("a:1", "thinking", { text: "plan the fix" }),
+    item("a:2", "tool_call", { tool: "Bash", summary: "git status", tool_id: "t1", text: "{\"command\":\"git status\"}" }),
+    { ...item("r:0", "tool_result", { tool_id: "t1", text: "<img src=x onerror=window.pwned=1>", error: true }), role: "user" },
+    { ...item("n:0", "note", { summary: "task-notification", text: "agent done" }), role: "user" },
+    item("x:0", "unknown", { summary: "server_tool_use", text: "{}", cut: true }),
+  ] });
+  const chat = page.locator("#chat");
+  await chat.locator("strong", { hasText: "bold" }).waitFor();
+  assert.equal(await chat.getByText("fix it").count(), 1);
+  const thinking = chat.locator("details", { hasText: "Thinking" });
+  assert.equal(await thinking.evaluate(d => d.open), false);
+  const call = chat.locator('[data-tool-id="t1"]');
+  assert.match(await call.locator("summary").textContent(), /Bash.*git status/);
+  assert.match(await call.textContent(), /<img src=x onerror/);
+  assert.equal(await chat.locator("img").count(), 0);
+  assert.equal(await page.evaluate(() => window.pwned), undefined);
+  assert.equal(await chat.locator("details", { hasText: "task-notification" }).count(), 1);
+  assert.equal(await chat.locator("details", { hasText: "server_tool_use" }).count(), 1);
+  assert.ok(await chat.getByText("Earlier messages are in the terminal.").count());
+  await press(page, chat.getByRole("button", { name: "Open in terminal" }).last());
+  await page.locator("#terminal:not([hidden])").waitFor();
+  assert.ok((await calls(page)).includes("conversation_stop"));
+});
+
+test("a reset replaces the list and a late result joins its call", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [item("a:0", "tool_call", { tool: "Read", summary: "a.go", tool_id: "t2" })] });
+  await push(page, { reset: false, more: false, items: [{ ...item("r:0", "tool_result", { tool_id: "t2", text: "package a" }), role: "user" }] });
+  const chat = page.locator("#chat");
+  assert.match(await chat.locator('[data-tool-id="t2"]').textContent(), /package a/);
+  await push(page, { reset: true, more: false, items: [item("b:0", "text", { text: "fresh start" })] });
+  await chat.getByText("fresh start").waitFor();
+  assert.equal(await chat.locator('[data-tool-id="t2"]').count(), 0);
+});
+
+test("Terminal goes back to an attached terminal", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const before = (await calls(page)).filter(c => c === "attach").length;
+  await press(page, button(page, "Terminal"));
+  await page.locator("#terminal:not([hidden])").waitFor();
+  const after = await calls(page);
+  assert.ok(after.includes("conversation_stop"));
+  assert.equal(after.filter(c => c === "attach").length, before + 1);
+  assert.equal(await page.locator("#chat").isHidden(), true);
+  assert.equal(await button(page, "Chat").isVisible(), true);
+});
+
+test("an older core says to update, and Terminal still works", async t => {
+  const page = await openApp(t, { oldCore: true });
+  await press(page, page.getByRole("button", { name: "Lens: working" }));
+  await press(page, button(page, "Chat"));
+  await page.locator("#chat").getByText("Chat needs a newer moomux on this computer.").waitFor();
+  await press(page, button(page, "Terminal"));
+  await page.locator("#terminal:not([hidden])").waitFor();
+});
+
+test("a session opens in chat again after a reload", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.reload();
+  await press(page, page.getByRole("button", { name: "Lens: working" }));
+  await page.waitForFunction(() => window.calls.includes("conversation"));
+  assert.equal((await calls(page)).includes("attach"), false);
+  assert.equal(await button(page, "Terminal").isVisible(), true);
+});
+
+test("iPhone: the header switches a session to chat", async t => {
+  const page = await openApp(t, { device: phone });
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "hello from claude" })] });
+  await page.locator("#chat").getByText("hello from claude").waitFor();
+  assert.equal(await page.locator("#terminal").isHidden(), true);
+});
