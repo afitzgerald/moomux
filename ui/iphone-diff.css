@@ -15,8 +15,9 @@
 }
 .ios #diff-sheet .diff-actions { position: sticky; bottom: 0; padding-block: 4px; background: Canvas }
 .diff-find { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 4px }
-.diff-find input { flex: 1 0 100% }
-.diff-find output { flex: 1; font-variant-numeric: tabular-nums }
+.diff-find input { flex: 1 0 100%; order: -2 }
+.diff-find-steps { display: contents }
+.diff-find output { flex: 1; order: -1; font-variant-numeric: tabular-nums }
 .diff-find button { min-width: 44px; min-height: 44px }
 .diff-lines .current-match { color: HighlightText; background: Highlight }
 .markdown-revisions { overflow-wrap: anywhere }

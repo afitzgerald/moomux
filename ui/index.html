@@ -550,9 +550,10 @@
   <div class="diff-actions">
     <div class="diff-find" hidden>
       <input type="search" aria-label="Find in changes" placeholder="Find in changes" autocapitalize="none" spellcheck="false">
-      <output aria-live="polite"></output>
-      <button aria-label="Previous Match">↑</button><button aria-label="Next Match">↓</button>
-      <button aria-label="Close find">Done</button>
+      <div class="diff-find-steps">
+        <button aria-label="Previous Match">↑</button><output aria-live="polite"></output><button aria-label="Next Match">↓</button>
+        <button aria-label="Close find">Done</button>
+      </div>
     </div>
     <label hidden><input type="checkbox" id="diff-whitespace"> Hide Whitespace Changes</label>
     <button id="diff-find-open" hidden>Find</button> <button id="diff-refresh" hidden>Refresh Changes</button> <button data-close>Close</button>
