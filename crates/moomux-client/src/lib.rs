@@ -350,12 +350,21 @@ impl Endpoint {
         self.open_stream("Attach", id, cols, rows).await
     }
 
+    /// Attach only if Capture still lists the session. A session parked between
+    /// the Capture and the Attach is revived; that race is accepted.
+    pub async fn attach_live(&self, id: &str, cols: u16, rows: u16) -> io::Result<Attachment> {
+        if !self.capture(&[id.to_string()]).await?.contains_key(id) {
+            return Err(io::Error::other("Session is no longer live"));
+        }
+        self.attach(id, cols, rows).await
+    }
+
     /// A distinct method fails closed even on cores that ignore unknown arguments.
+    /// Older cores without it get `attach_live`, which shares its revive race.
     pub async fn attach_existing(&self, id: &str, cols: u16, rows: u16) -> io::Result<Attachment> {
         match self.open_stream("AttachExisting", id, cols, rows).await {
             Err(err) if err.to_string() == "unknown method \"AttachExisting\"" => {
-                Err(io::Error::new(io::ErrorKind::Unsupported,
-                    "This core does not support live-only attach. Choose Attach terminal to connect manually."))
+                self.attach_live(id, cols, rows).await
             }
             result => result,
         }

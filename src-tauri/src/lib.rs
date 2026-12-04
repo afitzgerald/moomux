@@ -456,21 +456,13 @@ async fn attach(
         let mut generation = 0;
         let mut pane = if explicit {
             // Preserve the existing stale-row guard for a deliberate Attach.
-            let live = endpoint
-                .capture(std::slice::from_ref(&id))
-                .await
-                .map_err(|e| e.to_string())?;
-            if !live.contains_key(&id) {
-                return Err("Session is no longer live".into());
-            }
-            endpoint.attach(&id, cols, rows).await
+            endpoint.attach_live(&id, cols, rows).await
         } else {
             endpoint.attach_existing(&id, cols, rows).await
         }
         .map_err(|e| e.to_string())?;
         loop {
             let (mut read, mut write) = tokio::io::split(pane.stream);
-            let mut replacement_unsupported = false;
             loop {
                 tokio::select! {
                     n = read.read(&mut buffer) => {
@@ -506,16 +498,12 @@ async fn attach(
                                 }
                             }
                             // Keep the working stream until the core acknowledges a
-                            // safe replacement. Older cores may support neither method.
-                            // The size is recorded only once one of them succeeds.
-                            if !replacement_unsupported {
-                                match endpoint.attach_existing(&id, new_cols, new_rows).await {
-                                    Ok(next) => { (cols, rows) = (new_cols, new_rows); pane = next; break; }
-                                    Err(err) => {
-                                        replacement_unsupported = err.kind() == std::io::ErrorKind::Unsupported;
-                                        let message = "Terminal kept at its previous size. Detach and choose Attach terminal to resize manually.";
-                                        stream_notice.send(message.to_string()).map_err(|e| e.to_string())?;
-                                    }
+                            // safe replacement. The size is recorded only once one succeeds.
+                            match endpoint.attach_existing(&id, new_cols, new_rows).await {
+                                Ok(next) => { (cols, rows) = (new_cols, new_rows); pane = next; break; }
+                                Err(_) => {
+                                    let message = "Terminal kept at its previous size. Detach and choose Attach terminal to resize manually.";
+                                    stream_notice.send(message.to_string()).map_err(|e| e.to_string())?;
                                 }
                             }
                         }

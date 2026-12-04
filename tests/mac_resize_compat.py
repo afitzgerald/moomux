@@ -127,9 +127,6 @@ def exercise():
             row = f'.row[aria-label="{id}: working"]'
             wait(row, lambda: js(f"return !!document.querySelector('{row}')"))
             js(f"document.querySelector('{row}').click()")
-            if id == "legacy":
-                wait("manual attach hint", lambda: js("return document.querySelector('#pane-error').textContent.includes('Choose Attach terminal')"))
-                js("document.querySelector('#attach').click()")
             wait("first frame", lambda: js("return document.querySelector('#terminal').innerText.includes('STREAM1')"))
             if id == "watch-park":
                 parked.add(id)
@@ -145,8 +142,6 @@ def exercise():
                 else:
                     if id == "token":
                         wait("in-place resize", lambda: "ResizeAttach" in sequence(id))
-                    elif id == "legacy":
-                        wait("manual resize hint", lambda: js("return document.querySelector('#notice').textContent.includes('previous size')"))
                     else:
                         wait("replacement frame", lambda: js(
                             "return document.querySelector('#terminal').innerText.includes('STREAM2')"))
@@ -164,19 +159,21 @@ def exercise():
                 expected.append("ResizeAttach")
             if id in ("legacy", "refused", "race", "no-token"):
                 expected.append("AttachExisting")
+            if id == "legacy":
+                expected += ["Capture", "Attach"]
             if id in ("token", "legacy", "refused", "no-token"):
                 expected.append("input")
             assert [e for e in sequence(id) if e != "eof"] == expected, (id, sequence(id))
         # Recheck after all cases, so a delayed retry on a previous row is visible.
         records = [json.loads(s) for s in (out / "calls.jsonl").read_text().splitlines()]
         assert [(r["id"], r["stream"], r["hex"]) for r in records if r["event"] == "input"] == [
-            ("token", 1, "59"), ("no-token", 2, "59"), ("refused", 2, "59"), ("legacy", 1, "59")]
+            ("token", 1, "59"), ("no-token", 2, "59"), ("refused", 2, "59"), ("legacy", 2, "59")]
         for r in records:
             if r["event"] == "ResizeAttach":
                 cols, rows = streams[r["id"]][0]
                 assert 0 < r["cols"] < cols and r["rows"] == rows
         assert [r["id"] for r in records if r.get("parked")] == ["race"]
-        print("PASS: safe resize/replacement, Watch disarm, parked refusal and legacy manual attach")
+        print("PASS: safe resize/replacement, Watch disarm, parked refusal and legacy Capture-then-Attach fallback")
 
 
 if __name__ == "__main__":

@@ -5,26 +5,24 @@ import test from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
-for (const legacyAttach of [false, true]) {
-  test(`iPhone live row: one tap opens the terminal on a ${legacyAttach ? "legacy" : "live-only-capable"} core`, async t => {
-    const browser = await launchBrowser();
-    t.after(() => browser.close());
-    const page = await browser.newPage({
-      viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, userAgent: "iPhone",
-    });
-    const { sessions, views } = await installDemoBrowser(page, { legacyAttach });
-    const { id, name } = sessions.find(s => views[s.id].state === "needs-input");
-    const attempts = () => page.evaluate(() => calls.filter(c => c.method === "attach")
-      .map(c => [c.request.id, c.request.explicit]));
-    await page.goto(appUrl);
-    await page.getByRole("button", { name: `${name}: needs-input`, exact: true }).tap();
-    await page.locator("#terminal").getByText(/Disposable echo pane/).first().waitFor({state:"attached"});
-    assert.deepEqual(await attempts(), [[id, true]]);
-    if (legacyAttach && process.env.IPHONE_ROW_TERMINAL_EVIDENCE) {
-      await page.screenshot({ path: process.env.IPHONE_ROW_TERMINAL_EVIDENCE });
-    }
+test("iPhone live row: one tap opens the terminal", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, userAgent: "iPhone",
   });
-}
+  const { sessions, views } = await installDemoBrowser(page);
+  const { id, name } = sessions.find(s => views[s.id].state === "needs-input");
+  const attempts = () => page.evaluate(() => calls.filter(c => c.method === "attach")
+    .map(c => [c.request.id, c.request.explicit]));
+  await page.goto(appUrl);
+  await page.getByRole("button", { name: `${name}: needs-input`, exact: true }).tap();
+  await page.locator("#terminal").getByText(/Disposable echo pane/).first().waitFor({state:"attached"});
+  assert.deepEqual(await attempts(), [[id, true]]);
+  if (process.env.IPHONE_ROW_TERMINAL_EVIDENCE) {
+    await page.screenshot({ path: process.env.IPHONE_ROW_TERMINAL_EVIDENCE });
+  }
+});
 
 test("iPhone returns from the terminal to the same list scroll position after a Watch refresh", async t => {
   const browser = await launchBrowser();
