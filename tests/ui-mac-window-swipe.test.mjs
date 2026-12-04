@@ -7,7 +7,8 @@ import test from "node:test";
 import {appUrl, launchBrowser} from "./ui-browser.mjs";
 
 for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge switches the private tmux window; external detach requires Attach`, {
-  skip: process.platform !== "darwin", timeout: 45000,
+  // Compiling the gesture helper counts toward the timeout; a slow CI runner took 52 s.
+  skip: process.platform !== "darwin", timeout: 120000,
 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), "d29-"));
   const binary = join(dir, "gesture");
@@ -23,8 +24,13 @@ for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge sw
   // identity before teardown; every command names the private socket.
   tmux("-f","/dev/null","new-session","-d","-s","trial","exec cat");
   const pid = tmux("display-message","-p","#{pid}");
+  // A live attach child keeps this file's process, and so the whole suite, from exiting.
+  const children = [];
   t.after(async () => {
-    if (tmux("display-message","-p","#{pid}") === pid) tmux("kill-server");
+    for (const child of children) child.kill("SIGKILL");
+    let live;
+    try { live = tmux("display-message","-p","#{pid}"); } catch { /* The server already exited. */ }
+    if (live === pid) tmux("kill-server");
     await rm(dir, {recursive:true, force:true});
   });
   const windowId = () => tmux("display-message","-p","-t","=trial:","#{window_id}");
@@ -41,6 +47,7 @@ for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge sw
     attaches.push(request.instance);
     const child = spawn("python3", ["-c","import pty,sys; pty.spawn(sys.argv[1:])",
       "tmux","-S",socket,"attach-session","-t","=trial"], {env});
+    children.push(child);
     child.stdout.resume();
     return new Promise((resolve, reject) => {
       child.on("error", reject);
