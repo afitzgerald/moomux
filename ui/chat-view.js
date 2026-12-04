@@ -390,7 +390,23 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const send = iconButton("chat-send", "Send", "Send (Enter)", "M12 19V5M5 12l7-7 7 7");
   send.type = "submit";
   form.append(attach, box, send, file);
-  foot.append(menu, error, form);
+  // While Claude works a line says so, with the time, so a long turn doesn't
+  // look stuck. A sent message counts as work until the session's state
+  // catches up, since its snapshot can lag the send.
+  const busy = node("p", "chat-busy");
+  busy.setAttribute("role", "status");
+  busy.hidden = true;
+  foot.append(busy, menu, error, form);
+  let current = "", sending = false, sentAt = 0, since = Date.now(), ticking;
+  const justSent = () => sentAt && Date.now() - sentAt < 8000;
+  function showBusy() {
+    clearTimeout(ticking);
+    busy.hidden = !live || !(sending || current === "working" || (justSent() && current !== "needs-input"));
+    if (busy.hidden) return;
+    const s = Math.floor((Date.now() - since) / 1000);
+    busy.textContent = sending ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
+    ticking = setTimeout(showBusy, 1000);
+  }
   const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
   box.oninput = grow;
   // Enter sends, Shift+Enter is a new line. A phone has no Shift: there
@@ -404,15 +420,19 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     event.preventDefault();
     const prompt = box.value;
     if (!prompt.trim() || send.disabled) return;
-    send.disabled = true;
+    send.disabled = sending = true;
     error.textContent = "";
+    showBusy();
     try {
       await action("SendPrompt", { id, prompt });
+      sentAt = Date.now();
+      if (current !== "working") since = sentAt;
       if (live && box.value === prompt) { box.value = ""; grow(); }
     } catch (e) {
       if (live) error.textContent = String(e);
     } finally {
-      send.disabled = false;
+      send.disabled = sending = false;
+      showBusy();
     }
   };
   // A file goes up through SaveFile and its path into the message, as a
@@ -490,8 +510,15 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
 
   return {
     id,
-    // The session's state from each snapshot: "needs-input" shows its menu.
+    // The session's state from each snapshot: "working" shows the busy line,
+    // "needs-input" its menu.
     state(value) {
+      if (value === "working" && current !== "working") {
+        if (!justSent()) since = Date.now();
+        sentAt = 0;
+      }
+      current = value;
+      showBusy();
       if ((value === "needs-input") === needsInput) return;
       needsInput = !needsInput;
       readPane();
@@ -500,6 +527,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       live = false;
       clearTimeout(retry);
       clearTimeout(polling);
+      clearTimeout(ticking);
       invoke("conversation_stop").catch(() => {});
     },
   };

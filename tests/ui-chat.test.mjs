@@ -561,6 +561,36 @@ test("a menu that changed on screen since it was drawn shows again instead of ta
   assert.deepEqual(await sent(page, "SendKeys"), []);
 });
 
+test("while Claude works, the chat says so and counts the time", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const busy = page.locator("#chat .chat-busy");
+  await page.evaluate(() => window.publish("done"));
+  await busy.waitFor({ state: "hidden" });
+  await page.evaluate(() => window.publish("working"));
+  await busy.waitFor();
+  assert.match(await busy.textContent(), /^Working · \ds$/);
+  await page.waitForFunction(() => /· [1-9]s$/.test(document.querySelector("#chat .chat-busy").textContent));
+  await page.evaluate(() => window.publish("done"));
+  await busy.waitFor({ state: "hidden" });
+});
+
+test("a sent message shows Sending, then Working before the session's state catches up", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(() => { window.reply = a => a.method === "SendPrompt" ? new Promise(r => { window.sent = r; }) : {}; });
+  await page.evaluate(() => window.publish("done"));
+  const busy = page.locator("#chat .chat-busy");
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("go");
+  await box.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#chat .chat-busy")?.textContent === "Sending");
+  await page.evaluate(() => window.sent({}));
+  await page.waitForFunction(() => /^Working/.test(document.querySelector("#chat .chat-busy").textContent));
+  await page.evaluate(() => { window.publish("working"); window.publish("done"); });
+  await busy.waitFor({ state: "hidden" });
+});
+
 test("an attached file's path goes into the message", async t => {
   const page = await openApp(t);
   await openChat(page);

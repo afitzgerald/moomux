@@ -83,3 +83,7 @@
 #chat .chat-menu pre { margin: 0 0 8px; white-space: pre-wrap; font: 12px ui-monospace, monospace }
 #chat .chat-menu-options { display: grid; gap: 6px }
 #chat .chat-menu-options button { text-align: left; border-radius: 8px; background: Canvas; border: 1px solid var(--edge) }
+#chat .chat-busy { margin: 0 0 8px; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px }
+#chat .chat-busy::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: AccentColor; animation: chat-busy 1.2s ease-in-out infinite }
+@keyframes chat-busy { 50% { opacity: .25; transform: scale(.7) } }
+@media (prefers-reduced-motion: reduce) { #chat .chat-busy::before { animation: none } }
