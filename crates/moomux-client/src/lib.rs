@@ -324,7 +324,10 @@ impl Endpoint {
             .await?;
             let mut lines = BufReader::new(socket).lines();
             let first = lines.next_line().await?.ok_or_else(|| {
-                io::Error::new(io::ErrorKind::UnexpectedEof, "incomplete Conversation response")
+                io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "incomplete Conversation response",
+                )
             })?;
             serde_json::from_str::<Response<Ack>>(&first)?.into_result()?;
             Ok(Conversation(lines))
