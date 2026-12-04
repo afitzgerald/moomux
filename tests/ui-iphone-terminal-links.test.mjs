@@ -94,6 +94,10 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
   await page.locator(".xterm-rows > div").last().tap();
   assert.equal(await page.evaluate(() => window.refocused), 1);
   await button("Hide Keyboard").waitFor();
+  // Off a link, the tap is a tmux click (mouse reporting is on). Links never are.
+  await page.waitForFunction(() => keys.length === 2);
+  assert.deepEqual((await page.evaluate(() => keys)).map(k => String.fromCharCode(...k).at(-1)), ["M", "m"]);
+  await page.evaluate(() => { keys.length = 0; });
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
   for (const label of ["bad script", "bad scheme", "ssh://example.invalid"]) {

@@ -82,7 +82,24 @@ export function installPhoneTerminalLinks(terminal, { capture, ...options }) {
     if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom ||
         Math.hypot(clientX - start.x, clientY - start.y) > 8) return;
     screen.dispatchEvent(new MouseEvent("mousemove", { clientX, clientY }));
-    if (!hovered) return;
+    if (!hovered) {
+      // With tmux `mouse on`, a lone tap clicks the cell under the finger, which
+      // selects that pane. Wait out the double-tap window so a double tap stays
+      // a word selection and never clicks.
+      if (start.secondTap || terminal.modes.mouseTrackingMode === "none") return;
+      const ticket = latest;
+      previous = start;
+      pending = setTimeout(() => {
+        pending = null;
+        if (latest !== ticket || !current() || selected()) return;
+        for (const type of ["mousedown", "mouseup"]) {
+          screen.dispatchEvent(new MouseEvent(type, {
+            clientX, clientY, button: 0, buttons: type === "mousedown" ? 1 : 0, bubbles: true, cancelable: true,
+          }));
+        }
+      }, 300);
+      return;
+    }
     if (start.secondTap) {
       if (terminal.modes.mouseTrackingMode !== "none") event.preventDefault();
       return;
