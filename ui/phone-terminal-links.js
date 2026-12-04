@@ -88,6 +88,7 @@ export function installPhoneTerminalLinks(terminal, { capture, ...options }) {
       // a word selection and never clicks.
       if (start.secondTap || terminal.modes.mouseTrackingMode === "none") return;
       const ticket = latest;
+      const current = capture();
       previous = start;
       pending = setTimeout(() => {
         pending = null;
