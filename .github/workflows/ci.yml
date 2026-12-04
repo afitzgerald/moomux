@@ -45,6 +45,10 @@ jobs:
       - name: Swift tests
         run: swift test --package-path native/ghostty
 
+      # The window-swipe tests start a private tmux server, and the runner image has no tmux.
+      - name: Install tmux
+        run: brew install tmux
+
       # tests/ui-browser.mjs drives the runner's installed Google Chrome (channel "chrome"),
       # so there is no browser to download.
       - name: UI tests

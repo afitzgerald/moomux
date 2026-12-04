@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
 test("Mac Core: local Pair result, refusal, stale reply and switching TCP/local", async t => {
   const browser = await launchBrowser();
@@ -29,7 +29,7 @@ test("Mac Core: local Pair result, refusal, stale reply and switching TCP/local"
       return [];
     } } };
   });
-  await page.goto(appUrl);
+  await gotoStoredApp(page);
   const button = name => page.getByRole("button", { name, exact: true });
   const settings = async () => {
     await page.locator("#mac-workspace-options").click();

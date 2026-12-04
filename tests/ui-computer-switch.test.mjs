@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
 test("failed switch preserves the active computer through cancel and retry", { timeout: 30000 }, async t => {
   const browser = await launchBrowser();
@@ -35,7 +35,7 @@ test("failed switch preserves the active computer through cancel and retry", { t
       },
     } };
   }, { oldHost, target });
-  await page.goto(appUrl);
+  await gotoStoredApp(page);
   // Desktop hides the footer status once connected; it stays in the DOM.
   const statusFor = host => ({ waitFor: () => page.locator("#status", { hasText: `${host} · 0 sessions` }).waitFor({ state: "attached" }) });
   // Desktop keeps Choose computer inside the workspace options menu.
