@@ -97,7 +97,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     return row;
   }
 
-  // A question Claude waits on: each option, its preview, and where to answer.
+  // A question Claude waits on: each option and its preview. The menu above
+  // the message box answers it.
   function question(args) {
     if (!Array.isArray(args?.questions)) return null;
     const box = node("div", "chat-ask");
@@ -113,7 +114,6 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       }
       box.append(options);
     }
-    box.append(terminalButton("Answer in terminal"));
     return box;
   }
 
@@ -152,7 +152,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     const box = node("div", "chat-ask chat-plan");
     const body = node("div", "chat-msg assistant");
     body.innerHTML = renderSafeMarkdown(text);
-    box.append(node("p", "chat-ask-q", "Plan for approval"), body, terminalButton("Answer in terminal"));
+    box.append(node("p", "chat-ask-q", "Plan for approval"), body);
     return box;
   }
 

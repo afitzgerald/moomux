@@ -285,7 +285,7 @@ test("a question shows its options outside the fold, until it is answered", asyn
   const card = page.locator("#chat .chat-list > .chat-ask");
   assert.equal(await card.count(), 1);
   assert.match(await card.textContent(), /Which batch next\?.*Plan mode.*plan-approval card.*Artifacts/s);
-  assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).isVisible(), true);
+  assert.equal(await card.getByRole("button").count(), 0, "the menu above the message box answers it");
   assert.equal(await card.locator("pre").first().textContent(), "● Bash  ls\n● Edit  a.ts", "an option's preview shows as drawn");
   await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "q1", text: 'User answered: "Plan mode"' }), role: "user" }] });
   assert.match(await card.textContent(), /User answered/);
@@ -358,7 +358,7 @@ test("a plan waiting for approval shows outside the fold", async t => {
   const card = page.locator("#chat .chat-list > .chat-plan");
   assert.equal(await card.locator("h1").textContent(), "Viewer");
   assert.equal(await card.locator("strong", { hasText: "one" }).count(), 1);
-  assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).isVisible(), true);
+  assert.equal(await card.getByRole("button").count(), 0, "the menu above the message box answers it");
 });
 
 test("an artifact or PR a call made shows as a link outside the fold", async t => {
