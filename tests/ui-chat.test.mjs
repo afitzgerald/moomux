@@ -242,15 +242,15 @@ test("tool calls between messages fold into one closed count", async t => {
   const groups = page.locator("#chat .chat-steps");
   await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 2);
   assert.deepEqual(await groups.evaluateAll(g => g.map(d => [d.open, d.querySelector("summary").textContent])),
-    [[false, "3 tool calls · Bash 2, Read"], [false, "1 tool call · Bash"]]);
+    [[false, "Ran 2 shell commands, read 1 file"], [false, "Ran 1 shell command"]]);
   assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
     ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-steps"]);
   await push(page, { reset: false, more: false, items: [item("a:7", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
-  assert.equal(await groups.last().locator(":scope > summary").textContent(), "2 tool calls · Bash, Grep", "a later call joins the open run");
+  assert.equal(await groups.last().locator(":scope > summary").textContent(), "Ran 1 shell command, searched for 1 pattern", "a later call joins the open run");
   await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
     patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
   assert.equal(await page.locator('#chat .chat-list > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the fold");
-  assert.equal(await groups.last().locator(":scope > summary").textContent(), "1 tool call · Grep");
+  assert.equal(await groups.last().locator(":scope > summary").textContent(), "Searched for 1 pattern");
 });
 
 test("paths show from the session's folder, and MCP tools by name", async t => {
@@ -266,7 +266,7 @@ test("paths show from the session's folder, and MCP tools by name", async t => {
   ] });
   assert.equal(await page.locator('[data-tool-id="p1"] > summary').textContent(), "Read src/a.ts");
   assert.deepEqual(await page.locator(".chat-diff-file").allTextContents(), ["src/b.ts", "/elsewhere/c.ts"]);
-  assert.equal(await page.locator("#chat .chat-steps > summary").last().textContent(), "2 tool calls · Claude Docs: update, linear: save issue");
+  assert.equal(await page.locator("#chat .chat-steps > summary").last().textContent(), "Called Claude Docs: update, called linear: save issue");
 });
 
 test("a question shows its options outside the fold, until it is answered", async t => {
@@ -317,7 +317,7 @@ test("calls show as plain text: Bash by its description, output without color co
   assert.equal(await bash.locator("pre").first().textContent(), "ls\npwd");
   assert.equal(await bash.locator(".chat-result").textContent(), "red ok");
   assert.equal(await page.locator('[data-tool-id="c2"] pre').first().textContent(), "file_path: /w/a.ts\nlimit: 5");
-  assert.equal(await page.locator("#chat .chat-steps > summary").textContent(), "2 tool calls · Bash, Read · 1 failed");
+  assert.equal(await page.locator("#chat .chat-steps > summary").textContent(), "Ran 1 shell command, read 1 file · 1 failed");
 });
 
 test("a diff marks the gap between hunks", async t => {
@@ -355,4 +355,50 @@ test("a plan waiting for approval shows outside the fold", async t => {
   assert.equal(await card.locator("h1").textContent(), "Viewer");
   assert.equal(await card.locator("strong", { hasText: "one" }).count(), 1);
   assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).isVisible(), true);
+});
+
+test("an artifact or PR a call made shows as a link outside the fold", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "mcp__claude-artifacts__publish_files", tool_id: "l1", text: '{"title":"Mockups"}' }),
+    { ...item("r:0", "tool_result", { tool_id: "l1", text: '{"title":"Tool card mockups","url":"https://claude.ai/artifact/abc"}' }), role: "user" },
+    item("a:1", "tool_call", { tool: "Bash", tool_id: "l2", text: '{"command":"gh pr create --title x","description":"Open the PR"}' }),
+    { ...item("r:1", "tool_result", { tool_id: "l2", text: "https://github.com/o/r/pull/42\n" }), role: "user" },
+  ] });
+  const links = page.locator("#chat .chat-list > .chat-link");
+  assert.deepEqual(await links.allTextContents(), ["Artifact: Tool card mockups", "Pull request #42"]);
+  await press(page, links.first().locator("a"));
+  assert.ok((await calls(page)).includes("open_mac_terminal_url"));
+});
+
+test("a background shell shows as running until it finishes", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", tool_id: "s1", text: '{"command":"sleep 9","description":"Serve the viewer","run_in_background":true}' }),
+    { ...item("r:0", "tool_result", { tool_id: "s1", text: "Command running in background with ID: bx1. Output is being written to: /tmp/x" }), role: "user" },
+  ] });
+  const running = page.locator("#chat .chat-running");
+  assert.equal(await running.textContent(), "1 shell running: Serve the viewer");
+  await push(page, { reset: false, more: false, items: [{ ...item("n:0", "note", { summary: "task-notification",
+    text: "<task-notification>\n<task-id>bx1</task-id>\n<status>completed</status>\n<summary>done</summary>\n</task-notification>" }), role: "user" }] });
+  assert.equal(await running.isVisible(), false);
+});
+
+test("charts from easel and Datadog draw below their call", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const easel = { title: "p95", x: "time", y: ["p95_ms"], by: ["service"], unit: "ms", marks: [{ at: "2026-12-01T02:00:00Z", label: "deploy" }],
+    data: "time,service,p95_ms\n2026-12-01T00:00:00Z,checkout,120\n2026-12-01T04:00:00Z,checkout,310\n2026-12-01T00:00:00Z,gifts,80\n2026-12-01T04:00:00Z,gifts,90" };
+  const top = { title: "Top", visualization_type: "toplist", tabular_data: { headers: ["endpoint", "requests"], rows: [["/a", 10], ["/b", 5]] } };
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "mcp__easel__chart", tool_id: "c1", text: JSON.stringify(easel) }),
+    item("a:1", "tool_call", { tool: "mcp__claude_ai_Datadog_2__visualize_tabular_data", tool_id: "c2", text: JSON.stringify(top) }),
+  ] });
+  const line = page.locator('.chat-change:has([data-tool-id="c1"]) .chat-chart');
+  assert.equal(await line.locator("svg polyline").count(), 2);
+  assert.match(await line.textContent(), /p95.*deploy.*checkout.*gifts/s);
+  const bars = page.locator('.chat-change:has([data-tool-id="c2"]) .chat-bar');
+  assert.deepEqual(await bars.allTextContents(), ["/a10", "/b5"]);
 });

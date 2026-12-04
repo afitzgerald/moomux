@@ -1,11 +1,12 @@
 import { renderSafeMarkdown } from "./iphone-markdown.js";
+import { chartFor } from "./chat-chart.js";
 import "./chat-view.css";
 
 const OLD_CORE = 'unknown method "Conversation"';
 
 // Renders the core's chat items. Everything but assistant text is set as
 // text: tool output and notes are untrusted.
-export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
+export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, openUrl }) {
   let live = true;
   let retry;
   const status = document.createElement("p");
@@ -14,8 +15,15 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
   const list = document.createElement("div");
   list.className = "chat-list";
   list.setAttribute("role", "log");
-  el.replaceChildren(status, list);
+  // Background shells still running, as the terminal's footer shows them.
+  const running = document.createElement("p");
+  running.className = "chat-running";
+  running.hidden = true;
+  el.replaceChildren(status, list, running);
   const calls = new Map();
+  const inputs = new Map();
+  const shells = new Map();
+  const linked = new Set();
   // The run of tool calls and thinking since the last message, folded.
   let run = null;
 
@@ -102,6 +110,34 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     return box;
   }
 
+  // A link a call made (an artifact, a pull request), shown below its call or run.
+  function link(call, prefix, label, url) {
+    if (linked.has(url)) return;
+    linked.add(url);
+    const a = node("a", "", label);
+    a.href = url;
+    a.onclick = event => { event.preventDefault(); Promise.resolve(openUrl?.(url)).catch(() => {}); };
+    const row = node("p", "chat-link");
+    row.append(prefix, a);
+    const at = call.closest(".chat-steps, .chat-change") || call;
+    at.after(row);
+    if (run === at) run = null;
+  }
+  function links(call, item) {
+    const input = inputs.get(item.tool_id);
+    if (/^mcp__.*artifacts__(publish|edit)/.test(input?.tool || "")) {
+      const r = parse(item.text);
+      if (typeof r?.url === "string") link(call, "Artifact: ", r.title || r.url, r.url);
+    }
+    const pr = input?.tool === "Bash" && /\bgh pr create\b/.test(input.args?.command || "")
+      && /https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/(\d+)/.exec(item.text || "");
+    if (pr) link(call, "", `Pull request #${pr[1]}`, pr[0]);
+  }
+  function showRunning() {
+    running.hidden = !shells.size;
+    running.textContent = `${shells.size} shell${shells.size === 1 ? "" : "s"} running: ${[...shells.values()].join(", ")}`;
+  }
+
   // A plan Claude waits on approval for, drawn as markdown.
   function plan(args) {
     if (typeof args?.plan !== "string") return null;
@@ -186,9 +222,11 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
         const diff = editDiff(item);
         const label = item.tool === "Bash" && typeof args?.description === "string" ? args.description : short(item.summary);
         const call = ask || card("chat-tool", [node("strong", "", toolName(item.tool)), " ", node("span", "", label || "")], diff ? null : inputText(item, args));
-        if (item.tool_id) { call.dataset.toolId = item.tool_id; calls.set(item.tool_id, call); }
+        if (item.tool_id) { call.dataset.toolId = item.tool_id; calls.set(item.tool_id, call); inputs.set(item.tool_id, { tool: item.tool, args }); }
+        if (/^(TaskStop|KillShell)$/.test(item.tool)) shells.delete(args?.task_id || args?.shell_id);
         row = call;
-        if (diff) { row = change(call); row.append(diff); }
+        const shown = diff || (!ask && chartFor(item.tool, args));
+        if (shown) { row = change(call); row.append(shown); }
         break;
       }
       case "tool_result": {
@@ -198,6 +236,9 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
         if (call) {
           call.append(out);
           call.querySelector(":scope > .chat-open-terminal")?.remove();
+          const shell = /running in background with ID: (\w+)/.exec(item.text || "");
+          if (shell) shells.set(shell[1], call.querySelector("summary > span")?.textContent || shell[1]);
+          links(call, item);
           if (call.parentElement?.classList.contains("chat-steps")) count(call.parentElement);
           // The file's own patch, with line numbers, replaces a diff drawn from the input.
           if (patch) {
@@ -217,6 +258,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
       case "note":
         if (item.summary === "image" && !item.text) { run = null; list.append(node("p", "chat-cut", "Image not shown in chat")); return; }
         row = card("chat-note", [noteTitle(item)], item.text);
+        if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
+          shells.delete(/<task-id>(\w+)<\/task-id>/.exec(item.text || "")?.[1]);
         break;
       default:
         row = card("chat-unknown", [`Not shown in chat: ${item.summary || item.kind}`], item.text);
@@ -231,13 +274,23 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     count(run);
   }
 
+  const verbs = { Bash: ["ran", "shell command"], Read: ["read", "file"], Grep: ["searched for", "pattern"], Glob: ["searched for", "pattern"],
+    Edit: ["edited", "file"], MultiEdit: ["edited", "file"], Write: ["wrote", "file"], Agent: ["ran", "agent"], Task: ["ran", "agent"],
+    WebFetch: ["fetched", "page"], WebSearch: ["ran", "web search"], ToolSearch: ["loaded", "tool"], Skill: ["used", "skill"] };
   function count(group) {
     const tools = [...group.querySelectorAll(":scope > .chat-tool > summary > strong")].map(s => s.textContent);
     if (!tools.length && !group.querySelector(":scope > .chat-card")) { if (run === group) run = null; group.remove(); return; }
+    // Worded like the terminal: "Ran 2 shell commands, read 1 file".
     const tally = new Map();
-    for (const tool of tools) tally.set(tool, (tally.get(tool) || 0) + 1);
-    const names = [...tally].sort((a, b) => b[1] - a[1]).map(([tool, n]) => n > 1 ? `${tool} ${n}` : tool).join(", ");
-    group.firstChild.textContent = tools.length ? `${tools.length} tool call${tools.length === 1 ? "" : "s"} · ${names}` : "Thinking";
+    for (const tool of tools) {
+      const key = verbs[tool] ? verbs[tool].join("|") : `called|${tool}`;
+      tally.set(key, (tally.get(key) || 0) + 1);
+    }
+    const said = [...tally].map(([key, n]) => {
+      const [verb, noun] = key.split("|");
+      return verb === "called" ? `called ${noun}${n > 1 ? ` ${n} times` : ""}` : `${verb} ${n} ${noun}${n === 1 ? "" : "s"}`;
+    }).join(", ");
+    group.firstChild.textContent = tools.length ? said[0].toUpperCase() + said.slice(1) : "Thinking";
     const failed = group.querySelectorAll(":scope > .chat-tool > .chat-result.error").length;
     if (failed) group.firstChild.append(" · ", node("span", "chat-failed", `${failed} failed`));
   }
@@ -266,10 +319,14 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
     if (frame.reset) {
       list.replaceChildren();
       calls.clear();
+      inputs.clear();
+      shells.clear();
+      linked.clear();
       run = null;
       if (frame.more) list.append(shortened("Earlier messages are in the terminal."));
     }
     for (const item of frame.items || []) render(item);
+    showRunning();
     if (frame.reset || atBottom) el.scrollTop = el.scrollHeight;
   }
 

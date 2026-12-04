@@ -1218,7 +1218,8 @@ function openChat() {
   $("terminal").hidden = true;
   $("chat").hidden = false;
   const root = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
-  chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, onTerminal: () => showChat(false) });
+  const openUrl = url => macDesktop ? invoke("open_mac_terminal_url", { url }) : phoneTag?.open(url);
+  chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, openUrl, onTerminal: () => showChat(false) });
   updateInspector();
 }
 function rememberChat(on) {

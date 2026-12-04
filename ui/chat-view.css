@@ -52,3 +52,15 @@
 .ios #detail:has(#terminal:not([hidden])):has(#view-toggle:not([hidden])) > header :is(#pane-changes, #manage) { min-width: 44px }
 .ios #detail:has(#terminal:not([hidden])) > header #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-right: 0; border-radius: 0 }
 .ios #detail:has(#terminal:not([hidden])) > header #pane-changes[hidden] + #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-radius: 24px 0 0 24px }
+#chat .chat-link { margin: 0; font-size: 13px }
+#chat .chat-running { max-width: 760px; margin: 12px auto 0; color: var(--muted); font-size: 12px }
+#chat .chat-chart { margin-top: 6px; max-width: 600px }
+#chat .chat-chart-title { margin: 0 0 4px; font-weight: 600; font-size: 13px }
+#chat .chat-chart svg { width: 100%; height: auto; font: 11px ui-monospace, Menlo, monospace; fill: var(--muted) }
+#chat .chat-chart .chat-axis { stroke: var(--edge) }
+#chat .chat-chart .chat-mark { stroke: var(--muted); stroke-dasharray: 3 3 }
+#chat .chat-chart-legend { margin: 4px 0 0; display: flex; gap: 12px; font-size: 12px; color: var(--muted) }
+#chat .chat-chart-legend > span::before { content: ""; display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; background: var(--key) }
+#chat .chat-bar { display: grid; grid-template-columns: minmax(0, 14em) 1fr auto; gap: 8px; align-items: center; font-size: 12px }
+#chat .chat-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat .chat-bar-fill { height: 10px; border-radius: 2px; background: #4e79a7; justify-self: start }
