@@ -46,9 +46,16 @@ test("attached iPhone terminal switches only on a deliberate sideways flick", as
   const calls = () => page.evaluate(() => trace);
   const delta = (id,n) => ["SelectWindow","fixture.invalid",id,n];
   const expected = [["attach","first"]];
+  // CI has dropped this first flick. Record what the swipe's touchstart sees, to say why.
+  await page.evaluate(() => addEventListener("touchstart", e => {
+    const surface = document.querySelector(".xterm")?.parentElement;
+    window.firstTouch ??= {target: `${e.target.tagName}#${e.target.id}.${e.target.className}`,
+      dialogs: [...document.querySelectorAll("dialog[open]")].map(d => d.id),
+      inert: surface?.inert, selection: String(window.getSelection()), terminal: !!e.target.closest(".xterm")};
+  }, {capture:true, once:true}));
   await points([[270,200,0],[220,201,30],[155,200,60]]);
   expected.push(delta("first",1));
-  assert.deepEqual(await calls(),expected);
+  assert.deepEqual(await calls(),expected,JSON.stringify(await page.evaluate(() => ({firstTouch, trace}))));
   await points([[100,200,0],[150,202,30],[210,200,60]]);
   expected.push(delta("first",-1));
   assert.deepEqual(await calls(),expected);
