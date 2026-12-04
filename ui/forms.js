@@ -433,13 +433,18 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     if (reviewAvailable(reviewTarget(managed.id))) runGit("Review", () => act("Review"));
   };
   let fileRequest = 0;
-  async function openFile(id, path, title, back, reply) {
+  function showFile(title, back, content, status) {
     const request = ++fileRequest;
     $("file-back").textContent = back;
     $("file-title").textContent = title;
-    $("file-status").textContent = "Loading…";
-    $("file-content").textContent = "";
+    $("file-status").textContent = status;
+    $("file-content").replaceChildren(content);
     show($("file-sheet"));
+    $("file-content").scrollTop = $("file-content").scrollLeft = 0;
+    return request;
+  }
+  async function openFile(id, path, title, back, reply) {
+    const request = showFile(title, back, "", "Loading…");
     try {
       const result = reply ?? await call("ReadFile", { id, path });
       if (request !== fileRequest || !$("file-sheet").open) return;
@@ -615,5 +620,6 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     }
   };
   return { showChanges, askDelete: session => askAction("DeleteSession", session),
-    openTerminalFile: (id, path, reply) => openFile(id, path, path, "‹ Terminal", reply) };
+    openTerminalFile: (id, path, reply) => openFile(id, path, path, "‹ Terminal", reply),
+    showTerminalFile: (name, content) => showFile(name, "‹ Terminal", content, content === "" ? "Empty file" : "") };
 }
