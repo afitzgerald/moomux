@@ -25,6 +25,14 @@ test("iPhone floating pad arrows repeat on hold, stop on cancellation, and respe
   await page.goto(appUrl);
   await page.getByRole("button", { name: "Trial: working" }).tap();
   const cdp = await page.context().newCDPSession(page);
+  // Headless Chromium has no WebGL. Stand in for the WebGL renderer's
+  // transparent link-layer canvas, which sits above the screen at z-index 2.
+  await page.locator("#terminal .xterm-screen").evaluate(screen => {
+    const canvas = document.createElement("canvas");
+    canvas.className = "xterm-link-layer";
+    canvas.style.cssText = "position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2";
+    screen.append(canvas);
+  });
   await page.getByRole("button", { name: "Arrow Pad", exact: true }).tap();
   const pad = page.getByRole("group", { name: "Terminal arrow pad" });
   const arrow = direction => pad.getByRole("button", { name: `${direction} Arrow`, exact: true });

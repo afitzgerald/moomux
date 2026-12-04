@@ -116,8 +116,10 @@ h1 { font-size: 21px } p { color: var(--muted) }
 .mac-settings .terminal-surface .xterm-viewport { scrollbar-gutter: stable }
 .mac-settings .terminal-surface .xterm-viewport::-webkit-scrollbar { width: 5px }
 .mac-settings .terminal-surface .xterm-viewport::-webkit-scrollbar-thumb { background: #ffffff4d; border-radius: 3px }
+/* xterm's layers reach z-index 10. The WebGL link-layer canvas (z-index 2) is
+   transparent, so a lower pad stays visible but the canvas takes its touches. */
 .arrow-pad:not([hidden]) {
-  position: absolute; z-index: 1; display: grid; pointer-events: none;
+  position: absolute; z-index: 11; display: grid; pointer-events: none;
   width: min(100%, calc(196px * max(.75, var(--pad-scale))));
   height: calc(220px * var(--pad-scale));
   gap: calc(8px * var(--pad-scale));
