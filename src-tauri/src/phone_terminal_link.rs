@@ -11,6 +11,7 @@ pub enum Destination {
 extern "C" {
     fn moomux_phone_link(
         controller: *mut c_void,
+        webview: *mut c_void,
         name_or_url: *const c_char,
         base64: *const c_char,
         merge_right: bool,
@@ -79,6 +80,7 @@ pub async fn phone_terminal_link(
             let ok = unsafe {
                 moomux_phone_link(
                     view.view_controller(),
+                    view.inner(),
                     name.as_ptr(),
                     data.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()),
                     merge_right.unwrap_or(false),
