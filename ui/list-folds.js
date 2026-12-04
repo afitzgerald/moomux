@@ -7,6 +7,11 @@ export function listFolds(call, draw, notice, refresh) {
   let config = {};
   let folders = new Map();
   let pending = false;
+  // A project fold shows at once. Its write and the Config read behind it
+  // take a second over a relayed tailnet, so they go out in click order
+  // behind the redraw, and Config takes over once the last one settles.
+  const projectFolds = new Map();
+  let projectWrites = Promise.resolve();
 
   function watch(snapshot) {
     folders = new Map();
@@ -30,7 +35,7 @@ export function listFolds(call, draw, notice, refresh) {
   function collapsed(kind, name, parent) {
     if (kind === "subheader") return subheaders.has(key(parent, name));
     if (kind === "folder") return folders.get(name) ?? !!config.folders?.[name]?.collapsed;
-    return !!config.projects?.[name]?.collapsed;
+    return projectFolds.get(name) ?? !!config.projects?.[name]?.collapsed;
   }
 
   function prepare(groups, folderFirst, enabled) {
@@ -56,12 +61,24 @@ export function listFolds(call, draw, notice, refresh) {
       draw();
       return;
     }
+    if (kind === "project") {
+      projectFolds.set(name, on);
+      draw();
+      const write = projectWrites = projectWrites
+        .then(() => call("SetProjectCollapsed", { project: name, on }))
+        .catch(error => notice(String(error)));
+      await write;
+      if (write !== projectWrites) return;
+      await refresh();
+      // A refused write leaves Config as it was, which reopens or refolds it.
+      if (write === projectWrites) { projectFolds.clear(); draw(); }
+      return;
+    }
     if (pending) return;
     pending = true;
     draw();
     try {
-      if (kind === "project") await call("SetProjectCollapsed", { project: name, on });
-      else await call("SetFolderCollapsed", { name, on });
+      await call("SetFolderCollapsed", { name, on });
       // Config owns project flags. A Watch tick racing the write may have
       // started a pre-write read; follow it with a fresh one.
       await refresh();
