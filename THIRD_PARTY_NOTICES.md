@@ -17,4 +17,5 @@ their About sheets carry the Ghostty, DisplayLink, LGPL and OFL texts.
 | [markdown-it](https://github.com/markdown-it/markdown-it) | Rendered markdown | MIT | the package's `LICENSE` |
 | [Mermaid](https://github.com/mermaid-js/mermaid) (`@mermaid-js/tiny`) | Diagrams in rendered markdown | MIT | the package's `LICENSE` and notices |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | Pairing QR codes | MIT | the package's source header |
+| [zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded) and [ZXing](https://github.com/zxing/zxing) core | Reading pairing QR codes on Android | Apache-2.0 | the libraries' `LICENSE` |
 | Rust crates in the Mac and iPhone builds (Tauri and its dependencies) | App shell and daemon client | MIT, Apache-2.0 and others, per crate | [ui/apple-native-notices.txt](ui/apple-native-notices.txt) |

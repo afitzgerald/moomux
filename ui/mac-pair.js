@@ -4,7 +4,7 @@ import { parsePairingLink } from "./pairing.js";
 export function installMacPairing({ local, host, call, choose, macDesktop }) {
   const $ = id => document.getElementById(id);
   const sheet = $("settings-sheet");
-  const button = $("pair-iphone");
+  const button = $("pair-phone");
   const result = $("mac-pair-result");
   const status = $("pair-progress");
   const qr = $("mac-pair-qr");
@@ -21,7 +21,7 @@ export function installMacPairing({ local, host, call, choose, macDesktop }) {
   $("pair-help").hidden = !macDesktop;
   $("pair-help").textContent = local
     ? "Pairing can turn on this core’s Tailscale listener for devices signed in with your account."
-    : "To pair an iPhone, select the local Unix socket on the Mac running the core.";
+    : "To pair a phone, select the local Unix socket on the Mac running the core.";
   const endpoint = host && URL.parse(`moomux://${host}`);
   $("core-host-name").textContent = local ? macDesktop ? "this Mac" : "this computer" : endpoint?.hostname || host;
   $("core-port-number").textContent = endpoint?.port || "45876";
@@ -49,7 +49,7 @@ export function installMacPairing({ local, host, call, choose, macDesktop }) {
       code.make();
       qr.src = code.createDataURL(4);
       $("mac-pair-link").textContent = pairing.link;
-      $("mac-pair-owner").textContent = `Scan with Moomux on your iPhone. Sign in to Tailscale as ${pairing.owner}.` +
+      $("mac-pair-owner").textContent = `Scan with Moomux on your phone. Sign in to Tailscale as ${pairing.owner}.` +
         (pairing.turned_on === true ? " The core’s tailnet listener is now on." : "");
       status.hidden = true;
       result.hidden = false;

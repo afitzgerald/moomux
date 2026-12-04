@@ -35,7 +35,7 @@ test("Mac Core: local Pair result, refusal, stale reply and switching TCP/local"
     await page.locator("#mac-workspace-options").click();
     await button("Settings…").click();
   };
-  const pair = button("Pair iPhone…");
+  const pair = button("Pair phone…");
   const qr = page.getByRole("img", { name: "Pairing QR code" });
   const endpoint = page.locator("#core-endpoint");
   const link = "moomux://connect?host=fixture.ts.net&port=45877&name=Lab+Mac";
@@ -74,7 +74,7 @@ test("Mac Core: local Pair result, refusal, stale reply and switching TCP/local"
   await settings();
   await button("General").click();
   await page.evaluate(reply => resolvePair(reply), reply);
-  await page.waitForFunction(() => !document.getElementById("pair-iphone").disabled);
+  await page.waitForFunction(() => !document.getElementById("pair-phone").disabled);
   assert.ok(await qr.isHidden());
   await button("Change core…").click();
   await page.locator("#host").fill("fixture.ts.net:46800");

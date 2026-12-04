@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Scanning a pairing QR code is the only alternative to typing a tailnet address. -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- AndroidTV support -->
+    <!-- AndroidTV support. The scanner library must not make a camera required. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false"
+        tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"
+        tools:replace="android:required" />
 
     <application
         android:icon="@mipmap/ic_launcher"
@@ -22,6 +29,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+            <!-- Pairing links. singleTask above means a tap reaches the running
+                 app through onNewIntent instead of starting a second one. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="moomux" android:host="connect" />
             </intent-filter>
         </activity>
 
