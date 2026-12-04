@@ -99,11 +99,6 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
     def js(script):
         return command("POST", prefix + "/execute/sync", {"script": script, "args": []})
 
-    def manual_on_legacy():
-        wait("legacy core requires explicit Attach", lambda: js(
-            "return !document.querySelector('#placeholder').hidden && document.querySelector('#pane-error').textContent.includes('Choose Attach terminal')"))
-        js("document.querySelector('#attach').click()")
-
     retention = "--retention" in sys.argv
     expected = 2 if retention else 1 if real else 4
     wait("initial watch snapshot", lambda: js(f"return document.querySelectorAll('.row').length === {expected}"))
@@ -119,7 +114,6 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         def clients():
             return tmux(server, "list-clients", "-F", "#{client_pid}", capture_output=True, text=True).stdout.splitlines()
         js("document.querySelector('.row').click()")
-        manual_on_legacy()
         wait("streamed pane rendered", lambda: js("return document.querySelector('#terminal').textContent.includes('Disposable echo pane')"))
         original = clients()
         assert len(original) == 1 and reconnect.methods.count("Attach") == 1
@@ -137,11 +131,11 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         parked = time.monotonic() - start
         assert parked < 2 and len(reconnect.captures) == 1
         wait("legacy retry fails closed", lambda: js("""return document.querySelector('#terminal').hidden &&
-            document.querySelector('#pane-error').textContent.includes('Choose Attach terminal')"""))
+            document.querySelector('#pane-error').textContent.includes('Session is no longer live')"""))
         methods = reconnect.methods
         assert methods.count("Watch") == 1, methods
         assert [m for m in methods if m in ("Capture", "Attach", "AttachExisting", "KillTmux", "EnsureTmux", "CreateSession")] == [
-            "AttachExisting", "Capture", "Attach", "KillTmux", "AttachExisting"], methods
+            "AttachExisting", "Capture", "Attach", "KillTmux", "AttachExisting", "Capture"], methods
         assert not clients() and "trial" not in sessions()
         assert js("return [...document.querySelectorAll('.row')].some(row => row.textContent === 'Terminal trial')")
         launches = agent_log.read_text() if agent_log.exists() else ""
@@ -248,8 +242,6 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         print(f"PASS A→B→A: A client {original} throughout; B client {both['second']} retained; original xterm shows A's pre-switch history")
         return
     js("document.querySelector('.row').click()")
-    if real and "--stream" in sys.argv:
-        manual_on_legacy()
     try:
         wait("binary terminal greeting", lambda: js("return document.querySelector('#terminal').textContent.includes('Disposable echo pane')"))
     except RuntimeError:

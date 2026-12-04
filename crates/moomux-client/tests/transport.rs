@@ -255,3 +255,58 @@ async fn reattach_retries_transport_failures_and_stops_on_core_refusal() {
     };
     tokio::join!(daemon, client);
 }
+
+#[tokio::test]
+async fn attach_existing_falls_back_to_live_checked_attach_on_older_cores() {
+    use std::time::Duration;
+    let (listener, endpoint) = server().await;
+    // Each request is one connection: read its line, answer, return the line.
+    let answer = |reply: &'static str| {
+        let listener = &listener;
+        async move {
+            let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+            let mut line = String::new();
+            peer.read_line(&mut line).await.unwrap();
+            peer.write_all(reply.as_bytes()).await.unwrap();
+            peer.shutdown().await.unwrap();
+            serde_json::from_str::<serde_json::Value>(&line).unwrap()
+        }
+    };
+    let unknown = "{\"err\":\"unknown method \\\"AttachExisting\\\"\"}\n";
+    let none = |_| Duration::ZERO;
+
+    // (a) Live session: AttachExisting, Capture, then Attach.
+    let daemon = async {
+        assert_eq!(answer(unknown).await["method"], "AttachExisting");
+        let capture = answer("{\"result\":{\"screens\":{\"a\":\"\"}}}\n").await;
+        assert_eq!(capture, serde_json::json!({"method":"Capture","args":{"ids":["a"]}}));
+        let attach = answer("{\"result\":{\"ok\":true,\"attach\":\"t\"}}\nFRAME").await;
+        assert_eq!(attach["method"], "Attach");
+        assert_eq!(attach["args"]["id"], "a");
+    };
+    // Bounded so a missing fallback fails instead of hanging on the next accept.
+    let (_, attached) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(daemon, endpoint.attach_existing("a", 80, 24))
+    })
+    .await
+    .expect("fallback never sent Capture and Attach");
+    let mut attached = attached.unwrap();
+    assert_eq!(attached.resize_token.as_deref(), Some("t"));
+    let mut frame = String::new();
+    attached.stream.read_to_string(&mut frame).await.unwrap();
+    assert_eq!(frame, "FRAME");
+
+    // (b) Parked session: Capture omits it, so no Attach and no retry.
+    let daemon = async {
+        assert_eq!(answer(unknown).await["method"], "AttachExisting");
+        assert_eq!(answer("{\"result\":{\"screens\":{}}}\n").await["method"], "Capture");
+    };
+    let (_, gone) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(daemon, endpoint.reattach("a", 80, 24, none))
+    })
+    .await
+    .expect("fallback never sent Capture");
+    assert_eq!(gone.err().unwrap().to_string(), "Session is no longer live");
+    let more = tokio::time::timeout(Duration::from_millis(200), listener.accept()).await;
+    assert!(more.is_err(), "sent another request after the live check failed");
+}

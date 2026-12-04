@@ -27,9 +27,9 @@ print(json.dumps(dict(sessions=d.SESSIONS, views=d.VIEWS, git=git)))
   return fixture;
 }
 
-export async function installDemoBrowser(page, { desktop = false, legacyAttach = false, projectEmoji = {}, agents } = {}) {
+export async function installDemoBrowser(page, { desktop = false, projectEmoji = {}, agents } = {}) {
   const fixture = demoBrowserFixture({ desktop });
-  await page.addInitScript(({ fixture, desktop, legacyAttach, projectEmoji, agents }) => {
+  await page.addInitScript(({ fixture, desktop, projectEmoji, agents }) => {
     window.moomuxDesktop = desktop;
     localStorage.setItem("host", "127.0.0.1:52661");
     window.calls = [];
@@ -66,9 +66,6 @@ export async function installDemoBrowser(page, { desktop = false, legacyAttach =
         return;
       }
       if (method === "attach") {
-        if (legacyAttach && !args.request.explicit) {
-          throw Error("This core does not support live-only attach. Choose Attach terminal to connect manually.");
-        }
         args.bytes.onmessage(new TextEncoder().encode(
           "\x1b[32mMoomux terminal trial\x1b[0m\r\nDisposable echo pane. Type to check input and rendering.\r\n\r\n> "));
         return new Promise(() => {});
@@ -106,6 +103,6 @@ export async function installDemoBrowser(page, { desktop = false, legacyAttach =
       ] };
       throw Error(`Unsupported demo action: ${action.method}`);
     } } };
-  }, { fixture, desktop, legacyAttach, projectEmoji, agents });
+  }, { fixture, desktop, projectEmoji, agents });
   return fixture;
 }
