@@ -184,6 +184,20 @@ pub enum Action {
         path: String,
         commit: String,
     },
+    /// The chat's menu reader: the panes' screens, read without attaching.
+    Capture {
+        ids: Vec<String>,
+    },
+    /// The chat's composer: a message typed into Claude's input box.
+    SendPrompt {
+        id: String,
+        prompt: String,
+    },
+    /// The chat's menu buttons; the core allows only the keys a menu takes.
+    SendKeys {
+        id: String,
+        keys: Vec<String>,
+    },
 }
 
 impl Endpoint {
@@ -264,5 +278,24 @@ mod pairing_tests {
             remote.action(Action::Pair).await.unwrap_err().kind(),
             io::ErrorKind::PermissionDenied
         );
+    }
+}
+
+#[cfg(test)]
+mod chat_tests {
+    use super::*;
+
+    /// The chat's composer, menu buttons and menu reader, as the webview
+    /// sends them and as they cross the wire.
+    #[test]
+    fn chat_actions_keep_their_wire_shape() {
+        for wire in [
+            json!({"method":"SendPrompt","args":{"id":"p:a","prompt":"fix it"}}),
+            json!({"method":"SendKeys","args":{"id":"p:a","keys":["2","Tab"]}}),
+            json!({"method":"Capture","args":{"ids":["p:a"]}}),
+        ] {
+            let action: Action = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(json!(action), wire);
+        }
     }
 }

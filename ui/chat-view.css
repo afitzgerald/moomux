@@ -65,3 +65,17 @@
 #chat .chat-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #chat .chat-bar-fill { height: 10px; border-radius: 2px; background: #4e79a7; justify-self: start }
 #chat .chat-ask-a { margin: 0 0 8px; font-weight: 600 }
+#chat .chat-foot { position: sticky; bottom: -24px; max-width: 760px; margin: 12px auto -24px; padding: 8px 0 24px; background: Canvas }
+#chat .chat-compose { display: flex; gap: 6px; align-items: flex-end }
+#chat :is(.chat-compose, .chat-menu-options) button { font: inherit; line-height: 1.4; padding: 8px 12px; border-radius: 18px; border: 0;
+  background: color-mix(in srgb, CanvasText 7%, Canvas); color: CanvasText; cursor: pointer }
+#chat .chat-compose .chat-send { background: AccentColor; color: AccentColorText }
+#chat :is(.chat-compose, .chat-menu-options) button:disabled { opacity: .5; cursor: default }
+#chat .chat-compose textarea { flex: 1; resize: none; font: inherit; line-height: 1.4; padding: 8px 12px; border-radius: 18px;
+  border: 1px solid var(--edge); background: Canvas; color: CanvasText; max-height: 160px }
+#chat .chat-compose-error { margin: 0 0 6px; color: #c0392b; font-size: 12px }
+#chat .chat-compose-error:empty { display: none }
+#chat .chat-menu { margin-bottom: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, AccentColor 8%, Canvas) }
+#chat .chat-menu pre { margin: 0 0 8px; white-space: pre-wrap; font: 12px ui-monospace, monospace }
+#chat .chat-menu-options { display: grid; gap: 6px }
+#chat .chat-menu-options button { text-align: left; border-radius: 8px; background: Canvas; border: 1px solid var(--edge) }

@@ -30,7 +30,11 @@ async function openApp(t, { device = mac, oldCore = false, state = "working", ch
         window.chat = args;
         return new Promise(() => {});
       }
-      if (method === "session_action") return args.action.method === "Config" ? { cfg: { projects: { Test: {} } } } : {};
+      if (method === "session_action") {
+        (window.actions ||= []).push(args.action);
+        if (window.reply && args.action.method !== "Config") return window.reply(args.action);
+        return args.action.method === "Config" ? { cfg: { projects: { Test: {} } } } : {};
+      }
     } } };
   }, [device === mac, oldCore, state, chatOn]);
   await gotoStoredApp(page);
@@ -449,4 +453,103 @@ test("a mermaid block in a message draws as a diagram", async t => {
   await openChat(page);
   await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "```mermaid\ngraph LR; A --> B\n```" })] });
   await page.locator('#chat .chat-msg :is(iframe[sandbox], img[alt="Mermaid diagram"])').first().waitFor({ state: "attached", timeout: 5000 });
+});
+
+const sent = (page, method) => page.evaluate(method => (window.actions || []).filter(a => a.method === method), method);
+const screenAsk = "❯ Use AskUserQuestion\n─────────────────\n ☐ Color\n\nPick a color\n\n❯ 1. Red\n     Red\n  2. Green\n     Green\n  3. Type something.\n─────────────────\n  4. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel\n────── claude-code-transcript-viewer ─\n";
+const screenPlan = "   1. Create hello.txt\n   2. Verify it\n  ╌╌╌╌╌╌╌╌╌╌╌╌\n\n  ─────────────────\n   Would you like to proceed?\n\n   ❯ 1. Yes, and use auto mode\n     2. Yes, manually approve edits\n\n   ctrl+g to edit in Zed\n────── claude-code-transcript-viewer ─\n";
+const screenTabs = "─────────────────\n←  ☐ Toppings  ☐ Size  ✔ Submit  →\n\nPick toppings\n\n❯ 1. [✔] Cheese\n         Cheese\n  2. [ ] Ham\n     Next\n─────────────────\n  3. Chat about this\n\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel\n────── claude-code-transcript-viewer ─\n";
+
+test("the composer sends a message, and Shift+Enter starts a new line", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("fix the test");
+  await box.press("Shift+Enter");
+  await box.pressSequentially("now");
+  await box.press("Enter");
+  await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendPrompt"));
+  assert.deepEqual(await sent(page, "SendPrompt"), [{ method: "SendPrompt", args: { id: "7", prompt: "fix the test\nnow" } }]);
+  await page.waitForFunction(() => document.querySelector("#chat textarea").value === "");
+});
+
+test("a refused message stays in the composer with the reason", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(() => { window.reply = a => { if (a.method === "SendPrompt") throw "Claude is showing a menu; answer it first"; return {}; }; });
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("hi");
+  await press(page, button(page, "Send"));
+  await page.getByText("Claude is showing a menu; answer it first").waitFor();
+  assert.equal(await box.inputValue(), "hi");
+});
+
+test("a menu shows as buttons while the session needs input, and a button presses its key", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenAsk);
+  await page.evaluate(() => window.publish("needs-input"));
+  const menu = page.locator("#chat .chat-menu");
+  await menu.waitFor();
+  assert.match(await menu.locator("pre").textContent(), /☐ Color\s+Pick a color/);
+  assert.deepEqual(await menu.getByRole("button").allTextContents(),
+    ["1. Red", "2. Green", "3. Type something.", "4. Chat about this", "Cancel"]);
+  await press(page, button(page, "2. Green"));
+  await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendKeys"));
+  assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["2"] } }]);
+  await page.evaluate(() => window.publish("working"));
+  await menu.waitFor({ state: "hidden" });
+});
+
+test("a plan's own numbered steps are not menu options; Next moves between questions", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenPlan);
+  await page.evaluate(() => window.publish("needs-input"));
+  const menu = page.locator("#chat .chat-menu");
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. Yes, and use auto mode", "2. Yes, manually approve edits"]);
+  assert.equal(await menu.locator("pre").textContent(), "Would you like to proceed?");
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenTabs);
+  await press(page, button(page, "1. Yes, and use auto mode"));
+  await button(page, "Next").waitFor();
+  assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. [✔] Cheese", "2. [ ] Ham", "3. Chat about this", "Next", "Cancel"]);
+  await press(page, button(page, "Next"));
+  await page.waitForFunction(() => (window.actions || []).filter(a => a.method === "SendKeys").length === 2);
+  assert.deepEqual((await sent(page, "SendKeys")).map(a => a.args.keys), [["1"], ["Tab"]]);
+});
+
+const screenPerm = "─────────────────\n Bash command\n Create an empty test file\n\n╌╌╌╌╌╌╌╌╌╌╌╌\n touch /tmp/x\n╌╌╌╌╌╌╌╌╌╌╌╌\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n────── claude-code-transcript-viewer ─\n";
+
+test("a permission prompt shows its command without the dashed frame", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenPerm);
+  await page.evaluate(() => window.publish("needs-input"));
+  const menu = page.locator("#chat .chat-menu");
+  await menu.waitFor();
+  assert.equal(await menu.locator("pre").textContent(), "Bash command\nCreate an empty test file\n\ntouch /tmp/x\n\nDo you want to proceed?");
+  assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. Yes", "2. No", "Cancel"]);
+});
+
+test("an option that asks for typed text presses its key and opens the terminal to type in", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenAsk);
+  await page.evaluate(() => window.publish("needs-input"));
+  await press(page, button(page, "3. Type something."));
+  await page.locator("#terminal:not([hidden])").waitFor();
+  assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["3"] } }]);
+});
+
+test("an attached file's path goes into the message", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(() => { window.reply = a => a.method === "SaveFile" ? { path: "/tmp/moomux-uploads/notes.txt" } : {}; });
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("read ");
+  await page.locator("#chat input[type=file]").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await page.waitForFunction(() => document.querySelector("#chat textarea").value.includes("/tmp/moomux-uploads/notes.txt"));
+  assert.equal(await box.inputValue(), "read /tmp/moomux-uploads/notes.txt ");
+  assert.equal((await sent(page, "SaveFile"))[0].args.name, "notes.txt");
 });

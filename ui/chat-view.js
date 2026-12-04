@@ -1,12 +1,14 @@
 import { renderSafeMarkdown, mountMarkdownDiagrams } from "./iphone-markdown.js";
 import { chartFor } from "./chat-chart.js";
+import { readMenu } from "./chat-menu.js";
+import { uploadDroppedFile } from "./mac-terminal-drop.js";
 import "./chat-view.css";
 
 const OLD_CORE = 'unknown method "Conversation"';
 
 // Renders the core's chat items. Everything but assistant text is set as
 // text: tool output and notes are untrusted.
-export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, openUrl }) {
+export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, openUrl, action }) {
   let live = true;
   let retry;
   const status = document.createElement("p");
@@ -19,7 +21,10 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const running = document.createElement("p");
   running.className = "chat-running";
   running.hidden = true;
-  el.replaceChildren(status, list, running);
+  // The composer, and above it the menu Claude waits on, if any.
+  const foot = document.createElement("div");
+  foot.className = "chat-foot";
+  el.replaceChildren(status, list, running, foot);
   const calls = new Map();
   const inputs = new Map();
   const shells = new Map();
@@ -357,6 +362,102 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     if (frame.reset || atBottom) el.scrollTop = el.scrollHeight;
   }
 
+  const menu = node("div", "chat-menu");
+  menu.hidden = true;
+  const error = node("p", "chat-compose-error");
+  error.setAttribute("role", "alert");
+  const form = node("form", "chat-compose");
+  const box = node("textarea");
+  box.rows = 1;
+  box.placeholder = "Message Claude";
+  box.setAttribute("aria-label", "Message");
+  const file = node("input");
+  file.type = "file";
+  file.multiple = true;
+  file.hidden = true;
+  const attach = node("button", "chat-attach", "Attach");
+  attach.type = "button";
+  attach.onclick = () => file.click();
+  const send = node("button", "chat-send", "Send");
+  send.type = "submit";
+  form.append(attach, box, send, file);
+  foot.append(menu, error, form);
+  const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
+  box.oninput = grow;
+  // Enter sends, Shift+Enter is a new line. A phone has no Shift: there
+  // Enter is a new line and Send sends.
+  box.onkeydown = event => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    form.requestSubmit();
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const prompt = box.value;
+    if (!prompt.trim() || send.disabled) return;
+    send.disabled = true;
+    error.textContent = "";
+    try {
+      await action("SendPrompt", { id, prompt });
+      if (live && box.value === prompt) { box.value = ""; grow(); }
+    } catch (e) {
+      if (live) error.textContent = String(e);
+    } finally {
+      send.disabled = false;
+    }
+  };
+  // A file goes up through SaveFile and its path into the message, as a
+  // file dropped on the terminal does.
+  file.onchange = async () => {
+    for (const f of Array.from(file.files)) {
+      await uploadDroppedFile(f, () => live, payload => action("SaveFile", payload), text => {
+        const at = box.selectionEnd ?? box.value.length;
+        box.value = box.value.slice(0, at) + text + box.value.slice(at);
+        grow();
+      }).catch(e => { if (live) error.textContent = String(e); });
+    }
+    file.value = "";
+  };
+
+  // While the session needs input, read the pane and show its menu: one
+  // button per option, each pressing that option's key.
+  let needsInput = false, polling, shown = "";
+  async function readPane() {
+    clearTimeout(polling);
+    if (!live || !needsInput) { menu.hidden = true; shown = ""; return; }
+    const reply = await action("Capture", { ids: [id] }).catch(() => null);
+    if (!live || !needsInput) return;
+    showMenu(readMenu(reply?.screens?.[id]));
+    // ponytail: polls every 1.5 s while a menu waits; a key pressed in the terminal shows within that.
+    polling = setTimeout(readPane, 1500);
+  }
+  function showMenu(found) {
+    const key = JSON.stringify(found);
+    if (key === shown) return;
+    shown = key;
+    menu.hidden = !found?.options.length;
+    if (menu.hidden) return;
+    // An option that asks for typed text gets it in the terminal: the chat
+    // types only into the input box, not into a menu's own field.
+    const typed = label => /^\d\. (\[.\] )?(Type something|Tell Claude what to change)/.test(label);
+    const buttons = [...found.options.map(o => [o.label, o.key]),
+      ...(found.next ? [["Next", "Tab"]] : []), ...(found.cancel ? [["Cancel", "Escape"]] : [])];
+    const row = node("div", "chat-menu-options");
+    for (const [label, k] of buttons) {
+      const b = node("button", "", label);
+      b.type = "button";
+      b.onclick = async () => {
+        for (const other of row.children) other.disabled = true;
+        const ok = await action("SendKeys", { id, keys: [k] }).then(() => true, e => { if (live) error.textContent = String(e); });
+        if (ok && live && typed(label)) return onTerminal();
+        shown = "";
+        setTimeout(readPane, 300);
+      };
+      row.append(b);
+    }
+    menu.replaceChildren(...(found.text ? [node("pre", "", found.text)] : []), row);
+  }
+
   function connect() {
     const frames = new Channel();
     frames.onmessage = frame => { if (live) apply(frame); };
@@ -373,9 +474,16 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
 
   return {
     id,
+    // The session's state from each snapshot: "needs-input" shows its menu.
+    state(value) {
+      if ((value === "needs-input") === needsInput) return;
+      needsInput = !needsInput;
+      readPane();
+    },
     dispose() {
       live = false;
       clearTimeout(retry);
+      clearTimeout(polling);
       invoke("conversation_stop").catch(() => {});
     },
   };

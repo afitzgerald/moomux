@@ -1114,6 +1114,7 @@ async function watch() {
       closeChat();
       if (phoneClient) details(); else updateInspector();
     }
+    chat?.state(next.views[chat.id]?.state);
     showSessionCount();
     focusCreatedSession();
     draw();
@@ -1219,7 +1220,8 @@ function openChat() {
   $("chat").hidden = false;
   const root = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
   const openUrl = url => macDesktop ? invoke("open_mac_terminal_url", { url }) : phoneTag?.open(url);
-  chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, openUrl, onTerminal: () => showChat(false) });
+  chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, openUrl, action: sessionAction, onTerminal: () => showChat(false) });
+  chat.state(snapshot.views?.[selected]?.state);
   updateInspector();
 }
 function rememberChat(on) {
