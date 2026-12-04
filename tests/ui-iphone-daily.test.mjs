@@ -156,3 +156,31 @@ test("iPhone: inspect a waiting session, answer in its terminal, then confirm pa
   assert.ok([...keys, task.at(-2)].every(c => c.instance === attach.request.instance));
   assert.deepEqual(task.at(-1).args, { id });
 });
+
+test("iPhone list keeps the visible rows in place when a Watch update removes rows above them", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, userAgent: "iPhone",
+  });
+  await installDemoBrowser(page);
+  await page.goto(appUrl);
+  // WebKit has no scroll anchoring; turn Chromium's off to match it.
+  await page.addStyleTag({ content: "#sessions { overflow-anchor: none }" });
+  const list = page.locator("#sessions");
+  await list.getByRole("button").first().waitFor();
+  const refresh = edit => page.evaluate(async edit => {
+    window.refreshDemo = new Function("sessions", edit);
+    await window.__TAURI__.core.invoke("refresh_watch");
+    delete window.refreshDemo;
+  }, edit);
+  await refresh(`sessions.unshift(...Array.from({ length: 36 }, (_, i) =>
+    ({ id: "fixture-" + i, name: "Fixture row " + (i + 1), project: "Moomux" })));`);
+  // A row mid-list, so the scroller is not clamped at its end.
+  const row = list.getByRole("button", { name: /^Fixture row 20:/ });
+  await row.evaluate(element => element.scrollIntoView({ block: "center" }));
+  const top = () => row.evaluate(element => Math.round(element.getBoundingClientRect().top));
+  const before = await top();
+  await refresh("sessions.splice(0, 3);");
+  assert.ok(Math.abs(await top() - before) <= 1);
+});
