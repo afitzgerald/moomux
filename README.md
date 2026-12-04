@@ -8,8 +8,8 @@ One Tauri 2 codebase builds the app for every platform.
 
 | Platform | Status | Terminal renderer |
 |---|---|---|
-| Mac (macOS 27.0 or later, Apple silicon) | Supported, signed and notarized | Ghostty (xterm.js optional) |
-| iPhone (iOS 27.0 or later) | Supported, TestFlight | Ghostty (xterm.js optional) |
+| Mac (macOS 27.0 or later, Apple silicon) | Supported, signed and notarized | xterm.js (Ghostty optional) |
+| iPhone (iOS 27.0 or later) | Supported, TestFlight | xterm.js (Ghostty optional) |
 | Android (arm64) | Supported, APK build | xterm.js |
 | Windows (x64) | Preview build, TCP only, needs WebView2 | xterm.js |
 | Linux (GTK 3, WebKitGTK 4.1) | Preview build | xterm.js |
@@ -60,8 +60,9 @@ use the stream locally too.
 
 On a phone, tap a row to open a live terminal. Tap **Details** to inspect a
 session without attaching. A parked row opens in Details with **Resume** and
-**Start fresh with...**. Choose **Settings > Terminal** to switch between
-Ghostty and xterm.js for the next terminal you open.
+**Start fresh with...**. Terminals use xterm.js by default. To use Ghostty on
+Mac or iPhone, choose **Settings > Terminal** on Mac or turn on **Settings >
+Use Ghostty** on iPhone. The change applies to the next terminal you open.
 
 ## Build from source
 
