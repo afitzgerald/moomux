@@ -5,7 +5,7 @@ const OLD_CORE = 'unknown method "Conversation"';
 
 // Renders the core's chat items. Everything but assistant text is set as
 // text: tool output and notes are untrusted.
-export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
+export function mountChat(el, { invoke, Channel, host, id, root, onTerminal }) {
   let live = true;
   let retry;
   const status = document.createElement("p");
@@ -24,6 +24,15 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
     if (className) n.className = className;
     if (text != null) n.textContent = text;
     return n;
+  };
+  // Paths in the session's folder show from it; others stay whole.
+  const short = path => root && path?.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+  // mcp__claude_ai_Claude_Docs__update -> "Claude Docs: update"
+  const toolName = tool => {
+    const m = /^mcp__(.+?)__(.+)$/.exec(tool || "");
+    if (!m) return tool;
+    const words = text => text.replace(/_/g, " ");
+    return `${words(m[1].replace(/^claude_ai_|^plugin_[^_]+_/, ""))}: ${words(m[2])}`;
   };
   function terminalButton() {
     const b = node("button", "chat-open-terminal", "Open in terminal");
@@ -72,7 +81,7 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
     if (!Array.isArray(item.patch) || !item.patch.length) return null;
     const box = node("div", "chat-patch");
     for (const file of item.patch) {
-      box.append(node("p", "chat-diff-file", file.file || ""));
+      box.append(node("p", "chat-diff-file", short(file.file) || ""));
       const pre = node("pre", "chat-diff");
       for (const hunk of file.hunks || []) {
         let old = hunk.old_start, now = hunk.new_start;
@@ -100,7 +109,7 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
         break;
       case "tool_call": {
         const diff = editDiff(item);
-        row = card("chat-tool", [node("strong", "", item.tool), " ", node("span", "", item.summary || "")], diff ? null : item.text);
+        row = card("chat-tool", [node("strong", "", toolName(item.tool)), " ", node("span", "", short(item.summary) || "")], diff ? null : item.text);
         // Edits open, as the terminal shows them.
         if (diff) { row.append(diff); row.open = true; }
         if (item.tool_id) { row.dataset.toolId = item.tool_id; calls.set(item.tool_id, row); }

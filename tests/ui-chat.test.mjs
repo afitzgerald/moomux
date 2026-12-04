@@ -18,7 +18,7 @@ async function openApp(t, { device = mac, oldCore = false, state = "working", ch
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
       window.calls.push(method);
       if (method === "watch") {
-        window.publish = (state, sessions = [{ id: "7", project: "Test", name: "Lens" }]) =>
+        window.publish = (state, sessions = [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w" }]) =>
           args.snapshots.onmessage({ sessions, views: state ? { 7: { state } } : {} });
         window.publish(state);
         return new Promise(() => {});
@@ -248,4 +248,20 @@ test("tool calls between messages fold into one closed count", async t => {
     patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
   assert.equal(await page.locator('#chat .chat-list > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the fold");
   assert.equal(await groups.last().locator(":scope > summary").textContent(), "1 tool call · Grep");
+});
+
+test("paths show from the session's folder, and MCP tools by name", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Read", summary: "/w/src/a.ts", tool_id: "p1" }),
+    item("a:1", "tool_call", { tool: "Bash", summary: "git diff", tool_id: "p2" }),
+    { ...item("r:1", "tool_result", { tool_id: "p2", text: "ok", patch: [
+      { file: "/w/src/b.ts", hunks: [] }, { file: "/elsewhere/c.ts", hunks: [] }] }), role: "user" },
+    item("a:2", "tool_call", { tool: "mcp__claude_ai_Claude_Docs__update", tool_id: "p3" }),
+    item("a:3", "tool_call", { tool: "mcp__plugin_linear_linear__save_issue", tool_id: "p4" }),
+  ] });
+  assert.equal(await page.locator('[data-tool-id="p1"] > summary').textContent(), "Read src/a.ts");
+  assert.deepEqual(await page.locator(".chat-diff-file").allTextContents(), ["src/b.ts", "/elsewhere/c.ts"]);
+  assert.equal(await page.locator("#chat .chat-steps > summary").last().textContent(), "2 tool calls · Claude Docs: update, linear: save issue");
 });

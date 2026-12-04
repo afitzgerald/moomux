@@ -1217,7 +1217,8 @@ function openChat() {
   $("placeholder").hidden = true;
   $("terminal").hidden = true;
   $("chat").hidden = false;
-  chat = mountChat($("chat"), { invoke, Channel, host, id: selected, onTerminal: () => showChat(false) });
+  const root = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
+  chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, onTerminal: () => showChat(false) });
   updateInspector();
 }
 function rememberChat(on) {
