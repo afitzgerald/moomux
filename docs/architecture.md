@@ -3,7 +3,7 @@
 ```
 ui/ (vanilla JS, esbuild)  <->  Tauri 2 bridge (src-tauri)  <->  crates/moomux-client  <->  moomux serve
                                      |
-                                     +-- native ObjC adapters (Apple)
+                                     +-- native adapters (Objective-C and Swift on Apple, Kotlin on Android)
                                      +-- native/ghostty (Swift renderer, Mac and iPhone)
 ```
 
@@ -15,8 +15,10 @@ ui/ (vanilla JS, esbuild)  <->  Tauri 2 bridge (src-tauri)  <->  crates/moomux-c
 - **`ui/`.** Vanilla JavaScript, bundled by esbuild into `dist/`. There is no
   UI framework. `tools/build-about.mjs` and `tools/build-mermaid.mjs` add the
   About page and diagram support to the bundle.
-- **Native adapters.** Objective-C code on Apple platforms covers menus,
-  notifications, the status item, QR scanning and the Ghostty surface.
+- **Native adapters.** On Apple platforms, Objective-C and Swift cover menus,
+  notifications, the status item, QR scanning, background refresh and the
+  Ghostty surface. On Android, `MainActivity.kt` covers the system bars and
+  appearance.
 - **Tests.** `tests/ui-*.test.mjs` run the built UI in headless Chrome against a
   mock Tauri bridge. `tests/demo_core.py` is a fixture core.
 
@@ -33,8 +35,14 @@ and iPhone, Ghostty is an opt-in alternative: it uses `libghostty-spm` through
 the Swift package in `native/ghostty`, and also shows Kitty graphics. libghostty-spm ships no
 themes, so the Mac bundles 69 in `native/ghostty/themes` (refresh with
 `tools/ghostty-themes.sh`) and points `theme = <name>` at them; the iPhone gets resolved colours
-from the computer instead. Both read
-the same Rust `Attach` stream. In measured runs, Ghostty answered keys faster
+from the computer instead. Both renderers read the same Rust `Attach` stream.
+
+Every renderer takes its colours from the Ghostty config file on the connected
+computer (`GhosttyConfig`), so Ghostty need not be installed or selected.
+`ui/phone-terminal-theme.js` turns it into xterm.js options: the theme (with the
+same 69 themes in `ui/ghostty-palettes.json`, and `light:A,dark:B` pairs that follow
+**Appearance**), colours and palette, cursor, `minimum-contrast`, `bold-is-bright`
+and `background-opacity`. In measured runs, Ghostty answered keys faster
 and used less CPU at idle. Switch renderers in **Settings > Terminal** (Mac) or
 **Settings > Use Ghostty** (iPhone). The change applies to the next attach and
 leaves an open pane alone. Other platforms have only xterm.js: libghostty-vt
@@ -60,8 +68,8 @@ the same sheet. It takes the title from the select's label and leaves out an emp
 
 ## Settings import
 
-On first launch, the Mac app imports the Swift app's computers, snippets and
-display preferences once. It skips drafts and diff-tool commands.
+On first launch, the Mac and iPhone apps import the Swift app's computers,
+snippets and display preferences once. It skips drafts and diff-tool commands.
 
 ## Keyboard (Mac)
 

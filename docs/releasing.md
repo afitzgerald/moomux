@@ -35,16 +35,18 @@ release. `tools/release.sh both` uploads TestFlight on its own, as the next vers
 `build-<N>` tag. To add TestFlight to a version already released, set that version and its
 build number: `MAC_VERSION=0.7.1 XC_BUILD=770000 tools/release.sh both`.
 
-Every release of a version carries the same notes: GitHub's generated notes since the previous
-version's `mac-v` tag. What's New shows them, then one section for each older version.
+The `mac-v` release and the TestFlight `build-<N>` release carry GitHub's generated notes since
+the previous version's `mac-v` tag. What's New shows them, then one section for each older
+version. The `desktop-v` and `android-v` releases use GitHub's default generated notes. They
+follow the `mac-v` release on the same commit, so they list no changes.
 
 ## Version numbers
 
 The version in `src-tauri/tauri.conf.json` is a floor. Each release ships the highest
 `mac-vX.Y.Z` tag on `origin` with its patch component incremented, or the configured version
-when that is higher. With no tags yet, the first `./desktop publish` ships exactly the
-configured version, 0.7.0, the takeover release from the Swift app (whose last release was
-v0.0.210). After `mac-v0.7.0` the next ships 0.7.1. Bump the configured version, for example
+when that is higher. The first release, 0.7.0, shipped the configured version because no
+`mac-v` tag existed. It took over from the Swift app, whose last release was v0.0.210. The
+next release ships 0.7.1. Bump the configured version, for example
 to 0.8.0, for a minor or major step. `MAC_VERSION=X.Y.Z` picks a version instead. Every
 package, the cask, and the GitHub releases use that version. The release stamps it into
 `tauri.conf.json` (and the iPhone `Info.plist`) for the build and puts the files back on exit.
@@ -106,7 +108,7 @@ RELEASE=0 tools/release.sh ios      # one platform, no release
 tools/release.sh zip                # the direct-download Mac app
 ```
 
-`RELEASE=0` also works before the GitHub repository exists. With no `origin` remote it skips
+`RELEASE=0` also works in a checkout with no `origin` remote. It then skips
 the dependency age check, the tag lookup and the notes, and takes the version from
 `tauri.conf.json`.
 
@@ -196,15 +198,62 @@ Windows connects to a core over TCP only. It has no Unix socket.
 ### Windows test signing
 
 Local releases look for the test identity and Tauri signing config in
-`~/.local/share/moomux/windows-test-signing/`. Keep `key.pem`, `cert.pem`,
-`sign`, and `tauri.json` together outside the checkout. The signing config
-must point to the local signing helper, as `bundle > windows > signCommand`. Windows builds
-fail if signing is unavailable.
+`~/.local/share/moomux/windows-test-signing/`. Keep `key.pem`, `cert.pem`, `sign` and
+`tauri.json` together outside the checkout. `MOOMUX_WINDOWS_SIGN_CONFIG` names another
+`tauri.json`. Windows builds fail if signing is unavailable.
 
-On GitHub, set the `WINDOWS_TEST_SIGNING` Actions secret to a JSON object
-with `pfx` (the base64-encoded, password-protected PKCS#12 containing the
-same certificate and private key) and `password`. The Windows runners use
-it to sign and verify both the installer and the installed executable.
+Create the folder and a self-signed code-signing certificate once:
+
+```sh
+dir=~/.local/share/moomux/windows-test-signing
+mkdir -p "$dir" && chmod 700 "$dir" && cd "$dir"
+openssl req -x509 -newkey rsa:3072 -nodes -days 730 -subj "/CN=Moomux" \
+  -addext "extendedKeyUsage=codeSigning" -addext "keyUsage=critical,digitalSignature" \
+  -keyout key.pem -out cert.pem
+chmod 600 key.pem cert.pem
+```
+
+`sign` signs one file. It signs into a temporary file, verifies the signature against
+`cert.pem`, then moves the result over the input. Save it in the same folder and run
+`chmod 700 sign`:
+
+```bash
+#!/bin/bash
+set -euo pipefail
+sign_dir=$(dirname "$0")
+binary=$1
+scratch=$(mktemp -d "$(dirname "$binary")/.authenticode.XXXXXX")
+trap 'rm -f "$scratch/signed.exe"; rmdir "$scratch"' EXIT
+/opt/homebrew/bin/osslsigncode sign -certs "$sign_dir/cert.pem" -key "$sign_dir/key.pem" \
+    -h sha256 -n "Moomux" -in "$binary" -out "$scratch/signed.exe"
+/opt/homebrew/bin/osslsigncode verify -CAfile "$sign_dir/cert.pem" -in "$scratch/signed.exe"
+mv -f "$scratch/signed.exe" "$binary"
+```
+
+`tauri.json` points Tauri at the helper as `bundle > windows > signCommand`. Tauri replaces
+`%1` with the file to sign. The path must be absolute:
+
+```sh
+printf '{"bundle": {"windows": {"signCommand": {"cmd": "%s/sign", "args": ["%%1"]}}}}\n' \
+  "$PWD" > tauri.json
+```
+
+On GitHub, set the `WINDOWS_TEST_SIGNING` Actions secret to a JSON object with `pfx` (the
+base64-encoded, password-protected PKCS#12 containing the same certificate and private key)
+and `password`. The Windows runners use it to sign and verify both the installer and the
+installed executable. Build it from the same files:
+
+```sh
+password=$(openssl rand -base64 24)
+openssl pkcs12 -export -name Moomux -inkey key.pem -in cert.pem \
+  -out moomux.pfx -passout "pass:$password"
+jq -n --arg pfx "$(base64 -i moomux.pfx)" --arg password "$password" \
+  '{pfx: $pfx, password: $password}' | gh secret set WINDOWS_TEST_SIGNING --repo afitzgerald/moomux-tauri
+rm moomux.pfx
+```
+
+The certificate expires after 730 days. Repeat these steps before then, update the secret, and
+install the new `Moomux-Windows.cer` on each test machine.
 
 The Windows release assets include `Moomux-Windows.cer`. On each Windows test
 machine, open the certificate and select **Install Certificate**, then
@@ -266,8 +315,11 @@ or an emulator.
 
 Wireless `adb` can fail with "No route to host" when it runs from a process that macOS has not
 given Local Network access, such as a shell inside tmux. A terminal app with that access works.
-Otherwise serve the built APK from `.build/apk` with `python3 -m http.server`, bound to an
-address the phone can reach (a Tailscale address works), and open the link on the phone.
+Otherwise copy the APK from
+`src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk` into
+`.build/apk`, which `./desktop clean` keeps. Serve that folder with `python3 -m http.server`,
+bound to an address the phone can reach (a Tailscale address works), and open the link on the
+phone.
 
 `./desktop` builds the Mac packages first. Without Windows signing set up (see above), it stops at
 the Windows step with "Windows signing setup is missing". The Mac ZIP and DMG already written
@@ -279,7 +331,8 @@ App Store distribution requires the sandbox, so the TestFlight Mac build gets it
 container. It starts with no saved computers and no preferences, and never shares them with
 the Homebrew build beside it. That is the sandbox working, not a bug, but it looks like one
 the first time. Its entitlements are network client access and read access to a folder the
-user picks.
+user picks (`src-tauri/macos-appstore.entitlements`). TestFlight build 772436 predates the
+folder entitlement, so its project folder picker does not open.
 
 What works the same: connecting to a core over TCP, on another computer or on this Mac,
 pairing, Ghostty and xterm.js terminals through the core's streamed attach, notifications,
@@ -346,35 +399,27 @@ Each pull request's title is its line in the notes, and its label picks the head
 final at merge. [CONTRIBUTING.md](../CONTRIBUTING.md) has the rules. The app shows the
 headings and bullets, without GitHub's trailing `by @author in <url>` credit.
 
-## One-time takeover from the Swift app
+## Takeover from the Swift app
 
-Existing Swift users update through two paths. Both read `afitzgerald/moomux-mac`.
+Version 0.7.0 took over from the Swift app. Existing Swift users update through two paths.
+Both read `afitzgerald/moomux-mac`.
 
-- The Swift app's update check reads `moomux-mac` releases/latest. It shows a
-  badge when the tag is newer than the running version.
+- The Swift app's update check reads `moomux-mac` releases/latest. It shows a badge when the
+  tag is newer than the running version.
 - The Homebrew cask `moomux-mac` (tap `afitzgerald/moomux-mac`, repo
-  `afitzgerald/homebrew-moomux-mac`) installs `Moomux.app` from a `moomux-mac`
-  release DMG named `Moomux-<tag>.dmg`. The new app has the same bundle ID
-  (`app.moomux.Moomux`), so it replaces the old one in place.
+  `afitzgerald/homebrew-moomux-mac`) installs `Moomux.app` from the `moomux-mac` release DMG.
+  The new app has the same bundle ID (`app.moomux.Moomux`), so it replaces the old one in place.
 
-Steps for the first release:
+The cutover is complete:
 
-1. Run `./desktop publish` on `afitzgerald/moomux-tauri`. It publishes `mac-vX.Y.Z` with
-   `Moomux-X.Y.Z-arm64.zip` and `Moomux-X.Y.Z-arm64.dmg`, and writes `Casks/moomux.rb`.
-2. Publish the same DMG as a final release `vX.Y.Z` on `afitzgerald/moomux-mac`, so the Swift
-   app's update check sees a newer version. Name the asset the way the old cask expects
-   (`Moomux-<tag>.dmg`; check with `gh release view --repo afitzgerald/moomux-mac`). The
-   release notes should say that development moved to `moomux-tauri` and give the new tap
-   commands above.
-3. Update the cask in `afitzgerald/homebrew-moomux-mac` to that release so `brew upgrade`
-   installs the new app. Keep the cask name `moomux-mac`, `app "Moomux.app"` and
-   `uninstall quit: "app.moomux.Moomux"`. Set `depends_on macos:` to the new minimum and
-   `homepage` to `moomux-tauri`. The app and the DMG are notarized, so drop the `postflight`
-   steps that cleared quarantine. Add a `caveats` line that tells users to switch to
+1. `./desktop publish` published `mac-v0.7.0` here, with `Moomux-0.7.0-arm64.zip` and
+   `Moomux-0.7.0-arm64.dmg`, and wrote `Casks/moomux.rb`.
+2. The same DMG is the final release `v0.7.0` on `afitzgerald/moomux-mac`, named
+   `Moomux-v0.7.0.dmg`. Its notes point to `moomux-tauri` and the new tap commands.
+3. The `moomux-mac` cask installs that release. Its caveats tell users to switch to
    `afitzgerald/moomux/moomux`.
-4. After this, publish only on `moomux-tauri`. Its cask updates with each release, and the
-   `moomux-mac` cask stays at that final version.
-5. Archive `afitzgerald/moomux-mac` with a README note that points here.
+4. `afitzgerald/moomux-mac` is archived. Publish only on `moomux-tauri`. The `moomux-mac`
+   cask stays at 0.7.0.
 
 On first launch the new app imports the Swift app's settings once. See the README.
 

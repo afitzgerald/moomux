@@ -11,8 +11,8 @@ One Tauri 2 codebase builds the app for every platform.
 | Mac (macOS 27.0 or later, Apple silicon) | Supported, signed and notarized | xterm.js (Ghostty optional) |
 | iPhone (iOS 27.0 or later) | Supported, TestFlight | xterm.js (Ghostty optional) |
 | Android (arm64) | Supported, APK build | xterm.js |
-| Windows (x64) | Preview build, TCP only, needs WebView2 | xterm.js |
-| Linux (GTK 3, WebKitGTK 4.1) | Preview build | xterm.js |
+| Windows (x64 and arm64) | Preview build, TCP only, needs WebView2 | xterm.js |
+| Ubuntu (amd64 and arm64; GTK 3, WebKitGTK 4.1) | Preview build | xterm.js |
 
 Moomux replaces the earlier Swift app, `moomux-mac`.
 
@@ -28,7 +28,8 @@ brew install --cask afitzgerald/moomux/moomux
 Or download `Moomux-<version>-arm64.dmg` from the newest `mac-v` release on the
 [releases page](https://github.com/afitzgerald/moomux-tauri/releases),
 open it, and drag Moomux to Applications. The `moomux-mac` cask from the
-Swift app also installs this app.
+Swift app installs 0.7.0 of this app, then gets no further updates. Switch to
+the tap above.
 
 **iPhone.** Join the TestFlight beta. Ask the maintainer for the invite link.
 
@@ -49,8 +50,9 @@ import drafts or diff-tool commands.
 - **Another computer.** Choose **Computer...** and save a hostname or IP
   address. The default TCP port is 45876. Use `host:port` or `[IPv6]:port` for
   another port.
-- **Pairing.** Run `moomux pair` on the core machine. On the phone, choose
-  **Computer... > Scan QR code**, or open a `moomux://connect` link. Check the
+- **Pairing.** Run `moomux pair` on the core machine. On the phone, tap the
+  computer name at the top, then **Add computer > Scan QR code**, or open a
+  `moomux://connect` link. Check the
   name and address in the prompt, then choose **Connect**. Links accept tailnet
   IPs, `*.ts.net` names and loopback. Enter other addresses by hand.
 
@@ -62,7 +64,9 @@ On a phone, tap a row to open a live terminal. Tap **Details** to inspect a
 session without attaching. A parked row opens in Details with **Resume** and
 **Start fresh with...**. Terminals use xterm.js by default. To use Ghostty on
 Mac or iPhone, choose **Settings > Terminal** on Mac or turn on **Settings >
-Use Ghostty** on iPhone. The change applies to the next terminal you open.
+Terminal Renderer > Use Ghostty** on iPhone. Every renderer takes its colors
+from the Ghostty config file on the connected computer, so you do not need
+Ghostty installed. The change applies to the next terminal you open.
 
 ## Build from source
 
