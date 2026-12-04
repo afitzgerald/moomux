@@ -724,6 +724,7 @@ function details() {
   $("selected-quip").firstElementChild.textContent = saying || "";
   $("selected-quip").title = saying || "";
   $("heading").textContent = session?.name || (desktop ? "No session selected" : "Select a session");
+  if (!session) $("pane-error").textContent = "";
   const line = (label, text, parent = $("description")) => {
     if (!phoneClient) return parent.append(document.createElement("br"), `${label}: ${text}`);
     const row = document.createElement("span");

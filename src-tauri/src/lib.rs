@@ -442,7 +442,7 @@ async fn attach(
                 tokio::select! {
                     n = pty.read(&mut buffer) => {
                         let n = n.map_err(|e| e.to_string())?;
-                        if n == 0 { return Err("Local tmux client exited".into()); }
+                        if n == 0 { return Err("Terminal disconnected.".into()); }
                         output(&buffer[..n]).await?;
                     }
                     input = rx.recv() => match input {

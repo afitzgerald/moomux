@@ -49,3 +49,35 @@ test("Mac: reconnect keeps the selected remote session and discards stale keyboa
   assert.deepEqual(await page.evaluate(() => window.attaches.map(a => a.id)), ["Selected"]);
   assert.deepEqual(await page.evaluate(() => window.input), [[instance, "a"], [instance, "d"]]);
 });
+
+test("Mac: a terminal error clears when its session disappears", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ colorScheme: "dark", userAgent: "Macintosh", viewport: { width: 1050, height: 720 } });
+  await page.addInitScript(() => {
+    window.moomuxDesktop = true;
+    window.moomuxLocalSocket = true;
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(command, args) {
+      if (command === "watch") {
+        args.snapshots.onmessage({
+          sessions: [{ id: "active", name: "Active session", project: "Test" }],
+          views: { active: { state: "working" } },
+        });
+        window.removeSession = () => args.snapshots.onmessage({ sessions: [], views: {} });
+        return new Promise(() => {});
+      }
+      if (command === "attach") {
+        return new Promise((_, reject) => { window.endTerminal = () => reject("Terminal disconnected."); });
+      }
+    } } };
+  });
+  await page.goto(appUrl);
+  await page.getByRole("button", { name: "Active session: working" }).click();
+  await page.waitForFunction(() => Boolean(window.endTerminal));
+  await page.evaluate(() => window.endTerminal());
+  const error = page.locator("#pane-error");
+  await error.getByText("Terminal disconnected.").waitFor();
+  await page.evaluate(() => window.removeSession());
+  await page.getByRole("heading", { name: "No session selected", exact: true }).waitFor();
+  assert.equal(await error.textContent(), "");
+});
