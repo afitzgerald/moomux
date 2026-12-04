@@ -39,6 +39,31 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
     return d;
   }
 
+  // An Edit, MultiEdit or Write input as a diff. Lines both sides share at
+  // the start and end are context; the rest show removed, then added.
+  // ponytail: a trim, not a line diff, and no line numbers; the core's
+  // toolUseResult.structuredPatch would give both.
+  function editDiff(item) {
+    let input;
+    try { input = JSON.parse(item.text); } catch { return null; }
+    const edits = item.tool === "Write" ? [{ old_string: "", new_string: input?.content }]
+      : item.tool === "MultiEdit" ? input?.edits : item.tool === "Edit" ? [input] : null;
+    if (!Array.isArray(edits) || !edits.every(e => typeof e?.old_string === "string" && typeof e?.new_string === "string")) return null;
+    const pre = node("pre", "chat-diff");
+    const lines = (className, mark, list) => { for (const l of list) pre.append(node("span", className, `${mark} ${l}`)); };
+    for (const { old_string, new_string } of edits) {
+      const a = old_string ? old_string.split("\n") : [], b = new_string ? new_string.split("\n") : [];
+      let head = 0, tail = 0;
+      while (head < a.length && head < b.length && a[head] === b[head]) head++;
+      while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+      lines("chat-same", " ", a.slice(0, head));
+      lines("chat-del", "-", a.slice(head, a.length - tail));
+      lines("chat-add", "+", b.slice(head, b.length - tail));
+      lines("chat-same", " ", a.slice(a.length - tail));
+    }
+    return pre;
+  }
+
   function render(item) {
     let row;
     switch (item.kind) {
@@ -49,10 +74,14 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
       case "thinking":
         row = card("chat-thinking", ["Thinking"], item.text);
         break;
-      case "tool_call":
-        row = card("chat-tool", [node("strong", "", item.tool), " ", node("span", "", item.summary || "")], item.text);
+      case "tool_call": {
+        const diff = editDiff(item);
+        row = card("chat-tool", [node("strong", "", item.tool), " ", node("span", "", item.summary || "")], diff ? null : item.text);
+        // Edits open, as the terminal shows them.
+        if (diff) { row.append(diff); row.open = true; }
         if (item.tool_id) { row.dataset.toolId = item.tool_id; calls.set(item.tool_id, row); }
         break;
+      }
       case "tool_result": {
         const out = node("pre", item.error ? "chat-result error" : "chat-result", item.text || "(no output)");
         const call = calls.get(item.tool_id);

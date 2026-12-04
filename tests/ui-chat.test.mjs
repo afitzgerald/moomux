@@ -176,3 +176,25 @@ test("a parked session opens its details, not chat", async t => {
   await page.locator("#placeholder:not([hidden])").waitFor();
   assert.equal((await calls(page)).includes("conversation"), false);
 });
+
+test("edits show as an open diff, with unchanged lines as context", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const edit = { file_path: "a.ts", old_string: "keep\nold <img src=x onerror=window.pwned=1>\nend", new_string: "keep\nnew\nend" };
+  await push(page, { reset: true, more: false, items: [
+    item("e:0", "tool_call", { tool: "Edit", summary: "a.ts", tool_id: "e1", text: JSON.stringify(edit) }),
+    item("w:0", "tool_call", { tool: "Write", summary: "b.ts", tool_id: "w1", text: JSON.stringify({ file_path: "b.ts", content: "one\ntwo" }) }),
+    item("m:0", "tool_call", { tool: "MultiEdit", summary: "c.ts", tool_id: "m1",
+      text: JSON.stringify({ file_path: "c.ts", edits: [{ old_string: "x", new_string: "y" }, { old_string: "p", new_string: "q" }] }) }),
+    item("c:0", "tool_call", { tool: "Edit", summary: "d.ts", tool_id: "c1", text: '{"file_path":"d.ts","old_str', cut: true }),
+  ] });
+  const lines = id => page.locator(`[data-tool-id="${id}"] .chat-diff > *`).evaluateAll(spans => spans.map(s => `${s.className}|${s.textContent}`));
+  const editCard = page.locator('[data-tool-id="e1"]');
+  assert.equal(await editCard.evaluate(d => d.open), true, "an edit opens like the terminal shows it");
+  assert.deepEqual(await lines("e1"), ["chat-same|  keep", "chat-del|- old <img src=x onerror=window.pwned=1>", "chat-add|+ new", "chat-same|  end"]);
+  assert.equal(await page.locator("#chat img").count(), 0);
+  assert.deepEqual(await lines("w1"), ["chat-add|+ one", "chat-add|+ two"]);
+  assert.deepEqual(await lines("m1"), ["chat-del|- x", "chat-add|+ y", "chat-del|- p", "chat-add|+ q"]);
+  assert.match(await page.locator('[data-tool-id="c1"] pre').first().textContent(), /old_str/, "a cut input shows as text");
+  assert.equal(await page.evaluate(() => window.pwned), undefined);
+});

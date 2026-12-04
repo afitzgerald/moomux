@@ -13,6 +13,9 @@
 #chat .chat-card > summary { cursor: pointer; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #chat .chat-tool > summary strong { color: CanvasText }
 #chat .chat-result.error { color: #c0392b }
+#chat .chat-diff > span { display: block }
+#chat .chat-del { background: color-mix(in srgb, #e5534b 22%, Canvas) }
+#chat .chat-add { background: color-mix(in srgb, #3fb950 22%, Canvas) }
 #chat .chat-cut { color: var(--muted); font-size: 12px; margin: 4px 0 0 }
 #chat .chat-open-terminal { font-size: 12px }
 .mac-settings .mac-toolbar-terminal-actions #view-toggle {
