@@ -16,6 +16,8 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
   list.setAttribute("role", "log");
   el.replaceChildren(status, list);
   const calls = new Map();
+  // The run of tool calls and thinking since the last message, folded.
+  let run = null;
 
   const node = (tag, className, text) => {
     const n = document.createElement(tag);
@@ -111,7 +113,7 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
         if (call) {
           call.append(out);
           // The file's own patch, with line numbers, replaces a diff drawn from the input.
-          if (patch) { for (const d of call.querySelectorAll(".chat-diff")) d.remove(); call.append(patch); call.open = true; }
+          if (patch) { for (const d of call.querySelectorAll(".chat-diff")) d.remove(); call.append(patch); call.open = true; unfold(call); }
           if (item.cut || item.images) call.append(shortened("Shortened. Open in terminal for all of it."));
           return;
         }
@@ -128,7 +130,39 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
         row.append(terminalButton());
     }
     if (item.cut || item.images) row.append(shortened("Shortened. Open in terminal for all of it."));
-    list.append(row);
+    // Calls that changed files stay out, with their diff, as the terminal shows them.
+    const fold = item.kind === "thinking" || item.kind === "tool_result" || item.kind === "tool_call" && !row.querySelector(".chat-diff");
+    if (!fold) { run = null; list.append(row); return; }
+    if (!run) { run = node("details", "chat-steps"); run.append(node("summary")); list.append(run); }
+    run.append(row);
+    count(run);
+  }
+
+  function count(group) {
+    const tools = [...group.querySelectorAll(":scope > .chat-tool > summary > strong")].map(s => s.textContent);
+    if (!tools.length && !group.querySelector(":scope > .chat-card")) { if (run === group) run = null; group.remove(); return; }
+    const tally = new Map();
+    for (const tool of tools) tally.set(tool, (tally.get(tool) || 0) + 1);
+    const names = [...tally].sort((a, b) => b[1] - a[1]).map(([tool, n]) => n > 1 ? `${tool} ${n}` : tool).join(", ");
+    group.firstChild.textContent = tools.length ? `${tools.length} tool call${tools.length === 1 ? "" : "s"} · ${names}` : "Thinking";
+  }
+
+  // A folded call that turned out to change files moves out of its run;
+  // the calls after it fold again below it.
+  function unfold(call) {
+    const group = call.parentElement;
+    if (!group.classList.contains("chat-steps")) return;
+    const later = [];
+    for (let next = call.nextElementSibling; next; next = next.nextElementSibling) later.push(next);
+    group.after(call);
+    if (later.length) {
+      const rest = node("details", "chat-steps");
+      rest.append(node("summary"), ...later);
+      call.after(rest);
+      if (run === group) run = rest;
+      count(rest);
+    } else if (run === group) run = null;
+    count(group);
   }
 
   function apply(frame) {
@@ -137,6 +171,7 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
     if (frame.reset) {
       list.replaceChildren();
       calls.clear();
+      run = null;
       if (frame.more) list.append(shortened("Earlier messages are in the terminal."));
     }
     for (const item of frame.items || []) render(item);

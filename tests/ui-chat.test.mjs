@@ -72,7 +72,7 @@ test("chat renders each kind of message, with tool output as text", async t => {
   const chat = page.locator("#chat");
   await chat.locator("strong", { hasText: "bold" }).waitFor();
   assert.equal(await chat.getByText("fix it").count(), 1);
-  const thinking = chat.locator("details", { hasText: "Thinking" });
+  const thinking = chat.locator(".chat-thinking");
   assert.equal(await thinking.evaluate(d => d.open), false);
   const call = chat.locator('[data-tool-id="t1"]');
   assert.match(await call.locator("summary").textContent(), /Bash.*git status/);
@@ -220,4 +220,32 @@ test("a result's patch shows as a numbered diff in its open call", async t => {
   const edited = page.locator('[data-tool-id="e2"]');
   assert.equal(await edited.locator(".chat-diff").count(), 1, "the patch replaces the diff drawn from the input");
   assert.deepEqual(await edited.locator(".chat-diff > *").evaluateAll(s => s.map(x => x.textContent)), ["9 -b", "9 +B"]);
+});
+
+test("tool calls between messages fold into one closed count", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await push(page, { reset: true, more: false, items: [
+    { ...item("u:0", "text", { text: "go" }), role: "user" },
+    item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "f1" }),
+    { ...item("r:0", "tool_result", { tool_id: "f1", text: "a.ts" }), role: "user" },
+    item("a:1", "thinking", { text: "hmm" }),
+    item("a:2", "tool_call", { tool: "Bash", summary: "pwd", tool_id: "f2" }),
+    item("a:3", "tool_call", { tool: "Read", summary: "a.ts", tool_id: "f3" }),
+    item("a:4", "text", { text: "done" }),
+    item("a:5", "thinking", { text: "next" }),
+    item("a:6", "tool_call", { tool: "Bash", summary: "git status", tool_id: "f4" }),
+  ] });
+  const groups = page.locator("#chat .chat-steps");
+  await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 2);
+  assert.deepEqual(await groups.evaluateAll(g => g.map(d => [d.open, d.querySelector("summary").textContent])),
+    [[false, "3 tool calls · Bash 2, Read"], [false, "1 tool call · Bash"]]);
+  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
+    ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-steps"]);
+  await push(page, { reset: false, more: false, items: [item("a:7", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
+  assert.equal(await groups.last().locator(":scope > summary").textContent(), "2 tool calls · Bash, Grep", "a later call joins the open run");
+  await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
+    patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
+  assert.equal(await page.locator('#chat .chat-list > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the fold");
+  assert.equal(await groups.last().locator(":scope > summary").textContent(), "1 tool call · Grep");
 });
