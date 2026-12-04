@@ -94,7 +94,7 @@ nav h2 { margin: 14px 7px 5px; font-size: 12px; color: var(--muted) }
 .row-pin { margin-inline-start: auto; flex: 0 0 14px; height: 14px; background: var(--muted); transform: rotate(35deg);
   clip-path: polygon(25% 4%, 75% 4%, 75% 17%, 67% 21%, 67% 45%, 84% 60%, 84% 69%, 55% 69%, 50% 100%, 45% 69%, 16% 69%, 16% 60%, 33% 45%, 33% 21%, 25% 17%) }
 .dot { flex: 0 0 8px; height: 8px; border-radius: 50%; background: GrayText }
-.working, .background { background: #3988c6 } .needs-input { background: #d38c20 } .done { background: #339765 }
+.dot:is(.working, .background) { background: #3988c6 } .dot.needs-input { background: #d38c20 } .dot.done { background: #339765 }
 #placeholder { margin: auto; padding: 24px; text-align: center }
 .ios #placeholder { min-height: 0; max-width: 100%; overflow: auto; overflow-wrap: anywhere }
 .permission-warning { color: light-dark(#895000, #ffbf62) }
