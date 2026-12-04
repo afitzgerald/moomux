@@ -275,8 +275,10 @@ for (const [platform, otherPane, autofocus, lateSnapshot] of [
     await page.getByRole("button", { name: "List options" }).click();
     await page.getByRole("button", { name: "Settings…", exact: true }).click();
   }
-  await page.evaluate(session => completeCreate({ session }), created);
-  await page.getByText("Created New work", { exact: true }).waitFor();
+  // A Mac create hint is a toast; it must not open the attached info panel.
+  const hint = platform === "Mac" ? "Created New work" : undefined;
+  await page.evaluate(([session, hint]) => completeCreate({ session, hint }), [created, hint]);
+  await page.getByText("Created New work", { exact: true }).first().waitFor();
   if (lateSnapshot) await publish([old, created]);
   if (completingInSettings) {
     assert.deepEqual(await page.evaluate(() => window.attachments || []), []);
@@ -285,6 +287,10 @@ for (const [platform, otherPane, autofocus, lateSnapshot] of [
   const expected = autofocus && (platform === "Mac" || !otherPane);
   const active = expected ? created : otherPane ? old : null;
   if (expected) await page.waitForFunction(() => window.attachments?.includes("new"));
+  if (platform === "Mac" && expected) {
+    assert.equal(await page.locator("#terminal-info").getAttribute("aria-expanded"), "false");
+    assert.ok(await page.locator("#placeholder").isHidden());
+  }
   assert.equal(await page.locator("#title").textContent(), active?.name || "Workspace");
   assert.deepEqual(await page.locator("#sessions .row[aria-current=true]").evaluateAll(rows =>
     rows.map(row => row.dataset.sessionId)), active ? [active.id] : []);

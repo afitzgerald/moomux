@@ -578,6 +578,8 @@ function canAttach(view) {
 }
 
 const createHints = new Map();
+// A parked restart's hint opens the info panel once. A create hint shows as a toast instead.
+const revealHints = new Set();
 function updateInspector(forceSummary = false) {
   notices.syncPane();
   phoneNotices?.visible();
@@ -1340,7 +1342,7 @@ function openPane(explicit = false, justLaunched = false) {
     }};
     panes.set(id, pane);
     pane.awaitingLive = justLaunched && snapshot.views[id]?.state === "parked";
-    if (desktop && createHints.get(id)) infoInstance = instance;
+    if (desktop && revealHints.delete(id)) infoInstance = instance;
     updateInspector();
     window.addEventListener("ghostty-input", input);
     place("open");
@@ -1517,7 +1519,7 @@ function openPane(explicit = false, justLaunched = false) {
   }, dispose() { if (terminalColors) terminalColors.detach(terminal); if (disposeSwipe) disposeSwipe(); if (disposeMacSwipe) disposeMacSwipe(); if (disposeSize) disposeSize(); if (disposeScroll) disposeScroll(); if (phoneSelection) phoneSelection.dispose(); keybar.dispose(); glyphEvents.abort(); observer.disconnect(); terminal.dispose(); surface.remove(); } };
   panes.set(id, pane);
   pane.awaitingLive = justLaunched && snapshot.views[id]?.state === "parked";
-  if (desktop && createHints.get(id)) infoInstance = instance;
+  if (desktop && revealHints.delete(id)) infoInstance = instance;
   updateInspector();
   begin(terminal.cols, terminal.rows);
   if (terminalColors) terminalColors.attach(terminal);
@@ -1541,7 +1543,7 @@ async function launchParked(agent) {
   try {
     const reply = await sessionAction(agent ? "StartFresh" : "EnsureTmux", agent ? {id, agent} : {id});
     if (!current()) return;
-    if (reply?.hint) createHints.set(id, reply.hint);
+    if (reply?.hint) { createHints.set(id, reply.hint); revealHints.add(id); }
     else createHints.delete(id);
     openPane(true, true);
   } catch (error) {
