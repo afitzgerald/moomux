@@ -14,6 +14,7 @@
 #chat .chat-tool > summary strong { color: CanvasText }
 #chat .chat-result.error { color: #c0392b }
 #chat .chat-diff > span { display: block }
+#chat .chat-diff-file { margin: 6px 0 0; font: 12px ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere }
 #chat .chat-del { background: color-mix(in srgb, #e5534b 22%, Canvas) }
 #chat .chat-add { background: color-mix(in srgb, #3fb950 22%, Canvas) }
 #chat .chat-cut { color: var(--muted); font-size: 12px; margin: 4px 0 0 }

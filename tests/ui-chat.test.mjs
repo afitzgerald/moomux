@@ -198,3 +198,26 @@ test("edits show as an open diff, with unchanged lines as context", async t => {
   assert.match(await page.locator('[data-tool-id="c1"] pre').first().textContent(), /old_str/, "a cut input shows as text");
   assert.equal(await page.evaluate(() => window.pwned), undefined);
 });
+
+test("a result's patch shows as a numbered diff in its open call", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const edit = { file_path: "/w/a.ts", old_string: "b", new_string: "B" };
+  await push(page, { reset: true, more: false, items: [
+    item("b:0", "tool_call", { tool: "Bash", summary: "sed -i ...", tool_id: "b1" }),
+    { ...item("b:1", "tool_result", { tool_id: "b1", text: "ok", more_files: 2,
+      patch: [{ file: "/w/x.ts", hunks: [{ old_start: 104, new_start: 104, lines: [" a", "-b", "+B", "+C", " d"] }] }] }), role: "user" },
+    item("e:0", "tool_call", { tool: "Edit", summary: "a.ts", tool_id: "e2", text: JSON.stringify(edit) }),
+    { ...item("e:1", "tool_result", { tool_id: "e2", text: "updated",
+      patch: [{ file: "/w/a.ts", hunks: [{ old_start: 9, new_start: 9, lines: ["-b", "+B"] }] }] }), role: "user" },
+  ] });
+  const card = page.locator('[data-tool-id="b1"]');
+  assert.equal(await card.evaluate(d => d.open), true);
+  assert.deepEqual(await card.locator(".chat-diff > *").evaluateAll(s => s.map(x => `${x.className}|${x.textContent}`)),
+    ["chat-same|104  a", "chat-del|105 -b", "chat-add|105 +B", "chat-add|106 +C", "chat-same|107  d"]);
+  assert.match(await card.locator(".chat-diff-file").first().textContent(), /x\.ts/);
+  assert.match(await card.textContent(), /2 more files/);
+  const edited = page.locator('[data-tool-id="e2"]');
+  assert.equal(await edited.locator(".chat-diff").count(), 1, "the patch replaces the diff drawn from the input");
+  assert.deepEqual(await edited.locator(".chat-diff > *").evaluateAll(s => s.map(x => x.textContent)), ["9 -b", "9 +B"]);
+});

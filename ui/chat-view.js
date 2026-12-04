@@ -64,6 +64,28 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
     return pre;
   }
 
+  // The files a call changed, as the terminal shows them: each line numbered
+  // in the file it is from (removed: old, otherwise new).
+  function patchDiff(item) {
+    if (!Array.isArray(item.patch) || !item.patch.length) return null;
+    const box = node("div", "chat-patch");
+    for (const file of item.patch) {
+      box.append(node("p", "chat-diff-file", file.file || ""));
+      const pre = node("pre", "chat-diff");
+      for (const hunk of file.hunks || []) {
+        let old = hunk.old_start, now = hunk.new_start;
+        for (const line of hunk.lines || []) {
+          const sign = line[0];
+          const number = sign === "-" ? old++ : sign === "+" ? now++ : (old++, now++);
+          pre.append(node("span", sign === "-" ? "chat-del" : sign === "+" ? "chat-add" : "chat-same", `${number} ${line}`));
+        }
+      }
+      box.append(pre);
+    }
+    if (item.more_files) box.append(node("p", "chat-cut", `${item.more_files} more files`));
+    return box;
+  }
+
   function render(item) {
     let row;
     switch (item.kind) {
@@ -85,9 +107,17 @@ export function mountChat(el, { invoke, Channel, host, id, onTerminal }) {
       case "tool_result": {
         const out = node("pre", item.error ? "chat-result error" : "chat-result", item.text || "(no output)");
         const call = calls.get(item.tool_id);
-        if (call) { call.append(out); if (item.cut || item.images) call.append(shortened("Shortened. Open in terminal for all of it.")); return; }
+        const patch = patchDiff(item);
+        if (call) {
+          call.append(out);
+          // The file's own patch, with line numbers, replaces a diff drawn from the input.
+          if (patch) { for (const d of call.querySelectorAll(".chat-diff")) d.remove(); call.append(patch); call.open = true; }
+          if (item.cut || item.images) call.append(shortened("Shortened. Open in terminal for all of it."));
+          return;
+        }
         row = card("chat-tool", ["Result"]);
         row.append(out);
+        if (patch) row.append(patch);
         break;
       }
       case "note":
