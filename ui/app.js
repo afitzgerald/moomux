@@ -569,7 +569,7 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
   if (phoneClient && !document.body.classList.contains("selected")) phoneListScroll = $("sessions").scrollTop;
   document.body.classList.add("selected");
   draw();
-  if (!detailsOnly && online && chatSessions.has(chatKey(id))) openChat();
+  if (!detailsOnly && canAttach(snapshot.views[id]) && chatSessions.has(chatKey(id))) openChat();
   else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !pane && canAttach(snapshot.views[id]) &&
       (phoneClient || matchMedia("(min-width:651px)").matches)) openPane(explicit);
 }
@@ -1110,6 +1110,10 @@ async function watch() {
       retained.awaitingLive = false;
       if (!next.views[id] || next.views[id].state === "parked") release(id, retained);
     }
+    if (chat && !canAttach(next.views[chat.id])) {
+      closeChat();
+      if (phoneClient) details(); else updateInspector();
+    }
     showSessionCount();
     focusCreatedSession();
     draw();
@@ -1203,6 +1207,7 @@ function closeChat() {
   chat = null;
   $("chat").hidden = true;
   $("chat").replaceChildren();
+  $("placeholder").hidden = !$("terminal").hidden;
 }
 // Chat replaces the terminal: no tmux client stays attached behind it.
 function openChat() {
@@ -1215,10 +1220,13 @@ function openChat() {
   chat = mountChat($("chat"), { invoke, Channel, host, id: selected, onTerminal: () => showChat(false) });
   updateInspector();
 }
-function showChat(on) {
+function rememberChat(on) {
   if (on) chatSessions.add(chatKey(selected));
   else chatSessions.delete(chatKey(selected));
   localStorage.setItem("chatSessions", JSON.stringify([...chatSessions]));
+}
+function showChat(on) {
+  rememberChat(on);
   if (on) openChat();
   else { closeChat(); openPane(true); }
 }
@@ -1240,6 +1248,7 @@ $("view-toggle").onclick = () => showChat(!chat);
 function openPane(explicit = false, justLaunched = false) {
   phoneNavigation++;
   if (switching) return;
+  if (chat) { rememberChat(false); closeChat(); }
   closePane();
   $("pane-error").textContent = "";
   // getRandomValues is available even on WKWebView versions that do not

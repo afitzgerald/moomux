@@ -5,19 +5,22 @@ import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 const mac = { userAgent: "Macintosh", viewport: { width: 1060, height: 800 } };
 const phone = { userAgent: "iPhone", viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true };
 
-async function openApp(t, { device = mac, oldCore = false } = {}) {
+async function openApp(t, { device = mac, oldCore = false, state = "working", chatOn = false } = {}) {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage(device);
-  await page.addInitScript(([desktop, oldCore]) => {
+  await page.addInitScript(([desktop, oldCore, state, chatOn]) => {
     window.moomuxDesktop = desktop;
+    if (chatOn) localStorage.setItem("chatSessions", JSON.stringify(["fixture.invalid|7"]));
     localStorage.setItem("host", "fixture.invalid");
     localStorage.setItem("WhatsNew.lastSeenVersion", "999.0.0");
     window.calls = [];
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
       window.calls.push(method);
       if (method === "watch") {
-        args.snapshots.onmessage({ sessions: [{ id: "7", project: "Test", name: "Lens" }], views: { 7: { state: "working" } } });
+        window.publish = (state, sessions = [{ id: "7", project: "Test", name: "Lens" }]) =>
+          args.snapshots.onmessage({ sessions, views: state ? { 7: { state } } : {} });
+        window.publish(state);
         return new Promise(() => {});
       }
       if (method === "take_pairing_links") return [];
@@ -29,7 +32,7 @@ async function openApp(t, { device = mac, oldCore = false } = {}) {
       }
       if (method === "session_action") return args.action.method === "Config" ? { cfg: { projects: { Test: {} } } } : {};
     } } };
-  }, [device === mac, oldCore]);
+  }, [device === mac, oldCore, state, chatOn]);
   await gotoStoredApp(page);
   return page;
 }
@@ -136,4 +139,40 @@ test("iPhone: the header switches a session to chat", async t => {
   await page.locator("#chat").getByText("hello from claude").waitFor();
   assert.equal(await page.locator("#terminal").isHidden(), true);
   assert.equal(await page.locator("#manage").evaluate(el => getComputedStyle(el).borderRadius), "0px", "Chat joins the pill");
+});
+
+test("attaching from chat closes the chat", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.getByRole("button", { name: "Lens: working" }).dblclick();
+  await page.locator("#terminal:not([hidden])").waitFor();
+  assert.equal(await page.locator("#chat").isHidden(), true);
+  assert.ok((await calls(page)).includes("conversation_stop"));
+  assert.equal(await button(page, "Chat").isVisible(), true);
+});
+
+test("iPhone: Details after a chat shows the session's details", async t => {
+  const page = await openApp(t, { device: phone });
+  await openChat(page);
+  await press(page, page.locator("#back"));
+  // The row's swipe reveals Details; clicking it directly runs the same handler.
+  await page.getByRole("button", { name: "Details for Lens" }).evaluate(b => b.click());
+  await page.locator("#placeholder:not([hidden])").waitFor({ timeout: 3000 });
+});
+
+for (const [what, state, sessions] of [["parked", "parked", undefined], ["deleted", null, []]]) {
+  test(`a chat closes when its session is ${what}`, async t => {
+    const page = await openApp(t);
+    await openChat(page);
+    await page.evaluate(([state, sessions]) => window.publish(state, sessions ?? undefined), [state, sessions ?? null]);
+    await page.locator("#chat").waitFor({ state: "hidden", timeout: 3000 });
+    assert.ok((await calls(page)).includes("conversation_stop"));
+  });
+}
+
+test("a parked session opens its details, not chat", async t => {
+  const page = await openApp(t, { state: "parked", chatOn: true });
+  await press(page, page.getByRole("button", { name: /^Lens/ }));
+  await page.locator("#placeholder:not([hidden])").waitFor();
+  assert.equal((await calls(page)).includes("conversation"), false);
 });
