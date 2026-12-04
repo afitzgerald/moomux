@@ -13,6 +13,27 @@ async fn server() -> (TcpListener, Endpoint) {
     (listener, endpoint)
 }
 
+// The core sends its first snapshot on its next tick, up to 2 s away, unless
+// asked: the list stayed empty that long on every launch and reconnect.
+#[tokio::test]
+async fn watch_asks_for_its_first_snapshot_at_once() {
+    let (listener, endpoint) = server().await;
+    let daemon = async {
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut line = String::new();
+        peer.read_line(&mut line).await.unwrap();
+        assert_eq!(line, "{\"method\":\"Watch\"}\n");
+        line.clear();
+        tokio::time::timeout(std::time::Duration::from_secs(1), peer.read_line(&mut line))
+            .await
+            .expect("no nudge after the Watch request")
+            .unwrap();
+        assert_eq!(line, "{\"nudge\":true}\n");
+    };
+    let client = async { endpoint.watch().await.unwrap() };
+    tokio::join!(daemon, client);
+}
+
 #[tokio::test]
 async fn watch_nudge_keeps_the_same_socket_and_buffered_frames() {
     let (listener, endpoint) = server().await;
@@ -21,6 +42,9 @@ async fn watch_nudge_keeps_the_same_socket_and_buffered_frames() {
         let mut line = String::new();
         peer.read_line(&mut line).await.unwrap();
         assert_eq!(line, "{\"method\":\"Watch\"}\n");
+        line.clear();
+        peer.read_line(&mut line).await.unwrap(); // watch()'s own first nudge
+        assert_eq!(line, "{\"nudge\":true}\n");
         peer.write_all(b"{\"sessions\":[],\"views\":{}}\n{\"sessions\":[],\"views\":{},\"err\":\"buffered\"}\n")
             .await.unwrap();
         line.clear();

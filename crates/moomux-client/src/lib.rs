@@ -283,6 +283,10 @@ impl Endpoint {
         timeout(Duration::from_secs(15), async {
             let mut socket = self.connect().await?;
             request(&mut socket, json!({"method":"Watch"})).await?;
+            // Without a nudge the first snapshot waits for the core's next
+            // tick, up to 2 s. Cores before v0.6.25 could lose a nudge that
+            // arrives with the request and drop the stream; later ones read it.
+            socket.write_all(b"{\"nudge\":true}\n").await?;
             Ok(Watch(BufReader::new(socket).lines()))
         })
         .await?
