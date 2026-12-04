@@ -23,7 +23,7 @@ import { installAndroidInput } from "./android-input.js";
 import { installAndroidAppearance } from "./android-appearance.js";
 import { applyAppearance } from "./appearance.js";
 import { installRowActions } from "./iphone-row-gestures.js";
-import { iphoneConnectionHint, parsePairingLink } from "./pairing.js";
+import { phoneConnectionHint, parsePairingLink } from "./pairing.js";
 import { sessionListState } from "./list-state.js";
 import { sessionGroups } from "./list-lenses.js";
 import { listFolds } from "./list-folds.js";
@@ -47,6 +47,8 @@ import { installPhoneWindowSwipe } from "./phone-window-swipe.js";
 import { installPhoneTerminalScroll } from "./phone-terminal-scroll.js";
 import { installPhoneDrawers } from "./phone-drawer.js";
 import { installAndroidSelectSheets } from "./android-select-sheet.js";
+import { installAndroidScanner } from "./android-scanner.js";
+import { installAndroidPairingLinks } from "./android-links.js";
 import { installPhoneSelection } from "./phone-selection.js";
 import { installMacXtermSwipe } from "./mac-xterm-swipe.js";
 import { installDesktopToolbar } from "./mac-toolbar.js";
@@ -489,6 +491,10 @@ if (phoneClient) installRowActions($("sessions"), {
   details: id => selectSession(id, { detailsOnly: true }), call: sessionAction, notice: showNotice,
   gitActions: phoneGitActions, runGit: runPhoneGit,
 });
+// Null on a WebView without the native bridge; the chooser then only takes typing.
+const androidScan = android ? installAndroidScanner() : null;
+const androidLinks = android ? installAndroidPairingLinks() : null;
+const canScanQR = iosClient || !!androidScan;
 if (android) installAndroidAppearance();
 applyAppearance();
 if (android) installAndroidSelectSheets();
@@ -1096,7 +1102,7 @@ async function watch() {
     online = false;
     updateUsage?.(null);
     watchDisconnects++;
-    const hint = phoneClient && iphoneConnectionHint(error, computerName(activeComputer), answered);
+    const hint = phoneClient && phoneConnectionHint(error, computerName(activeComputer), answered);
     $("status").textContent = hint || `${computerLabel(activeComputer)} disconnected · ${error}`;
     draw();
     watchRetry = setTimeout(() => { watchRetry = 0; watch(); }, 2000);
@@ -1939,7 +1945,7 @@ function openComputerChooser(page) {
   $("computers").hidden = page === "add";
   $("phone-computer-manage").hidden = !managing;
   $("add-computer-heading").hidden = page !== "combined";
-  $("qr-scan").hidden = managing || !iosClient;
+  $("qr-scan").hidden = managing || !canScanQR;
   $("connection").hidden = managing;
   $("cancel").textContent = page === "add" ? "Cancel" : "Close";
   $("scan-error").textContent = "";
@@ -1948,7 +1954,7 @@ function openComputerChooser(page) {
   drawComputers();
   chooser.scrollTop = 0;
   if (!chooser.open) chooser.showModal();
-  if (page === "add") $(iosClient ? "scan-qr" : "host").focus({ preventScroll: true });
+  if (page === "add") $(canScanQR ? "scan-qr" : "host").focus({ preventScroll: true });
 }
 function chooseComputer() {
   if (switching || document.querySelector("dialog[open]")) return;
@@ -2070,12 +2076,14 @@ async function offerPairing(raw) {
   }
 }
 
-function listenForPairing() {
-  // A handoff reloads the page. Keep the unoffered part of a native batch
-  // across that reload, and revalidate every link before presenting it.
-  const key = "pending-pairing-links";
+const pendingPairingKey = "pending-pairing-links";
+
+// A handoff reloads the page. Keep the unoffered part of a native batch
+// across that reload, and revalidate every link before presenting it.
+function pairingQueue() {
+  const key = pendingPairingKey;
   let work = Promise.resolve();
-  function schedule(readLinks) {
+  return function schedule(readLinks) {
     work = work.then(async () => {
       if (switching) return;
       const queue = JSON.parse(sessionStorage.getItem(key) || "[]");
@@ -2089,7 +2097,43 @@ function listenForPairing() {
       if (!queue.length) sessionStorage.removeItem(key);
     }).catch(console.error);
     return work;
+  };
+}
+
+// The camera and, since Android registers moomux:// too, tapped links. Both
+// feed the same queue and the same confirmation the iPhone uses.
+function listenForAndroidPairing(scanOnce, subscribeToLinks) {
+  const schedule = pairingQueue();
+  if (scanOnce) {
+    const scan = $("scan-qr");
+    $("qr-scan").hidden = false;
+    let busy = false;
+    scan.onclick = async () => {
+      if (busy || switching) return;
+      busy = scan.disabled = true;
+      $("scan-error").textContent = "";
+      await schedule(async () => {
+        try {
+          const raw = (await scanOnce())?.trim();
+          if (!raw) return []; // Cancelled.
+          // A camera also reads unrelated codes. Only our own links reach the
+          // confirmation path; never open a scanned URL.
+          if (/^moomux:\/\/connect(?:[/?#]|$)/i.test(raw)) return [raw];
+          $("scan-error").textContent = "That isn't a moomux pairing link.";
+        } catch (error) {
+          $("scan-error").textContent = String(error?.message || error);
+        }
+        return [];
+      });
+      busy = false;
+      scan.disabled = switching;
+    };
   }
+  subscribeToLinks?.(links => schedule(async () => links));
+}
+
+function listenForPairing() {
+  const schedule = pairingQueue();
   const drain = () => schedule(() => invoke("take_pairing_links"));
   window.addEventListener("moomux-pairing-ready", drain);
 
@@ -2123,7 +2167,7 @@ function listenForPairing() {
   scan.disabled = firstRun;
   schedule(async () => {
     const links = await invoke("take_pairing_links");
-    if (!firstRun || links.length || sessionStorage.getItem(key) || $("host").value) return links;
+    if (!firstRun || links.length || sessionStorage.getItem(pendingPairingKey) || $("host").value) return links;
     return readScan();
   }).finally(() => { if (firstRun) scan.disabled = switching; });
 }
@@ -2231,6 +2275,7 @@ async function start() {
   }
   if (iosClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();
   if (ios && !desktop) listenForPairing();
+  else if (androidScan || androidLinks) listenForAndroidPairing(androidScan, androidLinks);
 }
 
 function installPhoneNotices() {
