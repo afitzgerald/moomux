@@ -6,6 +6,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraManager
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
@@ -14,6 +16,7 @@ import androidx.core.view.WindowCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
@@ -38,7 +41,7 @@ class MainActivity : TauriActivity() {
     val answer = JSONObject()
     when {
       text != null -> answer.put("text", text)
-      // ZXing only toasts a refusal, so name it where the page can show it.
+      // Keep the denial beside the manual address form.
       ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) !=
         PackageManager.PERMISSION_GRANTED ->
         answer.put("error", "Camera access is off. Allow camera access in Settings, " +
@@ -97,9 +100,36 @@ class MainActivity : TauriActivity() {
         }
       }
     }
-    // Pairing QR codes, for when the computer's screen is in front of you.
+    // Without a camera (for example on Android TV) the page only offers manual entry.
+    if (hasPairingCamera()) {
+      installPairingScanner(webView, app)
+    }
+    // Links the app was launched with, and any that arrive while it runs. A
+    // reloaded document subscribes again and collects whatever is still queued.
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidLinks", app) { _, message, _, isMainFrame, reply ->
+      if (!isMainFrame || message.data != "subscribe") return@addWebMessageListener
+      linksReply = reply
+      flushPairingLinks()
+    }
+    // Terminal copies (OSC 52). WebView refuses navigator.clipboard without a user gesture.
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidClipboard", app) { _, message, _, isMainFrame, _ ->
+      val text = message.data
+      if (isMainFrame && !text.isNullOrEmpty()) {
+        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Terminal", text))
+      }
+    }
+  }
+
+  private fun hasPairingCamera(): Boolean = try {
+    // Listing camera IDs does not require the user's camera permission.
+    getSystemService(CameraManager::class.java)?.cameraIdList?.isNotEmpty() == true
+  } catch (_: CameraAccessException) {
+    false
+  }
+
+  private fun installPairingScanner(webView: WebView, origins: Set<String>) {
     // ZXing is self-contained: no Play Services, and it scans offline.
-    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidScanner", app) { _, message, _, isMainFrame, reply ->
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidScanner", origins) { _, message, _, isMainFrame, reply ->
       if (!isMainFrame || message.data != "scan") return@addWebMessageListener
       if (scanning) {
         // Never retarget the live scan's reply: its result still has to land.
@@ -115,24 +145,11 @@ class MainActivity : TauriActivity() {
             .setPrompt("Run moomux pair on your computer and scan the code.")
             .setBeepEnabled(false)
             .setOrientationLocked(false)
+            .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false)
         )
       } catch (error: Exception) {
         scanning = false
         reply.postMessage(JSONObject().put("error", "Could not open the scanner.").toString())
-      }
-    }
-    // Links the app was launched with, and any that arrive while it runs. A
-    // reloaded document subscribes again and collects whatever is still queued.
-    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidLinks", app) { _, message, _, isMainFrame, reply ->
-      if (!isMainFrame || message.data != "subscribe") return@addWebMessageListener
-      linksReply = reply
-      flushPairingLinks()
-    }
-    // Terminal copies (OSC 52). WebView refuses navigator.clipboard without a user gesture.
-    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidClipboard", app) { _, message, _, isMainFrame, _ ->
-      val text = message.data
-      if (isMainFrame && !text.isNullOrEmpty()) {
-        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Terminal", text))
       }
     }
   }
