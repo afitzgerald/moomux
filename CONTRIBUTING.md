@@ -15,6 +15,25 @@ platform. Document which platforms are excluded and why in the change
 description, and update [docs/platform-parity.md](docs/platform-parity.md) if the
 change introduces or closes a parity gap.
 
+### Mac, iPhone and Android parity
+
+These three stay at full parity, and the request scoping above does not apply to
+them. A user-facing feature or fix lands on all three in one change. The only
+exception is a capability a platform lacks, which the parity page marks **Native**.
+
+Each of the three needs its own regression test for the change:
+
+- A browser test with that platform's user agent (`Macintosh`, `iPhone`, `Android`)
+  for the shared UI and every platform branch.
+- A native check when the behavior depends on a native API, a WebView or a separate
+  process: a simulator or emulator script in `tests/` (for example
+  `tests/android_browser.py`, `tests/iphone_computers.py`, `tests/mac_smoke.py`).
+  Each script documents how to run it at the top. Run it before you open the pull
+  request, and say in the description that it passed.
+
+Windows and Ubuntu follow the Mac. Cover them in the same browser tests when the
+change reaches them. Otherwise, record the gap on the parity page with a plan.
+
 ## Build and test
 
 ```sh
