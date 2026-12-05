@@ -8,6 +8,8 @@
   --mac-button: light-dark(#fff, #383a3c);
   --mac-hairline: color-mix(in srgb, CanvasText 12%, transparent);
   --mac-accent: light-dark(#0063cb, #70b6ff);
+  --mac-glass-material: color-mix(in srgb, var(--mac-sheet) 93%, transparent);
+  --mac-glass-filter: blur(15px);
   --mac-picker-indicator: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='8' fill='%23808080' fill-opacity='.23'/%3E%3Cpath d='m7.5 8.5 2.5-2.5 2.5 2.5m-5 3 2.5 2.5 2.5-2.5' fill='none' stroke='%23777777' stroke-linecap='round' stroke-width='1.2'/%3E%3C/svg%3E");
 }
 @supports (color: AccentColor) {
@@ -220,6 +222,11 @@
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px;
 }
 .mac-settings #settings-sheet .settings-row + .settings-row { border-top: 1px solid var(--mac-hairline) }
+.settings-diff-size { display: flex; align-items: center; gap: 10px }
+#settings-sheet .settings-diff-size input { width: clamp(85px, 19vw, 190px); padding: 0; accent-color: var(--mac-accent) }
+.settings-diff-size output { min-width: 3.5em; text-align: end; font-variant-numeric: tabular-nums }
+#settings-diff-sample { margin: 0 0 5px; padding: 7px 8px; overflow: auto; border-radius: 5px; background: color-mix(in srgb, light-dark(#34c759, #30d158) 14%, var(--mac-group)) }
+#settings-diff-sample.diff-sample-plain span { color: inherit }
 .mac-settings #settings-sheet .settings-row > select {
   appearance: none; width: auto; min-width: 0; max-width: 65%; padding: 2px 24px 2px 4px;
   border: 0; text-align: end; background: var(--mac-picker-indicator) right center / 19px no-repeat;

@@ -1,7 +1,7 @@
 import { installWhitespaceFilter, showPhoneDiff } from "./iphone-diff.js";
 import { installDiffFind } from "./iphone-diff-find.js";
 import { installPhoneDiffNavigation, reviewTop } from "./iphone-diff-navigation.js";
-import { revisionText } from "./iphone-markdown.js";
+import { readBaseText, readWorktreeText } from "./iphone-markdown.js";
 import { installCreateFields } from "./create-fields.js";
 import { installPromptSnippets } from "./snippets.js";
 import { attachmentPayload } from "./prepare-attachment.js";
@@ -468,17 +468,8 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       const root = session.worktree_path?.startsWith("/") ? session.worktree_path.replace(/\/+$/, "") : null;
       return showPhoneDiff(files, $("patch"), $("diff-summary"), result,
         root !== null ? path => openFile(session.id, `${root}/${path}`, path, "‹ Changes") : null,
-        root !== null ? async path => {
-          const fullPath = `${root}/${path}`;
-          const reply = await call("ReadFile", { id: session.id, path: fullPath });
-          if (reply.path !== fullPath) throw Error("File unavailable");
-          return revisionText(reply);
-        } : null, async (path, commit) => {
-          const reply = await call("ReadBaseFile", { id: session.id, path, commit });
-          if (reply.ok !== true) return null;
-          if (reply.commit !== commit) throw Error("Core did not confirm the requested commit");
-          return revisionText(reply);
-        }, inspectFiles);
+        root !== null ? path => readWorktreeText(call, session.id, `${root}/${path}`) : null,
+        (path, commit) => readBaseText(call, session.id, path, commit), inspectFiles);
     } else if (inspectFiles || desktop) $("patch").hidden = true;
   }
   async function showChanges(session, current = () => true, restoreFocus) {

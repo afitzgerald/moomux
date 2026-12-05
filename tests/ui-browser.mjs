@@ -23,10 +23,14 @@ export async function gotoStoredApp(page, { csp = false } = {}) {
 
 // Use an installed browser; running the UI suite needs no native app, SDK,
 // emulator, or downloaded Playwright browser.
-export async function launchBrowser({ firstLaunch = false, swiftImport = false } = {}) {
-  const browser = process.env.MOOMUX_TEST_BROWSER
+export async function launchBrowser({ firstLaunch = false, swiftImport = false, showScrollbars = false } = {}) {
+  // A shared browser keeps its own launch flags, so scrollbar captures launch their own.
+  const browser = process.env.MOOMUX_TEST_BROWSER && !showScrollbars
     ? await chromium.connect(process.env.MOOMUX_TEST_BROWSER)
-    : await chromium.launch(chromeLaunchOptions);
+    : await chromium.launch({
+      ...chromeLaunchOptions,
+      ...(showScrollbars ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
+    });
   const { version } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
   return {
     close: () => browser.close(),
@@ -48,4 +52,23 @@ export async function launchBrowser({ firstLaunch = false, swiftImport = false }
       return page;
     },
   };
+}
+
+// In the app, AppKit owns ⌘H/⌘L and the zoom keys while Changes is open. Stand in
+// for the native menu: validate through the bridge state, then route the command.
+export function emulateMacMenuKeys(page) {
+  return page.addInitScript(() => {
+    window.webkit ??= { messageHandlers: {} };
+    window.webkit.messageHandlers.moomuxSessionMenu ??= { postMessage(state) { window.menu = state; } };
+    const keys = { h: "diff-file-previous", l: "diff-file-next", "=": "zoom-in", "+": "zoom-in", "-": "zoom-out", 0: "zoom-reset" };
+    addEventListener("keydown", event => {
+      const command = event.metaKey && !event.ctrlKey && !event.altKey && keys[event.key];
+      if (!command || !document.querySelector("#desktop-changes[open]")) return;
+      event.preventDefault();
+      // The first call refreshes the published state, as menu validation does.
+      if (!window.moomuxSessionCommand(command, window.menu?.revision, "")) {
+        window.moomuxSessionCommand(command, window.menu?.revision, "");
+      }
+    }, true);
+  });
 }

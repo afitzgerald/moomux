@@ -54,10 +54,7 @@ pub async fn open_local_diff_tool(
     executable: String,
     arguments: Vec<String>,
 ) -> Result<(), String> {
-    let origin = window.url().map_err(|e| e.to_string())?;
-    if window.label() != "main" || origin.scheme() != "tauri" || origin.host_str() != Some("localhost") {
-        return Err("Only the local inspector can launch a diff tool.".into());
-    }
+    crate::require_main_window(&window, "Only the local inspector can launch a diff tool.")?;
     open_for_session(&active, endpoint("")?, &id, &executable, &arguments).await
 }
 

@@ -56,6 +56,20 @@ export function revisionText(reply) {
     .decode(Uint8Array.from(atob(reply.data ?? ""), c => c.charCodeAt(0)));
 }
 
+export async function readWorktreeText(call, id, fullPath) {
+  const reply = await call("ReadFile", { id, path: fullPath });
+  if (reply.path !== fullPath) throw Error("File unavailable");
+  return revisionText(reply);
+}
+
+// Resolves to null when the core has no such file at that commit.
+export async function readBaseText(call, id, path, commit) {
+  const reply = await call("ReadBaseFile", { id, path, commit });
+  if (reply.ok !== true) return null;
+  if (reply.commit !== commit) throw Error("Core did not confirm the requested commit");
+  return revisionText(reply);
+}
+
 export function previewMarkdown(file, commit, readBase, readWorktree) {
   const dialog = document.createElement("dialog");
   dialog.className = "markdown-revisions";

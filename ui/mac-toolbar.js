@@ -38,7 +38,7 @@ export function installDesktopToolbar($, refreshWorkspace, macDesktop) {
   terminalActions.setAttribute("aria-label", "Terminal actions");
   // Chat comes last: the group is right-aligned, so the switch stays put when
   // chat hides Detach and Info.
-  terminalActions.append($("detach"), $("terminal-info"), $("view-toggle"));
+  terminalActions.append($("desktop-changes-open"), $("detach"), $("terminal-info"), $("view-toggle"));
   for (const id of ["new", "computer"]) $(id).title = $(id).getAttribute("aria-label");
   const more = document.createElement("button");
   more.id = "mac-workspace-options";

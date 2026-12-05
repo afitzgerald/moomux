@@ -1,4 +1,4 @@
-use crate::{phone_terminal_link::check_origin, tcp_address, ActiveComputer};
+use crate::{phone_terminal_link::REFUSAL, tcp_address, ActiveComputer};
 use std::ffi::{c_char, c_void, CString};
 
 extern "C" {
@@ -23,7 +23,7 @@ pub async fn sweep_phone_browsers(
     host: String,
     sessions: Vec<String>,
 ) -> Result<(), String> {
-    check_origin(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let (hostname, port) = tcp_address(&host)?;
     let computer = CString::new(computer_key(&hostname, port)).map_err(|e| e.to_string())?;
     let sessions = CString::new(serde_json::to_vec(&sessions).map_err(|e| e.to_string())?)
@@ -41,7 +41,7 @@ pub async fn phone_browser(
     instance: String,
     url: Option<String>,
 ) -> Result<(), String> {
-    check_origin(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let url = url
         .map(|s| crate::web_url::web_url(&s).ok_or("Expected an HTTP or HTTPS URL."))
         .transpose()?
@@ -96,7 +96,7 @@ extern "C" {
 
 #[tauri::command]
 pub async fn open_external_url(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
-    check_origin(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let url = crate::web_url::web_url(&url).ok_or("Expected an HTTP or HTTPS URL.")?;
     let url = CString::new(url.as_str()).map_err(|e| e.to_string())?;
     window

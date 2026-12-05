@@ -16,13 +16,7 @@ pub async fn open_inspector_tag(
     url: String,
     merge_right: Option<bool>,
 ) -> Result<(), String> {
-    let origin = window.url().map_err(|e| e.to_string())?;
-    if window.label() != "main"
-        || origin.scheme() != "tauri"
-        || origin.host_str() != Some("localhost")
-    {
-        return Err("Only the local inspector can open tags.".into());
-    }
+    crate::require_main_window(&window, "Only the local inspector can open tags.")?;
     let url = web_url(&url).ok_or("Expected an absolute HTTP or HTTPS tag URL.")?;
     let text = CString::new(url.as_str()).map_err(|e| e.to_string())?;
     let (tx, rx) = tokio::sync::oneshot::channel();

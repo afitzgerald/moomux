@@ -2,6 +2,7 @@ import "./mac-settings.css";
 import "./mac-sidebar-filters.css";
 import { installSidebarResize } from "./mac-sidebar-resize.js";
 import { appearanceSetting, setAppearance } from "./appearance.js";
+import { maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "./desktop-diff-preferences.js";
 
 const $ = id => document.getElementById(id);
 export const autofocusNewSession = () => localStorage.getItem("autoFocusNewSession") !== "false";
@@ -31,10 +32,41 @@ function installGhosttyPreferences() {
   };
 }
 
+function installDiffPreferences() {
+  const layout = $("settings-diff-layout");
+  const wrap = $("settings-diff-wrap");
+  const size = $("settings-diff-size");
+  const syntax = $("settings-diff-syntax");
+  const whitespace = $("settings-diff-whitespace");
+  const sample = $("settings-diff-sample");
+  size.min = String(minDiffTextSize);
+  size.max = String(maxDiffTextSize);
+  function updateSample() {
+    $("settings-diff-size-value").value = `${size.value} pt`;
+    sample.style.fontSize = `${size.value}px`;
+    sample.classList.toggle("diff-sample-plain", !syntax.checked);
+  }
+  layout.onchange = () => writeDiffPreference("layout", layout.value);
+  wrap.onchange = () => writeDiffPreference("wrap", wrap.checked);
+  whitespace.onchange = () => writeDiffPreference("hideWhitespace", !whitespace.checked);
+  syntax.onchange = () => { writeDiffPreference("highlightsSyntax", syntax.checked); updateSample(); };
+  size.oninput = () => { writeDiffPreference("codeSize", Number(size.value)); updateSample(); };
+  return () => {
+    const preferences = readDiffPreferences();
+    layout.value = preferences.layout;
+    wrap.checked = preferences.wrap;
+    size.value = String(preferences.codeSize);
+    syntax.checked = preferences.highlightsSyntax;
+    whitespace.checked = !preferences.hideWhitespace;
+    updateSample();
+  };
+}
+
 export function installDesktopSettings(hideSurface, onClose, readFamilies, updateCoreSettings, updateWaitingMenuEmoji) {
   const sheet = $("settings-sheet");
   const categories = [...$("settings-categories").querySelectorAll("button")];
   const updateGhosttyPreferences = installGhosttyPreferences();
+  const updateDiffPreferences = installDiffPreferences();
   function showCategory(selected) {
     for (const button of categories) {
       $(button.getAttribute("aria-controls")).hidden = button !== selected;
@@ -43,6 +75,7 @@ export function installDesktopSettings(hideSurface, onClose, readFamilies, updat
     }
     $("settings-content").scrollTop = 0;
     if (selected.getAttribute("aria-controls") === "settings-terminal-pane") updateGhosttyPreferences();
+    if (selected.getAttribute("aria-controls") === "settings-diff-pane") updateDiffPreferences();
   }
   for (const button of categories) button.onclick = () => showCategory(button);
   const autofocus = $("autofocus-new");

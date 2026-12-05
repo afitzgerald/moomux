@@ -65,8 +65,8 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings #usage-detail:popover-open {
   box-sizing: border-box; width: max-content;
   padding: 8px 12px; border: 1px solid var(--mac-hairline); border-radius: 14px;
-  background: color-mix(in srgb, var(--mac-sheet) 93%, transparent);
-  color: CanvasText; box-shadow: 0 6px 20px #0003; backdrop-filter: blur(15px);
+  background: var(--mac-glass-material);
+  color: CanvasText; box-shadow: 0 6px 20px #0003; backdrop-filter: var(--mac-glass-filter);
 }
 .mac-settings #detail > header:has(> #agent-usage:not([hidden])) > :is(#title, #selected-quip) { flex: 0 1 auto }
 .mac-settings #detail > header #selected-quip {
@@ -83,6 +83,7 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings #selected-quip span {
   padding: 4px 10px 4px 8px; border-radius: 999px; clip-path: none;
   background: var(--quip-fill); font-size: 13px; line-height: 15px;
+  white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
 .mac-settings #detail > header:has(> #agent-usage:not([hidden])) > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: 0 }
 .mac-settings header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions),
@@ -119,6 +120,10 @@ html.mac-settings { overscroll-behavior: none }
 }
 .mac-settings .mac-toolbar-actions #mac-refresh {
   --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.4 4.3A6.7 6.7 0 1 0 17.2 11.2M10.4 1.3l3 3-3 3'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-terminal-actions #desktop-changes-open {
+  width: 36px;
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='16' height='14' rx='2'/%3E%3Cpath d='M10 3v14M4.5 10h3M12.5 10h3m-1.5-1.5v3'/%3E%3C/svg%3E");
 }
 .mac-settings .mac-toolbar-terminal-actions #detach {
   width: 39px;

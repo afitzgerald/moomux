@@ -4,6 +4,8 @@
 @interface MoomuxSessionCommands : NSObject <WKScriptMessageHandler, NSMenuItemValidation>
 @property(nonatomic, weak) WKWebView *web;
 @property(nonatomic, copy) NSDictionary *state;
+@property(nonatomic, weak) NSMenuItem *hideItem;
+@property(nonatomic, copy) NSString *hideKey;
 @end
 
 @implementation MoomuxSessionCommands
@@ -38,6 +40,11 @@
     if ([command isEqual:@"pin"]) sender.title = [value isEqual:@"off"] ? @"Unpin" : @"Pin to Top";
     if ([command isEqual:@"protect"]) sender.title = [value isEqual:@"off"] ? @"Unprotect" : @"Protect from Deletion";
     if ([command isEqual:@"archive"]) sender.title = [value isEqual:@"off"] ? @"Unarchive" : @"Archive";
+    NSString *zoomSurface = self.state[@"actions"][@"diff-file-previous"] ? @"Diff" : @"Terminal";
+    // The hidden "(+)" alternate keeps its own title.
+    if ([command isEqual:@"zoom-in"] && !sender.hidden) sender.title = [NSString stringWithFormat:@"Increase %@ Text Size", zoomSurface];
+    if ([command isEqual:@"zoom-out"]) sender.title = [NSString stringWithFormat:@"Decrease %@ Text Size", zoomSurface];
+    if ([command isEqual:@"zoom-reset"]) sender.title = [NSString stringWithFormat:@"Reset %@ Text Size", zoomSurface];
     if (!value) return NO;
     return ![command isEqual:@"merge"] || (webFocused && [self mergeDestination] != nil);
 }
@@ -121,6 +128,9 @@
     add(@"kill", @"Kill tmux", @"k", NSEventModifierFlagShift);
     add(@"delete", @"Delete Session…", @"\b", 0);
     add(@"select-finished", @"Select Merged or Closed", @"", 0);
+    [menu addItem:NSMenuItem.separatorItem];
+    add(@"diff-file-previous", @"Previous Changed File", @"h", 0);
+    add(@"diff-file-next", @"Next Changed File", @"l", 0);
     return menu;
 }
 - (NSMenu *)menuNamed:(NSString *)name inMenu:(NSMenu *)main {
@@ -162,6 +172,21 @@
 }
 - (void)installMenus:(NSMenu *)main {
     NSMenu *application = main.itemArray.firstObject.submenu;
+    if (self.state[@"actions"][@"diff-file-previous"]) {
+        if (!self.hideItem) {
+            for (NSMenuItem *item in application.itemArray) {
+                if (item.action != @selector(hide:)) continue;
+                self.hideItem = item;
+                self.hideKey = item.keyEquivalent;
+                item.keyEquivalent = @"";
+                break;
+            }
+        }
+    } else if (self.hideItem) {
+        self.hideItem.keyEquivalent = self.hideKey;
+        self.hideItem = nil;
+        self.hideKey = nil;
+    }
     if (application && ![application itemWithTitle:@"Settings…"]) {
         NSInteger index = 0;
         for (NSMenuItem *item in application.itemArray) {

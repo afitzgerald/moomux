@@ -1,0 +1,550 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import test from "node:test";
+import { emulateMacMenuKeys, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { demoBrowserFixture, installDemoBrowser } from "./ui-demo-browser.mjs";
+
+const hashes = ["a".repeat(40), "b".repeat(40), "c".repeat(40)];
+const commits = ["Make retry delays predictable", "Improve connection error messages", "Add transport configuration"]
+  .map((subject, index) => ({ subject, hash: hashes[index], author: "Morgan Lee",
+    email: "morgan@example.test", timestamp: String(1796313600 - index * 9600) }));
+const older = ["Merge connection diagnostics", "Record why a connection failed", "Keep retry defaults near their tests", "Test failed DNS lookups"]
+  .map((subject, index) => ({ subject, hash: ["d", "e", "f", "1"][index].repeat(40), author: "Avery Chen",
+    timestamp: String(1796284800 - index * 4400) }));
+Object.assign(commits[0], { parents: [older[0].hash, commits[1].hash],
+  refs: ["HEAD -> refs/heads/connection-retries", "refs/heads/main"] });
+Object.assign(commits[1], { parents: [older[1].hash], refs: ["refs/remotes/origin/error-messages"] });
+older[0].parents = [older[2].hash, older[3].hash];
+older[1].parents = [older[2].hash];
+older[2].parents = older[3].parents = [commits[2].hash];
+older[2].refs = ["tag: refs/tags/v1.2.0"];
+const firstPage = [...commits.slice(0, 2), ...older.slice(0, 2)];
+const secondPage = [...older.slice(2), commits[2]];
+const previousDelay = `  const delay = baseDelay * attempt; /* ${"previous retry delay ".repeat(5).trimEnd()} */`;
+const updatedDelay = `  const delay = Math.min(exponential + jitter, maxDelay); /* bounded retry delay ${"重試延遲".repeat(20)} */`;
+const transportPatch = `diff --git a/src/transport/retry.ts b/src/transport/retry.ts
+--- a/src/transport/retry.ts
++++ b/src/transport/retry.ts
+@@ -10,6 +10,8 @@ export function retryDelay(attempt: number) {
+   const baseDelay = 250;
+   const maxDelay = 10_000;
+${" "}
+-${previousDelay}
+-  return Math.min(delay, maxDelay);
++  const exponential = baseDelay * 2 ** attempt;
++  const jitter = Math.random() * baseDelay;
++${updatedDelay}
++  return Math.round(delay);
+ }
+@@ -31,4 +33,4 @@ export const defaults = {
+-  retries: 3,
+-  retryOnTimeout: false,
++  retries:  3,
++  retryOnTimeout: true,
+   reportFailure: true,
+ };
+`;
+const notesPatch = `diff --git a/docs/retries.md b/docs/retries.md
+new file mode 100644
+--- /dev/null
++++ b/docs/retries.md
+@@ -0,0 +1,2 @@
++# Retrying a connection
++Transient connection failures are retried.
+`;
+const before = Array.from({ length: 180 }, (_, i) => `// unchanged line ${i + 1}`);
+before.splice(9, 6, "  const baseDelay = 250;", "  const maxDelay = 10_000;", "",
+  previousDelay, "  return Math.min(delay, maxDelay);", "}");
+before.splice(30, 4, "  retries: 3,", "  retryOnTimeout: false,", "  reportFailure: true,", "};");
+const after = before.slice();
+after.splice(30, 2, "  retries:  3,", "  retryOnTimeout: true,");
+after.splice(12, 2, "  const exponential = baseDelay * 2 ** attempt;", "  const jitter = Math.random() * baseDelay;",
+  updatedDelay, "  return Math.round(delay);");
+const context = { before: before.join("\n") + "\n", after: after.join("\n") + "\n" };
+
+test("desktop review streams file diffs and reveals verified working-tree and commit context", async t => {
+  const browser = await launchBrowser({ showScrollbars: Boolean(process.env.DESKTOP_CHANGES_CAPTURE) });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "Macintosh", colorScheme: "dark", viewport: { width: 1260, height: 800 } });
+  await emulateMacMenuKeys(page);
+  const fixture = demoBrowserFixture({ desktop: true });
+  Object.assign(fixture.sessions[0], { name: "Connection retries", branch: "connection-retries" });
+  await page.addInitScript(({ fixture, commits, firstPage, secondPage, transportPatch, notesPatch, context }) => {
+    window.moomuxDesktop = window.moomuxLocalSocket = true;
+    window.moomuxSandboxed = true;
+    window.pendingCommit = [];
+    window.contextReads = [];
+    window.historyReads = [];
+    window.unpushedReads = [];
+    Object.defineProperty(navigator, "clipboard", { value: {
+      async writeText(text) { window.copiedPath = text; },
+    } });
+    window.sourceAvailability = { working: true, unpushed: true, history: true };
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+      if (method === "watch") args.snapshots.onmessage(fixture);
+      if (["watch", "attach"].includes(method)) return new Promise(() => {});
+      if (method === "take_pairing_links") return [];
+      if (method === "session_action") return {};
+      if (method !== "local_changes") return;
+      const request = args.request;
+      if (sourceAvailability[request.kind] === false) return request.kind === "working"
+        ? { ok: true, patch: "" } : { commits: [], more: false };
+      switch (request.kind) {
+        case "working": return { ok: true, patch: window.workingPatchOverride ?? transportPatch + notesPatch, base_commit: commits[2].hash };
+        case "unpushed":
+          unpushedReads.push(request);
+          return {
+            commits: request.offset ? [secondPage[0]] : commits.slice(0, 2),
+            basis: "Compared with upstream",
+            more: !request.offset,
+            head: commits[0].hash,
+            unpushed_base: { kind: "upstream", hashes: commits[2].hash },
+          };
+        case "history":
+          historyReads.push(request);
+          return { commits: request.offset ? secondPage : firstPage,
+            basis: "Branch history", more: !request.offset, head: commits[0].hash };
+        case "commit": return new Promise(resolve => pendingCommit.push(resolve));
+        case "context":
+          contextReads.push(request);
+          if (window.contextError) throw Error(window.contextError);
+          return window.contextOverride || context;
+      }
+    } } };
+  }, { fixture, commits, firstPage, secondPage, transportPatch, notesPatch, context });
+  await gotoStoredApp(page, { csp: true });
+  page.setDefaultTimeout(5000);
+  await page.locator('#sessions .row[data-session-id="0"]').click();
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+  const diff = dialog.locator("[data-diff]");
+  const layout = dialog.getByRole("combobox", { name: "Diff layout" });
+  const wrap = dialog.getByRole("checkbox", { name: "Wrap lines" });
+  const whitespace = dialog.getByRole("checkbox", { name: "Ignore whitespace" });
+  const retries = dialog.locator('.changes-file[title="docs/retries.md"]');
+  const retry = dialog.locator('.changes-file[title="src/transport/retry.ts"]');
+  await retries.waitFor();
+  await diff.locator(".changes-stream-heading").getByText("docs/retries.md").waitFor();
+  await diff.locator(".changes-stream-heading").getByText("src/transport/retry.ts").waitFor();
+  assert.equal(await layout.inputValue(), "split");
+  assert.equal(await wrap.isChecked(), false);
+  assert.equal(await whitespace.isChecked(), false);
+  assert.equal(await diff.evaluate(el => getComputedStyle(el).getPropertyValue("--diff-font-size")), "12px");
+  await diff.locator(".syntax-keyword").first().waitFor();
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await mkdir(".build", { recursive: true });
+    await page.screenshot({ path: ".build/changes-defaults.png" });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.screenshot({ path: ".build/changes-defaults-light.png" });
+    await page.emulateMedia({ colorScheme: "dark" });
+  }
+  await wrap.check();
+  const folder = dialog.getByRole("button", { name: "src/transport", exact: true });
+  const fileOptions = dialog.getByRole("button", { name: "File list options" });
+  const chooseFileOption = async name => {
+    await fileOptions.click();
+    await dialog.getByRole("button", { name, exact: true }).click();
+  };
+  await chooseFileOption("Collapse all folders");
+  assert.ok(await retry.isHidden());
+  assert.ok(await retries.isHidden());
+  await chooseFileOption("Expand all folders");
+  assert.ok(await retry.isVisible());
+  assert.ok(await retries.isVisible());
+  await chooseFileOption("Flat list");
+  assert.ok(await folder.isHidden());
+  assert.ok(await retry.getByText("src/transport/retry.ts", { exact: true }).isVisible());
+  await retry.click({ button: "right" });
+  await dialog.getByRole("button", { name: "Copy path" }).click();
+  assert.equal(await page.evaluate(() => window.copiedPath), "src/transport/retry.ts");
+  await chooseFileOption("Flat list");
+  await folder.click();
+  assert.ok(await retry.isHidden());
+  await folder.click();
+  await retry.click();
+  assert.equal(await retry.getAttribute("aria-current"), "true");
+  await diff.evaluate(el => { el.scrollTop = 0; });
+  await page.waitForFunction(() => document.querySelector('[title="docs/retries.md"]').getAttribute("aria-current") === "true");
+  await page.keyboard.press("Alt+ArrowDown");
+  assert.equal(await retry.getAttribute("aria-current"), "true");
+  await page.keyboard.press("Meta+h");
+  assert.equal(await retries.getAttribute("aria-current"), "true");
+  await page.keyboard.press("Meta+l");
+  assert.equal(await retry.getAttribute("aria-current"), "true");
+  await page.keyboard.press("Meta+k");
+  assert.equal(await dialog.locator("[data-hunk-count]").textContent(), "1 of 2");
+  await page.keyboard.press("Meta+k");
+  assert.equal(await dialog.locator("[data-hunk-count]").textContent(), "2 of 2");
+  await page.keyboard.press("Meta+j");
+  await page.keyboard.press("Meta+j");
+  assert.equal(await retries.getAttribute("aria-current"), "true");
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await page.screenshot({ path: ".build/changes-active.png" });
+  }
+  await page.keyboard.press("Alt+ArrowDown");
+  await diff.evaluate(el => { el.scrollTop += 70; });
+  const pinned = dialog.locator("[data-pinned-file]");
+  await pinned.getByText("src/transport/retry.ts", { exact: true }).waitFor();
+  assert.equal((await pinned.boundingBox()).y, (await diff.boundingBox()).y);
+  await pinned.getByRole("button", { name: "Collapse file" }).click();
+  assert.ok(await dialog.getByRole("button", { name: "Expand file" }).isEnabled());
+  await dialog.getByRole("button", { name: "Expand file" }).click();
+  await page.keyboard.press("Meta+Shift+b");
+  assert.equal(await dialog.getByRole("button", { name: "Bookmark file" }).getAttribute("aria-pressed"), "true");
+  await chooseFileOption("Only bookmarked files");
+  assert.ok(await retries.isHidden());
+  assert.ok(await retry.isVisible());
+  await chooseFileOption("All files");
+  await dialog.getByRole("button", { name: "Bookmark docs/retries.md", exact: true }).click();
+  await chooseFileOption("Only bookmarked files");
+  await page.keyboard.press("Alt+ArrowUp");
+  assert.equal(await retries.getAttribute("aria-current"), "true");
+  await page.keyboard.press("Meta+Shift+b");
+  assert.ok(await retries.isHidden());
+  assert.equal(await retry.getAttribute("aria-current"), "true");
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await page.screenshot({ path: ".build/changes-bookmarks.png" });
+  }
+  await page.keyboard.press("Meta+Shift+b");
+  await diff.getByText("No bookmarked files in this diff.").waitFor();
+  await chooseFileOption("All files");
+  await retry.click();
+  await page.keyboard.press("Meta+Shift+b");
+  await page.keyboard.press("Meta+=");
+  assert.equal(await diff.evaluate(el => getComputedStyle(el).getPropertyValue("--diff-font-size")), "13px");
+  assert.equal(await retry.evaluate(el => getComputedStyle(el).fontSize), "12px");
+  assert.equal(await folder.evaluate(el => getComputedStyle(el).fontSize), "12px");
+  for (let step = 0; step < 4; step++) await page.keyboard.press("Meta+=");
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await page.screenshot({ path: ".build/changes-zoom.png" });
+  }
+  await page.keyboard.press("Meta+-");
+  assert.equal(await diff.evaluate(el => getComputedStyle(el).getPropertyValue("--diff-font-size")), "16px");
+  await page.keyboard.press("Meta+0");
+  assert.equal(await retry.evaluate(el => getComputedStyle(el).fontSize), "12px");
+  await wrap.uncheck();
+  assert.ok(await diff.evaluate(el => el.scrollWidth === el.clientWidth));
+  const leftRail = dialog.getByRole("region", { name: "Scroll left diff pane horizontally" });
+  const rightRail = dialog.getByRole("region", { name: "Scroll right diff pane horizontally" });
+  const leftCode = diff.locator('.diff-code').filter({ hasText: "previous retry delay" });
+  const rightCode = diff.locator('.diff-code').filter({ hasText: "bounded retry delay" });
+  const scrollLeft = locator => locator.evaluate(el => el.scrollLeft);
+  await leftRail.evaluate(el => { el.scrollLeft = 75; });
+  await page.waitForFunction(() => [...document.querySelectorAll(".diff-code")]
+    .some(cell => cell.textContent.includes("previous retry delay") && cell.scrollLeft === 75));
+  assert.equal(await scrollLeft(rightCode), 0);
+  await rightCode.hover();
+  await page.mouse.wheel(110, 0);
+  await page.waitForFunction(() => [...document.querySelectorAll(".diff-code")]
+    .some(cell => cell.textContent.includes("bounded retry delay") && cell.scrollLeft === 110));
+  assert.equal(await scrollLeft(rightRail), 110);
+  assert.equal(await scrollLeft(leftCode), 75);
+  const shortRightCode = diff.locator('[data-stream-side="RIGHT"] .diff-code').filter({ hasText: "return Math.round(delay);" });
+  assert.equal(await scrollLeft(shortRightCode), 110);
+  assert.equal(await scrollLeft(diff), 0);
+  await rightRail.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await page.waitForFunction(() => [...document.querySelectorAll(".diff-code")].some(cell =>
+    cell.textContent.includes("重試延遲") && cell.scrollWidth - cell.clientWidth - cell.scrollLeft <= 2));
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await diff.evaluate(el => { el.scrollTop += 45; });
+    await pinned.getByText("src/transport/retry.ts", { exact: true }).waitFor();
+    await page.screenshot({ path: ".build/changes-wide-text.png" });
+  }
+  await wrap.check();
+  assert.ok(await leftRail.isHidden());
+  assert.ok(await rightRail.isHidden());
+  assert.ok(await diff.evaluate(el => el.scrollWidth === el.clientWidth));
+  const code = () => diff.locator(".diff-row.added .diff-code").allTextContents();
+  assert.ok((await code()).includes("  retries:  3,"));
+  await whitespace.check();
+  assert.ok(!(await code()).includes("  retries:  3,"));
+  assert.ok((await code()).includes("  retryOnTimeout: true,"));
+  await whitespace.uncheck();
+  await page.keyboard.press("Meta+Alt+s");
+  assert.ok(await dialog.getByRole("region", { name: "Changed files" }).isHidden());
+  await page.keyboard.press("Meta+Alt+s");
+  assert.ok(await retry.isVisible());
+  await page.keyboard.press("Meta+f");
+  const find = dialog.getByRole("searchbox", { name: "Find in diff" });
+  await find.fill("jitter");
+  await page.keyboard.press("Meta+g");
+  assert.equal(await diff.locator("mark.current-match").first().textContent(), "jitter");
+  await page.keyboard.press("Meta+Shift+g");
+  await find.fill("Transient connection");
+  await page.keyboard.press("Meta+g");
+  assert.equal(await retries.getAttribute("aria-current"), "true");
+  assert.equal((await diff.locator("mark.current-match").allTextContents()).join(""), "Transient connection");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Alt+ArrowDown");
+  const gap = count => diff.getByRole("button", { name: `Show ${count} unchanged lines`, exact: true });
+  await gap(15).click();
+  await diff.getByText("// unchanged line 16", { exact: true }).first().waitFor();
+  assert.equal(await page.evaluate(() => contextReads[0].base), hashes[2]);
+
+  await diff.getByRole("button", { name: "Show 20 unchanged lines below the previous hunk" }).click();
+  await diff.getByText("// unchanged line 54", { exact: true }).first().waitFor();
+  assert.equal(await diff.getByText("// unchanged line 55", { exact: true }).count(), 0);
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await page.screenshot({ path: ".build/context-reveal.png" });
+  }
+  await diff.getByRole("button", { name: "Show 100 of 126 unchanged lines" }).click();
+  await diff.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await diff.getByRole("button", { name: "Show 26 unchanged lines", exact: true }).waitFor();
+  await retry.click();
+  await diff.getByRole("button", { name: "Hide expanded lines" }).first().click();
+  await page.keyboard.press("Meta+Shift+d");
+  assert.equal(await dialog.getByRole("combobox", { name: "Diff layout" }).inputValue(), "unified");
+  await diff.locator(".patch.unified").first().waitFor();
+  assert.equal(await diff.getByText("// unchanged line 16", {exact:true}).count(), 0);
+  await page.evaluate(context => {
+    window.contextOverride = { ...context, after: context.after.replace("// unchanged line 16", "// newer edit") };
+  }, context);
+  await page.keyboard.press("Meta+r");
+  await gap(15).click();
+  await diff.getByText("These lines no longer match both sides of the diff.").waitFor();
+  assert.equal(await diff.getByText("// newer edit").count(), 0);
+  await page.evaluate(() => { window.contextOverride = null; });
+  // A failed read is not cached: another reveal in the same file reads again.
+  await page.keyboard.press("Meta+r");
+  await page.evaluate(() => { window.contextError = "File is being saved."; });
+  await gap(15).click();
+  await diff.getByText("File is being saved.").waitFor();
+  await page.evaluate(() => { window.contextError = null; });
+  const failedReads = await page.evaluate(() => contextReads.length);
+  await diff.getByRole("button", { name: "Show unchanged lines", exact: true }).click();
+  await diff.getByRole("button", { name: "Show unchanged lines", exact: true }).waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => contextReads.length), failedReads + 1);
+  assert.equal(await diff.getByText("File is being saved.").count(), 1);
+  await dialog.getByRole("searchbox", { name: "Filter files" }).fill("notes not present");
+  await diff.getByText("No files match this filter.").waitFor();
+  await dialog.getByRole("button", { name: "Unpushed" }).click();
+  await dialog.getByRole("button", { name: "Load older commits" }).click();
+  await dialog.getByRole("button", { name: /Keep retry defaults near their tests/ }).waitFor();
+  assert.deepEqual(await page.evaluate(() => unpushedReads.at(-1)), {
+    kind: "unpushed", offset: 2, head: hashes[0],
+    unpushed_base: { kind: "upstream", hashes: hashes[2] },
+  });
+  await dialog.getByRole("button", { name: /Improve connection error messages/ }).click();
+  await page.evaluate(notesPatch => pendingCommit[1]({ ok: true, patch: notesPatch }), notesPatch);
+  await diff.getByText("# Retrying a connection").waitFor();
+  await page.evaluate(transportPatch => pendingCommit[0]({ ok: true, patch: transportPatch }), transportPatch);
+  assert.equal(await diff.getByText("# Retrying a connection").count(), 1);
+  await dialog.getByRole("button", { name: "History" }).click();
+  const graph = dialog.locator(".changes-commit").first().locator("svg");
+  assert.equal(await graph.locator("line").count(), 2);
+  assert.ok(await dialog.locator(".changes-commit-ref.commit-head").getByText("connection-retries").isVisible());
+  await dialog.getByRole("button", { name: "Load older commits" }).click();
+  await dialog.locator(".changes-commit-ref.commit-tag").getByText("v1.2.0").waitFor();
+  assert.deepEqual(await page.evaluate(() => historyReads.at(-1)), {
+    kind: "history", offset: firstPage.length, head: hashes[0],
+  });
+  assert.ok(await dialog.locator(".changes-commit").nth(firstPage.length).locator("svg line").count());
+  await dialog.getByRole("button", { name: /Add transport configuration/ }).click();
+  await page.evaluate(({ transportPatch, hashes }) => pendingCommit[3]({
+    ok: true, patch: transportPatch, base_commit: hashes[1], revision: hashes[2],
+    message: "Establish defaults for the transport before turning retries on.",
+  }), { transportPatch, hashes });
+  await diff.locator(".patch.unified").first().waitFor();
+  await dialog.getByText("Establish defaults for the transport before turning retries on.").waitFor();
+  assert.match(await dialog.locator("[data-commit-metadata]").innerText(), /morgan@example\.test/);
+  await gap(9).click();
+  await diff.getByText("// unchanged line 1", {exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(() => [contextReads.at(-1).base, contextReads.at(-1).revision]), hashes.slice(1));
+  const commitRow = dialog.locator(".changes-commit").first();
+  const commitSize = await commitRow.evaluate(el => getComputedStyle(el).fontSize);
+  await page.keyboard.press("Meta+=");
+  assert.equal(await commitRow.evaluate(el => getComputedStyle(el).fontSize), commitSize);
+  await page.keyboard.press("Meta+0");
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await page.screenshot({ path: ".build/history.png" });
+  }
+  // Refresh reloads the older page that holds the selected commit.
+  const selectedSubject = () => dialog.locator('.changes-commit[aria-current="true"]').innerText();
+  await page.keyboard.press("Meta+r");
+  await page.waitForFunction(count => document.querySelectorAll("#desktop-changes .changes-commit").length === count,
+    firstPage.length + secondPage.length);
+  assert.match(await selectedSubject(), /Add transport configuration/);
+  // A held arrow key loads only the commit where it stops.
+  const commitReads = await page.evaluate(() => pendingCommit.length);
+  await dialog.locator('.changes-commit[aria-current="true"]').focus();
+  for (let step = 0; step < 3; step++) await page.keyboard.press("ArrowUp");
+  await page.waitForFunction(count => pendingCommit.length > count, commitReads);
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => pendingCommit.length), commitReads + 1);
+  assert.match(await selectedSubject(), /Record why a connection failed/);
+  const fileDivider = dialog.getByRole("separator", { name: "File list width" });
+  const historyDivider = dialog.getByRole("separator", { name: "History height" });
+  const dragDivider = async (divider, dx, dy) => {
+    const box = await divider.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  const paneSize = async divider => Number(await divider.getAttribute("aria-valuenow"));
+  const originalWidth = await paneSize(fileDivider);
+  await dragDivider(fileDivider, 80, 0);
+  assert.equal(await paneSize(fileDivider), originalWidth + 80);
+  await fileDivider.press("ArrowLeft");
+  const newWidth = originalWidth + 70;
+  assert.equal(await paneSize(fileDivider), newWidth);
+  const originalHeight = await paneSize(historyDivider);
+  await dragDivider(historyDivider, 0, 60);
+  assert.equal(await paneSize(historyDivider), originalHeight + 60);
+  await historyDivider.press("ArrowUp");
+  const newHeight = originalHeight + 50;
+  assert.equal(await paneSize(historyDivider), newHeight);
+  assert.deepEqual(await page.evaluate(() => [
+    Number(localStorage.getItem("desktopDiffFileListWidth")), Number(localStorage.getItem("desktopDiffHistoryHeight")),
+  ]), [newWidth, newHeight]);
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await historyDivider.hover();
+    await page.screenshot({ path: ".build/changes-splitters.png" });
+  }
+  const commitList = dialog.locator("[data-commits]");
+  const commitScroll = () => commitList.evaluate(el => el.scrollTop);
+  await historyDivider.press("Home");
+  await commitList.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  assert.ok(await commitScroll() > 0);
+  await dialog.getByRole("button", { name: "Working tree" }).click();
+  await dialog.getByRole("button", { name: "History" }).click();
+  assert.equal(await commitScroll(), 0);
+  assert.equal(await commitList.locator(".changes-commit").first().getAttribute("aria-current"), "true");
+  await dialog.getByRole("button", { name: "Load older commits" }).click();
+  await commitList.locator(".changes-commit").last().getByText("Add transport configuration").waitFor();
+  assert.equal(await commitScroll(), 0);
+  await dragDivider(historyDivider, 0, newHeight - 90);
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await page.evaluate(transportPatch => pendingCommit.at(-1)({
+      ok: true, patch: transportPatch, message: "Vary the delay so concurrent clients do not retry together.",
+    }), transportPatch);
+    await diff.locator(".patch").first().waitFor();
+    await page.screenshot({ path: ".build/history-top.png" });
+  }
+  await page.evaluate(() => { window.sourceAvailability = { working: false, unpushed: false, history: true }; });
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  await dialog.getByRole("button", { name: "History", pressed: true }).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "Working tree" }).count(), 0);
+  assert.equal(await dialog.getByRole("button", { name: "Unpushed" }).count(), 0);
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await page.evaluate(notesPatch => pendingCommit.at(-1)({ ok: true, patch: notesPatch }), notesPatch);
+    await diff.getByText("# Retrying a connection").waitFor();
+    await page.screenshot({ path: ".build/changes-history-only.png" });
+  }
+  await page.evaluate(() => { sourceAvailability.history = false; });
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  await diff.getByText("No working-tree edits or commits.").waitFor();
+  assert.equal(await dialog.getByRole("navigation", { name: "Review source" }).count(), 0);
+  await page.evaluate(() => { sourceAvailability.working = true; });
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  await dialog.getByRole("button", { name: "Working tree", pressed: true }).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "History" }).count(), 0);
+  assert.ok(await historyDivider.isHidden());
+  assert.equal(await paneSize(fileDivider), newWidth);
+  const deletedPatch = `diff --git a/a-obsolete.txt b/a-obsolete.txt
+deleted file mode 100644
+--- a/a-obsolete.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-obsolete setting
+`;
+  const modifiedPatch = (path, additions, deletions) => [
+    `diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`,
+    `@@ -1,${deletions} +1,${additions} @@`,
+    ...Array.from({ length: deletions }, (_, i) => `-${path} previous entry ${i + 1}`),
+    ...Array.from({ length: additions }, (_, i) => `+${path} entry ${i + 1}`),
+    "",
+  ].join("\n");
+  const largePatch = modifiedPatch("b-generated.txt", 751, 750);
+  const atLimitPatch = modifiedPatch("c-at-limit.txt", 750, 750);
+  await page.evaluate(patch => { window.workingPatchOverride = patch; }, deletedPatch + largePatch + atLimitPatch);
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  const notes = diff.locator(".changes-collapsed-note");
+  const deleted = notes.filter({ hasText: "Deleted file" });
+  const oversized = notes.filter({ hasText: /Large diff — 1.501 changed lines/ });
+  const codeLine = text => diff.locator(".diff-code").filter({ hasText: text });
+  await deleted.waitFor();
+  await oversized.waitFor();
+  await codeLine(/^c-at-limit\.txt previous entry 1$/).waitFor();
+  assert.equal(await codeLine(/^b-generated\.txt previous entry 1$/).count(), 0);
+  assert.equal(await codeLine("obsolete setting").count(), 0);
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await page.screenshot({ path: ".build/changes-default-collapse.png" });
+  }
+  await deleted.getByRole("button", { name: "Show diff" }).click();
+  await codeLine("obsolete setting").waitFor();
+  await oversized.getByRole("button", { name: "Show diff" }).click();
+  await codeLine(/^b-generated\.txt previous entry 1$/).waitFor();
+  const largeHeader = diff.locator(".changes-stream-heading").filter({ hasText: "b-generated.txt" });
+  await largeHeader.getByRole("button", { name: "Collapse file" }).click();
+  await oversized.waitFor();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+});
+
+test("paired desktops show the daemon comparison in the same viewer", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "Macintosh" });
+  await installDemoBrowser(page, { desktop: true });
+  await gotoStoredApp(page);
+  await page.locator('#sessions .row[data-session-id="0"]').click();
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+  await dialog.getByText(/Comparison provided by the connected computer/).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "Unpushed" }).count(), 0);
+  await dialog.locator('.changes-file[title="bench/render.toml"]').click();
+  await dialog.locator(".patch .added .diff-code").getByText("frames = 120", {exact:true}).waitFor();
+});
+
+test("Diff settings control the viewer and remember desktop preferences", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "Macintosh", colorScheme: "dark", viewport: { width: 1100, height: 760 } });
+  await emulateMacMenuKeys(page);
+  await installDemoBrowser(page, { desktop: true });
+  await gotoStoredApp(page, { csp: true });
+  page.setDefaultTimeout(5000);
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const openDiffSettings = async () => {
+    await page.getByRole("button", { name: "Workspace options" }).click();
+    await page.locator("#settings").click();
+    await settings.getByRole("button", { name: "Diff", exact: true }).click();
+  };
+  await openDiffSettings();
+  const layout = settings.getByRole("combobox", { name: "Layout", exact: true });
+  const wrap = settings.getByRole("checkbox", { name: "Wrap long lines" });
+  const size = settings.getByRole("slider", { name: "Diff font size" });
+  const syntax = settings.getByRole("checkbox", { name: "Syntax highlighting" });
+  const whitespace = settings.getByRole("checkbox", { name: "Show whitespace-only changes" });
+  assert.equal(await layout.inputValue(), "split");
+  assert.equal(await wrap.isChecked(), false);
+  assert.equal(await size.inputValue(), "12");
+  assert.equal(await syntax.isChecked(), true);
+  assert.equal(await whitespace.isChecked(), true);
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await mkdir(".build", { recursive: true });
+    await page.screenshot({ path: ".build/diff-settings.png" });
+  }
+  await layout.selectOption("unified");
+  await wrap.check();
+  await size.press("ArrowRight");
+  await size.press("ArrowRight");
+  await syntax.uncheck();
+  await whitespace.uncheck();
+  await settings.getByText("14 pt", { exact: true }).waitFor();
+  await settings.getByRole("button", { name: "Done" }).click();
+  await page.locator('#sessions .row[data-session-id="0"]').click();
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  const changes = page.getByRole("dialog", { name: "Changes", exact: true });
+  const diff = changes.locator("[data-diff]");
+  await diff.locator(".patch.unified.wrap").first().waitFor();
+  assert.equal(await diff.locator("[class^=syntax-]").count(), 0);
+  assert.equal(await changes.getByRole("checkbox", { name: "Ignore whitespace" }).isChecked(), true);
+  assert.equal(await diff.evaluate(el => getComputedStyle(el).getPropertyValue("--diff-font-size")), "14px");
+  await page.keyboard.press("Meta+=");
+  await changes.getByRole("button", { name: "Close", exact: true }).click();
+  await openDiffSettings();
+  assert.equal(await size.inputValue(), "15");
+});

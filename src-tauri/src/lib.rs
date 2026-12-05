@@ -87,6 +87,25 @@ fn endpoint(host: &str) -> Result<Endpoint, String> {
     Err("Enter the tailnet hostname of your core".into())
 }
 
+#[cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))]
+mod desktop_changes;
+
+/// Native commands that touch local files or apps accept only the bundled main page.
+// Every caller is macOS, iOS or Unix-desktop only.
+#[cfg_attr(any(windows, target_os = "android"), allow(dead_code))]
+fn require_main_window(window: &tauri::WebviewWindow, refusal: &str) -> Result<(), String> {
+    let origin = window.url().map_err(|e| e.to_string())?;
+    let bundled = origin.scheme() == "tauri" && origin.host_str() == Some("localhost");
+    // `cargo tauri dev` serves the same bundle from its own local server.
+    #[cfg(debug_assertions)]
+    let bundled = bundled
+        || tauri::Manager::config(window).build.dev_url.as_ref().is_some_and(|dev| dev.origin() == origin.origin());
+    if window.label() == "main" && bundled {
+        return Ok(());
+    }
+    Err(refusal.into())
+}
+
 fn tcp_address(address: &str) -> Result<(String, u16), String> {
     use std::net::Ipv6Addr;
     const DEFAULT_PORT: u16 = 45876;
@@ -624,10 +643,7 @@ fn mergeright_link(
             open: bool,
         ) -> bool;
     }
-    let origin = window.url().map_err(|e| e.to_string())?;
-    if window.label() != "main" || origin.scheme() != "tauri" || origin.host_str() != Some("localhost") {
-        return Err("Only the local inspector can open MergeRight.".into());
-    }
+    crate::require_main_window(&window, "Only the local inspector can open MergeRight.")?;
     let c = |tag: Option<String>| tag.and_then(|t| std::ffi::CString::new(t).ok());
     let (pr, ticket) = (c(pr), c(ticket));
     let ptr = |t: &Option<std::ffi::CString>| t.as_ref().map_or(std::ptr::null(), |t| t.as_ptr());
@@ -641,10 +657,7 @@ fn open_keyboard_settings(window: tauri::WebviewWindow) -> Result<(), String> {
     extern "C" {
         fn moomux_open_keyboard_settings() -> bool;
     }
-    let origin = window.url().map_err(|e| e.to_string())?;
-    if window.label() != "main" || origin.scheme() != "tauri" || origin.host_str() != Some("localhost") {
-        return Err("Only the local settings can open System Settings.".into());
-    }
+    crate::require_main_window(&window, "Only the local settings can open System Settings.")?;
     if unsafe { moomux_open_keyboard_settings() } { Ok(()) } else { Err("Couldn’t open System Settings.".into()) }
 }
 
@@ -831,6 +844,8 @@ pub fn run() {
             detach,
             keys,
             resize,
+            #[cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))]
+            desktop_changes::local_changes,
             session_action
         ])
         .build(tauri::generate_context!())

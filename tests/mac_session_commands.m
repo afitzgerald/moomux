@@ -42,12 +42,13 @@ static void testSettingsAndDiff(void) {
     [main addItemWithTitle:@"Help" action:nil keyEquivalent:@""].submenu = [[NSMenu alloc] initWithTitle:@"Help"];
     [app addItemWithTitle:@"About Moomux" action:nil keyEquivalent:@""];
     [app addItem:NSMenuItem.separatorItem];
+    NSMenuItem *hide = [app addItemWithTitle:@"Hide Moomux" action:@selector(hide:) keyEquivalent:@"h"];
     [commands installMenus:main];
     [commands installMenus:main];
     NSMenuItem *settings = [app itemWithTitle:@"Settings…"];
     NSMenu *session = [main itemWithTitle:@"Session"].submenu;
     NSMenuItem *diff = [session itemWithTitle:@"Open in Diff Tool"];
-    assert(settings && [app indexOfItem:settings] == 2 && app.numberOfItems == 5);
+    assert(settings && [app indexOfItem:settings] == 2 && app.numberOfItems == 6);
     assert([settings.keyEquivalent isEqual:@","] && settings.keyEquivalentModifierMask == NSEventModifierFlagCommand);
     assert([diff.keyEquivalent isEqual:@"d"] && diff.keyEquivalentModifierMask == NSEventModifierFlagCommand);
     commands.state = @{@"revision":@"offline", @"actions":@{@"settings":@YES}};
@@ -94,6 +95,7 @@ static void testSettingsAndDiff(void) {
     [file update];
     [view update];
     [session update];
+    assert([hide.keyEquivalent isEqual:@"h"]);
     assert([session itemWithTitle:@"Show Archived"].state == NSControlStateValueOn);
     assert([view itemWithTitle:@"Group by Project"].enabled);
     NSArray *bindings = @[
@@ -115,6 +117,25 @@ static void testSettingsAndDiff(void) {
         assert([main performKeyEquivalent:shortcut(binding[1], [binding[2] unsignedShortValue], [binding[3] unsignedIntegerValue])]);
         assert([web.lastArguments[@"command"] isEqual:binding[0]]);
     }
+    commands.state = @{@"revision":@"changes", @"actions":@{@"diff-file-previous":@YES, @"diff-file-next":@YES,
+        @"zoom-in":@YES, @"zoom-out":@YES, @"zoom-reset":@YES}};
+    [commands installMenus:main];
+    [session update];
+    [view update];
+    assert([hide.keyEquivalent isEqual:@""]);
+    assert([main performKeyEquivalent:shortcut(@"h", 4, 0)]);
+    assert([web.lastArguments[@"command"] isEqual:@"diff-file-previous"]);
+    assert([main performKeyEquivalent:shortcut(@"l", 37, 0)]);
+    assert([web.lastArguments[@"command"] isEqual:@"diff-file-next"]);
+    assert([view itemWithTitle:@"Increase Diff Text Size"].enabled);
+    assert([view itemWithTitle:@"Increase Terminal Text Size (+)"].hidden);
+    assert([main performKeyEquivalent:shortcut(@"=", 24, 0)]);
+    assert([web.lastArguments[@"command"] isEqual:@"zoom-in"]);
+    commands.state = @{@"revision":@"closed", @"actions":@{}};
+    [commands installMenus:main];
+    [view update];
+    assert([hide.keyEquivalent isEqual:@"h"]);
+    assert([view itemWithTitle:@"Increase Terminal Text Size"]);
 }
 
 @interface IsolatedSessionCommands : MoomuxSessionCommands
@@ -141,7 +162,8 @@ int main(void) {
         }
         assert(([commandsInOrder isEqual:@[@"next",@"previous",@"collapse",@"find",@"select-sessions",@"refresh",@"show-archived",
                                              @"attach",@"detach",@"info",@"terminal-actions",@"review",@"diff",@"edit",@"tags",
-                                             @"merge",@"pin",@"protect",@"archive",@"up",@"down",@"kill",@"delete",@"select-finished"]]));
+                                              @"merge",@"pin",@"protect",@"archive",@"up",@"down",@"kill",@"delete",@"select-finished",
+                                              @"diff-file-previous",@"diff-file-next"]]));
         NSMenuItem *edit = [menu itemWithTitle:@"Edit Session…"], *tags = [menu itemWithTitle:@"Tags…"];
         assert([edit.title isEqual:@"Edit Session…"] && [edit.keyEquivalent isEqual:@"R"]);
         assert(edit.keyEquivalentModifierMask == (NSEventModifierFlagCommand | NSEventModifierFlagShift));
