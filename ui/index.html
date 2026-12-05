@@ -98,7 +98,8 @@
       <div id="phone-detail-edits" hidden>
         <button id="detail-folder">Folder <span></span></button>
         <button id="detail-pin">Pin to Top</button><button id="detail-protect">Protect from Deletion</button><button id="detail-archive">Archive</button>
-        <button id="detail-rename">Rename…</button><button id="detail-tags">Tags…</button>
+        <button id="detail-rename">Edit Session…</button><button id="detail-tags">Tags…</button>
+        <button id="detail-copy-path" hidden>Copy Path</button>
       </div>
       <div id="phone-detail-lifecycle" hidden><button id="detail-park">Kill tmux</button><button id="detail-delete">Delete Session…</button></div>
       <span id="mac-inspector-actions" hidden><button id="inspector-review">Review</button> <button id="inspector-diff-tool">Open in Diff Tool</button></span>
@@ -151,6 +152,9 @@
       <button id="phone-project-settings" class="destination">Projects</button>
       <fieldset id="phone-new-defaults"><legend>New Sessions</legend></fieldset>
       <p>Opening new sessions is a device preference. The prompt and terminal pane defaults are shared on <span class="settings-computer"></span>.</p>
+      <fieldset id="phone-core-prefs"><legend>Session List</legend></fieldset>
+      <fieldset id="phone-theme-prefs"><legend>Theme</legend></fieldset>
+      <p>Sorting and theme are shared with every device connected to this computer.</p>
       <fieldset id="phone-device-prefs"><legend>This Device</legend></fieldset>
       <fieldset id="phone-renderer-prefs" hidden>
         <legend>Terminal Renderer</legend>

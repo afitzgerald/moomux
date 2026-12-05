@@ -64,12 +64,13 @@ button { cursor: pointer }
 .phone-list input[type=search] {
   min-height: 44px; border-radius: 24px; padding-inline: 16px; font-size: 17px;
 }
-#phone-list-options {
+#phone-list-options, #phone-batch-actions {
   position: fixed; inset: auto; inset-block-start: calc(env(safe-area-inset-top) + 44px);
   inset-inline-start: calc(env(safe-area-inset-left) + 12px);
   margin: 0; padding: 4px 12px; border: 1px solid var(--edge); border-radius: 12px;
   color: CanvasText; background: Canvas;
 }
+#phone-batch-actions { inset-block: auto var(--phone-batch-menu-bottom, 60px); inset-inline: auto calc(env(safe-area-inset-right) + 12px) }
 #phone-list-options label { min-height: 44px; display: flex; gap: 8px; align-items: center; font-size: 16px }
 input[type=search], #host { width: 100%; padding: 7px; border: 1px solid var(--edge); border-radius: 6px; background: Canvas }
 label { color: var(--muted); font-size: 13px }

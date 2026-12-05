@@ -6,7 +6,7 @@ const relativeFormats = {};
 const relativeUnits = [["year", 31536000], ["month", 2592000], ["week", 604800],
   ["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
 
-function creationDate(value) {
+export function creationDate(value) {
   if (!value || value.startsWith("0001-01-01")) return "";
   const time = Date.parse(value);
   return Number.isFinite(time) ? dateTime.format(time) : "";
@@ -20,7 +20,7 @@ export function relativeAge(time, style = "long") {
   return relativeFormats[style].format(Math.trunc(seconds / scale), unit);
 }
 
-function lastOpened(value) {
+export function lastOpened(value) {
   const time = Date.parse(value);
   return time > 0 ? relativeAge(time) : "";
 }

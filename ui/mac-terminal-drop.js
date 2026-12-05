@@ -26,6 +26,26 @@ export async function uploadDroppedFile(file, current, save, paste, { convert = 
   if (current()) paste(remoteDropText(result?.path, openCode));
 }
 
+// The picker twin of a drop: each chosen file goes through the same upload.
+export function pickAndUploadFiles(current, save, paste, notice, options) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.multiple = true;
+  input.hidden = true;
+  input.onchange = async () => {
+    const files = Array.from(input.files);
+    input.remove();
+    for (const file of files) {
+      if (!current()) return;
+      try { await uploadDroppedFile(file, current, save, paste, options); }
+      catch (error) { if (current()) notice(`${file.name}: ${error}`); }
+    }
+  };
+  input.oncancel = () => input.remove();
+  document.body.append(input);
+  input.click();
+}
+
 export function installMacTerminalDrop(surface, { remote, openCode, capture, focus, paste, save, notice }) {
   const bridge = window.webkit?.messageHandlers?.moomuxDropPaths;
   const localQuote = openCode ? openCodeQuote : quote;
