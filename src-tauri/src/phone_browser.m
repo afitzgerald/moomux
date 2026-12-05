@@ -1,11 +1,5 @@
-#import <Network/Network.h>
 #import <UIKit/UIKit.h>
-#import <WebKit/WebKit.h>
-
-static BOOL webURL(NSURL *url) {
-    NSString *scheme = url.scheme.lowercaseString;
-    return url.host.length && ([scheme isEqual:@"http"] || [scheme isEqual:@"https"]);
-}
+#import "browser_stores.h"
 
 @interface MoomuxPhoneBrowser : UIViewController <UITextFieldDelegate, WKNavigationDelegate, UIAdaptivePresentationControllerDelegate>
 @property(nonatomic, strong) WKWebView *page;
@@ -92,7 +86,7 @@ static BOOL webURL(NSURL *url) {
     NSString *text = [self.address.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     BOOL schemed = [text rangeOfString:@"^[A-Za-z][A-Za-z0-9+.-]*://" options:NSRegularExpressionSearch].location != NSNotFound;
     NSURL *url = [NSURL URLWithString:schemed ? text : [@"http://" stringByAppendingString:text]];
-    if (!webURL(url)) {
+    if (!MoomuxWebURL(url)) {
         self.message.text = @"Enter an HTTP or HTTPS address.";
         self.message.hidden = NO;
         return;
@@ -111,7 +105,7 @@ static BOOL webURL(NSURL *url) {
 }
 - (void)webView:(WKWebView *)page decidePolicyForNavigationAction:(WKNavigationAction *)action
  decisionHandler:(void (^)(WKNavigationActionPolicy))decision {
-    BOOL allowed = webURL(action.request.URL);
+    BOOL allowed = MoomuxWebURL(action.request.URL);
     if (allowed && !action.targetFrame) {
         decision(WKNavigationActionPolicyCancel);
         self.loading = [page loadRequest:action.request];
@@ -124,7 +118,7 @@ static BOOL webURL(NSURL *url) {
     self.message.hidden = YES;
 }
 - (void)rememberURL:(WKWebView *)page {
-    if (!self.lastKey || !webURL(page.URL)) return;
+    if (!self.lastKey || !MoomuxWebURL(page.URL)) return;
     [NSUserDefaults.standardUserDefaults setObject:page.URL.absoluteString forKey:self.lastKey];
     if (!self.address.isEditing) self.address.text = page.URL.absoluteString;
 }
@@ -152,75 +146,24 @@ static BOOL webURL(NSURL *url) {
 }
 @end
 
-// Unlink before asynchronous removal: a newly created session with the old
-// id must not inherit its cookies even if WebKit is still closing the sheet.
-static NSString *const storePrefix = @"sessionBrowser.store.";
-static NSString *const pendingKey = @"sessionBrowser.pendingRemoval";
 static __weak MoomuxPhoneBrowser *presentedBrowser;
 
-void moomux_sweep_browsers(const char *computer, const char *sessions) {
-    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSArray *ids = [NSJSONSerialization JSONObjectWithData:[@(sessions) dataUsingEncoding:NSUTF8StringEncoding]
-                                                   options:0 error:nil];
-    if (![ids isKindOfClass:NSArray.class]) return;
-    NSSet *live = [NSSet setWithArray:ids];
-    NSMutableSet *pending = [NSMutableSet setWithArray:[defaults stringArrayForKey:pendingKey] ?: @[]];
-    for (NSString *key in defaults.dictionaryRepresentation) {
-        if (![key hasPrefix:storePrefix]) continue;
-        NSString *owner = [key substringFromIndex:storePrefix.length];
-        NSArray *pair = [NSJSONSerialization JSONObjectWithData:[owner dataUsingEncoding:NSUTF8StringEncoding]
-                                                       options:0 error:nil];
-        if (![pair isKindOfClass:NSArray.class] || pair.count != 2 ||
-            ![pair[0] isEqual:@(computer)] || [live containsObject:pair[1]]) continue;
-        NSString *identifier = [defaults stringForKey:key];
-        if (!identifier) continue;
-        [pending addObject:identifier];
-        NSString *urlKey = [@"sessionBrowser.url." stringByAppendingString:identifier];
-        if ([presentedBrowser.lastKey isEqual:urlKey]) {
-            presentedBrowser.lastKey = nil;
-            presentedBrowser.terminalInstance = nil;
-            presentedBrowser.page.navigationDelegate = nil;
-            [presentedBrowser.page stopLoading];
-            [presentedBrowser dismissViewControllerAnimated:YES completion:nil];
-        }
-        [defaults removeObjectForKey:urlKey];
-        [defaults removeObjectForKey:key];
-    }
-    static NSMutableSet *removing;
-    if (!removing) removing = [NSMutableSet new];
-    if (!pending.count) return;
-    [defaults setObject:pending.allObjects forKey:pendingKey];
-    for (NSString *text in pending) {
-        if ([removing containsObject:text]) continue;
-        [removing addObject:text];
-        [WKWebsiteDataStore removeDataStoreForIdentifier:[[NSUUID alloc] initWithUUIDString:text] completionHandler:^(NSError *error) {
-            [removing removeObject:text];
-            if (error) return;
-            NSMutableArray *remaining = [[defaults stringArrayForKey:pendingKey] mutableCopy];
-            [remaining removeObject:text];
-            [defaults setObject:remaining forKey:pendingKey];
-        }];
-    }
+void MoomuxBrowserEnded(NSString *lastKey) {
+    if (![presentedBrowser.lastKey isEqual:lastKey]) return;
+    presentedBrowser.lastKey = nil;
+    presentedBrowser.terminalInstance = nil;
+    presentedBrowser.page.navigationDelegate = nil;
+    [presentedBrowser.page stopLoading];
+    [presentedBrowser dismissViewControllerAnimated:YES completion:nil];
 }
 
 bool moomux_phone_browser(void *controller, void *webview, const char *instance,
                           const char *hostname, const char *owner, const char *url) {
     UIViewController *parent = (__bridge UIViewController *)controller;
     if (!parent.view.window || parent.presentedViewController) return false;
-    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSString *key = [storePrefix stringByAppendingString:@(owner)];
-    NSUUID *identifier = [[NSUUID alloc] initWithUUIDString:[defaults stringForKey:key] ?: @""];
-    if (!identifier) {
-        identifier = NSUUID.UUID;
-        [defaults setObject:identifier.UUIDString forKey:key];
-    }
-    // Core's ipc.TailnetProxyPort is fixed, independent of its IPC port.
-    nw_endpoint_t endpoint = nw_endpoint_create_host(hostname, "45877");
-    nw_proxy_config_t proxy = nw_proxy_config_create_http_connect(endpoint, NULL);
-    if (!proxy) return false;
-    nw_proxy_config_set_failover_allowed(proxy, false);
-    WKWebsiteDataStore *store = [WKWebsiteDataStore dataStoreForIdentifier:identifier];
-    store.proxyConfigurations = @[proxy];
+    NSString *lastKey;
+    WKWebsiteDataStore *store = MoomuxBrowserDataStore(@(owner), @(hostname), &lastKey);
+    if (!store) return false;
     // Fresh configuration: remote content has no Tauri message handlers.
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore = store;
@@ -229,8 +172,8 @@ bool moomux_phone_browser(void *controller, void *webview, const char *instance,
     browser.terminalWebView = (__bridge WKWebView *)webview;
     browser.terminalInstance = @(instance);
     browser.hostname = @(hostname);
-    browser.lastKey = [@"sessionBrowser.url." stringByAppendingString:identifier.UUIDString];
-    browser.initial = url ? @(url) : [defaults stringForKey:browser.lastKey];
+    browser.lastKey = lastKey;
+    browser.initial = url ? @(url) : [NSUserDefaults.standardUserDefaults stringForKey:lastKey];
     browser.page = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
     UINavigationController *sheet = [[UINavigationController alloc] initWithRootViewController:browser];
     sheet.presentationController.delegate = browser;
@@ -242,5 +185,5 @@ bool moomux_phone_browser(void *controller, void *webview, const char *instance,
 // Opens an http(s) link in the system browser, outside the app (Swift `Link`).
 void moomux_open_external_url(const char *url) {
     NSURL *target = [NSURL URLWithString:@(url)];
-    if (target && webURL(target)) [UIApplication.sharedApplication openURL:target options:@{} completionHandler:nil];
+    if (target && MoomuxWebURL(target)) [UIApplication.sharedApplication openURL:target options:@{} completionHandler:nil];
 }

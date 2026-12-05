@@ -29,9 +29,11 @@ export function terminalLinkTarget(value) {
   return { path: text };
 }
 
-export function activateMacTerminalLink(text, read) {
+// browse(url) opens a remote computer's dev server in the session browser and says if it did.
+export function activateMacTerminalLink(text, read, browse) {
   const link = terminalLinkTarget(text);
   if (link?.path) read(link.path);
+  if (link?.url && browse?.(link.url)) return;
   // Opened by the system with no prompt, as the Swift app does; the packaged
   // WKWebView ignores window.open. MergeRight is preferred when the setting is on.
   if (link?.url) {
@@ -41,13 +43,13 @@ export function activateMacTerminalLink(text, read) {
 }
 
 // Windows and Ubuntu pass `open`: Ctrl-click opens web links in the browser (no file previews).
-export function installMacTerminalLinks(terminal, read, { open } = {}) {
+export function installMacTerminalLinks(terminal, read, { open, browse } = {}) {
   let hover, pressed, listening = false;
   const command = e => (open ? e.ctrlKey && !e.metaKey : e.metaKey && !e.ctrlKey) &&
     !e.shiftKey && !e.altKey && e.button === 0;
   function activate(event, text) {
     if (!command(event)) return;
-    if (!open) return activateMacTerminalLink(text, read);
+    if (!open) return activateMacTerminalLink(text, read, browse);
     const url = terminalLinkTarget(text)?.url;
     if (url) open(url);
   }
