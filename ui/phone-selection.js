@@ -83,7 +83,10 @@ export function installPhoneSelection(surface, terminal, capturePane, cancelLink
     const original = range;
     if (!original?.current()) return reset();
     try {
-      await navigator.clipboard.writeText(terminal.getSelection());
+      // Android's WebView refuses clipboard writes outside a user gesture; the app writes it.
+      const android = window.moomuxAndroidClipboard;
+      if (android) android.postMessage(terminal.getSelection());
+      else await navigator.clipboard.writeText(terminal.getSelection());
       if (original === range) reset();
     } catch { if (original === range && original.current()) notice("Could not copy the terminal selection."); }
   };

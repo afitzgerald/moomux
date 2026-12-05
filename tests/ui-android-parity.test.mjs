@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { appUrl, launchBrowser } from "./ui-browser.mjs";
+
+// The iPhone features Android shares (docs/platform-parity.md), driven through Android's bridges.
+const userAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36";
+
+// Two taps' touch events in one task: separate Playwright taps can land past a double-tap
+// window (300 ms on the keyboard button, 500 ms for selection) on a busy CI runner.
+function doubleTap(page, x, y) {
+  return page.evaluate(([x, y]) => {
+    for (const identifier of [1, 2]) {
+      // Look up the target per tap: a refocus between taps can redraw the row under the finger.
+      const target = document.elementFromPoint(x, y);
+      const touch = new Touch({ identifier, target, clientX: x, clientY: y });
+      const init = { bubbles: true, cancelable: true, composed: true };
+      target.dispatchEvent(new TouchEvent("touchstart", { ...init, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
+      target.dispatchEvent(new TouchEvent("touchend", { ...init, touches: [], targetTouches: [], changedTouches: [touch] }));
+    }
+  }, [x, y]);
+}
+
+async function openAndroid(t, { sessions, views, output = "" }) {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent, isMobile: true, hasTouch: true, viewport: { width: 393, height: 852 } });
+  await page.addInitScript(({ sessions, views, output }) => {
+    localStorage.setItem("host", "fixture.invalid");
+    localStorage.setItem("mergeRightLinks", "true");
+    window.opened = []; window.copied = []; window.trace = [];
+    window.moomuxAndroidTerminalPreview = {
+      postMessage(data) {
+        const { id, url } = JSON.parse(data);
+        opened.push(url);
+        queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
+      },
+    };
+    window.moomuxAndroidClipboard = { postMessage: text => copied.push(text) };
+    window.moomuxAndroidLinks = { postMessage() {} }; // moomux:// pairing links
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+      if (cmd === "watch") { args.snapshots.onmessage({ sessions, views }); return new Promise(() => {}); }
+      if (cmd === "attach") {
+        args.bytes.onmessage(new TextEncoder().encode(output).buffer);
+        return new Promise(() => {});
+      }
+      if (args?.action?.method === "SelectWindow") trace.push(args.action.args.delta);
+      if (args?.action?.method === "Config") return { cfg: { projects: {} } };
+      if (args?.action?.method === "Themes") return { themes: [] };
+    } } };
+  }, { sessions, views, output });
+  await page.goto(appUrl);
+  return page;
+}
+
+test("Android Details opens ticket and PR links in the system browser, without MergeRight", async t => {
+  const page = await openAndroid(t, {
+    sessions: [{ id: "a", project: "Demo", name: "Links", ticket: "https://example.test/ticket/1", pr: "https://example.test/pr/2" }],
+    views: { a: { state: "parked" } },
+  });
+  await page.getByRole("button", { name: "Links: parked", exact: true }).tap();
+  for (const name of ["Ticket", "Pull Request"]) await page.getByRole("link", { name, exact: true }).click();
+  await page.waitForFunction(() => opened.length === 2);
+  assert.deepEqual(await page.evaluate(() => opened), ["https://example.test/ticket/1", "https://example.test/pr/2"]);
+  assert.equal(await page.getByRole("link", { name: "Open in MergeRight" }).count(), 0);
+  // The setting would do nothing on Android, so it is not offered.
+  assert.equal(await page.locator("#phone-device-prefs #mergeright-links").count(), 0);
+  // Pairing help opens in the browser too.
+  await page.locator("#tailscale-link").evaluate(el => { if (el.hidden) throw Error("hidden"); el.click(); });
+  await page.waitForFunction(() => opened.includes("https://tailscale.com/download"));
+});
+
+test("Android selects terminal text to copy, and a sideways flick switches tmux windows", async t => {
+  const page = await openAndroid(t, {
+    sessions: [{ id: "one", project: "Demo", name: "Terminal" }],
+    views: { one: { state: "working" } },
+    output: "build: ready now\r\nsecond line\r\n",
+  });
+  await page.getByRole("button", { name: "Terminal: working", exact: true }).tap();
+  const row = page.locator(".xterm-rows > div").filter({ hasText: "build:" });
+  await row.waitFor();
+  const box = await row.boundingBox();
+  const cell = await row.locator("span").first().evaluate(el => {
+    const r = document.createRange(); r.setStart(el.firstChild, 0); r.setEnd(el.firstChild, 1);
+    return r.getBoundingClientRect().width;
+  });
+  // Double tap selects the word under the finger; Copy goes through the app's clipboard bridge.
+  await doubleTap(page, box.x + cell * 9, box.y + box.height / 2);
+  await page.getByRole("button", { name: "Copy", exact: true }).tap();
+  assert.deepEqual(await page.evaluate(() => copied), ["ready"]);
+
+  const cdp = await page.context().newCDPSession(page);
+  await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+  const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const flick = async path => {
+    for (const [i, [x, y, ms]] of path.entries()) {
+      if (i) await page.clock.runFor(ms - path[i - 1][2]);
+      await touch(i ? "touchMove" : "touchStart", [{ x, y, id: 1 }]);
+    }
+    await page.clock.runFor(5);
+    await touch("touchEnd", []);
+  };
+  await flick([[270, 300, 0], [220, 301, 30], [155, 300, 60]]);
+  await flick([[100, 300, 0], [150, 302, 30], [210, 300, 60]]);
+  assert.deepEqual(await page.evaluate(() => trace), [1, -1]);
+});

@@ -675,10 +675,12 @@ if (desktop) {
   }, { capture: true });
 }
 
-const phoneTag = iosClient && {
+// Ticket and PR links. Android opens them in the system browser and has no MergeRight check.
+const phoneTag = (iosClient || androidPreview) && {
   url: value => webTag(value?.trim()),
-  mergeTarget: (pr, ticket) => mergeRightLinks() && invoke("phone_merge_target", { pr, ticket }),
-  open: (url, mergeRight = false) => invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
+  mergeTarget: (pr, ticket) => iosClient && mergeRightLinks() && invoke("phone_merge_target", { pr, ticket }),
+  open: (url, mergeRight = false) => androidPreview ? androidPreview({ web: { url } })
+    : invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
 };
 let detailLinkKey;
 function updateDetailLinks(session) {
@@ -1559,7 +1561,7 @@ function openPane(explicit = false, justLaunched = false) {
     },
   });
   // Observe before pinch takes ownership of a second finger.
-  const disposeSwipe = iosClient && installPhoneWindowSwipe(surface, terminal, capturePane, cancelLinks,
+  const disposeSwipe = phoneClient && installPhoneWindowSwipe(surface, terminal, capturePane, cancelLinks,
     delta => {
       if (snapshot.sessions?.some(s => s.id === id) && canAttach(snapshot.views[id])) {
         sessionAction("SelectWindow", { id, delta }).catch(() => {});
@@ -1569,7 +1571,7 @@ function openPane(explicit = false, justLaunched = false) {
     });
   const disposeSize = phoneClient && installPhoneTerminalSize(terminal, fit, surface);
   const disposeScroll = phoneClient && installPhoneTerminalScroll(surface, terminal);
-  const phoneSelection = iosClient && installPhoneSelection(surface, terminal, capturePane, cancelLinks, showNotice);
+  const phoneSelection = phoneClient && installPhoneSelection(surface, terminal, capturePane, cancelLinks, showNotice);
   const androidKeys = android && installAndroidInput(terminal, surface);
   // xterm.js sends a plain Return for Shift+Return. Send Esc Return, the newline
   // that Claude Code and Codex read, as their terminal setup does for VS Code.
@@ -1854,7 +1856,7 @@ if (phoneListToolbar) {
   folderProjectsLabel.replaceChildren(folderProjects, " Projects in Folders");
   options.querySelector("#lens-control").after(folderProjectsLabel);
   updatePhoneSettings = installPhoneSettings({ $, menu, options, aside, call: sessionAction,
-    ghosttyAvailable: !!phoneGhosttyBridge,
+    ghosttyAvailable: !!phoneGhosttyBridge, mergeRightAvailable: iosClient,
     connected: () => online && !switching, computer: () => computerName(activeComputer) || "the connected computer",
     closed: focusCreatedSession });
   $("about-sheet").addEventListener("close", () => menu.focus());
@@ -2226,6 +2228,13 @@ function pairingQueue() {
 // feed the same queue and the same confirmation the iPhone uses.
 function listenForAndroidPairing(scanOnce, subscribeToLinks) {
   const schedule = pairingQueue();
+  if (androidPreview) {
+    $("tailscale-link").hidden = false;
+    $("tailscale-link").onclick = event => {
+      event.preventDefault();
+      androidPreview({ web: { url: event.currentTarget.href } }).catch(error => showNotice(String(error)));
+    };
+  }
   if (scanOnce) {
     const scan = $("scan-qr");
     $("qr-scan").hidden = false;

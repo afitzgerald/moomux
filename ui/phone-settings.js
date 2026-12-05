@@ -7,7 +7,7 @@ const ghosttyPreference = "phoneUseGhostty";
 // xterm.js by default; Ghostty when chosen in Settings.
 export const phoneUsesGhostty = () => localStorage.getItem(ghosttyPreference) === "true";
 
-export function installPhoneSettings({ $, menu, options, aside, call, connected, computer, closed, ghosttyAvailable }) {
+export function installPhoneSettings({ $, menu, options, aside, call, connected, computer, closed, ghosttyAvailable, mergeRightAvailable }) {
   const sheet = $("phone-settings");
   const root = $("phone-settings-root");
   const agentsPage = $("phone-settings-agents");
@@ -45,7 +45,8 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
   device("list-emoji", $("phone-device-prefs"), "Show Project Emoji",
     localStorage.getItem("showProjectEmoji") === "true", "showProjectEmoji",
     on => aside.classList.toggle("hide-project-emoji", !on));
-  device("mergeright-links", $("phone-device-prefs"), "Open PRs in MergeRight", mergeRightLinks(), "mergeRightLinks");
+  // Only the iPhone app can tell whether MergeRight is installed and open it.
+  if (mergeRightAvailable) device("mergeright-links", $("phone-device-prefs"), "Open PRs in MergeRight", mergeRightLinks(), "mergeRightLinks");
   const colorMode = $("app-appearance");
   place(colorMode, $("phone-device-prefs"), "Appearance");
   colorMode.value = appearanceSetting();
