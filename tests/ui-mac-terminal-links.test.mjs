@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote ? "remote" : "local"} fixture`, async t => {
   const browser = await launchBrowser();
@@ -88,7 +88,7 @@ for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote
   assert.deepEqual(await page.evaluate(() => reads.at(-1)), [remote ? "fixture.invalid" : "", {id:"7",path:"probe/image.command"}]);
   await click(".build/Preview.dmg");
   if (remote) {
-    await page.locator("#notice").getByText(/Incomplete file reply/).waitFor();
+    await dismissRefusal(page, /Incomplete file reply/);
     assert.deepEqual(await page.evaluate(() => reveals), []);
   } else {
     await page.waitForFunction(() => reveals.length === 1);

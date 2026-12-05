@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal, phoneUserAgents } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
@@ -115,6 +115,8 @@ test("iPhone terminal renderer defaults to xterm.js and persists a device-only s
   // A dead pane has already closed its screen; a live one still needs Back.
   async function leaveTerminal() {
     await page.waitForTimeout(300);
+    const alert = page.getByRole("alertdialog");
+    if (await alert.isVisible()) await alert.getByRole("button", { name: "OK" }).click();
     if (await page.locator("#back").isVisible()) await page.locator("#back").click();
     await page.waitForFunction(() => !document.body.classList.contains("selected"));
   }

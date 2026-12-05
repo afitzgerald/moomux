@@ -35,11 +35,14 @@ export function pickAndUploadFiles(current, save, paste, notice, options) {
   input.onchange = async () => {
     const files = Array.from(input.files);
     input.remove();
+    const errors = [];
     for (const file of files) {
-      if (!current()) return;
+      if (!current()) break;
       try { await uploadDroppedFile(file, current, save, paste, options); }
-      catch (error) { if (current()) notice(`${file.name}: ${error}`); }
+      catch (error) { errors.push(`${file.name}: ${error}`); }
     }
+    // One alert at the end: an alert hides the pane and would drop the files still queued.
+    if (errors.length) notice(errors.join("; "));
   };
   input.oncancel = () => input.remove();
   document.body.append(input);
@@ -120,12 +123,14 @@ export function installMacTerminalDrop(surface, { remote, openCode, capture, foc
           return;
         }
       }
+      const errors = [];
       for (const file of files) {
-        if (!current()) return;
+        if (!current()) break;
         try {
           await uploadDroppedFile(file, current, save, paste, {convert:remote, openCode});
-        } catch (error) { if (current()) notice(`${file.name}: ${error}`); }
+        } catch (error) { errors.push(`${file.name}: ${error}`); }
       }
+      if (errors.length) notice(errors.join("; "));
     }).catch(error => { if (current()) notice(String(error)); });
   });
 }

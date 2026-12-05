@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { androidUserAgent, appUrl, launchBrowser } from "./ui-browser.mjs";
+import { androidUserAgent, appUrl, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 test("iPhone terminal follows clean taps on the attached core, without terminal input", async t => {
   const browser = await launchBrowser();
@@ -118,7 +118,7 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
   await tap("see.txt).");
   await page.waitForFunction(() => links.length === 5);
   await tap("refused.txt");
-  await page.getByRole("status").filter({ hasText: "fixture refused" }).waitFor();
+  await dismissRefusal(page, "fixture refused");
   await tap("delayed.txt");
   await page.waitForFunction(() => !!window.finish);
   await button("‹ Sessions").tap();

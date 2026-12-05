@@ -13,7 +13,7 @@ const identity = s => JSON.stringify([s.id, s.project, s.created_at, s.worktree_
 const phoneLabels = { File: "Folder", Park: "Kill tmux", Copy: "Copy Paths" };
 const live = state => ["working", "background", "needs-input", "done"].includes(state);
 
-export function installSessionBatch({ list, state, call, notice, hidePane, modeChanged, phone }) {
+export function installSessionBatch({ list, state, call, notice, alert, hidePane, modeChanged, phone }) {
   const toggle = document.createElement("button");
   toggle.textContent = "Select";
   toggle.setAttribute("aria-label", "Select sessions");
@@ -258,8 +258,8 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
         }
       }
       if (plan.kind === "Delete") marked.clear();
-      notice(failures.length ? `Couldn't delete ${failures.length} of ${plan.sessions.length}:\n${failures.join("\n")}`
-        : `${plan.kind}: ${completed} sessions processed.`);
+      if (failures.length) alert(`Couldn't delete ${failures.length} of ${plan.sessions.length}:\n${failures.join("\n")}`);
+      else notice(`${plan.kind}: ${completed} sessions processed.`);
       if (phone) {
         marked.clear();
         active = false;
@@ -269,7 +269,7 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
     } catch (e) {
       const message = `${plan.kind}: ${completed} of ${plan.sessions.length} processed. ${e.message || e}`;
       if (dialog.open) { error.textContent = message; plan.invalid = true; }
-      else notice(message);
+      else alert(message);
     } finally { busy = false; cancel.disabled = false; refresh(); }
   }
   async function begin(kind) {
@@ -362,7 +362,7 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
     try {
       await copyText(paths.join("\n"));
       notice(`Copied ${paths.length} ${paths.length === 1 ? "path" : "paths"}.`);
-    } catch (e) { notice(`Couldn't copy paths. ${e.message || e}`); }
+    } catch (e) { alert(`Couldn't copy paths. ${e.message || e}`); }
   }
   for (const kind of phone ? ["File", "Pin", "Protect", "Archive", "Copy", "Park", "Delete"] : Object.keys(actions)) {
     const button = document.createElement("button");

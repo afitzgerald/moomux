@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 const userAgents = {
   Mac: "Mozilla/5.0 (Macintosh; Apple Silicon Mac OS X)",
@@ -198,7 +198,7 @@ test("Mac: marking and filing keeps the pane; flags reach each marked ID and par
   await row("two").click();
   await page.evaluate(() => { window.refuse = "SetSessionPinned"; });
   await action("Pin").click();
-  await page.getByText(/1 of 2 processed.*Fixture refusal/).waitFor();
+  await dismissRefusal(page, /1 of 2 processed.*Fixture refusal/);
   assert.equal(await row("one").getAttribute("aria-pressed"), "false");
   assert.equal(await row("two").getAttribute("aria-pressed"), "true");
   await page.evaluate(() => { window.refuse = ""; });
@@ -313,7 +313,7 @@ for (const platform of phones) test(`${platform}: Select mode runs each batch ac
   // A refusal on the second session stops the batch and leaves it selected.
   await page.evaluate(() => { window.refuse = "SetSessionPinned"; });
   await choose("Pin");
-  await notice(/Pin: 1 of 2 processed.*Fixture refusal/);
+  await dismissRefusal(page, /Pin: 1 of 2 processed.*Fixture refusal/);
   assert.equal(await row("two").getAttribute("aria-pressed"), "true");
   await page.evaluate(() => { window.refuse = ""; });
   await choose("Pin");

@@ -41,7 +41,7 @@ import { checkWords, creationDate, installMacInspector, lastOpened, webTag } fro
 import { copyFromTerminal, copyText } from "./clipboard.js";
 import { installInspectorCommands, installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
 import { installMacRowMenu } from "./mac-row-menu.js";
-import { installBaseBranchBlame, installMacAlert } from "./mac-refusals.js";
+import { installBaseBranchBlame, installRefusalAlert } from "./refusals.js";
 import { installSessionEdit } from "./session-edit.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
 import { installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
@@ -69,6 +69,7 @@ import { importSwiftSettings } from "./swift-import.js";
 const { invoke, Channel } = window.__TAURI__.core;
 const $ = id => document.getElementById(id);
 const notices = installNotices($("notice"), $("notice-history"), () => pane);
+const showAlert = installRefusalAlert(hidden => pane?.hide?.(hidden));
 const updateListState = sessionListState($("list-state"), () => sessionAction("Config"), draw,
   window.moomuxDesktop && /\bMacintosh\b/.test(navigator.userAgent) ? () => openDesktopSettings() : undefined);
 const host = (localStorage.getItem("host") || "").trim();
@@ -92,7 +93,7 @@ function openWeb(url) {
 }
 // Row badges and the row menu: the Mac's tag sheet, or the browser elsewhere.
 const openLink = macDesktop ? openTag : openWeb;
-const openRowTag = desktop && (url => openLink(url).catch(error => showNotice(String(error))));
+const openRowTag = desktop && (url => openLink(url).catch(error => showAlert(String(error))));
 const desktopInspector = desktop && installMacInspector($, sessionAction, macDesktop ? openTag : openWeb,
   desktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
   macDesktop, macDesktop ? {
@@ -248,7 +249,7 @@ async function runPhoneGit(id, method, fromPane) {
       if (showingPaneDetails) $("back").click();
       else selectSession(id);
     }
-  } catch (error) { if (current()) showNotice(String(error)); }
+  } catch (error) { if (current()) showAlert(String(error)); }
   finally {
     if (phoneRequest === request) phoneRequest = null;
     details();
@@ -263,13 +264,12 @@ const updateUsage = supportsLenses ? installUsage($, desktop, () => ({
   online: online && !switching, name: computerName(activeComputer) || "the connected computer",
 })) : null;
 let refreshListConfig;
-const folds = listFolds(sessionAction, draw, showNotice, () => refreshListConfig(true));
+const folds = listFolds(sessionAction, draw, showAlert, () => refreshListConfig(true));
 let phoneBatch;
-const showAlert = desktop ? installMacAlert(hidden => pane?.hide?.(hidden)) : null;
-if (desktop) installBaseBranchBlame($("create-sheet"));
+installBaseBranchBlame($("create-sheet"));
 const macBatch = desktop ? installSessionBatch({
   list: $("sessions"), state: () => ({online: online && !switching && !snapshot.err, snapshot, folders: folds.config.folders, selected}),
-  call: sessionAction, notice: showNotice, hidePane: hidden => pane?.hide?.(hidden),
+  call: sessionAction, notice: showNotice, alert: showAlert, hidePane: hidden => pane?.hide?.(hidden),
   modeChanged: () => updateSessionCommands?.(),
 }) : null;
 const folderHeader = supportsLenses ? folderControls({
@@ -280,7 +280,7 @@ function matchesFilter(session, query, archived) {
   return query ? session.name.toLowerCase().includes(query) : Boolean(session.archived) === archived;
 }
 const organization = supportsLenses && installOrganization({
-  $, mac: desktop, phone: phoneClient, call: sessionAction, notice: showNotice,
+  $, mac: desktop, phone: phoneClient, call: sessionAction, notice: showAlert,
   canDragOnPhone: () => phoneBatch?.canReorder,
   refreshConfig: () => refreshListConfig(true),
   hideSurface: hidden => pane?.hide?.(hidden),
@@ -296,7 +296,7 @@ const sessionEdit = supportsLenses && installSessionEdit({ $, mac: desktop, call
   hideSurface: hidden => pane?.hide?.(hidden) });
 if (desktop) installProjectDrag({
   list: $("sessions"), enabled: () => online && !switching && !snapshot.err && !macBatch.active,
-  config: () => folds.config, call: sessionAction, refresh: () => refreshListConfig(true), notice: showNotice,
+  config: () => folds.config, call: sessionAction, refresh: () => refreshListConfig(true), notice: showAlert,
 });
 function snippetsItem(target, agent) {
   const { choices } = terminalSnippets();
@@ -495,7 +495,7 @@ const updateSessionCommands = macDesktop ? installMacSessionCommands(sessionMenu
     ...(macBatch.canToggle ? { "select-sessions": macBatch.active ? "finish" : "start" } : {}),
   })) : null;
 // Windows and Ubuntu have no session menu, but the inspector's Tags and Edit buttons still act.
-if (desktop && !macDesktop) installInspectorCommands(sessionMenuState, runSessionCommand, showNotice);
+if (desktop && !macDesktop) installInspectorCommands(sessionMenuState, runSessionCommand, showAlert);
 if (macDesktop) document.addEventListener("keydown", event => {
   if (macBatch?.active || window.webkit?.messageHandlers?.moomuxSessionMenu ||
       !(event.metaKey && event.ctrlKey) || event.shiftKey || event.altKey || event.defaultPrevented ||
@@ -527,7 +527,7 @@ if (macDesktop) {
 }
 if (phoneClient) installRowActions($("sessions"), {
   lookup: id => online && !switching && snapshot.sessions?.find(s => s.id === id),
-  details: id => selectSession(id, { detailsOnly: true }), call: sessionAction, notice: showNotice,
+  details: id => selectSession(id, { detailsOnly: true }), call: sessionAction, notice: showAlert,
   gitActions: phoneGitActions, runGit: runPhoneGit,
 });
 // Null on a WebView without the native bridge; the chooser then only takes typing.
@@ -540,7 +540,7 @@ if (androidPreview) document.addEventListener("click", event => {
   const link = event.target.closest?.("a[href]");
   if (event.defaultPrevented || !link || link.origin === location.origin || !/^https?:$/.test(link.protocol)) return;
   event.preventDefault();
-  openWeb(link.href).catch(error => showNotice(String(error)));
+  openWeb(link.href).catch(error => showAlert(String(error)));
 });
 const canScanQR = iosClient || !!androidScan;
 if (android) installAndroidAppearance();
@@ -678,7 +678,7 @@ async function refreshWorkspace(button) {
   try {
     await Promise.all([invoke("refresh_watch", {host}), refreshListConfig?.(true)]);
     updateInspector(true);
-  } catch (error) { showNotice(String(error)); }
+  } catch (error) { showAlert(String(error)); }
   if (original && pane === original && document.activeElement === button) pane.hide(false);
 }
 
@@ -745,7 +745,7 @@ function updateDetailLinks(session) {
     if (url) anchor.href = url;
     anchor.onclick = event => {
       event.preventDefault();
-      if (url && key === detailLinkKey) phoneTag.open(url, merge).catch(showNotice);
+      if (url && key === detailLinkKey) phoneTag.open(url, merge).catch(showAlert);
     };
   };
   link("detail-ticket-link", ticket);
@@ -1368,7 +1368,7 @@ function openPane(explicit = false, justLaunched = false) {
     .catch(error => {
       if (pane?.instance !== instance) return;
       $("pane-error").textContent = String(error);
-      if (phoneClient) showNotice(String(error)); // The screen closes next; keep the reason.
+      if (phoneClient) showAlert(String(error)); // The screen closes next; keep the reason.
     })
     .finally(() => {
       if (!current()) return;
@@ -1392,13 +1392,13 @@ function openPane(explicit = false, justLaunched = false) {
   };
   function selectMacWindow(delta) {
     if (foreground() && canAttach(snapshot.views[id])) {
-      sessionAction("SelectWindow", {id, delta}).catch(error => showNotice(String(error)));
+      sessionAction("SelectWindow", {id, delta}).catch(error => showAlert(String(error)));
     }
   }
   // A remote computer's dev server opens in the session browser, as on the phones.
   const browseMac = macDesktop && (url => {
     if (!host || !isDevServer(url)) return false;
-    invoke("mac_browser", { instance, url }).catch(error => showNotice(String(error)));
+    invoke("mac_browser", { instance, url }).catch(error => showAlert(String(error)));
     return true;
   });
   const readMacLink = macDesktop && macTerminalFileReader({
@@ -1406,7 +1406,7 @@ function openPane(explicit = false, justLaunched = false) {
     preview: (path, reply) => openTerminalFile(id, path, reply),
     openCopy: (name, data) => invoke("open_mac_terminal_binary", { host, instance, name, data }),
     reveal: !host && (path => invoke("reveal_mac_terminal_file", { instance, id, path })),
-    notice: showNotice,
+    notice: showAlert,
   });
   const phoneLink = (iosClient || android) && {
     read: path => sessionAction("ReadFile", { id, path }),
@@ -1426,7 +1426,7 @@ function openPane(explicit = false, justLaunched = false) {
         ? invoke("phone_browser", { instance, url: destination.web.url })
         : invoke("phone_terminal_link", { destination, mergeRight: mergeRightLinks() });
     },
-    notice: showNotice,
+    notice: showAlert,
   };
   if (phoneGhostty) {
     let latestLink = 0;
@@ -1440,7 +1440,7 @@ function openPane(explicit = false, justLaunched = false) {
         return activatePhoneTerminalLink(text, { ...phoneLink, current: () => request === latestLink && current() });
       },
       fileOptions: { capturePane, save: payload => sessionAction("SaveFile", payload),
-        trigger: $("pane-attach-files"), notice: showNotice },
+        trigger: $("pane-attach-files"), notice: showAlert },
     });
     pane.rendererLabel = "Ghostty";
     panes.set(id, pane);
@@ -1492,18 +1492,18 @@ function openPane(explicit = false, justLaunched = false) {
     // No drop epoch here: the capturePane() guard covers a pane switch.
     pane = { instance, renderer: "native", rendererLabel: "Ghostty", syncModal,
       pickFiles: () => pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
-        text => handler.postMessage({op:"paste", instance, text}), showNotice),
+        text => handler.postMessage({op:"paste", instance, text}), showAlert),
       async drop(op, name, base64, epoch) {
       if (op === "begin") currentDrop = capturePane();
       if (!host || !currentDrop?.()) return false;
-      if (op === "error") showNotice(name);
+      if (op === "error") showAlert(name);
       if (op === "file") {
         const same = currentDrop;
         try {
           const file = new File([Uint8Array.from(atob(base64), ch => ch.charCodeAt(0))], name);
           await uploadDroppedFile(file, same, payload => sessionAction("SaveFile", payload),
             text => handler.postMessage({op:"paste", instance, text, epoch}));
-        } catch (error) { if (same()) showNotice(`${name}: ${error}`); }
+        } catch (error) { if (same()) showAlert(`${name}: ${error}`); }
       }
       return currentDrop();
     }, showNotice(message) {
@@ -1556,7 +1556,7 @@ function openPane(explicit = false, justLaunched = false) {
       : { background: "#181a1d" },
   });
   if (readMacLink) installMacTerminalLinks(terminal, readMacLink, { browse: browseMac });
-  else if (desktop) installMacTerminalLinks(terminal, null, { open: url => openWeb(url).catch(error => showNotice(String(error))) });
+  else if (desktop) installMacTerminalLinks(terminal, null, { open: url => openWeb(url).catch(error => showAlert(String(error))) });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(surface);
@@ -1633,7 +1633,7 @@ function openPane(explicit = false, justLaunched = false) {
   if (macDesktop || (desktop && host)) installMacTerminalDrop(surface, {
     remote: !!host, openCode: snapshot.sessions?.find(session => session.id === id)?.agent === "opencode",
     capture: capturePane, focus: () => terminal.focus(), paste: text => terminal.paste(text),
-    save: payload => sessionAction("SaveFile", payload), notice: showNotice,
+    save: payload => sessionAction("SaveFile", payload), notice: showAlert,
   });
   const cancelLinks = phoneLink && installPhoneTerminalLinks(terminal, {
     ...phoneLink,
@@ -1653,7 +1653,7 @@ function openPane(explicit = false, justLaunched = false) {
     });
   const disposeSize = phoneClient && installPhoneTerminalSize(terminal, fit, surface);
   const disposeScroll = phoneClient && installPhoneTerminalScroll(surface, terminal);
-  const phoneSelection = phoneClient && installPhoneSelection(surface, terminal, capturePane, cancelLinks, showNotice);
+  const phoneSelection = phoneClient && installPhoneSelection(surface, terminal, capturePane, cancelLinks, showAlert);
   const disposeCursor = nativePhone && installPhoneTerminalCursor(terminal, instance, capturePane,
     (text, current) => send("keys", { data: Array.from(new TextEncoder().encode(text)) }, current));
   const androidKeys = android && installAndroidInput(terminal, surface);
@@ -1686,7 +1686,7 @@ function openPane(explicit = false, justLaunched = false) {
     editSnippets: () => terminalSnippets().edit(terminal),
     pickFiles: keybar.pickFiles ?? (desktop ? () => {
       if (visible()) pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
-        text => terminal.paste(text), showNotice, { convert: !!host });
+        text => terminal.paste(text), showAlert, { convert: !!host });
     } : undefined), keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
     if (!desktop || !visible()) return;
     const size = command === "zoom-reset" ? desktopFontSize :
@@ -1865,7 +1865,7 @@ if (phoneClient) {
   $("detail-folder").onclick = () => organization.open(selected, $("detail-folder"));
   $("detail-copy-path").onclick = () => {
     const path = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
-    if (path) copyText(path).then(() => showNotice("Copied worktree path"), e => showNotice(`Couldn’t copy: ${e}`));
+    if (path) copyText(path).then(() => showNotice("Copied worktree path"), e => showAlert(`Couldn’t copy: ${e}`));
   };
   $("detail-rename").onclick = () => sessionEdit.open(selected);
   $("detail-tags").onclick = () => sessionEdit.open(selected, true);
@@ -1882,7 +1882,7 @@ if (phoneClient) {
     $("manage-sheet").close();
     const open = androidPreview ? androidPreview({ browser: { host, session: selected } })
       : invoke("phone_browser", { instance });
-    open.catch(error => showNotice(String(error)));
+    open.catch(error => showAlert(String(error)));
   };
   $("pane-attach-files").onclick = () => {
     if (!pane?.pickFiles || !$("manage-sheet").open) return;
@@ -2023,7 +2023,7 @@ if (phoneListToolbar) {
   filters.append($("new"));
   phoneBatch = installSessionBatch({list: $("sessions"), phone: {options, menu, filters, trailing},
     state: () => ({online: online && !switching && !snapshot.err, snapshot, folders: folds.config.folders}),
-    call: sessionAction, notice: showNotice, hidePane: hidden => pane?.hide?.(hidden)
+    call: sessionAction, notice: showNotice, alert: showAlert, hidePane: hidden => pane?.hide?.(hidden)
   });
   installPullRefresh($("sessions"), () => refreshWorkspace());
   // A visible sign that Archived Only is on; the Mac tints its toolbar button instead.
@@ -2068,7 +2068,7 @@ function saveComputer(target) {
   syncPhoneRefreshHosts();
 }
 function removeComputer(target) {
-  if (phoneClient || macDesktop) sweepBrowsers(target, []).catch(error => showNotice(String(error)));
+  if (phoneClient || macDesktop) sweepBrowsers(target, []).catch(error => showAlert(String(error)));
   localStorage.setItem("computers", JSON.stringify([...computers].filter(saved => saved !== target)));
   computers.delete(target);
   syncPhoneRefreshHosts();
@@ -2083,7 +2083,7 @@ async function switchComputer(target, forgotten, fromNotice = false) {
     return;
   }
   if (phoneClient && phoneBusy.length) {
-    showNotice(`${phoneBusy[0]}… Switch computers when it finishes.`);
+    showAlert(`${phoneBusy[0]}… Switch computers when it finishes.`);
     return;
   }
   switching = true;
@@ -2354,7 +2354,7 @@ function listenForPairing({ scanOnce, takeLinks, subscribeToLinks, webLinks }) {
     $("tailscale-link").hidden = false;
     $("tailscale-link").onclick = event => {
       event.preventDefault();
-      openWeb(event.currentTarget.href).catch(error => showNotice(String(error)));
+      openWeb(event.currentTarget.href).catch(error => showAlert(String(error)));
     };
   }
   // The iPhone collects links when told they are ready; Android pushes them,
@@ -2490,7 +2490,7 @@ const { phoneChanges, openFile, openTerminalFile, showTerminalFile, askDelete, a
     const session = (snapshot.sessions || []).find(s => s.id === selected);
     return session && {...session, state: snapshot.views[selected]?.state};
   },
-  notice: showNotice,
+  notice: showNotice, alert: showAlert,
 });
 if (desktop) {
   const openChanges = installDesktopChanges($,

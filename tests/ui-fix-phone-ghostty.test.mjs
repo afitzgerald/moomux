@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 // A fake native Ghostty bridge: records every posted op and lets a test play
 // the native side by dispatching phone-ghostty-input events.
@@ -51,7 +51,9 @@ test("Ghostty paste timeout frees the pane and later snippets still paste with R
   await tapSnippet(page, 0);
   await page.waitForFunction(() => posts.some(p => p.op === "paste"));
   await page.clock.runFor(5000);
-  await page.getByRole("status").filter({ hasText: "did not complete the paste" }).waitFor();
+  await dismissRefusal(page, "did not complete the paste");
+  // The alert hid the pane. Its close event shows it again, a moment after the dialog goes.
+  await page.waitForFunction(() => posts.filter(p => p.op === "layout").at(-1)?.hidden === false);
   // The late echo of the timed-out paste is swallowed, never typed as raw keys.
   await page.evaluate(() => emit({ keys: [...new TextEncoder().encode("/clear")] }));
   assert.deepEqual(await page.evaluate(() => keys), []);

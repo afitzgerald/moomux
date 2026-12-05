@@ -114,7 +114,9 @@ test("iPhone Git actions: inspect without attaching; review opens only the inten
   await openPhoneRowDetails(page, sessions[1].name);
   await button("Review in tmux").tap();
   await page.evaluate(() => window.finishReview("Review refused"));
-  assert.match(await page.locator("#notice").innerText(), /Review refused/);
+  const refusal = page.getByRole("alertdialog");
+  await refusal.getByText(/Review refused/).waitFor();
+  await refusal.getByRole("button", { name: "OK" }).tap();
   await button("Review in tmux").tap();
   await page.evaluate(() => { window.parkSession("1"); window.finishReview(); });
   assert.ok(await button("Review in tmux").isDisabled());
