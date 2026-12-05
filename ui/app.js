@@ -361,6 +361,9 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
       command("Move Up", "up", "tools"), command("Move Down", "down", "tools"),
       ...(attached ? [{ label: "Detach from tmux", group: "terminal", identity: attached.instance,
         run: () => detachPane(id) }] : []),
+      // The iPhone's More > Browser: dev servers on the remote computer.
+      ...(attached && host && macDesktop ? [{ label: "Open Browser", group: "terminal", identity: attached.instance,
+        run: () => invoke("mac_browser", { instance: attached.instance }).catch(error => showAlert(String(error))) }] : []),
       ...(attached?.pickFiles ? [{ label: "Attach Files…", group: "terminal", identity: attached.instance,
         run: () => attached.pickFiles() }] : []),
       command("Kill tmux", "kill", "end"), command("Delete Session…", "delete", "end"),
@@ -710,7 +713,7 @@ const phoneTag = (iosClient || androidPreview) && {
   open: (url, mergeRight = false) => androidPreview ? openWeb((mergeRight && mergeRightURL(url)) || url)
     : invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
 };
-// Drops in-app browser data for sessions that are gone (phone_browser.m, BrowserActivity.kt).
+// Drops session-browser data for sessions that are gone (browser_stores.m, BrowserActivity.kt).
 const sweepBrowsers = (host, sessions) => androidPreview ? androidPreview.sweep(host, sessions)
   : invoke("sweep_phone_browsers", { host, sessions });
 // The tag MergeRight would open, like the iPhone's phone_merge_target: the PR's, else the ticket's.
@@ -1148,7 +1151,7 @@ async function watch() {
     online = true;
     phoneChanges?.connectionChanged();
     snapshot = next;
-    if (phoneClient && host && !next.err) {
+    if ((phoneClient || macDesktop) && host && !next.err) {
       const sessions = (next.sessions || []).map(s => s.id);
       const signature = JSON.stringify(sessions);
       if (signature !== browserSessions) {
@@ -1335,6 +1338,8 @@ function openPane(explicit = false, justLaunched = false) {
   manualAttach.delete(id);
   const surface = document.createElement("div");
   surface.className = "terminal-surface";
+  // Native checks (tests/mac_browser.py) address the pane by it, as the page does.
+  surface.dataset.instance = instance;
   if (nativePhone) surface.classList.add("native-phone-terminal");
   $("terminal").append(surface);
   const current = () => panes.get(id)?.instance === instance;
@@ -1380,6 +1385,12 @@ function openPane(explicit = false, justLaunched = false) {
       sessionAction("SelectWindow", {id, delta}).catch(error => showNotice(String(error)));
     }
   }
+  // A remote computer's dev server opens in the session browser, as on the phones.
+  const browseMac = macDesktop && (url => {
+    if (!host || !isDevServer(url)) return false;
+    invoke("mac_browser", { instance, url }).catch(error => showNotice(String(error)));
+    return true;
+  });
   const readMacLink = macDesktop && macTerminalFileReader({
     capture: capturePane, read: path => sessionAction("ReadFile", { id, path }),
     preview: (path, reply) => openTerminalFile(id, path, reply),
@@ -1449,7 +1460,7 @@ function openPane(explicit = false, justLaunched = false) {
     const input = ({detail}) => {
       if (detail.instance !== instance) return;
       if (typeof detail.data.terminalLink === "string") {
-        if (readMacLink && attached && foreground()) activateMacTerminalLink(detail.data.terminalLink, readMacLink);
+        if (readMacLink && attached && foreground()) activateMacTerminalLink(detail.data.terminalLink, readMacLink, browseMac);
         return;
       }
       if (detail.data.toggleInfo === true) {
@@ -1534,7 +1545,7 @@ function openPane(explicit = false, justLaunched = false) {
       ? { background: "#282c34", foreground: "#fff", green: "#b4bd68" }
       : { background: "#181a1d" },
   });
-  if (readMacLink) installMacTerminalLinks(terminal, readMacLink);
+  if (readMacLink) installMacTerminalLinks(terminal, readMacLink, { browse: browseMac });
   else if (desktop) installMacTerminalLinks(terminal, null, { open: url => openWeb(url).catch(error => showNotice(String(error))) });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
@@ -2044,7 +2055,7 @@ function saveComputer(target) {
   syncPhoneRefreshHosts();
 }
 function removeComputer(target) {
-  if (phoneClient) sweepBrowsers(target, []).catch(error => showNotice(String(error)));
+  if (phoneClient || macDesktop) sweepBrowsers(target, []).catch(error => showNotice(String(error)));
   localStorage.setItem("computers", JSON.stringify([...computers].filter(saved => saved !== target)));
   computers.delete(target);
   syncPhoneRefreshHosts();

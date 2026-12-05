@@ -9,30 +9,18 @@ the emulator reaches as 10.0.2.2, and sends the page's own preview-bridge
 messages through WebView DevTools.
 """
 import argparse
-import http.server
 import json
 from pathlib import Path
 import re
 import subprocess
-import threading
 import time
-import urllib.request
 import xml.etree.ElementTree as ET
+
+from browser_fixture import PROXY_PORT, Proxy, Site, serve
 
 PACKAGE = "app.moomux.Moomux"
 COMPUTER = "10.0.2.2:7777"  # BrowserActivity proxies through 10.0.2.2:45877
-PROXY_PORT = 45877
 SCRATCH = Path(".build/android-browser")
-
-# The page sets a cookie when asked to, then reports the cookie it sees.
-PAGE = b"""<!doctype html><meta name=viewport content="width=device-width"><body style="font:28px sans-serif">
-<script>
-const set = new URLSearchParams(location.search).get("set");
-if (set) document.cookie = "who=" + set + "; max-age=86400; path=/";
-const who = (document.cookie.match(/who=([^;]+)/) || [])[1] || "none";
-document.body.textContent = "cookie who = " + who;
-fetch("/report?who=" + who);
-</script>"""
 
 # Evaluates one bridge message in the app's page and prints the reply.
 BRIDGE = """
@@ -54,50 +42,6 @@ ws.addEventListener("message", ({ data }) => {
   process.exit(0);
 });
 """
-
-
-def serve(port, handler):
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
-
-
-class Site(http.server.BaseHTTPRequestHandler):
-    reports = []
-
-    def do_GET(self):
-        if self.path.startswith("/report?who="):
-            Site.reports.append(self.path.split("=", 1)[1])
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html")
-        self.send_header("Content-Length", str(len(PAGE)))
-        self.end_headers()
-        self.wfile.write(PAGE)
-
-    def log_message(self, *args):
-        pass
-
-
-class Proxy(http.server.BaseHTTPRequestHandler):
-    """Plain-http GET only: enough for the core's proxy in this check."""
-
-    def do_GET(self):
-        if not self.path.startswith("http://"):
-            self.send_error(400)
-            return
-        headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "proxy-connection")}
-        with urllib.request.urlopen(urllib.request.Request(self.path, headers=headers), timeout=10) as reply:
-            body = reply.read()
-            self.send_response(reply.status)
-            for key, value in reply.getheaders():
-                if key.lower() not in ("connection", "content-length", "transfer-encoding"):
-                    self.send_header(key, value)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *args):
-        pass
 
 
 class Emulator:

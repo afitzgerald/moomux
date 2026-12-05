@@ -66,12 +66,16 @@ for (const [name, userAgent, device] of platforms) {
     await button("Forget Studio (b.example)").click();
     await button("Forget", forget).click();
     assert.deepEqual(await rows.allTextContents(), ["a.example", "c.example"]);
-    assert.deepEqual(calls, [["switch_computer", "a.example"]], "forgetting an inactive computer must not reconnect");
+    const switches = () => calls.filter(([command]) => command === "switch_computer");
+    assert.deepEqual(switches(), [["switch_computer", "a.example"]], "forgetting an inactive computer must not reconnect");
+    // The Mac's session browser keeps data per computer; forgetting one drops it (mac_browser.m).
+    assert.equal(calls.some(call => call.join() === "sweep_phone_browsers,b.example"), name === "Mac");
 
     await button("Forget a.example").click();
     await button("Forget", page.getByRole("dialog", { name: "Forget a.example?" })).click();
     await page.waitForFunction(() => localStorage.getItem("host") === "c.example");
-    assert.deepEqual(calls.slice(1), [["switch_computer", "c.example"]]);
+    // Forgetting the active computer reloads, and the reload may restore c.example again.
+    assert.deepEqual([...new Set(switches().slice(1).map(([, host]) => host))], ["c.example"]);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("computers")).join() === "c.example");
 
     const evidence = process.env.MAC_COMPUTERS_EVIDENCE;
