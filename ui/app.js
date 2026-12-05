@@ -7,6 +7,7 @@ import { ClipboardAddon } from "@xterm/addon-clipboard";
 import "@xterm/xterm/css/xterm.css";
 import "./terminal-fonts.css";
 import "./style.css";
+import { mountChat } from "./chat-view.js";
 import "./iphone-terminal-type.css";
 import "./iphone-sheets.css";
 import "./mac-dialogs.css";
@@ -132,6 +133,10 @@ let watchDisconnects = 0;
 let selected = null;
 let pane = null;
 let showingPaneDetails = false;
+// The selected session's chat, shown in place of its terminal.
+let chat = null;
+// Sessions the user switched to chat, as a JSON list of "host|id".
+const chatSessions = new Set(JSON.parse(localStorage.getItem("chatSessions") || "[]"));
 let infoInstance = null;
 const panes = new Map();
 // An ended local tmux client must not take the session back on a Watch
@@ -541,6 +546,7 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
   }
   phoneNavigation++;
   if (selected !== id) {
+    closeChat();
     // Swift re-attaches on the next selection after a manual Detach.
     if (macDesktop && manualDetach.delete(selected)) manualAttach.delete(selected);
     if (window.moomuxDesktop) pane?.hide(true, { switchingSession: true });
@@ -552,7 +558,7 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
     if (pane) pane.hide(false);
     $("pane-error").textContent = "";
   }
-  if (detailsOnly) closePane();
+  if (detailsOnly) { closePane(); closeChat(); }
   selected = id;
   if (macDesktop) invoke("set_waiting_selection", {host, id}).catch(console.error);
   if (phoneClient && history.state?.phoneSession !== id) {
@@ -563,7 +569,8 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
   if (phoneClient && !document.body.classList.contains("selected")) phoneListScroll = $("sessions").scrollTop;
   document.body.classList.add("selected");
   draw();
-  if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !pane && canAttach(snapshot.views[id]) &&
+  if (!detailsOnly && canAttach(snapshot.views[id]) && chatSessions.has(chatKey(id))) openChat();
+  else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !pane && canAttach(snapshot.views[id]) &&
       (phoneClient || matchMedia("(min-width:651px)").matches)) openPane(explicit);
 }
 
@@ -589,6 +596,7 @@ const createHints = new Map();
 // A parked restart's hint opens the info panel once. A create hint shows as a toast instead.
 const revealHints = new Set();
 function updateInspector(forceSummary = false) {
+  updateViewToggle();
   notices.syncPane();
   phoneNotices?.visible();
   updateSessionCommands?.();
@@ -612,7 +620,7 @@ function updateInspector(forceSummary = false) {
   if (!attached || info.disabled || infoInstance !== pane.instance) infoInstance = null;
   info.setAttribute("aria-expanded", String(!!infoInstance));
   $("detail").classList.toggle("attached-info", !!infoInstance);
-  $("placeholder").hidden = !$("terminal").hidden && !infoInstance;
+  $("placeholder").hidden = (!$("terminal").hidden || !!chat) && !infoInstance;
   desktopInspector(!$("placeholder").hidden && session, snapshot.views[selected], online && !switching, forceSummary);
 }
 
@@ -1102,6 +1110,11 @@ async function watch() {
       retained.awaitingLive = false;
       if (!next.views[id] || next.views[id].state === "parked") release(id, retained);
     }
+    if (chat && !canAttach(next.views[chat.id])) {
+      closeChat();
+      if (phoneClient) details(); else updateInspector();
+    }
+    chat?.state(next.views[chat.id]?.state);
     showSessionCount();
     focusCreatedSession();
     draw();
@@ -1188,9 +1201,58 @@ function release(id, retained, streamEnded = true) {
   } else updateInspector();
 }
 
+const chatKey = id => `${host}|${id}`;
+function closeChat() {
+  if (!chat) return;
+  chat.dispose();
+  chat = null;
+  $("chat").hidden = true;
+  $("chat").replaceChildren();
+  $("placeholder").hidden = !$("terminal").hidden;
+}
+// Chat replaces the terminal: no tmux client stays attached behind it.
+function openChat() {
+  if (chat?.id === selected) return;
+  closePane();
+  closeChat();
+  $("placeholder").hidden = true;
+  $("terminal").hidden = true;
+  $("chat").hidden = false;
+  const root = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
+  const openUrl = url => macDesktop ? invoke("open_mac_terminal_url", { url }) : phoneTag?.open(url);
+  chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, openUrl, action: sessionAction, onTerminal: () => showChat(false) });
+  chat.state(snapshot.views?.[selected]?.state);
+  updateInspector();
+}
+function rememberChat(on) {
+  if (on) chatSessions.add(chatKey(selected));
+  else chatSessions.delete(chatKey(selected));
+  localStorage.setItem("chatSessions", JSON.stringify([...chatSessions]));
+}
+function showChat(on) {
+  rememberChat(on);
+  if (on) openChat();
+  else { closeChat(); openPane(true); }
+}
+function updateViewToggle() {
+  const session = snapshot.sessions?.find(s => s.id === selected);
+  const toggle = $("view-toggle");
+  // A terminal action, like Detach: shown while the terminal or chat is.
+  toggle.hidden = !session || !(session.agent || "claude").startsWith("claude") || showingPaneDetails ||
+    ($("terminal").hidden && !chat);
+  const label = chat ? "Terminal" : "Chat";
+  toggle.dataset.mode = chat ? "chat" : "terminal";
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
+  toggle.querySelector(".header-label").textContent = label;
+  toggle.querySelector("path").setAttribute("d", chat ? "M4 6l6 6-6 6m8 0h8" : "M4 5h16v11H9l-5 4z");
+}
+$("view-toggle").onclick = () => showChat(!chat);
+
 function openPane(explicit = false, justLaunched = false) {
   phoneNavigation++;
   if (switching) return;
+  if (chat) { rememberChat(false); closeChat(); }
   closePane();
   $("pane-error").textContent = "";
   // getRandomValues is available even on WKWebView versions that do not
@@ -1638,6 +1700,7 @@ $("archived").onchange = draw;
 function returnToList() {
   phoneNavigation++;
   closePane();
+  closeChat();
   const returning = document.body.classList.contains("selected");
   document.body.classList.remove("selected");
   if (phoneClient && returning) $("sessions").scrollTop = phoneListScroll;

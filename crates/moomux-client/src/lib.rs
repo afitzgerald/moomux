@@ -219,6 +219,24 @@ impl Watch {
     }
 }
 
+/// A session's chat. Frames stay JSON: only the core and the UI know the
+/// message model, so the client and the host just pass them through.
+pub struct Conversation(tokio::io::Lines<BufReader<Stream>>);
+
+impl Conversation {
+    pub async fn next_frame(&mut self) -> io::Result<Value> {
+        while let Some(line) = self.0.next_line().await? {
+            if !line.is_empty() {
+                return Ok(serde_json::from_str(&line)?);
+            }
+        }
+        Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "chat stream ended",
+        ))
+    }
+}
+
 #[derive(Deserialize)]
 struct Response<T> {
     result: Option<T>,
@@ -288,6 +306,31 @@ impl Endpoint {
             // arrives with the request and drop the stream; later ones read it.
             socket.write_all(b"{\"nudge\":true}\n").await?;
             Ok(Watch(BufReader::new(socket).lines()))
+        })
+        .await?
+    }
+
+    /// Opens the session's chat stream. The core answers one line first, so
+    /// an older core's `unknown method` arrives here as an error.
+    pub async fn conversation(&self, id: &str) -> io::Result<Conversation> {
+        #[derive(Deserialize)]
+        struct Ack {}
+        timeout(Duration::from_secs(15), async {
+            let mut socket = self.connect().await?;
+            request(
+                &mut socket,
+                json!({"method":"Conversation","args":{"id":id}}),
+            )
+            .await?;
+            let mut lines = BufReader::new(socket).lines();
+            let first = lines.next_line().await?.ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "incomplete Conversation response",
+                )
+            })?;
+            serde_json::from_str::<Response<Ack>>(&first)?.into_result()?;
+            Ok(Conversation(lines))
         })
         .await?
     }

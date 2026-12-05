@@ -134,6 +134,8 @@ struct Connections {
     dock: mac_attention::DockBadge,
     host: Option<String>,
     watch: Option<WatchHandle>,
+    // One chat at a time: only the selected session shows one.
+    chat: Option<StreamHandle>,
     panes: HashMap<String, PaneHandle>,
 }
 
@@ -239,6 +241,9 @@ async fn switch_computer(
             .collect();
         if let Some(watch) = connections.watch.take() {
             closed.push(watch.stream.stop());
+        }
+        if let Some(chat) = connections.chat.take() {
+            closed.push(chat.stop());
         }
         closed
     };
@@ -352,6 +357,40 @@ async fn watch(
         mac_attention::refresh(&_app);
     }
     result
+}
+
+#[tauri::command]
+async fn conversation(
+    host: String,
+    id: String,
+    frames: Channel<serde_json::Value>,
+    active: State<'_, ActiveComputer>,
+) -> Result<(), String> {
+    let (handle, cancelled, _done) = StreamHandle::new();
+    {
+        let mut connections = active.connections.lock().unwrap();
+        connections.check_host(&host)?;
+        // Replacing the handle drops its cancel sender, which ends the old chat.
+        connections.chat.replace(handle);
+    }
+    tokio::select! {
+        biased;
+        _ = cancelled => Ok(()),
+        result = async {
+            let mut chat = endpoint(&host)?.conversation(&id).await.map_err(|e| e.to_string())?;
+            loop {
+                let frame = chat.next_frame().await.map_err(|e| e.to_string())?;
+                frames.send(frame).map_err(|e| e.to_string())?;
+            }
+        } => result
+    }
+}
+
+#[tauri::command]
+fn conversation_stop(active: State<'_, ActiveComputer>) {
+    if let Some(chat) = active.connections.lock().unwrap().chat.take() {
+        drop(chat.stop());
+    }
 }
 
 enum Input {
@@ -785,6 +824,8 @@ pub fn run() {
             take_pairing_links,
             watch,
             refresh_watch,
+            conversation,
+            conversation_stop,
             switch_computer,
             attach,
             detach,

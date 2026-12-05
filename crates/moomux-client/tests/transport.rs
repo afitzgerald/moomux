@@ -344,3 +344,43 @@ async fn attach_existing_falls_back_to_live_checked_attach_on_older_cores() {
     let more = tokio::time::timeout(Duration::from_millis(200), listener.accept()).await;
     assert!(more.is_err(), "sent another request after the live check failed");
 }
+
+#[tokio::test]
+async fn conversation_streams_frames() {
+    let (listener, endpoint) = server().await;
+    let daemon = async {
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut line = String::new();
+        peer.read_line(&mut line).await.unwrap();
+        let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(request, serde_json::json!({"method":"Conversation","args":{"id":"moomux:a"}}));
+        // The ok line and the first frames arrive in one packet: none may be lost.
+        peer.write_all(b"{\"result\":{\"ok\":true}}\n{\"reset\":true,\"more\":true,\"items\":[{\"id\":\"u:0\",\"kind\":\"text\"}]}\n{\"reset\":false,\"more\":false,\"items\":[]}\n")
+            .await.unwrap();
+    };
+    let client = async {
+        let mut chat = endpoint.conversation("moomux:a").await.unwrap();
+        let first = chat.next_frame().await.unwrap();
+        assert_eq!(first["reset"], true);
+        assert_eq!(first["items"][0]["id"], "u:0");
+        assert_eq!(chat.next_frame().await.unwrap()["reset"], false);
+        chat
+    };
+    let (_, mut chat) = tokio::join!(daemon, client);
+    let end = chat.next_frame().await.unwrap_err();
+    assert_eq!(end.kind(), std::io::ErrorKind::UnexpectedEof);
+}
+
+#[tokio::test]
+async fn conversation_reports_unknown_method() {
+    let (listener, endpoint) = server().await;
+    let daemon = async {
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut line = String::new();
+        peer.read_line(&mut line).await.unwrap();
+        peer.write_all(b"{\"err\":\"unknown method \\\"Conversation\\\"\"}\n").await.unwrap();
+    };
+    let (_, result) = tokio::join!(daemon, endpoint.conversation("moomux:a"));
+    let err = result.err().expect("an older core refuses Conversation");
+    assert_eq!(err.to_string(), "unknown method \"Conversation\"");
+}

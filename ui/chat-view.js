@@ -1,0 +1,535 @@
+import { renderSafeMarkdown, mountMarkdownDiagrams } from "./iphone-markdown.js";
+import { chartFor } from "./chat-chart.js";
+import { readMenu } from "./chat-menu.js";
+import { uploadDroppedFile } from "./mac-terminal-drop.js";
+import "./chat-view.css";
+
+const OLD_CORE = 'unknown method "Conversation"';
+
+// Renders the core's chat items. Everything but assistant text is set as
+// text: tool output and notes are untrusted.
+export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, openUrl, action }) {
+  let live = true;
+  let retry;
+  const status = document.createElement("p");
+  status.className = "chat-status";
+  status.setAttribute("role", "status");
+  const list = document.createElement("div");
+  list.className = "chat-list";
+  list.setAttribute("role", "log");
+  // Background shells still running, as the terminal's footer shows them.
+  const running = document.createElement("p");
+  running.className = "chat-running";
+  running.hidden = true;
+  // The composer, and above it the menu Claude waits on, if any.
+  const foot = document.createElement("div");
+  foot.className = "chat-foot";
+  el.replaceChildren(status, list, running, foot);
+  const calls = new Map();
+  const inputs = new Map();
+  const shells = new Map();
+  const linked = new Set();
+  // The last plan Claude wrote to its plans folder; ExitPlanMode's input no longer carries it.
+  let planText = null;
+  // The run of tool calls and thinking since the last message, folded.
+  let run = null;
+
+  const node = (tag, className, text) => {
+    const n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  // Paths in the session's folder show from it; others stay whole.
+  const short = path => root && path?.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+  // mcp__claude_ai_Claude_Docs__update -> "Claude Docs: update"
+  const toolName = tool => {
+    const m = /^mcp__(.+?)__(.+)$/.exec(tool || "");
+    if (!m) return tool;
+    const words = text => text.replace(/_/g, " ");
+    return `${words(m[1].replace(/^claude_ai_|^plugin_[^_]+_/, ""))}: ${words(m[2])}`;
+  };
+  function terminalButton(text = "Open in terminal") {
+    const b = node("button", "chat-open-terminal", text);
+    b.type = "button";
+    b.onclick = onTerminal;
+    return b;
+  }
+  const shortened = text => { const p = node("p", "chat-cut", text); p.append(" ", terminalButton()); return p; };
+  function card(className, title, body) {
+    const d = node("details", `chat-card ${className}`);
+    const s = node("summary");
+    s.append(...title);
+    d.append(s);
+    if (body) d.append(node("pre", "", body));
+    return d;
+  }
+
+  const parse = text => { try { const v = JSON.parse(text); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; } };
+  // A call's input as plain text: a Bash command as typed, other tools as key: value lines.
+  function inputText(item, args) {
+    if (!args) return item.text;
+    if (item.tool === "Bash" && typeof args.command === "string") return args.command;
+    return Object.entries(args).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n");
+  }
+  // Tool output without terminal color codes. ponytail: stripped, not drawn in color.
+  const plain = text => text.replace(/\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "");
+  const noteTitle = item => item.summary === "compacted" ? "Conversation compacted"
+    : item.summary === "task-notification" ? /<summary>([^<]*)<\/summary>/.exec(item.text || "")?.[1] || "Background task update"
+    : item.summary;
+
+  // A user's message. Pasted text drops its tags; a long paste folds.
+  function userText(text) {
+    const row = node("div", "chat-msg user");
+    const parts = text.trim().split(/<pasted_content[^>]*>\n?([\s\S]*?)\n?<\/pasted_content[^>]*>/);
+    const folds = i => i % 2 === 1 && i < parts.length && parts[i].split("\n").length > 8; // odd parts are pastes
+    parts.forEach((part, i) => {
+      if (folds(i)) {
+        const d = node("details", "chat-paste");
+        d.append(node("summary", "", `Pasted text · ${part.split("\n").length} lines`), part);
+        row.append(d);
+        return;
+      }
+      if (i % 2 === 0 && folds(i - 1)) part = part.replace(/^\n/, "");
+      if (i % 2 === 0 && folds(i + 1)) part = part.replace(/\n$/, "");
+      if (part) row.append(part);
+    });
+    return row;
+  }
+
+  // A question Claude waits on: each option and its preview. The menu above
+  // the message box answers it.
+  function question(args) {
+    if (!Array.isArray(args?.questions)) return null;
+    const box = node("div", "chat-ask");
+    for (const q of args.questions) {
+      box.append(node("p", "chat-ask-q", q?.question || ""));
+      const options = node("ol");
+      for (const o of Array.isArray(q?.options) ? q.options : []) {
+        const li = node("li");
+        li.append(node("strong", "", o?.label || ""));
+        if (o?.description) li.append(" ", node("span", "chat-ask-d", o.description));
+        if (o?.preview) li.append(node("pre", "", o.preview));
+        options.append(li);
+      }
+      box.append(options);
+    }
+    return box;
+  }
+
+  // A link a call made (an artifact, a pull request), shown below its call or run.
+  function link(call, prefix, label, url) {
+    if (linked.has(url)) return;
+    linked.add(url);
+    const a = node("a", "", label);
+    a.href = url;
+    a.onclick = event => { event.preventDefault(); Promise.resolve(openUrl?.(url)).catch(() => {}); };
+    const row = node("p", "chat-link");
+    row.append(prefix, a);
+    const at = call.closest(".chat-steps, .chat-change") || call;
+    at.after(row);
+    if (run === at) run = null;
+  }
+  function links(call, item) {
+    const input = inputs.get(item.tool_id);
+    // The result is JSON, sometimes with prose after it, so find the URL by its shape.
+    const artifact = /^mcp__.*artifacts__(publish|edit)/.test(input?.tool || "")
+      && /https:\/\/claude\.ai\/artifact\/[\w-]+/.exec(item.text || "")?.[0];
+    if (artifact) link(call, "Artifact: ", /"title":"([^"]+)"/.exec(item.text)?.[1] || input.args?.title || artifact, artifact);
+    const pr = input?.tool === "Bash" && /\bgh pr create\b/.test(input.args?.command || "")
+      && /https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/(\d+)/.exec(item.text || "");
+    if (pr) link(call, "", `Pull request #${pr[1]}`, pr[0]);
+  }
+  function showRunning() {
+    running.hidden = !shells.size;
+    running.textContent = `${shells.size} shell${shells.size === 1 ? "" : "s"} running: ${[...shells.values()].join(", ")}`;
+  }
+
+  // A plan Claude waits on approval for, drawn as markdown.
+  function plan(args) {
+    const text = typeof args?.plan === "string" ? args.plan : planText;
+    if (typeof text !== "string") return null;
+    const box = node("div", "chat-ask chat-plan");
+    const body = node("div", "chat-msg assistant");
+    body.innerHTML = renderSafeMarkdown(text);
+    box.append(node("p", "chat-ask-q", "Plan for approval"), body);
+    return box;
+  }
+
+  // An answered question or plan: each answer under its question, or
+  // "Approved". False when the result has another shape; it then shows as is.
+  function answers(call, item) {
+    const tool = inputs.get(item.tool_id)?.tool;
+    if (tool === "ExitPlanMode" && /approved your plan/.test(item.text || "")) {
+      call.append(node("p", "chat-ask-a", "Approved"));
+      return true;
+    }
+    if (tool !== "AskUserQuestion") return false;
+    const pairs = [...(item.text || "").matchAll(/"((?:[^"\\]|\\.)*)"="((?:[^"\\]|\\.)*)"/g)];
+    for (const [, q, a] of pairs) {
+      const answer = node("p", "chat-ask-a", `Answer: ${a}`);
+      const options = [...call.querySelectorAll(":scope > .chat-ask-q")].find(p => p.textContent === q)?.nextElementSibling;
+      options ? options.after(answer) : call.append(answer);
+    }
+    return pairs.length > 0;
+  }
+
+  // A call that changed files: the call stays closed and its diff shows
+  // below it, so the command and output only show when opened.
+  function change(call) {
+    if (call.parentElement?.classList.contains("chat-change")) return call.parentElement;
+    const box = node("div", "chat-change");
+    call.replaceWith(box);
+    box.append(call);
+    return box;
+  }
+
+  // An Edit, MultiEdit or Write input as a diff. Lines both sides share at
+  // the start and end are context; the rest show removed, then added.
+  // ponytail: a trim, not a line diff, and no line numbers; the core's
+  // toolUseResult.structuredPatch would give both.
+  function editDiff(item) {
+    let input;
+    try { input = JSON.parse(item.text); } catch { return null; }
+    const edits = item.tool === "Write" ? [{ old_string: "", new_string: input?.content }]
+      : item.tool === "MultiEdit" ? input?.edits : item.tool === "Edit" ? [input] : null;
+    if (!Array.isArray(edits) || !edits.every(e => typeof e?.old_string === "string" && typeof e?.new_string === "string")) return null;
+    const pre = node("pre", "chat-diff");
+    const lines = (className, mark, list) => { for (const l of list) pre.append(node("span", className, `${mark} ${l}`)); };
+    for (const { old_string, new_string } of edits) {
+      const a = old_string ? old_string.split("\n") : [], b = new_string ? new_string.split("\n") : [];
+      let head = 0, tail = 0;
+      while (head < a.length && head < b.length && a[head] === b[head]) head++;
+      while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+      lines("chat-same", " ", a.slice(0, head));
+      lines("chat-del", "-", a.slice(head, a.length - tail));
+      lines("chat-add", "+", b.slice(head, b.length - tail));
+      lines("chat-same", " ", a.slice(a.length - tail));
+    }
+    return pre;
+  }
+
+  // The files a call changed, as the terminal shows them: each line numbered
+  // in the file it is from (removed: old, otherwise new).
+  function patchDiff(item, named) {
+    if (!Array.isArray(item.patch) || !item.patch.length) return null;
+    const box = node("div", "chat-patch");
+    for (const file of item.patch) {
+      if (short(file.file) !== named) box.append(node("p", "chat-diff-file", short(file.file) || ""));
+      const pre = node("pre", "chat-diff");
+      for (const [i, hunk] of (file.hunks || []).entries()) {
+        if (i) pre.append(node("span", "chat-gap", "⋯"));
+        let old = hunk.old_start, now = hunk.new_start;
+        for (const line of hunk.lines || []) {
+          const sign = line[0];
+          const number = sign === "-" ? old++ : sign === "+" ? now++ : (old++, now++);
+          pre.append(node("span", sign === "-" ? "chat-del" : sign === "+" ? "chat-add" : "chat-same", `${number} ${line}`));
+        }
+      }
+      box.append(pre);
+    }
+    if (item.more_files) box.append(node("p", "chat-cut", `${item.more_files} more files`));
+    return box;
+  }
+
+  function render(item) {
+    let row;
+    switch (item.kind) {
+      case "text":
+        if (item.role === "user") row = userText(item.text || "");
+        else {
+          row = node("div", "chat-msg assistant");
+          row.innerHTML = renderSafeMarkdown(item.text || "");
+          mountMarkdownDiagrams(row);
+        }
+        break;
+      case "thinking":
+        row = card("chat-thinking", ["Thinking"], item.text);
+        break;
+      case "tool_call": {
+        const args = parse(item.text);
+        if (item.tool === "Write" && /\/\.claude\/plans\/[^/]+\.md$/.test(args?.file_path || "")) planText = args.content;
+        const ask = item.tool === "AskUserQuestion" ? question(args) : item.tool === "ExitPlanMode" ? plan(args) : null;
+        const diff = editDiff(item);
+        const label = item.tool === "Bash" && typeof args?.description === "string" ? args.description : short(item.summary);
+        const call = ask || card("chat-tool", [node("strong", "", toolName(item.tool)), " ", node("span", "", label || "")], diff ? null : inputText(item, args));
+        if (item.tool_id) { call.dataset.toolId = item.tool_id; calls.set(item.tool_id, call); inputs.set(item.tool_id, { tool: item.tool, args }); }
+        if (/^(TaskStop|KillShell)$/.test(item.tool)) shells.delete(args?.task_id || args?.shell_id);
+        row = call;
+        const shown = diff || (!ask && chartFor(item.tool, args));
+        if (shown) { row = change(call); row.append(shown); }
+        break;
+      }
+      case "tool_result": {
+        const out = node("pre", item.error ? "chat-result error" : "chat-result", plain(item.text || "") || "(no output)");
+        const call = calls.get(item.tool_id);
+        const patch = patchDiff(item, call?.querySelector("summary > span")?.textContent);
+        if (call) {
+          if (!answers(call, item)) call.append(out);
+          call.querySelector(":scope > .chat-open-terminal")?.remove();
+          const shell = /running in background with ID: (\w+)/.exec(item.text || "");
+          if (shell) shells.set(shell[1], call.querySelector("summary > span")?.textContent || shell[1]);
+          links(call, item);
+          if (call.parentElement?.classList.contains("chat-steps")) count(call.parentElement);
+          // The file's own patch, with line numbers, replaces a diff drawn from the input.
+          if (patch) {
+            const box = change(call);
+            for (const d of box.querySelectorAll(":scope > .chat-diff")) d.remove();
+            box.append(patch);
+            unfold(box);
+          }
+          if (item.cut || item.images) call.append(shortened("Shortened. Open in terminal for all of it."));
+          return;
+        }
+        row = card("chat-tool", ["Result"]);
+        row.append(out);
+        if (patch) { row = change(row); row.append(patch); }
+        break;
+      }
+      case "note":
+        if (item.summary === "image" && !item.text) { run = null; list.append(node("p", "chat-cut", "Image not shown in chat")); return; }
+        row = card("chat-note", [noteTitle(item)], item.text);
+        if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
+          shells.delete(/<task-id>(\w+)<\/task-id>/.exec(item.text || "")?.[1]);
+        break;
+      default:
+        row = card("chat-unknown", [`Not shown in chat: ${item.summary || item.kind}`], item.text);
+        row.append(terminalButton());
+    }
+    if (item.cut || item.images) row.append(shortened("Shortened. Open in terminal for all of it."));
+    // Calls that changed files stay out, with their diff, as the terminal shows them.
+    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && row.tagName === "DETAILS";
+    if (!fold) { run = null; list.append(row); return; }
+    if (!run) { run = node("details", "chat-steps"); run.append(node("summary")); list.append(run); }
+    run.append(row);
+    count(run);
+  }
+
+  const verbs = { Bash: ["ran", "shell command"], Read: ["read", "file"], Grep: ["searched for", "pattern"], Glob: ["searched for", "pattern"],
+    Edit: ["edited", "file"], MultiEdit: ["edited", "file"], Write: ["wrote", "file"], Agent: ["ran", "agent"], Task: ["ran", "agent"],
+    WebFetch: ["fetched", "page"], WebSearch: ["ran", "web search"], ToolSearch: ["loaded", "tool"], Skill: ["used", "skill"] };
+  function count(group) {
+    const tools = [...group.querySelectorAll(":scope > .chat-tool > summary > strong")].map(s => s.textContent);
+    if (!tools.length && !group.querySelector(":scope > .chat-card")) { if (run === group) run = null; group.remove(); return; }
+    // Worded like the terminal: "Ran 2 shell commands, read 1 file".
+    const tally = new Map();
+    for (const tool of tools) {
+      const key = verbs[tool] ? verbs[tool].join("|") : `called|${tool}`;
+      tally.set(key, (tally.get(key) || 0) + 1);
+    }
+    const said = [...tally].map(([key, n]) => {
+      const [verb, noun] = key.split("|");
+      return verb === "called" ? `called ${noun}${n > 1 ? ` ${n} times` : ""}` : `${verb} ${n} ${noun}${n === 1 ? "" : "s"}`;
+    }).join(", ");
+    group.firstChild.textContent = tools.length ? said[0].toUpperCase() + said.slice(1) : "Thinking";
+    const failed = group.querySelectorAll(":scope > .chat-tool > .chat-result.error").length;
+    if (failed) group.firstChild.append(" · ", node("span", "chat-failed", `${failed} failed`));
+  }
+
+  // A folded call that turned out to change files moves out of its run;
+  // the calls after it fold again below it.
+  function unfold(row) {
+    const group = row.parentElement;
+    if (!group.classList.contains("chat-steps")) return;
+    const later = [];
+    for (let next = row.nextElementSibling; next; next = next.nextElementSibling) later.push(next);
+    group.after(row);
+    if (later.length) {
+      const rest = node("details", "chat-steps");
+      rest.append(node("summary"), ...later);
+      row.after(rest);
+      if (run === group) run = rest;
+      count(rest);
+    } else if (run === group) run = null;
+    count(group);
+  }
+
+  function apply(frame) {
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    status.textContent = "";
+    if (frame.reset) {
+      list.replaceChildren();
+      calls.clear();
+      inputs.clear();
+      shells.clear();
+      linked.clear();
+      planText = null;
+      run = null;
+      if (frame.more) list.append(shortened("Earlier messages are in the terminal."));
+    }
+    for (const item of frame.items || []) render(item);
+    showRunning();
+    if (frame.reset || atBottom) el.scrollTop = el.scrollHeight;
+  }
+
+  const menu = node("div", "chat-menu");
+  menu.hidden = true;
+  const error = node("p", "chat-compose-error");
+  error.setAttribute("role", "alert");
+  const form = node("form", "chat-compose");
+  const box = node("textarea");
+  box.rows = 1;
+  box.placeholder = "Message Claude";
+  box.setAttribute("aria-label", "Message");
+  const file = node("input");
+  file.type = "file";
+  file.multiple = true;
+  file.hidden = true;
+  // Attach and Send are icons; their names stay for screen readers and tooltips.
+  const iconButton = (className, name, title, path) => {
+    const b = node("button", className);
+    b.setAttribute("aria-label", name);
+    b.title = title;
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+    return b;
+  };
+  const attach = iconButton("chat-attach", "Attach", "Attach a file",
+    "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48");
+  attach.type = "button";
+  attach.onclick = () => file.click();
+  const send = iconButton("chat-send", "Send", "Send (Enter)", "M12 19V5M5 12l7-7 7 7");
+  send.type = "submit";
+  form.append(attach, box, send, file);
+  // While Claude works a line says so, with the time, so a long turn doesn't
+  // look stuck. A sent message counts as work until the session's state
+  // catches up, since its snapshot can lag the send.
+  const busy = node("p", "chat-busy");
+  busy.setAttribute("role", "status");
+  busy.hidden = true;
+  foot.append(busy, menu, error, form);
+  let current = "", sending = false, sentAt = 0, since = Date.now(), ticking;
+  const justSent = () => sentAt && Date.now() - sentAt < 8000;
+  function showBusy() {
+    clearTimeout(ticking);
+    busy.hidden = !live || !(sending || current === "working" || (justSent() && current !== "needs-input"));
+    if (busy.hidden) return;
+    const s = Math.floor((Date.now() - since) / 1000);
+    busy.textContent = sending ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
+    ticking = setTimeout(showBusy, 1000);
+  }
+  const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
+  box.oninput = grow;
+  // Enter sends, Shift+Enter is a new line. A phone has no Shift: there
+  // Enter is a new line and Send sends.
+  box.onkeydown = event => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || matchMedia("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    form.requestSubmit();
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const prompt = box.value;
+    if (!prompt.trim() || send.disabled) return;
+    send.disabled = sending = true;
+    error.textContent = "";
+    showBusy();
+    try {
+      await action("SendPrompt", { id, prompt });
+      sentAt = Date.now();
+      if (current !== "working") since = sentAt;
+      if (live && box.value === prompt) { box.value = ""; grow(); }
+    } catch (e) {
+      if (live) error.textContent = String(e);
+    } finally {
+      send.disabled = sending = false;
+      showBusy();
+    }
+  };
+  // A file goes up through SaveFile and its path into the message, as a
+  // file dropped on the terminal does.
+  file.onchange = async () => {
+    for (const f of Array.from(file.files)) {
+      await uploadDroppedFile(f, () => live, payload => action("SaveFile", payload), text => {
+        const at = box.selectionEnd ?? box.value.length;
+        box.value = box.value.slice(0, at) + text + box.value.slice(at);
+        grow();
+      }).catch(e => { if (live) error.textContent = String(e); });
+    }
+    file.value = "";
+  };
+
+  // While the session needs input, read the pane and show its menu: one
+  // button per option, each pressing that option's key.
+  let needsInput = false, polling, shown = "";
+  async function readPane() {
+    clearTimeout(polling);
+    if (!live || !needsInput) { menu.hidden = true; shown = ""; return; }
+    const reply = await action("Capture", { ids: [id] }).catch(() => null);
+    if (!live || !needsInput) return;
+    showMenu(readMenu(reply?.screens?.[id]));
+    // ponytail: polls every 1.5 s while a menu waits; a key pressed in the terminal shows within that.
+    polling = setTimeout(readPane, 1500);
+  }
+  function showMenu(found) {
+    const key = JSON.stringify(found);
+    if (key === shown) return;
+    shown = key;
+    menu.hidden = !found?.options.length;
+    if (menu.hidden) return;
+    // An option that asks for typed text gets it in the terminal: the chat
+    // types only into the input box, not into a menu's own field.
+    const typed = label => /^\d\. (\[.\] )?(Type something|Tell Claude what to change)/.test(label);
+    const pick = k => found.preview ? [k, "Enter"] : [k];
+    const buttons = [...found.options.map(o => [o.label, pick(o.key)]),
+      ...(found.next ? [["Next", ["Tab"]]] : []), ...(found.cancel ? [["Cancel", ["Escape"]]] : [])];
+    const row = node("div", "chat-menu-options");
+    for (const [label, k] of buttons) {
+      const b = node("button", "", label);
+      b.type = "button";
+      b.onclick = async () => {
+        for (const other of row.children) other.disabled = true;
+        // The menu may have changed since it was drawn, answered in the
+        // terminal or followed by another: a key then goes only to the menu
+        // shown now, after it is drawn again.
+        const reply = await action("Capture", { ids: [id] }).catch(() => null);
+        if (!live) return;
+        const now = readMenu(reply?.screens?.[id]);
+        if (JSON.stringify(now) !== key) return showMenu(now);
+        const ok = await action("SendKeys", { id, keys: k }).then(() => true, e => { if (live) error.textContent = String(e); });
+        if (ok && live && typed(label)) return onTerminal();
+        shown = "";
+        setTimeout(readPane, 300);
+      };
+      row.append(b);
+    }
+    menu.replaceChildren(...(found.text ? [node("pre", "", found.text)] : []), row);
+  }
+
+  function connect() {
+    const frames = new Channel();
+    frames.onmessage = frame => { if (live) apply(frame); };
+    invoke("conversation", { host, id, frames }).then(() => {}, error => {
+      if (!live) return;
+      const text = String(error);
+      if (text.includes(OLD_CORE)) { status.textContent = "Chat needs a newer moomux on this computer."; return; }
+      status.textContent = text;
+      // ponytail: fixed 2 s retry like watch; back off if a refusing core gets hammered.
+      retry = setTimeout(connect, 2000);
+    });
+  }
+  connect();
+
+  return {
+    id,
+    // The session's state from each snapshot: "working" shows the busy line,
+    // "needs-input" its menu.
+    state(value) {
+      if (value === "working" && current !== "working") {
+        if (!justSent()) since = Date.now();
+        sentAt = 0;
+      }
+      current = value;
+      showBusy();
+      if ((value === "needs-input") === needsInput) return;
+      needsInput = !needsInput;
+      readPane();
+    },
+    dispose() {
+      live = false;
+      clearTimeout(retry);
+      clearTimeout(polling);
+      clearTimeout(ticking);
+      invoke("conversation_stop").catch(() => {});
+    },
+  };
+}

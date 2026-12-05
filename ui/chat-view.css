@@ -1,0 +1,89 @@
+#chat { overflow-y: auto; padding: 12px 16px 24px; flex: 1; min-height: 0 }
+#chat .chat-list { display: flex; flex-direction: column; gap: 8px; max-width: 760px; margin: 0 auto }
+#chat .chat-status:empty { display: none }
+#chat .chat-status { color: var(--muted); text-align: center }
+#chat .chat-msg { line-height: 1.45; overflow-wrap: anywhere; color: CanvasText }
+#chat .chat-msg.user { align-self: flex-end; max-width: 85%; white-space: pre-wrap; padding: 8px 12px; border-radius: 14px;
+  background: color-mix(in srgb, AccentColor 18%, Canvas) }
+#chat .chat-msg.assistant > :first-child { margin-top: 0 }
+#chat .chat-msg.assistant > :last-child { margin-bottom: 0 }
+#chat .chat-msg pre, #chat .chat-card pre, #chat .chat-change pre, #chat .chat-ask pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto;
+  margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, CanvasText 6%, Canvas); font: 12px ui-monospace, monospace }
+#chat .chat-steps > summary { cursor: pointer; color: var(--muted); font-size: 12px }
+#chat .chat-steps[open] { display: flex; flex-direction: column; gap: 8px }
+#chat .chat-steps > :not(summary) { margin-left: 16px }
+#chat .chat-card > summary { cursor: pointer; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat .chat-tool > summary strong { font-weight: 600 }
+#chat .chat-result.error { color: #c0392b }
+#chat .chat-diff > span { display: block; padding-left: 2ch; text-indent: -2ch }
+#chat .chat-patch .chat-diff > span { padding-left: 7ch; text-indent: -7ch }
+#chat .chat-gap { color: var(--muted) }
+#chat .chat-failed { color: #c0392b }
+#chat .chat-msg code { font: .9em ui-monospace, Menlo, monospace }
+#chat pre code { font: inherit }
+#chat .chat-msg table { border-collapse: collapse }
+#chat .chat-msg :is(th, td) { border: 1px solid var(--edge); padding: 4px 8px }
+#chat .chat-msg blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid var(--edge); color: var(--muted) }
+#chat .chat-paste > summary { cursor: pointer; color: var(--muted) }
+#chat .chat-ask { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, AccentColor 8%, Canvas) }
+#chat .chat-ask-q { margin: 0 0 6px; font-weight: 600 }
+#chat .chat-ask ol { margin: 0 0 8px; padding-left: 22px }
+#chat .chat-ask-d { color: var(--muted) }
+#chat .chat-diff-file { margin: 6px 0 0; font: 12px ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere }
+#chat .chat-del { background: color-mix(in srgb, #e5534b 22%, Canvas) }
+#chat .chat-add { background: color-mix(in srgb, #3fb950 22%, Canvas) }
+#chat .chat-cut { color: var(--muted); font-size: 12px; margin: 4px 0 0 }
+#chat .chat-open-terminal { font-size: 12px }
+.mac-settings .mac-toolbar-terminal-actions #view-toggle {
+  width: 39px;
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M3 4h14v10H8l-4 3v-3H3z'/%3E%3C/svg%3E");
+}
+.mac-settings .mac-toolbar-terminal-actions #view-toggle[data-mode=chat] {
+  --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5l5 5-5 5m7 0h6'/%3E%3C/svg%3E");
+}
+/* Phone: Chat is the last segment of the pane tools' pill. Three 44px
+   segments leave the quip the room it had before. */
+.ios #detail > header #view-toggle { background: color-mix(in srgb, CanvasText 6%, Canvas); border-radius: 0 24px 24px 0 }
+.ios #detail > header #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-radius: 0 }
+.ios #detail:has(#terminal:not([hidden])) > header #view-toggle {
+  background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c)); background-clip: padding-box;
+  border: 1px solid light-dark(#ddd, #383838); border-left: 0; box-shadow: inset 0 1px light-dark(#ffffffb3, #ffffff10);
+}
+.ios #detail:has(#terminal:not([hidden])):has(#view-toggle:not([hidden])) > header :is(#pane-changes, #manage) { min-width: 44px }
+.ios #detail:has(#terminal:not([hidden])) > header #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-right: 0; border-radius: 0 }
+.ios #detail:has(#terminal:not([hidden])) > header #pane-changes[hidden] + #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-radius: 24px 0 0 24px }
+#chat .chat-link { margin: 0; font-size: 13px }
+#chat .chat-running { max-width: 760px; margin: 12px auto 0; color: var(--muted); font-size: 12px }
+#chat .chat-chart { margin-top: 6px; max-width: 600px }
+#chat .chat-chart-title { margin: 0 0 4px; font-weight: 600; font-size: 13px }
+#chat .chat-chart svg { width: 100%; height: auto; font: 11px ui-monospace, Menlo, monospace; fill: var(--muted) }
+#chat .chat-chart .chat-axis { stroke: var(--edge) }
+#chat .chat-chart .chat-mark { stroke: var(--muted); stroke-dasharray: 3 3 }
+#chat .chat-chart-legend { margin: 4px 0 0; display: flex; gap: 12px; font-size: 12px; color: var(--muted) }
+#chat .chat-chart-legend > span::before { content: ""; display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; background: var(--key) }
+#chat .chat-bar { display: grid; grid-template-columns: minmax(0, 14em) 1fr auto; gap: 8px; align-items: center; font-size: 12px }
+#chat .chat-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat .chat-bar-fill { height: 10px; border-radius: 2px; background: #4e79a7; justify-self: start }
+#chat .chat-ask-a { margin: 0 0 8px; font-weight: 600 }
+#chat .chat-foot { position: sticky; bottom: -24px; max-width: 760px; margin: 12px auto -24px; padding: 8px 0 24px; background: Canvas }
+#chat .chat-compose { display: flex; gap: 6px; align-items: flex-end }
+#chat :is(.chat-compose, .chat-menu-options) button { font: inherit; line-height: 1.4; padding: 8px 12px; border-radius: 18px; border: 0;
+  background: color-mix(in srgb, CanvasText 7%, Canvas); color: CanvasText; cursor: pointer }
+#chat .chat-compose .chat-send { background: AccentColor; color: AccentColorText }
+/* Round, as tall as a one-line message box. */
+#chat .chat-compose :is(.chat-attach, .chat-send) { flex: none; width: calc(1.4em + 18px); height: calc(1.4em + 18px); padding: 0; border-radius: 50%;
+  display: grid; place-items: center }
+#chat .chat-compose :is(.chat-attach, .chat-send) svg { width: 55%; height: 55% }
+#chat :is(.chat-compose, .chat-menu-options) button:disabled { opacity: .5; cursor: default }
+#chat .chat-compose textarea { flex: 1; resize: none; font: inherit; line-height: 1.4; padding: 8px 12px; border-radius: 18px;
+  border: 1px solid var(--edge); background: Canvas; color: CanvasText; max-height: 160px }
+#chat .chat-compose-error { margin: 0 0 6px; color: #c0392b; font-size: 12px }
+#chat .chat-compose-error:empty { display: none }
+#chat .chat-menu { margin-bottom: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, AccentColor 8%, Canvas) }
+#chat .chat-menu pre { margin: 0 0 8px; white-space: pre-wrap; font: 12px ui-monospace, monospace }
+#chat .chat-menu-options { display: grid; gap: 6px }
+#chat .chat-menu-options button { text-align: left; border-radius: 8px; background: Canvas; border: 1px solid var(--edge) }
+#chat .chat-busy { margin: 0 0 8px; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px }
+#chat .chat-busy::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: AccentColor; animation: chat-busy 1.2s ease-in-out infinite }
+@keyframes chat-busy { 50% { opacity: .25; transform: scale(.7) } }
+@media (prefers-reduced-motion: reduce) { #chat .chat-busy::before { animation: none } }
