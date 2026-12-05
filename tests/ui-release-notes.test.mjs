@@ -57,7 +57,7 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
     assert.ok(await sheet.isHidden(), "the active sheet takes precedence");
     await page.locator("#about-sheet button").click();
     await sheet.waitFor();
-    assert.match(await sheet.innerText(), /Mac[\s\S]*Core/);
+    assert.deepEqual(await sheet.getByRole("heading", { level: 3 }).allTextContents(), ["Moomux", "Core"]);
   }
   await publish(initial);
   assert.ok(await isOpen(coreNotes));
@@ -130,7 +130,7 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
   if (!phone) {
     await sheet.waitFor(); // No Watch answer: fall back to bundled notes.
     await publish(notes(release("1.0.12", "Late core release")));
-    assert.match(await sheet.innerText(), /Mac[\s\S]*Late core release/);
+    assert.match(await sheet.innerText(), /Moomux[\s\S]*Late core release/);
     assert.equal(await page.locator("dialog[open]").count(), 1);
   }
   assert.ok(await isOpen(phone ? app : sheet));
