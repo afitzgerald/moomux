@@ -73,7 +73,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | "New to Tailscale?" link when pairing | Yes | Gap: hidden | S |
 | MergeRight links | Opens PRs in MergeRight when installed | Gap: the setting shows but does nothing | M: Android intent check. Until then, hide the setting |
 | Dev-server links | In-app browser through the computer's proxy | Gap: system browser, where `localhost` is the phone | M–L: a browser activity with a proxy override |
-| Background refresh and notifications | Polls computers, notifies, badges | Gap | L: WorkManager job and notifications |
+| Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it, badge | Same: 15-minute poll, needs-input notifications, tap opens the session. Gap: banners for other sessions while the app is open | **In #33**. The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Android Ghostty build | |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
 | File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
