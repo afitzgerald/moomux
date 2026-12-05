@@ -26,6 +26,37 @@ pub struct CreateSession {
     pub dangerous: Option<bool>,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ChangeRequest {
+    Working,
+    Unpushed {
+        offset: usize,
+        head: Option<String>,
+        unpushed_base: Option<UnpushedBase>,
+    },
+    History {
+        offset: usize,
+        head: Option<String>,
+    },
+    Commit {
+        hash: String,
+    },
+    Context {
+        base: String,
+        revision: Option<String>,
+        path: String,
+        old_path: String,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", content = "hashes", rename_all = "snake_case")]
+pub enum UnpushedBase {
+    Upstream(String),
+    Remotes(Vec<String>),
+}
+
 /// Deliberately closed set: web content doesn't get a generic socket tunnel.
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "args")]
@@ -171,6 +202,10 @@ pub enum Action {
     Diff {
         id: String,
     },
+    Changes {
+        id: String,
+        request: ChangeRequest,
+    },
     ReadFile {
         id: String,
         path: String,
@@ -226,10 +261,16 @@ impl Endpoint {
             return Ok(json!({"code":"not_git_repo"}));
         }
         let mut result: Value = reply.into_result()?;
-        if matches!(action, Action::Diff { .. })
-            && result["ok"] != false
-            && result["truncated"] != true
-        {
+        let parse_patch = match action {
+            Action::Diff { .. } => result["truncated"] != true,
+            // Changes truncates at file boundaries, so even a limited patch can be parsed.
+            Action::Changes {
+                request: ChangeRequest::Working | ChangeRequest::Commit { .. },
+                ..
+            } => result["hunkwork_files"].is_null(),
+            _ => false,
+        };
+        if parse_patch && result["ok"] != false {
             if let Some(patch) = result["patch"].as_str() {
                 let files = hunkwork::parse_git_diff(patch);
                 // Older cores may send unified hunks without Git file headers.

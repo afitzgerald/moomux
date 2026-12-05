@@ -41,7 +41,37 @@ function patchFiles(result) {
   }));
 }
 
-export function installDesktopChanges($, readLocal, call, hideSurface, computer) {
+function unknownChanges(error) {
+  return (error?.message ?? error) === 'unknown method "Changes"';
+}
+
+function remoteChangeReader(call, connection) {
+  let state;
+  return async (id, request) => {
+    const generation = connection();
+    if (generation === null) throw Error("The computer is disconnected.");
+    if (state?.generation !== generation) state = { generation };
+    const current = state;
+    if (current.probe) await current.probe;
+    if (generation !== connection()) throw Error("The connection changed.");
+    if (current.unsupported) throw current.unsupported;
+    const read = call("Changes", { id, request });
+    // The first source read doubles as the capability check for concurrent readers.
+    current.probe ??= read.then(() => {}, () => {});
+    let result;
+    try {
+      result = await read;
+    } catch (error) {
+      if (unknownChanges(error)) current.unsupported = error;
+      throw error;
+    }
+    if (generation !== connection()) throw Error("The connection changed.");
+    return result;
+  };
+}
+
+export function installDesktopChanges($, readLocal, call, hideSurface, computer, connection) {
+  const readChanges = readLocal || remoteChangeReader(call, connection);
   const dialog = $("desktop-changes");
   const part = name => dialog.querySelector(`[data-${name}]`);
   const diff = part("diff");
@@ -536,11 +566,12 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer)
   function contextReader(target, result) {
     const base = result.base_commit || result.commit;
     if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(base || "")) return null;
+    const comparison = source === "comparison";
     return async file => {
       const path = file.path;
       const oldPath = file.previousPath || path;
       if (!safeCurrentPath(path) || !safeCurrentPath(oldPath)) throw Error("Context unavailable for this file.");
-      if (readLocal && source !== "remote") return readLocal(target.id, { kind: "context", base, revision: result.revision, path, old_path: oldPath });
+      if (!comparison) return readChanges(target.id, { kind: "context", base, revision: result.revision, path, old_path: oldPath });
       const root = target.worktree_path.replace(/\/+$/, "");
       const fullPath = `${root}/${path}`;
       const [before, after] = await Promise.all([
@@ -560,7 +591,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer)
     showFiles(undefined, "Loading commit…");
     const token = ++patchRequest;
     try {
-      const result = await readLocal(session.id, { kind: "commit", hash: commit.hash });
+      const result = await readChanges(session.id, { kind: "commit", hash: commit.hash });
       if (dialog.open && token === patchRequest) {
         history.message(result.message);
         showResult(result, prefer);
@@ -578,7 +609,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer)
     if (olderReads.has(data)) return olderReads.get(data);
     const page = { kind, offset: data.commits.length, head: data.head };
     if (data.unpushed_base) page.unpushed_base = data.unpushed_base;
-    const read = readLocal(session.id, page).then(result => {
+    const read = readChanges(session.id, page).then(result => {
       data.commits.push(...result.commits);
       data.more = result.more;
       return result;
@@ -637,7 +668,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer)
       selectCommit(previous || commits[0], preferFile);
       history.position(previous?.hash);
     } else {
-      part("basis").textContent = next === "remote"
+      part("basis").textContent = next === "comparison"
         ? `Comparison provided by the connected computer${result.base ? ` · against ${result.base}` : ""}.`
         : "Staged, unstaged, and untracked edits compared with HEAD.";
       showResult(result, preferFile);
@@ -653,31 +684,36 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer)
     unavailableSources = "";
     showSource(null, { empty: "Loading changes…" });
     const token = request;
-    const kinds = readLocal ? sources.map(button => button.dataset.source) : ["remote"];
-    const results = await Promise.allSettled(kinds.map(kind => kind === "remote"
-      ? call("Diff", { id: session.id }) : readLocal(session.id, { kind, offset: 0 })));
+    const generation = connection();
+    const kinds = sources.map(button => button.dataset.source);
+    const results = await Promise.allSettled(kinds.map(kind => readChanges(session.id,
+      kind === "working" ? { kind } : { kind, offset: 0 })));
     if (!dialog.open || token !== request) return;
     sourceData = new Map();
     const failures = [];
+    const sameConnection = generation === connection();
     for (const [index, kind] of kinds.entries()) {
       const reply = results[index];
-      if (reply.status === "rejected") {
-        failures.push(readLocal ? sources[index].textContent : "comparison");
+      if (reply.status === "rejected" || (!readLocal && !sameConnection)) {
+        failures.push(sources[index].textContent);
         continue;
       }
       const data = reply.value;
       const hasChanges = kind === "working" ? data?.ok !== false &&
         Boolean(data?.patch || data?.hunkwork_files?.length || data?.truncated) : Boolean(data?.commits?.length);
-      if (kind === "remote" || hasChanges) sourceData.set(kind, data);
+      if (hasChanges) sourceData.set(kind, data);
     }
-    // Git on this computer could not read the session (no worktree path, folder gone):
-    // show the core's comparison instead, as a paired computer would.
-    if (readLocal && failures.length === kinds.length) {
+    // Preserve the single comparison for older cores and unreadable local worktrees.
+    if (failures.length === kinds.length &&
+        (readLocal || (sameConnection && results.some(reply => unknownChanges(reply.reason))))) {
       try {
-        sourceData.set("remote", await call("Diff", { id: session.id }));
+        const comparison = await call("Diff", { id: session.id });
+        if (!dialog.open || token !== request) return;
+        if (!readLocal && generation !== connection()) throw Error("The connection changed.");
+        sourceData.set("comparison", comparison);
         failures.length = 0;
       } catch {
-        // Keep the local failures; they say what could not be checked.
+        if (!readLocal) failures.splice(0, failures.length, "comparison");
       }
       if (!dialog.open || token !== request) return;
     }
