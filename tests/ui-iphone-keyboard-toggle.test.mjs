@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
 
+// iPhone only: the toggle reads the keyboard from UIKit (window.webkit) and focus. Android reads the visual viewport;
+// "Android keyboard button" in ui-android-input.test.mjs asserts that path and the same Return bytes.
 test("iPhone keyboard toggle: single taps change only input mode; double taps send one unmodified Return", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
