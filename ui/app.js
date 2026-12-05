@@ -482,8 +482,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "delete": return askDelete(snapshot.sessions.find(s => s.id === id));
   }
 }
-const updateSessionCommands = macDesktop ? installMacSessionCommands(sessionMenuState,
-  () => pane === panes.get(selected) && !switching ? pane : null, runSessionCommand, showAlert, () => ({
+const workspaceActions = () => ({
     about: true, "recent-messages": true, "show-archived": $("archived").checked ? "on" : "off",
     ...(innerWidth >= 651 ? { sidebar: true } : {}),
     ...(snapshot.folder_rows?.length ? { group: folderFirst ? "project" : "folder" } : {}),
@@ -493,7 +492,9 @@ const updateSessionCommands = macDesktop ? installMacSessionCommands(sessionMenu
       detach: true, ...(online && !switching ? { info: true, "terminal-actions": true } : {}),
     } : {}),
     ...(macBatch.canToggle ? { "select-sessions": macBatch.active ? "finish" : "start" } : {}),
-  })) : null;
+  });
+const updateSessionCommands = macDesktop ? installMacSessionCommands(sessionMenuState,
+  () => pane === panes.get(selected) && !switching ? pane : null, runSessionCommand, showAlert, workspaceActions) : null;
 // Windows and Ubuntu have no session menu, but the inspector's Tags and Edit buttons still act.
 if (desktop && !macDesktop) installInspectorCommands(sessionMenuState, runSessionCommand, showAlert);
 if (macDesktop) document.addEventListener("keydown", event => {
@@ -966,7 +967,7 @@ function draw() {
     return;
   }
   listSignature = signature;
-  if (macDesktop) updateSidebarSteps(groups);
+  if (desktop) updateSidebarSteps(groups);
   const phoneGroups = phoneListToolbar && groups.length ? document.createElement("div") : null;
   if (phoneGroups) {
     phoneGroups.className = "phone-list-groups";
@@ -1811,6 +1812,35 @@ if (desktop && !macDesktop) document.addEventListener("keydown", event => {
   if (!command || !pane?.zoom || document.querySelector("dialog[open]")) return;
   event.preventDefault();
   pane.zoom(command);
+}, { capture: true });
+// Next and previous tmux window: Ctrl+PageDown and Ctrl+PageUp (⌘ on the Mac), the swipe's switch.
+// Windows and Ubuntu also get the Mac menu's commands as Ctrl shortcuts, outside the terminal and
+// text fields. Ctrl+Alt+Arrows (GNOME workspaces) and Ctrl+Alt+Shift+A (AltGr) are not used.
+const ctrlCommands = { r: "refresh", "shift+a": "show-archived", enter: "attach", "shift+d": "detach",
+  i: "info", g: "review", d: "diff", "shift+r": "edit", t: "tags", e: "archive", "shift+k": "kill",
+  backspace: "delete", n: "new", ",": "settings", "shift+f": "group", "alt+s": "sidebar",
+  arrowdown: "next", arrowup: "previous", "shift+arrowup": "up", "shift+arrowdown": "down" };
+if (desktop) document.addEventListener("keydown", event => {
+  const modifier = macDesktop ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (!modifier || event.defaultPrevented || event.isComposing || event.repeat ||
+      document.querySelector("dialog[open], .mac-row-menu:not([hidden])")) return;
+  if ((event.key === "PageDown" || event.key === "PageUp") && !event.altKey && !event.shiftKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (pane === panes.get(selected) && !switching && !$("terminal").hidden && canAttach(snapshot.views[selected])) {
+      sessionAction("SelectWindow", { id: selected, delta: event.key === "PageDown" ? 1 : -1 })
+        .catch(error => showAlert(String(error)));
+    }
+    return;
+  }
+  if (macDesktop || !sessionShortcutAllowed()) return;
+  const key = (event.altKey ? event.code.replace(/^Key/, "") : event.key).toLowerCase();
+  const command = ctrlCommands[`${event.shiftKey ? "shift+" : ""}${event.altKey ? "alt+" : ""}${key}`];
+  const state = sessionMenuState();
+  const actions = { settings: true, ...workspaceActions(), ...state?.actions };
+  if (!command || !Object.hasOwn(actions, command)) return;
+  event.preventDefault();
+  Promise.resolve(runSessionCommand(command, state?.id ?? null, actions[command])).catch(error => showAlert(String(error)));
 }, { capture: true });
 $("archived").onchange = draw;
 function returnToList() {
