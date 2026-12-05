@@ -195,6 +195,18 @@ tree at the configured version.
 
 Windows connects to a core over TCP only. It has no Unix socket.
 
+### Check the locally built installers
+
+Build the packages on your Mac, then install them on a Windows or Ubuntu test machine.
+Run the relevant check from a checkout on that machine. Both checks use a disposable
+core and verify terminal input.
+
+- **Windows:** With Node.js, Python and WebView2 installed, run `npm ci`, then run
+  `node tests/windows_release.mjs "$env:LOCALAPPDATA/Moomux/moomux-tauri.exe"` in
+  PowerShell. This also writes fixture text to the Windows clipboard and verifies it.
+- **Ubuntu:** Run `python3 tests/linux_release.py /usr/bin/moomux-tauri`. The script's
+  header lists its Xvfb and OCR dependencies.
+
 ### Windows test signing
 
 Local releases look for the test identity and Tauri signing config in
@@ -313,6 +325,10 @@ It replaces a TestFlight install and keeps its saved computers.
 `tools/dev-install.sh android [serial]` does the same on an Android phone with USB debugging,
 or an emulator.
 
+To check Android pairing locally, open a `moomux://connect` link with the app closed
+and again while it is running. Deny camera permission and check that manual entry
+is still available. Then allow camera access and scan a code from `moomux pair`.
+
 Wireless `adb` can fail with "No route to host" when it runs from a process that macOS has not
 given Local Network access, such as a shell inside tmux. A terminal app with that access works.
 Otherwise copy the APK from
@@ -331,12 +347,11 @@ App Store distribution requires the sandbox, so the TestFlight Mac build gets it
 container. It starts with no saved computers and no preferences, and never shares them with
 the Homebrew build beside it. That is the sandbox working, not a bug, but it looks like one
 the first time. Its entitlements are network client access and read access to a folder the
-user picks (`src-tauri/macos-appstore.entitlements`). TestFlight build 772436 predates the
-folder entitlement, so its project folder picker does not open.
+user picks (`src-tauri/macos-appstore.entitlements`).
 
 What works the same: connecting to a core over TCP, on another computer or on this Mac,
-pairing, Ghostty and xterm.js terminals through the core's streamed attach, notifications,
-opening web links, and the project folder picker.
+Ghostty and xterm.js terminals through the core's streamed attach, notifications, and
+opening web links.
 
 What does not work, and what the user does instead:
 
@@ -345,6 +360,10 @@ What does not work, and what the user does instead:
   add this Mac as a computer (`127.0.0.1` or its hostname).
 - **Local terminals through tmux.** The app cannot start tmux outside the sandbox. Over TCP,
   terminals use the streamed attach, as on the phone.
+- **Pair a phone from Settings.** This action requires the local Unix socket. Run
+  `moomux pair` on the core machine and scan the code on the phone.
+- **The project folder picker.** The app only offers it for a core connected over the
+  local Unix socket. Enter the path as it appears on the core machine.
 - **Diff tool commands.** They start other programs on worktree files. Use the Homebrew build.
 - **Opening or revealing worktree files** in Finder or an editor can be refused, because the
   sandbox grants no access to those paths.

@@ -7,6 +7,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
@@ -18,6 +20,7 @@ import androidx.core.view.WindowCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
@@ -45,7 +48,7 @@ class MainActivity : TauriActivity() {
     val answer = JSONObject()
     when {
       text != null -> answer.put("text", text)
-      // ZXing only toasts a refusal, so name it where the page can show it.
+      // Keep the denial beside the manual address form.
       ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) !=
         PackageManager.PERMISSION_GRANTED ->
         answer.put("error", "Camera access is off. Allow camera access in Settings, " +
@@ -104,29 +107,9 @@ class MainActivity : TauriActivity() {
         }
       }
     }
-    // Pairing QR codes, for when the computer's screen is in front of you.
-    // ZXing is self-contained: no Play Services, and it scans offline.
-    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidScanner", app) { _, message, _, isMainFrame, reply ->
-      if (!isMainFrame || message.data != "scan") return@addWebMessageListener
-      if (scanning) {
-        // Never retarget the live scan's reply: its result still has to land.
-        reply.postMessage(JSONObject().put("error", "A scan is already in progress.").toString())
-        return@addWebMessageListener
-      }
-      scannerReply = reply
-      scanning = true
-      try {
-        scanPairingQR.launch(
-          ScanOptions()
-            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("Run moomux pair on your computer and scan the code.")
-            .setBeepEnabled(false)
-            .setOrientationLocked(false)
-        )
-      } catch (error: Exception) {
-        scanning = false
-        reply.postMessage(JSONObject().put("error", "Could not open the scanner.").toString())
-      }
+    // Without a camera (for example on Android TV) the page only offers manual entry.
+    if (hasPairingCamera()) {
+      installPairingScanner(webView, app)
     }
     // Links the app was launched with, and any that arrive while it runs. A
     // reloaded document subscribes again and collects whatever is still queued.
@@ -159,6 +142,40 @@ class MainActivity : TauriActivity() {
         answer.put("error", "Unable to open this terminal link or PDF.")
       }
       reply.postMessage(answer.toString())
+    }
+  }
+
+  private fun hasPairingCamera(): Boolean = try {
+    // Listing camera IDs does not require the user's camera permission.
+    getSystemService(CameraManager::class.java)?.cameraIdList?.isNotEmpty() == true
+  } catch (_: CameraAccessException) {
+    false
+  }
+
+  private fun installPairingScanner(webView: WebView, origins: Set<String>) {
+    // ZXing is self-contained: no Play Services, and it scans offline.
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidScanner", origins) { _, message, _, isMainFrame, reply ->
+      if (!isMainFrame || message.data != "scan") return@addWebMessageListener
+      if (scanning) {
+        // Never retarget the live scan's reply: its result still has to land.
+        reply.postMessage(JSONObject().put("error", "A scan is already in progress.").toString())
+        return@addWebMessageListener
+      }
+      scannerReply = reply
+      scanning = true
+      try {
+        scanPairingQR.launch(
+          ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("Run moomux pair on your computer and scan the code.")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+            .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false)
+        )
+      } catch (error: Exception) {
+        scanning = false
+        reply.postMessage(JSONObject().put("error", "Could not open the scanner.").toString())
+      }
     }
   }
 

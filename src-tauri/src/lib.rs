@@ -27,7 +27,7 @@ mod phone_browser;
 mod web_url;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod swift_defaults;
-#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", target_os = "windows"))]
 mod clipboard;
 use std::{collections::HashMap, sync::Mutex};
 use tauri::{
@@ -738,7 +738,7 @@ pub fn run() {
             set_appearance,
             #[cfg(any(target_os = "ios", target_os = "macos"))]
             swift_defaults::swift_defaults,
-            #[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", target_os = "windows"))]
             clipboard::write_clipboard,
             #[cfg(target_os = "macos")]
             mac_fonts::list_font_families,

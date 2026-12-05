@@ -1410,8 +1410,8 @@ function openPane(explicit = false, justLaunched = false) {
   // The constructor is (base64, provider), whatever 0.1.0's typings say.
   terminal.loadAddon(new ClipboardAddon(undefined, {
     readText: () => "",
-    // WebKit, WebKitGTK and Android WebView refuse a clipboard write without a user
-    // gesture, so every app writes natively (Android through MainActivity's bridge).
+    // WebViews can refuse a clipboard write without a user gesture, so every app
+    // writes natively (Android through MainActivity's bridge).
     // Only the clipboard target ("c", or tmux's empty one) is written. An empty payload
     // (a clear, or base64 the addon could not decode) is ignored, so a remote program
     // cannot wipe the clipboard. Only the pane on screen may copy, and every copy shows

@@ -175,6 +175,7 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
             writer.write(b"\x1b[32mMoomux terminal trial\x1b[0m\r\n")
             writer.write(b"Disposable echo pane. Type to check input and rendering.\r\n\r\n> ")
             await writer.drain()
+            clipboard = os.environ.get("MOOMUX_DEMO_CLIPBOARD")
             while data := await reader.read(16384):
                 print(f"input:{data.hex()}", flush=True)
                 if keybar:
@@ -184,6 +185,8 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
                         writer.write(b"\x1b[?1h\r\nApplication cursor mode\r\n")
                 else:
                     writer.write(data.replace(b"\r", b"\r\n> "))
+                    if clipboard and b"\r" in data:
+                        writer.write(b"\x1b]52;c;" + base64.b64encode(clipboard.encode()) + b"\x07")
                 await writer.drain()
             print(f"attach-eof:{session['id']}", flush=True)
         elif method == "Sessions":
