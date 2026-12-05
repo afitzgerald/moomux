@@ -11,7 +11,7 @@ fn resolve(tool: &str) -> Result<PathBuf, String> {
     }
     let path = Path::new(tool);
     if tool.is_empty() {
-        return Err("Set a diff tool in Mac Settings first.".into());
+        return Err("Set a diff tool in Settings first.".into());
     }
     if path.is_absolute() {
         if executable(path) {
@@ -69,7 +69,7 @@ async fn open_for_session(
     // Unix core rather than accepting a filesystem path from a Watch frame.
     let _operation = active.operations.read().await;
     if active.connections.lock().unwrap().host.as_deref() != Some("") || !matches!(local, Endpoint::Unix(_)) {
-        return Err("A Mac diff tool can only open a local session.".into());
+        return Err("A diff tool can only open a local session.".into());
     }
     let worktree = local.sessions().await.map_err(|e| e.to_string())?
         .into_iter().find(|s| s.id == id).and_then(|s| s.worktree_path)

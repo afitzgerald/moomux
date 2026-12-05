@@ -7,7 +7,8 @@ mod mac_fonts;
 mod mac_attention;
 #[cfg(target_os = "macos")]
 mod mac_waiting_menu;
-#[cfg(target_os = "macos")]
+// Unix code: the Mac and Ubuntu launch a diff tool on a session's local worktree.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod mac_diff_tool;
 #[cfg(target_os = "macos")]
 mod mac_terminal_link;
@@ -800,7 +801,7 @@ pub fn run() {
             mac_attention::set_waiting_menu_emoji,
             #[cfg(target_os = "macos")]
             mac_attention::set_waiting_selection,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             mac_diff_tool::open_local_diff_tool,
             #[cfg(target_os = "macos")]
             mac_terminal_link::open_mac_terminal_binary,
