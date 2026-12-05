@@ -124,7 +124,7 @@ test("Android terminal previews remote files and opens web links through the hos
   await gesture("touchEnd");
   await page.clock.runFor(350);
 
-  assert.equal(await page.evaluate(() => opens.length), 3);
+  assert.deepEqual(await page.evaluate(() => opens.slice(3)), [], "gestures that are not a plain tap open nothing");
   assert.deepEqual(await page.evaluate(() => reads), [
     "src/report.txt:23:4:", "/remote/two words", "see.txt).", "see.txt",
     "report.pdf", "binary.bin", "cut.txt", "slow.txt",
