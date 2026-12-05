@@ -30,11 +30,24 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
     const r = document.createRange(); r.setStart(el.firstChild,0); r.setEnd(el.firstChild,1);
     return r.getBoundingClientRect().width;
   });
-  const tapWord = () => page.touchscreen.tap(box.x + cell * 8, box.y + box.height/2);
+  // Time is the test's, not the runner's: the app measures taps with event.timeStamp (set
+  // here per CDP event) and the page clock (paused; only runFor moves it), so a slow runner
+  // cannot stretch a double tap past the 300 ms window.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const cdp = await page.context().newCDPSession(page);
+  let now = Date.now() / 1000;
+  const touch = (type,points,at = now) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points,timestamp:at});
+  const tap = async (x,y) => {
+    now += 0.1;
+    await touch("touchStart",[{x,y}]); await touch("touchEnd",[],now + 0.02);
+  };
+  const tapWord = () => tap(box.x + cell * 8, box.y + box.height/2);
   await tapWord(); await tapWord();
   const copy = page.getByRole("button",{name:"Copy",exact:true});
   const highlight = page.locator(".xterm-selection div");
   assert.ok(await copy.isVisible());
+  await page.clock.runFor(50); // xterm paints the selection on the next animation frame
   await highlight.first().waitFor();
   await copy.tap();
   assert.deepEqual(await page.evaluate(() => copied),["界面"]);
@@ -46,10 +59,9 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
   assert.equal(await page.evaluate(() => copied.at(-1)),"build: 界面 ready");
   await noInput("triple tap");
 
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type,points) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points});
   const pos = {x:box.x+cell*8,y:box.y+box.height/2};
   await touch("touchStart",[pos]);
+  await page.clock.runFor(500);
   await copy.waitFor();
   await touch("touchEnd",[]);
   await noInput("long press");
@@ -64,13 +76,14 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
 
   const link = page.locator(".xterm-rows > div").filter({hasText:"https://"});
   const linkBox = await link.boundingBox();
-  const tapLink = () => page.touchscreen.tap(linkBox.x+cell*10,linkBox.y+linkBox.height/2);
+  const tapLink = () => tap(linkBox.x+cell*10,linkBox.y+linkBox.height/2);
   await tapLink(); await tapLink();
   await copy.waitFor();
-  await page.waitForTimeout(320);
+  await page.clock.runFor(320);
   assert.deepEqual(await page.evaluate(() => links),[]);
   await page.getByRole("button",{name:"Done",exact:true}).tap();
   await tapLink();
+  await page.clock.runFor(320);
   await page.waitForFunction(() => links.length === 1);
   assert.deepEqual(await page.evaluate(() => links),[{web:{url:"https://fixture.invalid/task"}}]);
   // Movement and cancellation never turn a pending hold into a selection.
@@ -78,11 +91,11 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
   // Sideways: a vertical drag now scrolls the terminal (tmux wheel input).
   await touch("touchMove",[{x:pos.x+60,y:pos.y}]);
   await touch("touchCancel",[]);
-  await page.waitForTimeout(520);
+  await page.clock.runFor(520);
   assert.ok(await copy.isHidden());
   // Leading-edge drag stays unclaimed by selection, including a slow start.
   await touch("touchStart",[{x:20,y:pos.y}]);
-  await page.waitForTimeout(520);
+  await page.clock.runFor(520);
   assert.ok(await copy.isHidden());
   await touch("touchMove",[{x:140,y:pos.y}]);
   await touch("touchEnd",[]);
@@ -120,15 +133,25 @@ test("iPhone tap clicks the tmux pane under the finger once the double-tap windo
     const r = document.createRange(); r.setStart(el.firstChild,0); r.setEnd(el.firstChild,1);
     return r.getBoundingClientRect().width;
   });
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const cdp = await page.context().newCDPSession(page);
+  let now = Date.now() / 1000;
+  const tap = async (x,y) => {
+    now += 0.1;
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}],timestamp:now});
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[],timestamp:now + 0.02});
+  };
   // Column 15 ("right pane"), row 1, both 1-based in SGR.
-  await page.touchscreen.tap(box.x + cell * 14.5, box.y + box.height/2);
+  await tap(box.x + cell * 14.5, box.y + box.height/2);
+  await page.clock.runFor(320);
   await page.waitForFunction(() => input.length === 2, null, { timeout: 2000 });
   assert.deepEqual(await page.evaluate(() => input), ["\x1b[<0;15;1M", "\x1b[<0;15;1m"]);
   // A double tap selects a word instead and never clicks.
   await page.evaluate(() => { input.length = 0; });
-  await page.touchscreen.tap(box.x + cell * 2.5, box.y + box.height/2);
-  await page.touchscreen.tap(box.x + cell * 2.5, box.y + box.height/2);
+  await tap(box.x + cell * 2.5, box.y + box.height/2);
+  await tap(box.x + cell * 2.5, box.y + box.height/2);
   await page.getByRole("button",{name:"Copy",exact:true}).waitFor();
-  await page.waitForTimeout(400);
+  await page.clock.runFor(400);
   assert.deepEqual(await page.evaluate(() => input), []);
 });
