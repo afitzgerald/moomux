@@ -10,10 +10,12 @@ import android.content.res.Configuration
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Base64
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
@@ -58,16 +60,39 @@ class MainActivity : TauriActivity() {
     reply.postMessage(answer.toString())
   }
 
+  // Needs-input notifications, asked for once, as the iPhone does on first launch.
+  private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    // Before the page loads: its first computer sync writes the refresh store.
+    PhoneRefresh.schedule(this)
     super.onCreate(savedInstanceState)
     // The launch intent, then every later one. The listener avoids overriding
     // onNewIntent, which the generated TauriActivity owns.
     queuePairingLink(intent)
+    PhoneRefresh.open(intent)
     addOnNewIntentListener { later ->
       queuePairingLink(later)
       flushPairingLinks()
+      PhoneRefresh.open(later)
     }
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
+        Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+      askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    PhoneRefresh.onScreen = true
+    // The list shows what needs input now; drop banners from while the app was away.
+    PhoneRefresh.cancelAll(this)
+  }
+
+  override fun onPause() {
+    PhoneRefresh.onScreen = false
+    super.onPause()
   }
 
   // Only our own pairing links are carried over, and only as text: the page

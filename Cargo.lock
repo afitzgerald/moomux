@@ -2002,6 +2002,7 @@ dependencies = [
  "core-foundation",
  "gtk",
  "hunkwork",
+ "jni",
  "libc",
  "moomux-client",
  "serde",

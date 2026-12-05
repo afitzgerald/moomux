@@ -37,7 +37,7 @@ import { drawBadge, sessionBadges } from "./session-badges.js";
 import { installOrganization } from "./file-reorder.js";
 import { installProjectDrag, projectGroupsInOrder } from "./mac-project-drag.js";
 import { checkWords, copyText, installMacInspector, webTag } from "./mac-inspector.js";
-import { installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
+import { installInspectorCommands, installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
 import { installMacRowMenu } from "./mac-row-menu.js";
 import { installBaseBranchBlame, installMacAlert } from "./mac-refusals.js";
 import { installSessionEdit } from "./session-edit.js";
@@ -81,8 +81,13 @@ function readThemes() {
 const updateCoreSettings = desktop ? installCoreSettings(sessionAction, readThemes,
   macDesktop && !host && window.moomuxLocalSocket ? () => invoke("choose_project_folder") : null) : null;
 const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightLinks()});
-const openRowTag = macDesktop && (url => openTag(url).catch(error => showNotice(String(error))));
-const desktopInspector = desktop && installMacInspector($, sessionAction, macDesktop ? openTag : null,
+// The system browser: the Mac's terminal-link command, or desktop_open.rs on Windows and Linux.
+const openExternal = macDesktop ? url => invoke("open_mac_terminal_url", { url })
+  : desktop ? url => invoke("open_external_url", { url }) : null;
+// Row badges and the row menu: the Mac's tag sheet, or the browser elsewhere.
+const openLink = macDesktop ? openTag : openExternal;
+const openRowTag = desktop && (url => openLink(url).catch(error => showNotice(String(error))));
+const desktopInspector = desktop && installMacInspector($, sessionAction, macDesktop ? openTag : openExternal,
   desktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
   macDesktop, macDesktop ? {
     plain: session => folds.config.projects?.[session.project]?.kind === "plain",
@@ -201,7 +206,7 @@ const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop,
   return true;
 } : undefined) : null;
 // The App Store build updates through the App Store, not Homebrew.
-if (macDesktop && !window.moomuxSandboxed) checkAppUpdate();
+if (desktop && !window.moomuxSandboxed) checkAppUpdate(openExternal, macDesktop);
 // Every xterm.js terminal (and the iPhone's Ghostty) takes its colors from the core's Ghostty config.
 // The Mac's own Ghostty panes read the local config instead.
 const terminalColors = terminalThemes(() => sessionAction("GhosttyConfig"));
@@ -288,10 +293,9 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
   id => online && !switching && snapshot.sessions?.find(s => s.id === id),
   session => {
     const { id } = session;
-    // Opening a tag needs the Mac's tag sheet.
-    const links = !macDesktop ? [] : [["Ticket", session.ticket], ["Pull Request", session.pr]].flatMap(([label, tag]) => {
+    const links = [["Ticket", session.ticket], ["Pull Request", session.pr]].flatMap(([label, tag]) => {
       const url = webTag(tag);
-      return url ? [{ label, identity: url, group: "links", run: () => openTag(url) }] : [];
+      return url ? [{ label, identity: url, group: "links", run: () => openLink(url) }] : [];
     });
     if (mergeRightAvailable(session)) {
       links.push({ label: "Open in MergeRight", identity: [session.pr, session.ticket], group: "links",
@@ -404,7 +408,7 @@ function sessionMenuState() {
     actions.protect = session.protected ? "off" : "on";
     if (folds.config.projects) actions.collapse = true;
   }
-  if (macBatch.hasFinished) actions["select-finished"] = true;
+  if (macBatch?.hasFinished) actions["select-finished"] = true;
   if (session && mergeRightAvailable(session)) actions.merge = [session.pr, session.ticket].filter(Boolean);
   if (session && actions.kill && !pane) actions.attach = true;
   return { id: session?.id ?? null, actions };
@@ -414,7 +418,7 @@ function hasChanges(session) {
   return Boolean(session?.worktree_path) && folds.config.projects?.[session.project]?.kind !== "plain";
 }
 function runSessionCommand(command, id, value, fromRowMenu = false) {
-  if (!fromRowMenu && macBatch.active) {
+  if (!fromRowMenu && macBatch?.active) {
     if (["archive", "kill", "delete"].includes(command)) return macBatch.runShortcut(command);
     if (command === "pin" || command === "protect") return macBatch.act(command === "pin" ? "Pin" : "Protect");
   }
@@ -467,6 +471,8 @@ const updateSessionCommands = macDesktop ? installMacSessionCommands(sessionMenu
     } : {}),
     ...(macBatch.canToggle ? { "select-sessions": macBatch.active ? "finish" : "start" } : {}),
   })) : null;
+// Windows and Ubuntu have no session menu, but the inspector's Tags and Edit buttons still act.
+if (desktop && !macDesktop) installInspectorCommands(sessionMenuState, runSessionCommand, showNotice);
 if (macDesktop) document.addEventListener("keydown", event => {
   if (macBatch?.active || window.webkit?.messageHandlers?.moomuxSessionMenu ||
       !(event.metaKey && event.ctrlKey) || event.shiftKey || event.altKey || event.defaultPrevented ||
@@ -685,10 +691,12 @@ if (desktop) {
   }, { capture: true });
 }
 
-const phoneTag = iosClient && {
+// Ticket and PR links. Android opens them in the system browser and has no MergeRight check.
+const phoneTag = (iosClient || androidPreview) && {
   url: value => webTag(value?.trim()),
-  mergeTarget: (pr, ticket) => mergeRightLinks() && invoke("phone_merge_target", { pr, ticket }),
-  open: (url, mergeRight = false) => invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
+  mergeTarget: (pr, ticket) => iosClient && mergeRightLinks() && invoke("phone_merge_target", { pr, ticket }),
+  open: (url, mergeRight = false) => androidPreview ? androidPreview({ web: { url } })
+    : invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
 };
 let detailLinkKey;
 function updateDetailLinks(session) {
@@ -1241,7 +1249,7 @@ function openChat() {
   $("terminal").hidden = true;
   $("chat").hidden = false;
   const root = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
-  const openUrl = url => macDesktop ? invoke("open_mac_terminal_url", { url })
+  const openUrl = url => openExternal ? openExternal(url)
     : androidPreview ? androidPreview({ web: { url } }) : phoneTag?.open(url);
   chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, openUrl, action: sessionAction, onTerminal: () => showChat(false) });
   chat.state(snapshot.views?.[selected]?.state);
@@ -1481,6 +1489,7 @@ function openPane(explicit = false, justLaunched = false) {
       : { background: "#181a1d" },
   });
   if (readMacLink) installMacTerminalLinks(terminal, readMacLink);
+  else if (desktop) installMacTerminalLinks(terminal, null, { open: url => openExternal(url).catch(error => showNotice(String(error))) });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(surface);
@@ -1569,7 +1578,7 @@ function openPane(explicit = false, justLaunched = false) {
     },
   });
   // Observe before pinch takes ownership of a second finger.
-  const disposeSwipe = iosClient && installPhoneWindowSwipe(surface, terminal, capturePane, cancelLinks,
+  const disposeSwipe = phoneClient && installPhoneWindowSwipe(surface, terminal, capturePane, cancelLinks,
     delta => {
       if (snapshot.sessions?.some(s => s.id === id) && canAttach(snapshot.views[id])) {
         sessionAction("SelectWindow", { id, delta }).catch(() => {});
@@ -1579,7 +1588,7 @@ function openPane(explicit = false, justLaunched = false) {
     });
   const disposeSize = phoneClient && installPhoneTerminalSize(terminal, fit, surface);
   const disposeScroll = phoneClient && installPhoneTerminalScroll(surface, terminal);
-  const phoneSelection = iosClient && installPhoneSelection(surface, terminal, capturePane, cancelLinks, showNotice);
+  const phoneSelection = phoneClient && installPhoneSelection(surface, terminal, capturePane, cancelLinks, showNotice);
   const disposeCursor = nativePhone && installPhoneTerminalCursor(terminal, instance, capturePane,
     (text, current) => send("keys", { data: Array.from(new TextEncoder().encode(text)) }, current));
   const androidKeys = android && installAndroidInput(terminal, surface);
@@ -1867,7 +1876,7 @@ if (phoneListToolbar) {
   folderProjectsLabel.replaceChildren(folderProjects, " Projects in Folders");
   options.querySelector("#lens-control").after(folderProjectsLabel);
   updatePhoneSettings = installPhoneSettings({ $, menu, options, aside, call: sessionAction,
-    ghosttyAvailable: !!phoneGhosttyBridge,
+    ghosttyAvailable: !!phoneGhosttyBridge, mergeRightAvailable: iosClient,
     connected: () => online && !switching, computer: () => computerName(activeComputer) || "the connected computer",
     closed: focusCreatedSession });
   $("about-sheet").addEventListener("close", () => menu.focus());
@@ -1939,7 +1948,7 @@ function updatePhoneComputerTitle() {
   if (phoneListToolbar) $("phone-computer-title").textContent = activeComputer ? computerName(activeComputer) : "Computers";
 }
 function syncPhoneRefreshHosts() {
-  if (iosClient && window.moomuxPhoneRefresh) {
+  if (phoneClient && window.moomuxPhoneRefresh) {
     const names = Object.fromEntries([...computers].map(saved => [saved, computerName(saved)]));
     invoke("sync_phone_refresh_hosts", { hosts: [...computers], names }).catch(console.error);
   }
@@ -2239,6 +2248,13 @@ function pairingQueue() {
 // feed the same queue and the same confirmation the iPhone uses.
 function listenForAndroidPairing(scanOnce, subscribeToLinks) {
   const schedule = pairingQueue();
+  if (androidPreview) {
+    $("tailscale-link").hidden = false;
+    $("tailscale-link").onclick = event => {
+      event.preventDefault();
+      androidPreview({ web: { url: event.currentTarget.href } }).catch(error => showNotice(String(error)));
+    };
+  }
   if (scanOnce) {
     const scan = $("scan-qr");
     $("qr-scan").hidden = false;
@@ -2389,7 +2405,7 @@ const { showChanges, openTerminalFile, showTerminalFile, askDelete } = installFo
 if (desktop) {
   const openChanges = installDesktopChanges($,
     !host && window.moomuxLocalSocket ? (id, request) => invoke("local_changes", { id, request }) : null,
-    sessionAction, hidden => pane?.hide?.(hidden), activeComputer);
+    sessionAction, hidden => pane?.hide?.(hidden), activeComputer, () => online ? watchDisconnects : null);
   $("desktop-changes-open").onclick = () => {
     const session = snapshot.sessions?.find(s => s.id === selected);
     if (online && !switching && hasChanges(session)) {
@@ -2419,7 +2435,7 @@ async function start() {
     $("status").textContent = "Choose a computer to connect.";
     chooseComputer();
   }
-  if (iosClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();
+  if (phoneClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();
   if (ios && !desktop) listenForPairing();
   else if (androidScan || androidLinks) listenForAndroidPairing(androidScan, androidLinks);
 }

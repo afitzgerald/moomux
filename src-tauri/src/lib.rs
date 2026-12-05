@@ -19,13 +19,16 @@ mod inspector_tag;
 mod local_pty;
 #[cfg(target_os = "ios")]
 mod pairing_scanner;
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "android"))]
 mod phone_refresh;
+// Notification rules for both phones; compiled for tests everywhere.
+#[cfg(any(target_os = "android", test))]
+mod refresh_ledger;
 #[cfg(target_os = "ios")]
 mod phone_terminal_link;
 #[cfg(target_os = "ios")]
 mod phone_browser;
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
 mod web_url;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod swift_defaults;
@@ -91,6 +94,8 @@ fn endpoint(host: &str) -> Result<Endpoint, String> {
 
 #[cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))]
 mod desktop_changes;
+#[cfg(any(target_os = "linux", windows))]
+mod desktop_open;
 
 /// Native commands that touch local files or apps accept only the bundled main page.
 // Every caller is macOS, iOS or Unix-desktop only.
@@ -362,7 +367,7 @@ async fn watch(
                         return Err(e);
                     }
                 };
-                #[cfg(target_os = "ios")]
+                #[cfg(any(target_os = "ios", target_os = "android"))]
                 phone_refresh::foreground(&host, &snapshot);
                 #[cfg(target_os = "macos")]
                 if active.connections.lock().unwrap().dock.adopt(generation, &snapshot) {
@@ -736,7 +741,8 @@ fn on_ios_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
-    #[cfg(target_os = "ios")]
+    // Background refresh and needs-input notifications (phone_refresh.rs).
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     let builder = builder.append_invoke_initialization_script("window.moomuxPhoneRefresh = true;");
     #[cfg(desktop)]
     let builder = builder.append_invoke_initialization_script("window.moomuxDesktop = true;");
@@ -762,7 +768,7 @@ pub fn run() {
     };
     let app = builder
         .setup(|_app| {
-            #[cfg(target_os = "ios")]
+            #[cfg(any(target_os = "ios", target_os = "android"))]
             phone_refresh::install(_app.handle());
             #[cfg(target_os = "ios")]
             {
@@ -832,13 +838,13 @@ pub fn run() {
             open_keyboard_settings,
             #[cfg(target_os = "ios")]
             pairing_scanner::scan_pairing_qr,
-            #[cfg(target_os = "ios")]
+            #[cfg(any(target_os = "ios", target_os = "android"))]
             phone_refresh::sync_phone_refresh_hosts,
-            #[cfg(target_os = "ios")]
+            #[cfg(any(target_os = "ios", target_os = "android"))]
             phone_refresh::phone_notice_route,
-            #[cfg(target_os = "ios")]
+            #[cfg(any(target_os = "ios", target_os = "android"))]
             phone_refresh::claim_phone_notice,
-            #[cfg(target_os = "ios")]
+            #[cfg(any(target_os = "ios", target_os = "android"))]
             phone_refresh::set_phone_visible,
             #[cfg(target_os = "ios")]
             phone_terminal_link::phone_terminal_link,
@@ -862,6 +868,8 @@ pub fn run() {
             resize,
             #[cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))]
             desktop_changes::local_changes,
+            #[cfg(any(target_os = "linux", windows))]
+            desktop_open::open_external_url,
             session_action
         ])
         .build(tauri::generate_context!())
