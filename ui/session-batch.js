@@ -1,4 +1,5 @@
 import "./mac-batch.css";
+import { copyText } from "./clipboard.js";
 
 const cleanWorktree = "No changed files or unpushed commits";
 const unchecked = "couldn't check";
@@ -9,6 +10,7 @@ const actions = {
   File: ["SetSessionFolder"], Park: ["KillTmux"], Delete: ["DeleteSession"],
 };
 const identity = s => JSON.stringify([s.id, s.project, s.created_at, s.worktree_path, s.tmux_session]);
+const phoneLabels = { File: "Folder", Park: "Kill tmux", Copy: "Copy Paths" };
 const live = state => ["working", "background", "needs-input", "done"].includes(state);
 
 export function installSessionBatch({ list, state, call, notice, hidePane, modeChanged, phone }) {
@@ -37,6 +39,23 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
     buttons.removeAttribute("class");
     finished.textContent = "Merged or Closed";
     count.className = "selection-count";
+  }
+  // The phone's list-options popover pattern, opened from the bar.
+  const sheet = document.createElement("div"), menuButton = document.createElement("button");
+  if (phone) {
+    sheet.id = "phone-batch-actions";
+    sheet.popover = "auto";
+    sheet.setAttribute("role", "group");
+    sheet.setAttribute("aria-label", "Actions for selected sessions");
+    menuButton.textContent = "Actions";
+    menuButton.setAttribute("aria-haspopup", "true");
+    menuButton.popoverTargetElement = sheet;
+    sheet.addEventListener("beforetoggle", event => {
+      if (event.newState === "open")
+        sheet.style.setProperty("--phone-batch-menu-bottom", `${innerHeight - menuButton.getBoundingClientRect().top + 8}px`);
+    });
+    buttons.append(menuButton);
+    bar.append(sheet);
   }
   const dialog = document.createElement("dialog");
   dialog.className = phone ? "mac-batch-confirm phone-batch-confirm" : "mac-batch-confirm mac-compact-dialog";
@@ -98,15 +117,21 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
     for (const row of list.querySelectorAll(".row[data-session-id]")) {
       row.setAttribute("aria-pressed", String(marked.has(row.dataset.sessionId)));
     }
-    for (const button of buttons.children) {
+    menuButton.disabled = busy || !selection.length;
+    for (const button of [...sheet.children, ...buttons.querySelectorAll("[data-action]")]) {
       const kind = button.dataset.action;
+      if (kind === "Copy") {
+        button.textContent = phoneLabels.Copy;
+        button.disabled = busy || !selection.some(s => s.worktree_path);
+        continue;
+      }
       const [, flag, offLabel] = actions[kind];
-      button.textContent = flag && selection.length && selection.every(s => s[flag]) ? offLabel : kind;
+      button.textContent = phoneLabels[kind] && phone ? phoneLabels[kind] : flag && selection.length && selection.every(s => s[flag]) ? offLabel : kind;
       const protectedNames = kind === "Delete" ? selection.filter(s => s.protected).map(s => s.name) : [];
       button.title = protectedNames.length ? `Protected, will be skipped: ${protectedNames.join(", ")}` : "";
       button.disabled = busy || !selection.length || (kind === "Delete" && protectedNames.length === selection.length) ||
         (kind === "Park" && !selection.some(s => live(state().snapshot.views?.[s.id]?.state)));
-      if (phone) {
+      if (phone && kind === "Delete") {
         const eligible = selection.length - protectedCount;
         button.textContent = `Delete (${eligible})`;
         button.disabled = busy || !eligible;
@@ -256,13 +281,13 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
     const [, flag] = actions[kind];
     const plan = {kind, sessions, on: flag && !sessions.every(s => s[flag])};
     const skipped = kind === "Delete" ? targets().filter(s => s.protected).map(s => s.name) : [];
-    // Like Swift, Kill tmux asks nothing: the worktree stays and Attach brings it back.
-    if (flag || kind === "Park") return execute(plan);
+    // Like Swift, Kill tmux asks nothing on Mac; phones keep their confirmation.
+    if (flag || (kind === "Park" && !phone)) return execute(plan);
     review = plan;
     dialog.dataset.action = kind;
     const deleting = kind === "Delete";
     riskSummary.hidden = !deleting;
-    folderLabel.hidden = deleting;
+    folderLabel.hidden = kind !== "File";
     if (deleting) {
       title.textContent = `Delete ${sessions.length} sessions?`;
       riskSummary.textContent = `Checking ${sessions.length} worktrees for uncommitted or unpushed work…`;
@@ -272,6 +297,10 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
         : `\n\n${skipped.length} protected sessions stay.`;
       risks.after(riskSummary, description);
       plan.hazards = new Map();
+    } else if (kind === "Park") {
+      title.textContent = `Kill tmux for ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
+      description.textContent = "Their tmux sessions end. The worktrees and branches stay. Attach starts them again.";
+      risks.before(description);
     } else {
       title.textContent = `File ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
       description.textContent = "Choose a destination.";
@@ -299,7 +328,7 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
       item.append(name, project, risk);
       return risk;
     });
-    confirm.textContent = deleting ? `Delete ${sessions.length} Sessions` : kind;
+    confirm.textContent = deleting ? `Delete ${sessions.length} Sessions` : kind === "Park" ? "Kill tmux" : kind;
     confirm.disabled = true;
     hidePane(true);
     dialog.showModal();
@@ -328,11 +357,22 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
       }
     }
   }
-  for (const kind of phone ? ["Delete"] : Object.keys(actions)) {
+  async function copyPaths() {
+    const paths = targets().map(s => s.worktree_path).filter(Boolean);
+    try {
+      await copyText(paths.join("\n"));
+      notice(`Copied ${paths.length} ${paths.length === 1 ? "path" : "paths"}.`);
+    } catch (e) { notice(`Couldn't copy paths. ${e.message || e}`); }
+  }
+  for (const kind of phone ? ["File", "Pin", "Protect", "Archive", "Copy", "Park", "Delete"] : Object.keys(actions)) {
     const button = document.createElement("button");
     button.dataset.action = kind;
-    button.onclick = () => begin(kind);
-    buttons.append(button);
+    button.onclick = () => {
+      if (phone) sheet.hidePopover();
+      return kind === "Copy" ? copyPaths() : begin(kind);
+    };
+    // Phones keep Delete on the bar and list the rest in the Actions menu.
+    (phone && kind !== "Delete" ? sheet : buttons).append(button);
   }
   cancel.onclick = () => dialog.close();
   confirm.onclick = () => { if (review && !confirm.disabled) execute(review); };

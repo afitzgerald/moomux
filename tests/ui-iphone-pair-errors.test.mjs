@@ -186,6 +186,9 @@ for (const [platform, userAgent] of phoneUserAgents) {
       ["status stream ended", refused], ["Connection reset by peer (os error 54)", refused],
       ["Connection refused (os error 61)", unreachable], ["deadline has elapsed", unreachable],
       ["failed to lookup address information: nodename nor servname provided, or not known", unreachable],
+      ["Tailscale is not connected on this device", "Tailscale is off on this phone. Turn it on, then try Workshop again."],
+      ["192.168.1.5 is not a Tailscale address; Moomux only connects through Tailscale",
+        `Workshop (${host}) disconnected · 192.168.1.5 is not a Tailscale address; Moomux only connects through Tailscale`],
       ["invalid type: string, expected a sequence", `Workshop (${host}) disconnected · invalid type: string, expected a sequence`],
       ["status stream ended", `Workshop (${host}) disconnected · status stream ended`, true],
     ]) {

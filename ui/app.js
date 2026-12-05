@@ -36,14 +36,14 @@ import { applyPalette, knownState, stateIcon, stateLabel } from "./session-state
 import { drawBadge, sessionBadges } from "./session-badges.js";
 import { installOrganization } from "./file-reorder.js";
 import { installProjectDrag, projectGroupsInOrder } from "./mac-project-drag.js";
-import { checkWords, installMacInspector, webTag } from "./mac-inspector.js";
+import { checkWords, creationDate, installMacInspector, lastOpened, webTag } from "./mac-inspector.js";
 import { copyFromTerminal, copyText } from "./clipboard.js";
 import { installInspectorCommands, installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
 import { installMacRowMenu } from "./mac-row-menu.js";
 import { installBaseBranchBlame, installMacAlert } from "./mac-refusals.js";
 import { installSessionEdit } from "./session-edit.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
-import { installMacTerminalDrop, uploadDroppedFile } from "./mac-terminal-drop.js";
+import { installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
 import { activatePhoneTerminalLink, installPhoneTerminalLinks, isDevServer } from "./phone-terminal-links.js";
 import { mergeRightURL } from "./mergeright-link.js";
 import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
@@ -212,6 +212,8 @@ const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop,
 } : undefined) : null;
 // The App Store build updates through the App Store, not Homebrew.
 if (desktop && !window.moomuxSandboxed) checkAppUpdate(openWeb, macDesktop);
+// Android sideloads its APK from GitHub, so it has no store to tell it about a new version.
+else if (android) checkAppUpdate(openWeb, false, true);
 // Every xterm.js terminal (and the iPhone's Ghostty) takes its colors from the core's Ghostty config.
 // The Mac's own Ghostty panes read the local config instead.
 const terminalColors = terminalThemes(() => sessionAction("GhosttyConfig"));
@@ -359,6 +361,8 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
       command("Move Up", "up", "tools"), command("Move Down", "down", "tools"),
       ...(attached ? [{ label: "Detach from tmux", group: "terminal", identity: attached.instance,
         run: () => detachPane(id) }] : []),
+      ...(attached?.pickFiles ? [{ label: "Attach Files…", group: "terminal", identity: attached.instance,
+        run: () => attached.pickFiles() }] : []),
       command("Kill tmux", "kill", "end"), command("Delete Session…", "delete", "end"),
     ];
   }, showAlert, rects => pane?.setOcclusions?.(rects));
@@ -808,6 +812,13 @@ function details() {
     // Which renderer draws this session's open terminal: Ghostty, or xterm.js with WebGL or DOM.
     const drawing = panes.get(session.id)?.rendererLabel;
     if (drawing) line("Terminal", drawing);
+    // The same fields as the Mac inspector.
+    for (const [label, value] of [["Worktree", session.worktree_path],
+      ["tmux", session.tmux_session && session.tmux_session + (view?.state === "parked" ? "  (not running)" : "")],
+      ["Created", creationDate(session.created_at)], ["Last opened", lastOpened(session.last_opened)]]) {
+      if (value) line(label, value);
+    }
+    $("detail-copy-path").hidden = !session.worktree_path;
     if (session.dangerous) {
       const warning = document.createElement("strong");
       warning.className = "permission-warning";
@@ -1180,7 +1191,8 @@ async function watch() {
     updateUsage?.(null);
     watchDisconnects++;
     phoneChanges?.connectionChanged();
-    const hint = phoneClient && phoneConnectionHint(error, computerName(activeComputer), answered);
+    const hint = (phoneClient || (desktop && activeComputer)) &&
+      phoneConnectionHint(error, computerName(activeComputer), answered, desktop ? (macDesktop ? "Mac" : "computer") : "phone");
     $("status").textContent = hint || `${computerLabel(activeComputer)} disconnected · ${error}`;
     draw();
     watchRetry = setTimeout(() => { watchRetry = 0; watch(); }, 2000);
@@ -1456,7 +1468,11 @@ function openPane(explicit = false, justLaunched = false) {
       } else if (keys && attached) send("keys", {data: keys});
     };
     let currentDrop;
-    pane = { instance, renderer: "native", rendererLabel: "Ghostty", syncModal, async drop(op, name, base64, epoch) {
+    // No drop epoch here: the capturePane() guard covers a pane switch.
+    pane = { instance, renderer: "native", rendererLabel: "Ghostty", syncModal,
+      pickFiles: () => pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
+        text => handler.postMessage({op:"paste", instance, text}), showNotice),
+      async drop(op, name, base64, epoch) {
       if (op === "begin") currentDrop = capturePane();
       if (!host || !currentDrop?.()) return false;
       if (op === "error") showNotice(name);
@@ -1498,11 +1514,14 @@ function openPane(explicit = false, justLaunched = false) {
     return;
   }
   const desktopFontSize = macDesktop ? 13.29 : 13;
+  // Remembered across panes and reloads; the reset zoom clears it.
+  const savedSize = Number(localStorage.getItem("desktopTerminalFontSize"));
   const terminal = new Terminal({
     // Menlo for text; the bundled symbols font fills in Nerd Font icons.
     fontFamily: "Menlo, \"Cascadia Mono\", Consolas, \"DejaVu Sans Mono\", \"Symbols Nerd Font Mono\", monospace",
     // Match Ghostty's 8 pt cell advance for 13 pt Menlo with xterm's fractional font metrics.
-    fontSize: phoneClient ? phoneTerminalFont(savedPhoneTerminalSize()) : desktopFontSize,
+    fontSize: phoneClient ? phoneTerminalFont(savedPhoneTerminalSize()) :
+      desktop && savedSize >= 8.29 && savedSize <= 40.29 ? savedSize : desktopFontSize,
     // WKWebView measures taller Menlo glyphs than the browser preview.
     // Both multipliers target the Swift phone pane's 22-point default row.
     lineHeight: nativePhone ? 1.23 : phoneClient ? 1.38 : 1,
@@ -1641,11 +1660,16 @@ function openPane(explicit = false, justLaunched = false) {
   };
   const observer = new ResizeObserver(() => { if (!surface.inert && surface.clientWidth) fit.fit(); });
   pane = { instance, renderer: "web", get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
-    pickFiles: keybar.pickFiles, keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
+    pickFiles: keybar.pickFiles ?? (desktop ? () => {
+      if (visible()) pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
+        text => terminal.paste(text), showNotice, { convert: !!host });
+    } : undefined), keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
     if (!desktop || !visible()) return;
     const size = command === "zoom-reset" ? desktopFontSize :
       terminal.options.fontSize + (command === "zoom-in" ? 1 : -1);
     terminal.options.fontSize = Math.max(8.29, Math.min(40.29, size));
+    if (command === "zoom-reset") localStorage.removeItem("desktopTerminalFontSize");
+    else localStorage.setItem("desktopTerminalFontSize", String(terminal.options.fontSize));
     fit.fit();
   }, restoreBrowserFocus() {
     if (!visible() || surface.inert) return;
@@ -1815,6 +1839,10 @@ $("back").onclick = () => {
 };
 if (phoneClient) {
   $("detail-folder").onclick = () => organization.open(selected, $("detail-folder"));
+  $("detail-copy-path").onclick = () => {
+    const path = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
+    if (path) copyText(path).then(() => showNotice("Copied worktree path"), e => showNotice(`Couldn’t copy: ${e}`));
+  };
   $("detail-rename").onclick = () => sessionEdit.open(selected);
   $("detail-tags").onclick = () => sessionEdit.open(selected, true);
   window.addEventListener("moomux-browser-done", ({detail}) => {
@@ -1926,11 +1954,11 @@ if (phoneListToolbar) {
   updatePhoneSettings = installPhoneSettings({ $, menu, options, aside, call: sessionAction,
     ghosttyAvailable: !!phoneGhosttyBridge, mergeRightAvailable: iosClient || android,
     connected: () => online && !switching, computer: () => computerName(activeComputer) || "the connected computer",
-    closed: focusCreatedSession });
+    closed: focusCreatedSession, readThemes });
   $("about-sheet").addEventListener("close", () => menu.focus());
   menu.popoverTargetElement = options;
   const notes = $("phone-notes");
-  aside.querySelector("footer").after($("core-update"));
+  aside.querySelector("footer").after($("core-update"), $("mac-app-update"));
   notes.append(aside.querySelector(".release-notes"));
   const showNotes = document.createElement("button");
   showNotes.textContent = "What’s New";
@@ -1970,7 +1998,7 @@ if (phoneListToolbar) {
   const filters = $("search").parentElement;
   filters.append($("new"));
   phoneBatch = installSessionBatch({list: $("sessions"), phone: {options, menu, filters, trailing},
-    state: () => ({online: online && !switching && !snapshot.err, snapshot}),
+    state: () => ({online: online && !switching && !snapshot.err, snapshot, folders: folds.config.folders}),
     call: sessionAction, notice: showNotice, hidePane: hidden => pane?.hide?.(hidden)
   });
   installPullRefresh($("sessions"), () => refreshWorkspace());
@@ -2111,7 +2139,8 @@ function drawComputers() {
     row.setAttribute("aria-label", row.textContent);
     row.setAttribute("aria-current", String(target === activeComputer));
     row.onclick = () => switchComputer(target);
-    if (phoneClient) {
+    // The local computer ("") has nothing to rename or forget.
+    if ((phoneClient || desktop) && target) {
       const group = document.createElement("div");
       group.className = "saved-computer";
       group.append(row);
