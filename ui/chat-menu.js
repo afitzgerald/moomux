@@ -14,18 +14,21 @@ export function readMenu(screen) {
   const options = [], head = [];
   for (const line of lines.slice(start)) {
     const option = /^[\s❯]*([1-9])\.\s+(.*?)\s*$/.exec(line);
-    if (option && line.search(/[1-9]\./) === column) options.push({ key: option[1], label: `${option[1]}. ${option[2]}` });
+    // A preview box can sit to the right of the options, on the same lines.
+    const label = option?.[2].replace(/\s+[│┌└├╭╰].*$/, "");
+    if (option && line.search(/[1-9]\./) === column) options.push({ key: option[1], label: `${option[1]}. ${label}` });
     // The ╌ lines frame a permission prompt's command; on a phone they only wrap.
     else if (!options.length && !rule(line) && !/^\s*╌+\s*$/.test(line)) head.push(line.trimEnd());
   }
   while (head.length && !head[0].trim()) head.shift();
   while (head.length && !head.at(-1).trim()) head.pop();
   const indent = Math.min(...head.filter(line => line.trim()).map(line => line.search(/\S/)));
-  const rest = lines.slice(at).join("\n");
+  // The footer can wrap ("Esc to" / "cancel"), so its words are read as one line.
+  const rest = lines.slice(at).join(" ").replace(/\s+/g, " ");
   return {
     text: head.map(line => line.slice(indent)).join("\n"),
     options,
-    next: /Tab\/Arrow keys to navigate/.test(rest),
+    next: /Tab\/Arrow keys to navigate|Tab to switch questions/.test(rest),
     cancel: /Esc to cancel/.test(rest),
   };
 }

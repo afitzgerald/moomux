@@ -591,6 +591,25 @@ test("a sent message shows Sending, then Working before the session's state catc
   await busy.waitFor({ state: "hidden" });
 });
 
+// A question whose options have previews: Claude Code draws the focused
+// option's preview in a box to the right of the options, on the same lines.
+const screenPreview = "─────────────────\n←  ☐ Diff style  ☐ Next  ✔ Submit  →\n\nWhich diff style should your viewer use?\n\n" +
+  "❯ 1. Unified                      ┌──────────────────┐\n  2. Side by side                 │ def total(items): │\n" +
+  "                                  │ return t         │\n                                  └──────────────────┘\n\n" +
+  "                                  Notes: press n to add notes\n\n─────────────────\n  Chat about this\n\n" +
+  "Enter to select · ↑/↓ to navigate · n to add notes · Tab to switch questions · Esc to\ncancel\n────── write-hi-plan-test ─\n";
+
+test("options with a preview box beside them show only their own labels", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenPreview);
+  await page.evaluate(() => window.publish("needs-input"));
+  const menu = page.locator("#chat .chat-menu");
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. Unified", "2. Side by side", "Next", "Cancel"]);
+  assert.equal(await menu.locator("pre").textContent(), "←  ☐ Diff style  ☐ Next  ✔ Submit  →\n\nWhich diff style should your viewer use?");
+});
+
 test("an attached file's path goes into the message", async t => {
   const page = await openApp(t);
   await openChat(page);
