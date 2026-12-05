@@ -2199,11 +2199,24 @@ function openComputerChooser(page) {
   drawComputers();
   chooser.scrollTop = 0;
   if (!chooser.open) chooser.showModal();
+  window.dispatchEvent(new Event("moomux-chooser-open"));
   if (page === "add") $(canScanQR ? "scan-qr" : "host").focus({ preventScroll: true });
 }
 function chooseComputer() {
   if (switching || document.querySelector("dialog[open]")) return;
   openComputerChooser("combined");
+}
+// At launch, What's New can be up first (always, on a fresh install). Open the
+// chooser once every dialog has closed, unless a computer connected meanwhile.
+function chooseComputerAfterDialogs() {
+  if (!document.querySelector("dialog[open]")) return chooseComputer();
+  document.addEventListener("close", function retry() {
+    queueMicrotask(() => {
+      if (document.querySelector("dialog[open]")) return;
+      document.removeEventListener("close", retry, true);
+      if (!online && !switching) chooseComputer();
+    });
+  }, true);
 }
 if (phoneListToolbar) {
   const trigger = $("computer");
@@ -2405,6 +2418,9 @@ function listenForPairing({ scanOnce, takeLinks, subscribeToLinks, webLinks }) {
   schedule(async () => {
     const links = await launchLinks();
     if (!firstRun || links.length || sessionStorage.getItem(pendingPairingKey) || $("host").value) return links;
+    // What's New may be up first; the chooser, and so the scan, follows it.
+    if (!$("chooser").open) await new Promise(resolve => window.addEventListener("moomux-chooser-open", resolve, { once: true }));
+    if ($("host").value) return [];
     return readScan();
   }).finally(() => { if (firstRun) scan.disabled = switching; });
 }
@@ -2519,11 +2535,11 @@ async function start() {
       watch();
     } catch (error) {
       $("status").textContent = `Could not open computer: ${error}`;
-      chooseComputer();
+      chooseComputerAfterDialogs();
     }
   } else {
     $("status").textContent = "Choose a computer to connect.";
-    chooseComputer();
+    chooseComputerAfterDialogs();
   }
   if (phoneClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();
   // Android's banners while the app is open: Rust computes them, MainActivity posts them.
