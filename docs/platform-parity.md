@@ -49,7 +49,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Release notes heading | "Mac" | Same: "Moomux" (#27) | Same (#27) | |
 | Notifications when a session needs input | Yes, click selects it | Gap | Gap | M: notification plugin; most of `mac_attention.rs` is portable |
 | Waiting count and menu | Dock badge, menu bar item | Gap | Gap | M: tray icon with a menu |
-| Changes dialog | Local Git: Working tree, Unpushed, History | Core comparison only, as for a remote Mac | Same as Mac | Windows: L, needs new core requests |
+| Changes dialog | Local Git: Working tree, Unpushed, History, commits, context. On a remote computer: the core's single comparison | Always remote: the core's comparison | Local core: Same. Remote: the core's comparison | Not a platform gap: every client gets only the core's comparison on a remote computer, phones included. L: new core requests, then the dialog reads them when remote |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
 | Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | |
 | Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool and pairing: Same (#29). Folder picker: Gap | Folder picker: S, the dialog plugin |
