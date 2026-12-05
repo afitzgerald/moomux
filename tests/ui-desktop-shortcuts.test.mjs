@@ -57,6 +57,8 @@ for (const [platform, userAgent, mod] of platforms) test(`${platform} switches t
   await page.keyboard.press("Control+t");
   await page.locator("#edit-session-sheet[open]").waitFor();
   await page.keyboard.press("Escape");
+  // Closing the sheet hands focus back to the terminal from its close event; let that land first.
+  await page.waitForFunction(() => document.activeElement?.classList.contains("xterm-helper-textarea"));
   await row("a").focus();
   await page.keyboard.press("Control+Shift+K");
   await page.locator("#action-confirmation").getByText("Kill tmux for a?").waitFor();

@@ -5,11 +5,11 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(super) struct Row {
     pub id: String,
-    project: String,
-    name: String,
-    label: String,
-    since: u64,
-    announce: bool,
+    pub project: String,
+    pub name: String,
+    pub label: String,
+    pub since: u64,
+    pub announce: bool,
 }
 
 #[derive(Default, Serialize)]
@@ -80,6 +80,12 @@ impl WaitingMenu {
         self.online = true;
         self.rows = rows;
         changed
+    }
+
+    /// The rows to show: none while offline.
+    #[cfg(any(target_os = "windows", target_os = "linux", test))]
+    pub fn online_rows(&self) -> &[Row] {
+        if self.online { &self.rows } else { &[] }
     }
 
     pub fn selectable(&self, id: &str, since: u64) -> bool {
