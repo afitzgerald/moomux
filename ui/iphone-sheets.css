@@ -169,6 +169,9 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
 .phone-selection-bar:not([hidden]) {
   display: flex; flex: none; justify-content: space-between; gap: 8px; padding: 4px 20px 8px;
 }
+.phone-selection-bar > div:not([popover]) { display: flex; gap: 8px }
+.ios .phone-selection-bar #phone-batch-actions { inset-block: auto var(--phone-batch-menu-bottom, 60px); inset-inline: auto calc(env(safe-area-inset-right) + 12px) }
+.phone-selection-bar #phone-batch-actions button { border: 0; border-radius: 12px; background: transparent; text-align: start }
 .phone-selection-bar button[data-action=Delete] { color: var(--phone-destructive, #d43030) }
 .phone-selection-bar button:disabled { color: GrayText }
 .ios .phone-batch-confirm[open] {
@@ -345,7 +348,7 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
     grid-row: 2; grid-column: 1 / -1; max-width: 100%; padding-inline: 0;
   }
 }
-.ios #phone-list-options {
+.ios #phone-list-options, .ios #phone-batch-actions {
   inset-block-start: var(--phone-list-menu-top, calc(env(safe-area-inset-top) + 44px));
   width: min(252px, 90vw);
   max-height: calc(100dvh - var(--phone-list-menu-top, env(safe-area-inset-top)) - env(safe-area-inset-bottom) - 8px);
@@ -354,7 +357,7 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   background: color-mix(in srgb, var(--phone-cell) 88%, transparent);
   backdrop-filter: blur(12px) saturate(1.2);
 }
-.ios #phone-list-options :is(label,button) {
+.ios :is(#phone-list-options, #phone-batch-actions) :is(label,button) {
   width: 100%; padding: 7px 12px; text-align: start; font: inherit;
   font-size: max(16px, 1em); color: inherit; border-radius: 12px;
 }

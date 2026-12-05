@@ -1987,7 +1987,7 @@ if (phoneListToolbar) {
   const filters = $("search").parentElement;
   filters.append($("new"));
   phoneBatch = installSessionBatch({list: $("sessions"), phone: {options, menu, filters, trailing},
-    state: () => ({online: online && !switching && !snapshot.err, snapshot}),
+    state: () => ({online: online && !switching && !snapshot.err, snapshot, folders: folds.config.folders}),
     call: sessionAction, notice: showNotice, hidePane: hidden => pane?.hide?.(hidden)
   });
   installPullRefresh($("sessions"), () => refreshWorkspace());
