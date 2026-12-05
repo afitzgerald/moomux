@@ -88,7 +88,7 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
   }
 
   const navigation = installPhoneDiffNavigation(dialog, {
-    title: chooseTitle, onBack: leave, onReaderBack: () => {
+    title: chooseTitle, scope: () => JSON.stringify([target?.id, source, commit?.hash]), onBack: leave, onReaderBack: () => {
       if (pending) setStatus("");
       invalidate();
     },

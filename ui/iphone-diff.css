@@ -54,6 +54,11 @@
 #diff-list button[data-bookmark-filter][aria-pressed="true"] { border-color: var(--phone-tint, LinkText); font-weight: 650 }
 #diff-sheet[data-wrap] .patch .diff-row { min-width: 0 }
 #diff-sheet[data-wrap] .patch .diff-code { white-space: pre-wrap; overflow-wrap: anywhere }
+#diff-list button[data-viewed-toggle] { flex: none; min-width: 44px; font-size: 20px; color: GrayText }
+#diff-list button[data-viewed-toggle]::before { content: "○" }
+#diff-list button[data-viewed-toggle][aria-pressed="true"] { color: light-dark(#25713a, #32c759) }
+#diff-list button[data-viewed-toggle][aria-pressed="true"]::before { content: "✓" }
+#diff-list [data-viewed] strong { color: GrayText }
 #diff-list .diff-list-counts::after { content: " ›"; color: GrayText }
 
 .ios #diff-sheet[open][data-diff-route="list"] {
