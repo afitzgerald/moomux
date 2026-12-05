@@ -8,6 +8,9 @@ export function phoneConnectionHint(error, name, answered) {
   if (!answered && (message === "status stream ended" || /^connection reset by peer\b/i.test(message))) {
     return `${name} refused this phone. Sign in to Tailscale here with the same account as ${name}.`;
   }
+  if (/^Tailscale is not connected on this device/.test(message)) {
+    return `Tailscale is off on this phone. Turn it on, then try ${name} again.`;
+  }
   if (/^(?:connection refused|(?:operation |connection )?timed out|deadline has elapsed|failed to lookup address information|network is (?:unreachable|down)|no route to host|host is down)\b/i.test(message)) {
     return `Can't reach ${name}. Check that Tailscale is on, on this phone and on ${name}, and that it's awake.`;
   }
