@@ -5,6 +5,21 @@ import { appUrl, launchBrowser } from "./ui-browser.mjs";
 // The iPhone features Android shares (docs/platform-parity.md), driven through Android's bridges.
 const userAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36";
 
+// Two taps' touch events in one task: separate Playwright taps can land past a double-tap
+// window (300 ms on the keyboard button, 500 ms for selection) on a busy CI runner.
+function doubleTap(page, x, y) {
+  return page.evaluate(([x, y]) => {
+    for (const identifier of [1, 2]) {
+      // Look up the target per tap: a refocus between taps can redraw the row under the finger.
+      const target = document.elementFromPoint(x, y);
+      const touch = new Touch({ identifier, target, clientX: x, clientY: y });
+      const init = { bubbles: true, cancelable: true, composed: true };
+      target.dispatchEvent(new TouchEvent("touchstart", { ...init, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
+      target.dispatchEvent(new TouchEvent("touchend", { ...init, touches: [], targetTouches: [], changedTouches: [touch] }));
+    }
+  }, [x, y]);
+}
+
 async function openAndroid(t, { sessions, views, output = "" }) {
   const browser = await launchBrowser();
   t.after(() => browser.close());
@@ -69,8 +84,7 @@ test("Android selects terminal text to copy, and a sideways flick switches tmux 
     return r.getBoundingClientRect().width;
   });
   // Double tap selects the word under the finger; Copy goes through the app's clipboard bridge.
-  const tapWord = () => page.touchscreen.tap(box.x + cell * 9, box.y + box.height / 2);
-  await tapWord(); await tapWord();
+  await doubleTap(page, box.x + cell * 9, box.y + box.height / 2);
   await page.getByRole("button", { name: "Copy", exact: true }).tap();
   assert.deepEqual(await page.evaluate(() => copied), ["ready"]);
 
