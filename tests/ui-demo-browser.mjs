@@ -120,6 +120,7 @@ export async function installDemoBrowser(page, { desktop = false, projectEmoji =
       if (action.method === "AgentOptions") return { agents: agents || [
         { name: "claude", thinking: ["high"] }, { name: "codex" },
       ] };
+      if (action.method === "Changes") throw 'unknown method "Changes"';
       throw Error(`Unsupported demo action: ${action.method}`);
     } } };
   }, { fixture, desktop, projectEmoji, agents });
