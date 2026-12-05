@@ -2,16 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
 
-// Resize the window and wait for the page's own resize event, which can land
-// several frames after Playwright returns.
-async function resizeTo(page, height) {
-  const seen = page.evaluate(h => new Promise(done => {
-    const check = () => innerHeight === h ? done() : addEventListener("resize", check, { once: true });
-    addEventListener("resize", check, { once: true });
-    setTimeout(done, 1500); // never hang the suite if the event was coalesced away
-  }), height);
-  await page.setViewportSize({ width: 412, height });
-  await seen;
+// Android shrinks only the visual viewport for its keyboard; the window keeps its height.
+// The page gets a stand-in visualViewport (installed in openTerminal) to drive that.
+async function keyboardTo(page, height) {
+  await page.evaluate(h => {
+    visualViewport.height = h;
+    visualViewport.dispatchEvent(new Event("resize"));
+  }, height);
   await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
@@ -25,6 +22,8 @@ async function openTerminal(t) {
   await page.addInitScript(() => {
     localStorage.setItem("host", "disposable");
     window.received = [];
+    const viewport = Object.assign(new EventTarget(), { height: 915, width: 412, offsetTop: 0, offsetLeft: 0, scale: 1 });
+    Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true });
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
       if (method === "watch") args.snapshots.onmessage({
         sessions: [{ id: "0", project: "Test", name: "Input" }],
@@ -99,20 +98,20 @@ test("Android reopens the keyboard on the next tap after it was swiped away", as
     target.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [touch], changedTouches: [touch] }));
     target.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [touch] }));
   });
-  // A tap while the keyboard is still up changes nothing.
+  // The keyboard opens (Android shrinks the visual viewport); a tap while it is up changes nothing.
+  await keyboardTo(page, 500);
   await tap();
   assert.equal(await page.evaluate(() => refocused), 0);
-  // The keyboard goes away: the window grows back while the textarea keeps focus.
-  await resizeTo(page, 500);
-  await resizeTo(page, 915);
+  // The keyboard goes away: the viewport grows back while the textarea keeps focus.
+  await keyboardTo(page, 915);
   assert.ok(await textarea.evaluate(el => el === document.activeElement));
   await tap();
   await page.waitForFunction(() => refocused === 1);
   assert.ok(await textarea.evaluate(el => el === document.activeElement));
   // Hide Keyboard (inputmode="none") is respected: no refocus.
   await page.evaluate(() => document.querySelector(".xterm-helper-textarea").setAttribute("inputmode", "none"));
-  await resizeTo(page, 500);
-  await resizeTo(page, 915);
+  await keyboardTo(page, 500);
+  await keyboardTo(page, 915);
   await tap();
   await page.waitForTimeout(100);
   assert.equal(await page.evaluate(() => refocused), 1);
@@ -123,9 +122,9 @@ test("Android keyboard button shows Show Keyboard after a swipe-down and reopens
   const textarea = page.locator(".xterm-helper-textarea");
   await textarea.focus();
   const button = page.locator('button[data-key="Keyboard"]');
+  await keyboardTo(page, 500);
   assert.equal(await button.getAttribute("aria-label"), "Hide Keyboard");
-  await resizeTo(page, 500);
-  await resizeTo(page, 915);
+  await keyboardTo(page, 915);
   await page.waitForFunction(() => document.querySelector('button[data-key="Keyboard"]').getAttribute("aria-label") === "Show Keyboard");
   await page.evaluate(() => {
     window.refocused = 0;
@@ -135,7 +134,72 @@ test("Android keyboard button shows Show Keyboard after a swipe-down and reopens
   });
   await button.tap();
   await page.waitForFunction(() => refocused === 1);
+  await keyboardTo(page, 500);
   assert.equal(await button.getAttribute("aria-label"), "Hide Keyboard");
   // It reopened the system keyboard; the app's own Hide (inputmode) was not touched.
   assert.notEqual(await textarea.getAttribute("inputmode"), "none");
+});
+
+// Android leaves the keyboard closed for the focus an attach gives the terminal. The button used
+// to read that as "up", so a tap showed the keyboard and then hid it 300 ms later.
+test("Android keyboard button opens a keyboard that an attach left closed", async t => {
+  const page = await openTerminal(t);
+  const textarea = page.locator(".xterm-helper-textarea");
+  await textarea.focus();
+  const button = page.locator('button[data-key="Keyboard"]');
+  assert.equal(await button.getAttribute("aria-label"), "Show Keyboard");
+  await page.evaluate(() => {
+    window.blurs = 0;
+    document.querySelector(".xterm-helper-textarea").addEventListener("blur", () => blurs++);
+  });
+  await button.tap();
+  await page.waitForFunction(() => blurs === 1); // reopen: blur, then focus
+  assert.notEqual(await textarea.getAttribute("inputmode"), "none");
+
+  // The touch itself can start the keyboard; once it is up, the timer must not blur it away.
+  await keyboardTo(page, 915);
+  await page.evaluate(() => { blurs = 0; });
+  await button.tap();
+  await keyboardTo(page, 500);
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => blurs), 0);
+  assert.notEqual(await textarea.getAttribute("inputmode"), "none");
+  assert.equal(await button.getAttribute("aria-label"), "Hide Keyboard");
+});
+
+test("Android keyboard button hides an open keyboard, and a double tap sends Return", async t => {
+  const page = await openTerminal(t);
+  const textarea = page.locator(".xterm-helper-textarea");
+  await textarea.focus();
+  const button = page.locator('button[data-key="Keyboard"]');
+  await keyboardTo(page, 500);
+  assert.equal(await button.getAttribute("aria-label"), "Hide Keyboard");
+  await button.tap();
+  await page.waitForFunction(() => document.querySelector(".xterm-helper-textarea").getAttribute("inputmode") === "none");
+  assert.equal(await button.getAttribute("aria-label"), "Show Keyboard");
+
+  // Show it again, then double-tap: Return, and the keyboard stays.
+  await button.tap();
+  await page.waitForFunction(() => document.querySelector(".xterm-helper-textarea").getAttribute("inputmode") !== "none");
+  await keyboardTo(page, 500);
+  await button.tap();
+  await button.tap();
+  await page.waitForFunction(() => window.received.includes(13));
+  await page.waitForTimeout(400);
+  assert.notEqual(await textarea.getAttribute("inputmode"), "none");
+});
+
+test("Android Paste reads the clipboard through the app, not navigator.clipboard", async t => {
+  const page = await openTerminal(t);
+  await page.locator(".xterm-helper-textarea").focus();
+  await page.evaluate(() => {
+    navigator.clipboard.readText = () => Promise.reject(Error("WebView refuses clipboard reads"));
+    window.moomuxAndroidPaste = {
+      postMessage(data) { if (data === "read") queueMicrotask(() => this.onmessage({ data: "from android" })); },
+    };
+  });
+  await page.getByRole("button", { name: "Paste" }).tap();
+  await page.waitForFunction(() => window.received.length >= 12);
+  assert.equal(Buffer.from(await page.evaluate(() => window.received)).toString(), "from android");
+  assert.ok(await page.locator(".keybar-feedback").isHidden());
 });

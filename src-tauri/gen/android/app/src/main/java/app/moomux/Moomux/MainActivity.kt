@@ -125,6 +125,12 @@ class MainActivity : TauriActivity() {
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Terminal", text))
       }
     }
+    // The key bar's Paste. WebView has no permission to grant navigator.clipboard reads.
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidPaste", app) { _, message, _, isMainFrame, reply ->
+      if (!isMainFrame || message.data != "read") return@addWebMessageListener
+      val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
+      reply.postMessage(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString() ?: "")
+    }
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidTerminalPreview", app) { _, message, _, isMainFrame, reply ->
       if (!isMainFrame) return@addWebMessageListener
       val answer = JSONObject()

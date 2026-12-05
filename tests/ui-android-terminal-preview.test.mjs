@@ -130,3 +130,37 @@ test("Android terminal previews remote files and opens web links through the hos
     "report.pdf", "binary.bin", "cut.txt", "slow.txt",
   ].map(path => ["fixture.invalid", "test", path]));
 });
+
+test("Android sends a tapped outside page link to the system browser instead of loading it in the app", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    userAgent: "Android", isMobile: true, hasTouch: true, viewport: { width: 393, height: 852 },
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("host", "fixture.invalid");
+    window.opens = [];
+    window.moomuxAndroidTerminalPreview = {
+      postMessage(data) {
+        const { id, ...target } = JSON.parse(data);
+        opens.push(target);
+        queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
+      },
+    };
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(method) {
+      if (method === "watch") return new Promise(() => {});
+    } } };
+  });
+  await gotoStoredApp(page, { csp: true });
+  const before = page.url();
+  // Rendered Markdown (chat, file previews) produces plain links like this one.
+  await page.evaluate(() => {
+    const link = Object.assign(document.createElement("a"), { href: "https://example.invalid/pr/1", textContent: "Pull request" });
+    link.style.cssText = "position:fixed;inset:40% auto auto 40%;z-index:99999;padding:20px;background:red";
+    document.body.append(link);
+  });
+  await page.getByRole("link", { name: "Pull request" }).tap();
+  await page.waitForFunction(() => opens.length === 1);
+  assert.deepEqual(await page.evaluate(() => opens), [{ url: "https://example.invalid/pr/1" }]);
+  assert.equal(page.url(), before);
+});

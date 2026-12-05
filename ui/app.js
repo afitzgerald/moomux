@@ -71,10 +71,6 @@ const host = (localStorage.getItem("host") || "").trim();
 const activeComputer = normalizeHost(host) || host;
 const desktop = !!window.moomuxDesktop;
 const macDesktop = desktop && /\bMacintosh\b/.test(navigator.userAgent);
-// The desktop styles retain their original selector. AppKit-only layout and
-// native integrations are gated separately.
-document.documentElement.classList.toggle("mac-settings", desktop);
-document.documentElement.classList.toggle("mac-desktop", macDesktop);
 const desktopToolbar = desktop && installDesktopToolbar($, refreshWorkspace, macDesktop);
 let themeCatalogue;
 function readThemes() {
@@ -507,13 +503,18 @@ if (phoneClient) installRowActions($("sessions"), {
 const androidScan = android ? installAndroidScanner() : null;
 const androidLinks = android ? installAndroidPairingLinks() : null;
 const androidPreview = android ? installAndroidTerminalPreview() : null;
+// Android's WebView loads a tapped page link in place of the app. Send every outside link the page
+// did not already handle (Markdown in chat and file previews) to the system browser instead.
+if (androidPreview) document.addEventListener("click", event => {
+  const link = event.target.closest?.("a[href]");
+  if (event.defaultPrevented || !link || link.origin === location.origin || !/^https?:$/.test(link.protocol)) return;
+  event.preventDefault();
+  androidPreview({ web: { url: link.href } }).catch(error => showNotice(String(error)));
+});
 const canScanQR = iosClient || !!androidScan;
 if (android) installAndroidAppearance();
 applyAppearance();
 if (android) installAndroidSelectSheets();
-// The shared phone styles use the original .ios selector. Native
-// integrations below still use the actual platform or capability.
-document.documentElement.classList.toggle("ios", ios || android);
 // A touch should not leave a focus ring behind (Android draws one on a tapped
 // picker or button); Tab on a hardware keyboard brings the rings back.
 if (ios || android) {
@@ -1227,7 +1228,8 @@ function openChat() {
   $("terminal").hidden = true;
   $("chat").hidden = false;
   const root = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
-  const openUrl = url => macDesktop ? invoke("open_mac_terminal_url", { url }) : phoneTag?.open(url);
+  const openUrl = url => macDesktop ? invoke("open_mac_terminal_url", { url })
+    : androidPreview ? androidPreview({ web: { url } }) : phoneTag?.open(url);
   chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, openUrl, action: sessionAction, onTerminal: () => showChat(false) });
   chat.state(snapshot.views?.[selected]?.state);
   updateInspector();
