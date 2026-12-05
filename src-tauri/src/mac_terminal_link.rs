@@ -49,8 +49,14 @@ pub fn open_mac_terminal_url(
 ) -> Result<(), String> {
     crate::require_main_window(&window, REFUSAL)?;
     let url = web_url(&url).ok_or("Expected an absolute HTTP or HTTPS URL.")?;
-    let text = CString::new(url.as_str()).map_err(|e| e.to_string())?;
-    if unsafe { moomux_open_terminal_url(text.as_ptr(), merge_right.unwrap_or(false)) } {
+    open_url(url.as_str(), merge_right.unwrap_or(false))
+}
+
+/// The Mac's web-link opener: MergeRight for a PR when asked and installed, else the browser.
+/// Also behind `open_external_url` (open_url.rs).
+pub fn open_url(url: &str, merge_right: bool) -> Result<(), String> {
+    let text = CString::new(url).map_err(|e| e.to_string())?;
+    if unsafe { moomux_open_terminal_url(text.as_ptr(), merge_right) } {
         Ok(())
     } else {
         Err("Could not open this link.".into())

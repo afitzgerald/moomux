@@ -2,7 +2,7 @@ import { createDiffSearch } from "@afitzgerald/hunkwork-web";
 import { reviewTop } from "./iphone-diff-navigation.js";
 import "./iphone-reader-parity.css";
 
-export function installDiffFind(dialog) {
+export function installDiffFind(dialog, navigation) {
   const search = createDiffSearch();
   const panel = dialog.querySelector(".diff-find");
   const open = dialog.querySelector("#diff-find-open");
@@ -12,7 +12,7 @@ export function installDiffFind(dialog) {
   const input = panel.querySelector("input");
   const status = panel.querySelector("output");
   const [previous, next, close] = panel.querySelectorAll("button");
-  let regions = [], anchorPath, findInvoker = open;
+  let anchorPath, findInvoker = open, hadMatch = false, paintedQuery;
   panel.hidden = true;
   input.value = "";
 
@@ -20,8 +20,12 @@ export function installDiffFind(dialog) {
     const summary = search.summary();
     status.textContent = summary === "No results" ? "No matches" : summary;
     previous.disabled = next.disabled = !summary || summary === "No results";
-    for (const region of regions) search.paint(region, region.diffFile.path);
+    if (search.query || paintedQuery) {
+      for (const region of dialog.querySelectorAll(".diff-lines")) search.paint(region, region.diffFile.path);
+      paintedQuery = search.query;
+    }
     const active = dialog.querySelector(".current-match");
+    hadMatch = Boolean(active);
     if (active) {
       anchorPath = active.closest("[data-review-path]").dataset.reviewPath;
       if (scroll) {
@@ -32,11 +36,12 @@ export function installDiffFind(dialog) {
   }
   function update() {
     search.setQuery(input.value);
-    search.update(regions.map(region => region.diffFile), dialog.querySelector("#diff-whitespace").checked);
-    paint();
+    search.update(navigation ? navigation.files() :
+      [...dialog.querySelectorAll(".diff-lines")].map(region => region.diffFile), dialog.querySelector("#diff-whitespace").checked);
   }
   function step(delta) {
-    search.step(anchorPath, delta);
+    const match = search.step(anchorPath, delta);
+    if (match) navigation?.findFile(match.path);
     paint(true);
     input.focus({ preventScroll: true });
   }
@@ -54,12 +59,14 @@ export function installDiffFind(dialog) {
   close.onclick = () => {
     input.value = "";
     update();
+    paint();
     panel.hidden = true;
     open.hidden = false;
     (findInvoker.hidden ? open : findInvoker).focus({ preventScroll: true });
   };
   input.oninput = () => {
     update();
+    paint();
     const top = reviewTop(dialog);
     const file = Array.from(dialog.querySelectorAll("[data-review-path]")).find(row => row.getBoundingClientRect().bottom > top);
     anchorPath = file?.dataset.reviewPath;
@@ -73,15 +80,17 @@ export function installDiffFind(dialog) {
   previous.onclick = () => step(-1);
   next.onclick = () => step(1);
   return () => {
-    regions = Array.from(dialog.querySelectorAll(".diff-lines"));
-    const available = regions.some(region => region.diffFile.patch);
+    const available = navigation ? navigation.files().length > 0 :
+      [...dialog.querySelectorAll(".diff-lines")].some(region => region.diffFile.patch);
     menuFind.disabled = !available;
     if (!available) { panel.hidden = true; input.value = ""; }
     open.hidden = !available || !panel.hidden;
+    const restoreMatch = hadMatch;
     update();
-    if (input.value && !dialog.querySelector(".current-match")) {
-      search.step(anchorPath, 1);
-      paint();
+    if (restoreMatch && / matches?$/.test(search.summary())) {
+      const match = search.step(anchorPath, 1);
+      if (match) navigation?.findFile(match.path);
     }
+    paint();
   };
 }

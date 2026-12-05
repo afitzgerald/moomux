@@ -40,6 +40,7 @@ async function openChanges(t, result = {
           if (args.action.method === "Themes") return { themes: [] };
           if (args.action.method === "Config") return { cfg: { projects: { Tools: {} } } };
           if (["WorktreeStatus", "ChangeSummary"].includes(args.action.method)) return { ok: false };
+          if (args.action.method === "Changes") throw 'unknown method "Changes"';
           if (args.action.method === "Diff") return {
             ok: true, base: "main", ...window.diffResult,
           };
@@ -61,6 +62,7 @@ async function openChanges(t, result = {
   await button("Actions…").tap();
   await page.locator("#manage-sheet").getByRole("button", { name: "View Changes", exact: true }).tap();
   await page.locator("#diff-sheet[open]").waitFor();
+  await page.waitForFunction(() => !document.getElementById("diff-refresh").disabled);
   const files = page.locator("#diff-list [data-list-path] button[data-open-diff]");
   if (openPatch && await files.count()) await files.first().tap();
   return { page, button };
@@ -116,7 +118,7 @@ test("iPhone opens the ordered file list first, then the selected diff, Back and
   await button("Done").dispatchEvent("click"); // hidden on touch
   assert.ok(await page.locator("#diff-sheet").isHidden());
   assert.equal(await page.locator("#heading").innerText(),"Offline work");
-  assert.deepEqual((await actionTrace(page)).map(a=>a.method),["Config","Themes","Diff"]);
+  assert.deepEqual((await actionTrace(page)).map(a=>a.method),["Config","Themes","Changes","Diff"]);
 });
 
 test("iPhone Changes keeps a dotfile's leading punctuation in the reader", async t => {
@@ -221,8 +223,12 @@ test("Hunkwork file replies render hunks, binary and mode-only files while prese
   assert.equal(await change.locator(".patch .added .diff-code").innerText(), "const n = 2;");
   assert.equal(await change.locator(".patch .added .diff-number").last().textContent(), "7");
   assert.ok(await change.locator(".syntax-keyword").count() > 0);
+  await button("Back to changed files").tap();
+  await button("Show diff for gone.bin").tap();
   assert.ok(await page.getByText("Binary file.", {exact: true}).isVisible());
   assert.equal(await button("gone.bin").count(), 0);
+  await button("Previous file").tap();
+  await page.getByRole("region", { name: "Changes in flag" }).waitFor();
   assert.ok(await page.getByText("This file has no text changes.").isVisible());
   await page.getByText("Original Git patch").click();
   assert.equal(await page.locator("[data-original-patch] pre").innerText(), patch);
@@ -288,7 +294,7 @@ test("iPhone Markdown handles absent sides, omitted empty bytes and an unverifie
   for (const { patch, method, absent, commit } of cases) {
     const { page, button } = await openChanges(t, { patch, commit });
     await button("Preview Markdown").tap();
-    assert.deepEqual((await actionTrace(page)).map(a => a.method), ["Config", "Themes", "Diff", method]);
+    assert.deepEqual((await actionTrace(page)).map(a => a.method), ["Config", "Themes", "Changes", "Diff", method]);
     await page.evaluate(([base, path, commit]) => reads[0].resolve(base ? { ok: true, commit } : { path }),
       [method === "ReadBaseFile", `${root}/a.md`, pinned]);
     const preview = page.getByRole("dialog", { name: "a.md" });
@@ -333,6 +339,7 @@ test("iPhone groups local paths under either side of a rename and keeps navigati
     assert.deepEqual(await sections.first().locator("h3 button").allTextContents(), ["bench/render.toml", "new.go"]);
     assert.deepEqual(await sections.last().locator("h3 button").allTextContents(), ["terminal.toml"]);
     assert.ok(await sections.first().getByText(/Renamed from old.go/).isVisible());
+    await button("Next file").tap();
     if (patch === edited) assert.equal(await sections.first().locator('[data-review-path="new.go"] .added .diff-code').textContent(), "\treturn 42");
     await button("new.go").tap();
     await verifyCalls(page, ["new.go"]);
@@ -682,6 +689,7 @@ async function verifyCalls(page, names) {
   assert.deepEqual(await actionTrace(page), [
     { method: "Config" },
     { method: "Themes" },
+    { method: "Changes", args: { id: "7", request: { kind: "working" } } },
     { method: "Diff", args: { id: "7" } },
     ...names.map(name => ({ method: "ReadFile", args: { id: "7", path: `${root}/${name}` } })),
   ]);

@@ -237,7 +237,7 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
                 resize(sizes[args["attach"]], args["cols"], args["rows"])
             writer.write(line({"result": {"ok": True}}))
         else:
-            writer.write(line({"err": "Unsupported demo call"}))
+            writer.write(line({"err": f"unknown method {json.dumps(method)}"}))
         await writer.drain()
     except (ConnectionError, BrokenPipeError):
         pass

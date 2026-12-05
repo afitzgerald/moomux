@@ -65,6 +65,7 @@ fn main() {
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_scan_pairing_qr");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_refresh_update");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_phone_visible");
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_register_phone_page");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_ghostty_install");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_ghostty_receive");
     }

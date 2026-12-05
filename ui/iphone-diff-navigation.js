@@ -1,11 +1,12 @@
 // The list and the continuous file page share the same review entries.
 // Navigation does not fetch another patch.
 export function reviewTop(dialog) {
-  return dialog.dataset.diffRoute === "page" ? dialog.querySelector("#diff-heading").getBoundingClientRect().bottom
+  return dialog.dataset.diffRoute === "page" || dialog.hasAttribute("data-phone-modern")
+    ? dialog.querySelector("#diff-heading").getBoundingClientRect().bottom
     : dialog.getBoundingClientRect().top;
 }
 
-export function installPhoneDiffNavigation(dialog, name, onPageReady) {
+export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack, onRoute, onMount }) {
   const list = dialog.querySelector("#diff-list");
   const page = dialog.querySelector("#changed-files");
   const back = dialog.querySelector("#diff-back");
@@ -14,6 +15,8 @@ export function installPhoneDiffNavigation(dialog, name, onPageReady) {
   const more = dialog.querySelector("#diff-reader-more");
   const menu = dialog.querySelector("#diff-reader-menu");
   const markdown = dialog.querySelector("#diff-reader-markdown");
+  const workingFile = dialog.querySelector("#diff-open-working-file");
+  const menuFind = dialog.querySelector("#diff-reader-find");
   const whitespace = dialog.querySelector("#diff-whitespace").closest("label");
   const find = dialog.querySelector("#diff-find-open");
   let footer = dialog.querySelector(".diff-truncation");
@@ -22,7 +25,7 @@ export function installPhoneDiffNavigation(dialog, name, onPageReady) {
     footer.className = "diff-truncation";
     page.after(footer);
   }
-  let entries = [], selected, origin, listTop = 0;
+  let entries = [], selected, origin, listTop = 0, landingTop, activity = 0;
 
   function isolatedPath(text) {
     const path = document.createElement("bdi");
@@ -47,6 +50,17 @@ export function installPhoneDiffNavigation(dialog, name, onPageReady) {
     body.dataset.diffFileBody = "";
     while (header.nextSibling) body.append(header.nextSibling);
     header.after(body);
+    const placeholder = document.createElement("button");
+    placeholder.className = "reader-mount";
+    placeholder.textContent = "Show patch";
+    placeholder.onclick = () => {
+      jump(entry);
+    };
+    body.append(placeholder);
+    entry.mount = () => {
+      placeholder.remove();
+      entry.renderPatch(body);
+    };
     const collapse = document.createElement("button");
     collapse.className = "reader-collapse";
     collapse.setAttribute("aria-controls", body.id);
@@ -88,6 +102,7 @@ export function installPhoneDiffNavigation(dialog, name, onPageReady) {
   menu.onchange = finishMenuAction;
 
   function route(view) {
+    if (dialog.dataset.diffRoute !== view) activity++;
     dialog.dataset.diffRoute = view;
     list.hidden = view !== "list";
     page.hidden = view === "list";
@@ -96,16 +111,21 @@ export function installPhoneDiffNavigation(dialog, name, onPageReady) {
     back.textContent = view === "list" ? "‹ Back" : "‹ Changes";
     back.setAttribute("aria-label", view === "list" ? "Back from changes" : "Back to changed files");
     close.textContent = view === "page" ? "Done" : "Close";
-    heading.textContent = view === "list" ? name : "Changes";
+    heading.textContent = title();
     more.hidden = view !== "page";
+    menuFind.hidden = view !== "page";
+    workingFile.hidden = view !== "page";
+    markdown.hidden = true;
     if (view === "page") {
       if (whitespace.parentElement !== menu) menu.append(whitespace);
     } else {
       if (menu.matches(":popover-open")) menu.hidePopover();
       if (whitespace.parentElement === menu) find.before(whitespace);
     }
+    onRoute(view);
   }
   function select(entry) {
+    if (selected !== entry.file.path) activity++;
     page.querySelector(".reader-current")?.classList.remove("reader-current");
     entry.row.classList.add("reader-current");
     selected = entry.file.path;
@@ -115,50 +135,76 @@ export function installPhoneDiffNavigation(dialog, name, onPageReady) {
       finishMenuAction();
       entry.preview.click();
     } : null;
+    workingFile.hidden = !entry.openWorkingTree;
+    workingFile.onclick = entry.openWorkingTree ? () => {
+      finishMenuAction();
+      entry.openWorkingTree();
+    } : null;
   }
-  function jump(entry) {
+  function mount(entry) {
+    if (!entry?.mount) return;
+    entry.mount();
+    delete entry.mount;
+    delete entry.renderPatch;
+    onMount();
+  }
+  function position(entry, offset = reviewTop(dialog)) {
+    dialog.scrollTop += entry.row.getBoundingClientRect().top - offset;
+    landingTop = dialog.scrollTop;
+  }
+  function jump(entry, focus = true) {
     if (dialog.dataset.diffRoute === "list") {
       listTop = dialog.scrollTop;
       origin = entry.file.path;
     }
     route("page");
-    if (entries[0]?.renderPatch) {
-      entries.forEach((file, index) => {
-        file.renderPatch();
-        delete file.renderPatch;
-        prepareReader(file, index);
-      });
-      onPageReady();
-    }
+    mount(entry);
     select(entry);
-    back.focus({preventScroll:true});
-    dialog.scrollTop += entry.row.getBoundingClientRect().top - reviewTop(dialog);
+    if (focus) back.focus({preventScroll:true});
+    position(entry);
   }
   function showList() {
     route("list");
     dialog.scrollTop = listTop;
     (entries.find(e => e.file.path === origin) ?? entries[0])?.open.focus({preventScroll:true});
   }
-  dialog.onscroll = () => {
-    if (dialog.dataset.diffRoute !== "page") return;
+  const firstVisible = () => {
     const top = reviewTop(dialog);
-    const entry = entries.find(e => e.row.getBoundingClientRect().bottom > top + 1);
-    if (entry && entry.file.path !== selected) select(entry);
+    return entries.find(e => e.row.getBoundingClientRect().bottom > top + 1);
   };
-  back.onclick = () => dialog.dataset.diffRoute === "list" ? close.click() : showList();
+  dialog.onscroll = () => {
+    if (dialog.dataset.diffRoute !== "page" || dialog.scrollTop === landingTop) return;
+    const entry = firstVisible();
+    if (!entry) return;
+    // Keep a lightweight file header in the continuous stream. Build its
+    // patch when it becomes the current file, or when a Find match jumps to it.
+    const offset = entry.row.getBoundingClientRect().top;
+    if (entry.mount) {
+      mount(entry);
+      position(entry, offset);
+    }
+    if (entry.file.path !== selected) select(entry);
+  };
+  function goBack() {
+    if (dialog.dataset.diffRoute === "page") {
+      onReaderBack();
+      showList();
+    }
+    else onBack();
+  }
+  back.onclick = goBack;
   dialog.oncancel = event => {
     event.preventDefault();
-    if (dialog.dataset.diffRoute === "page") showList();
-    else close.click();
+    goBack();
   };
-  route("");
-  return function update(result) {
+  function update(result, { view, anchor } = {}) {
     const reading = dialog.dataset.diffRoute === "page";
     list.replaceChildren();
     footer.textContent = result?.truncation ?? "";
     const groups = result?.groups ?? [];
     entries = groups.flatMap(group => group.entries);
-    if (!entries.length) { route(result?.groups ? "list" : ""); return; }
+    if (!entries.length) { route(view ?? (result?.groups ? "list" : "")); return; }
+    entries.forEach(prepareReader);
     for (const group of groups) {
       const section = document.createElement("section");
       section.setAttribute("aria-label", group.title);
@@ -204,7 +250,30 @@ export function installPhoneDiffNavigation(dialog, name, onPageReady) {
       }
       list.append(section);
     }
-    if (reading) jump(entries.find(e => e.file.path === selected) ?? entries[0]);
+    if (reading) {
+      const entry = entries.find(e => e.file.path === (anchor?.path ?? selected)) ?? entries[0];
+      jump(entry, false);
+      if (entry.file.path === anchor?.path) position(entry, anchor.offset);
+    }
     else route("list");
+  }
+  return {
+    update, goBack,
+    files: () => entries.flatMap(entry => entry.searchFile ? [entry.searchFile] : []),
+    findFile(path) {
+      const entry = entries.find(e => e.file.path === path);
+      if (entry && (entry.mount || path !== selected)) jump(entry, false);
+    },
+    guard(file) {
+      const token = activity;
+      return () => dialog.open && dialog.dataset.diffRoute === "page" && activity === token &&
+        entries.some(entry => entry.file === file);
+    },
+    anchor() {
+      const entry = firstVisible();
+      const row = dialog.dataset.diffRoute === "page" ? entry?.row :
+        [...list.querySelectorAll("[data-list-path]")].find(row => row.getBoundingClientRect().bottom > reviewTop(dialog));
+      if (row) return { path: row.dataset.listPath ?? row.dataset.reviewPath, offset: row.getBoundingClientRect().top };
+    },
   };
 }

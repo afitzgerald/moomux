@@ -26,10 +26,10 @@ def exercise(phone, core):
         phone.tap(PARKED)
         phone.tap("Actions…")
         snapshot, _ = phone.wait_for("Start Session")
-        if "View changes" not in phone.controls(snapshot):
+        if "View Changes" not in phone.controls(snapshot):
             # Actions focuses the Name field; dismiss the iOS software keyboard.
             phone.axe("tap", "--label", "Done")
-        phone.tap("View changes")
+        phone.tap("View Changes")
         phone.tap("Show diff for reconnect.txt")
         phone.tap("reconnect.txt")
         phone.wait_for("‹ Changes")
@@ -44,7 +44,7 @@ def exercise(phone, core):
         phone.tap("‹ Changes")
         phone.wait_for("reconnect.txt")
         phone.tap("Back to changed files")
-        phone.tap("Close")
+        phone.tap("Back from changes")
         phone.tap("‹ Sessions")
         phone.wait_for(PARKED)
     finally:
@@ -54,9 +54,13 @@ def exercise(phone, core):
     requests = [json.loads(line[4:]) for line in core.log.read_text().splitlines()
                 if line.startswith("rpc:")]
     methods = [request["method"] for request in requests]
-    assert set(methods) <= {"Watch", "Sessions", "Capture", "Diff", "ReadFile"}, methods
-    reads = [request for request in requests if request["method"] in {"Diff", "ReadFile"}]
+    assert set(methods) <= {
+        "Watch", "Sessions", "Capture", "Config", "Themes", "WorktreeStatus", "ChangeSummary",
+        "Changes", "Diff", "ReadFile",
+    }, methods
+    reads = [request for request in requests if request["method"] in {"Changes", "Diff", "ReadFile"}]
     assert [(r["method"], r["args"]) for r in reads] == [
+        ("Changes", {"id": "2", "request": {"kind": "working"}}),
         ("Diff", {"id": "2"}), ("ReadFile", {"id": "2", "path": RECONNECT_PATH})
     ], reads
     print(f"PASS: parked file contents, back to Changes and Sessions. All RPCs: {methods}")
