@@ -540,7 +540,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer)
       const path = file.path;
       const oldPath = file.previousPath || path;
       if (!safeCurrentPath(path) || !safeCurrentPath(oldPath)) throw Error("Context unavailable for this file.");
-      if (readLocal) return readLocal(target.id, { kind: "context", base, revision: result.revision, path, old_path: oldPath });
+      if (readLocal && source !== "remote") return readLocal(target.id, { kind: "context", base, revision: result.revision, path, old_path: oldPath });
       const root = target.worktree_path.replace(/\/+$/, "");
       const fullPath = `${root}/${path}`;
       const [before, after] = await Promise.all([
@@ -669,6 +669,17 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer)
       const hasChanges = kind === "working" ? data?.ok !== false &&
         Boolean(data?.patch || data?.hunkwork_files?.length || data?.truncated) : Boolean(data?.commits?.length);
       if (kind === "remote" || hasChanges) sourceData.set(kind, data);
+    }
+    // Git on this computer could not read the session (no worktree path, folder gone):
+    // show the core's comparison instead, as a paired computer would.
+    if (readLocal && failures.length === kinds.length) {
+      try {
+        sourceData.set("remote", await call("Diff", { id: session.id }));
+        failures.length = 0;
+      } catch {
+        // Keep the local failures; they say what could not be checked.
+      }
+      if (!dialog.open || token !== request) return;
     }
     // Reload the older pages that were open, so a selection on them survives Refresh.
     const reloaded = sourceData.get(previous);

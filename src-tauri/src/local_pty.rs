@@ -7,7 +7,7 @@ use std::{
     os::fd::{AsRawFd, FromRawFd},
     os::unix::process::CommandExt,
     path::Path,
-    process::{Child, Command},
+    process::{Child, Command, Stdio},
     ptr,
 };
 use tokio::io::{unix::AsyncFd, Interest};
@@ -70,6 +70,19 @@ impl Pane {
         let paths = std::env::split_paths(&path)
             .chain(["/opt/homebrew/bin", "/usr/local/bin"].map(|p| Path::new(p).to_owned()));
         let path = std::env::join_paths(paths).map_err(io::Error::other)?;
+        // A missing session (or a core on another tmux socket) would only show as an attach
+        // that exits at once; checking first lets the caller fall back to the core's stream.
+        let found = Command::new("tmux")
+            .env("PATH", &path)
+            .env_remove("TMUX")
+            .args(["has-session", "-t", &format!("={name}")])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?;
+        if !found.success() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, format!("no tmux session {name}")));
+        }
         let child = cmd
             .env("PATH", path)
             .env("TERM", "xterm-256color")
@@ -118,5 +131,18 @@ impl Drop for Pane {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // The attach path falls back to the core's stream only when open() fails, so a session
+    // tmux cannot see must fail here rather than as an attach that exits at once.
+    #[tokio::test]
+    async fn refuses_a_session_tmux_cannot_see() {
+        let error = super::Pane::open("moomux-test-no-such-session", 80, 24)
+            .err()
+            .expect("open must fail for a missing session");
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 }
