@@ -15,6 +15,10 @@ export function installPhoneSelection(surface, terminal, capturePane, cancelLink
   const grips = controls.querySelectorAll(".selection-grip");
   const ac = new AbortController();
   const events = { capture:true, passive:false, signal:ac.signal };
+  // Clicking Copy or Done must not focus a button we're about to hide.
+  controls.addEventListener("mousedown", event => {
+    if (event.target.closest("button")) event.preventDefault();
+  }, { signal: ac.signal });
   let range, touch, previous, timer;
   // Mobile engines can synthesize a mouse press during a hold, before
   // touchend has a chance to cancel the compatibility click. Leave actual

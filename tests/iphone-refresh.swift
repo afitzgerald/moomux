@@ -2,6 +2,7 @@ import Foundation
 
 @main struct RefreshChecks {
     @MainActor static func main() async {
+        checkPageWake()
         let a = "alpha.invalid", b = "beta.invalid"
         let waiting = PhoneRefreshRow(id: "same|id", name: "Trial", waiting: true, archived: false)
         var working = waiting
@@ -60,6 +61,44 @@ import Foundation
         let readCount = await expiring.readCount
         precondition(!expired && readCount == 1)
         print("PASS: cold seeds, independent host/session transitions, badge shares, archive/forget, bounded concurrent timeout and partial success")
+    }
+
+    static func checkPageWake() {
+        var wake = PhonePageWake()
+        wake.backgroundRefreshDelivered()
+        wake.backgroundRefreshDelivered()
+        precondition(!wake.canDeliverTap)
+        precondition(wake.becameActive(hasPage: true, isLoading: true) == .replaceBackgroundPage,
+                     "Replace the background document even if its initial load is still pending")
+        precondition(!wake.canDeliverTap, "Keep notification routes away from the outgoing document")
+        wake.pageChanged()
+        precondition(wake.becameActive(hasPage: true, isLoading: true) == .none,
+                     "A second activation must leave the foreground replacement load alone")
+        wake.pageChanged()
+        wake.foregroundReplacementFinished()
+        precondition(wake.canDeliverTap)
+
+        wake.backgroundRefreshDelivered()
+        guard case .probe(let first) = wake.becameActive(hasPage: true, isLoading: false) else {
+            fatalError("An ordinary resume should probe the existing document, even after a background refresh")
+        }
+        precondition(wake.stillCurrent(first))
+        wake.pageChanged()
+        wake.pageChanged()
+        precondition(!wake.stillCurrent(first), "A completed navigation supersedes a pending probe")
+        guard case .probe(let second) = wake.becameActive(hasPage: true, isLoading: false),
+              case .probe = wake.becameActive(hasPage: true, isLoading: false) else {
+            fatalError("Ordinary resumes must continue to probe")
+        }
+        precondition(!wake.stillCurrent(second), "A newer activation supersedes a pending probe")
+
+        var latePage = PhonePageWake()
+        latePage.backgroundRefreshDelivered()
+        precondition(latePage.becameActive(hasPage: false, isLoading: false) == .none)
+        latePage.pageChanged()
+        precondition(latePage.becameActive(hasPage: true, isLoading: true) == .none,
+                     "A page first registered in the foreground should keep its original load")
+        print("PASS: background-only launch replaces one document, defers taps, and preserves ordinary resumes")
     }
 }
 

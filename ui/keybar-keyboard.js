@@ -2,7 +2,7 @@ import { setKeybarIcon } from "./keybar-icons.js";
 
 // UIKit swaps the terminal's inputView. On the web, inputmode is the
 // soft-keyboard hint that leaves the xterm textarea focused and writable.
-export function installKeyboardToggle(row, terminal, modifiers, capturePane, closePad) {
+export function installKeyboardToggle(row, terminal, modifiers, capturePane, closePad, restoreFocus) {
   const button = document.createElement("button");
   button.dataset.key = "Keyboard";
   button.title = "Tap to hide or show the keyboard. Double-tap or press Shift+Enter to send Return.";
@@ -21,10 +21,12 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
   const viewport = window.visualViewport;
   const viewHeight = () => viewport?.height ?? innerHeight;
   let tallest = viewHeight(), shown;
+  const docked = () => viewport?.scale === 1 && document.documentElement.clientHeight - viewHeight() > 80;
+  let wasDocked = docked();
   const keyboardUp = () => viewHeight() < tallest - 100;
   const isDismissed = () => android
     ? document.activeElement === textarea && !hidden && !keyboardUp()
-    : dismissed;
+    : dismissed || document.activeElement === document.body;
   function label() {
     const show = hidden || isDismissed();
     // Redrawing replaces the icon under a finger, and the key bar then drops that touch.
@@ -37,6 +39,9 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
   const onResize = () => {
     // A width change is a rotation, not the keyboard.
     if (android) tallest = innerWidth === width ? Math.max(tallest, viewHeight()) : viewHeight();
+    else if (docked()) dismissed = false;
+    else if (wasDocked && innerWidth === width && !hidden) dismissed = true;
+    wasDocked = docked();
     width = innerWidth;
     label();
   };
@@ -44,12 +49,13 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
   addEventListener("resize", onResize, { signal: listeners.signal });
   viewport?.addEventListener("resize", onResize, { signal: listeners.signal });
   for (const type of ["focus", "blur"]) textarea.addEventListener(type, label, { signal: listeners.signal });
-  function reopen() {
+  function reopen(current) {
     // Refocusing is what brings the system keyboard back.
     dismissed = false;
     label();
     textarea.blur();
-    terminal.focus();
+    if (!android && current) restoreFocus(current);
+    else terminal.focus();
   }
   {
     // Android swipes and iOS native sheets (file previews) both drop the
@@ -97,7 +103,7 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
         if (wasDismissed && !hidden) {
           // Already coming up from the touch: a blur now would close it again.
           if (android && keyboardUp()) label();
-          else reopen();
+          else reopen(current);
           return;
         }
         hidden = !hidden;
@@ -106,7 +112,7 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
         else textarea.setAttribute("inputmode", originalMode);
         label();
         // Android keeps its keyboard closed for a textarea that is already focused.
-        if (!hidden && android) reopen();
+        if (!hidden) reopen(current);
         else terminal.focus();
       }, 300);
     },
