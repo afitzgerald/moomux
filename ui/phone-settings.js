@@ -1,6 +1,7 @@
 import "./phone-settings.css";
 import { autofocusNewSession, mergeRightLinks } from "./mac-settings.js";
 import { agentLabel } from "./labels.js";
+import { installProjectSettings } from "./mac-projects.js";
 import { appearanceSetting, setAppearance } from "./appearance.js";
 import { applyPalette } from "./session-state.js";
 
@@ -15,6 +16,7 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
   const back = $("phone-settings-back");
   const message = $("phone-settings-message");
   const retry = $("phone-settings-retry");
+  const projectsPage = $("phone-settings-projects");
   const send = $("send-first");
   const terminal = $("terminal-pane");
   const sortRecent = $("sort-recent");
@@ -63,6 +65,13 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
     ghostty.onchange = () => localStorage.setItem(ghosttyPreference, String(ghostty.checked));
   }
 
+  // The Mac's project list and edit form, moved here. Phones edit existing projects only: a new
+  // project needs a repo path on the computer, and removal stays a computer-side decision.
+  projectsPage.append($("project-settings"));
+  projectsPage.querySelector(".empty-projects").textContent = "No projects yet. Add a project in Moomux on your Mac.";
+  $("project-add").hidden = $("project-remove").hidden = true;
+  const showProjects = installProjectSettings(call, () => load(), null);
+
   let appearance = "";
   function showThemes(names, selected) {
     const choices = new Set(names.length ? names : ["default"]);
@@ -104,10 +113,11 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
     selectedAgent = agent;
     agentsPage.replaceChildren();
     root.hidden = page !== "root";
-    agentsPage.hidden = !root.hidden;
+    projectsPage.hidden = page !== "projects";
+    agentsPage.hidden = !root.hidden || page === "projects";
     back.hidden = !root.hidden || (fromUsage && page === "agents");
     $("phone-settings-title").textContent = page === "root" ? "Settings"
-      : page === "agents" ? "Agents & Models" : `${agentLabel(agent)} Models`;
+      : page === "projects" ? "Projects" : page === "agents" ? "Agents & Models" : `${agentLabel(agent)} Models`;
     sheet.querySelector(".phone-settings-body").scrollTop = 0;
     return load();
   }
@@ -176,8 +186,8 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
       // Reopening while a mutation is in flight must read after it completes.
       if (write) await write.catch(() => {});
       if (request !== generation) return;
-      const [{ cfg }, table] = await Promise.all([
-        call("Config"), page === "root" ? null : call("AgentOptions"),
+      const [{ cfg, project_emoji }, table] = await Promise.all([
+        call("Config"), ["agents", "models"].includes(page) ? call("AgentOptions") : null,
       ]);
       if (request !== generation) return;
       if (!cfg) throw Error("No configuration in the core reply.");
@@ -194,6 +204,7 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
         applyPalette(themes, selected);
       });
       for (const input of shared) input.disabled = false;
+      if (page === "projects") showProjects(cfg, project_emoji || {});
       const agents = table?.agents || [];
       if (page === "agents") showAgents(agents, cfg);
       if (page === "models") {
@@ -242,10 +253,12 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
     setPage("agents");
   };
   $("phone-agent-settings").onclick = () => { setPage("agents"); back.focus(); };
+  $("phone-project-settings").onclick = () => { setPage("projects"); back.focus(); };
   back.onclick = async () => {
     if (page !== "models") {
+      const from = page;
       setPage("root");
-      $("phone-agent-settings").focus();
+      $(from === "projects" ? "phone-project-settings" : "phone-agent-settings").focus();
       return;
     }
     const agent = selectedAgent;
