@@ -10,6 +10,7 @@ import tempfile
 import time
 from contextlib import ExitStack
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 
 def wait(description, check):
@@ -83,7 +84,7 @@ def manage_sessions(js, trace):
     print(f"PASS Mac Manage: renamed, pinned, archived and restored Watch row; double clicks sent exactly {mutations}")
 
 
-def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=None):
+def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=None, remote=None):
     def command(method, path, payload=None):
         data = None if payload is None else json.dumps(payload).encode()
         request = Request(f"http://127.0.0.1:{port}{path}", data,
@@ -98,6 +99,39 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
 
     def js(script):
         return command("POST", prefix + "/execute/sync", {"script": script, "args": []})
+
+    if remote:
+        wait("computer controls", lambda: js("return !!document.querySelector('#computer')?.onclick"))
+        js("""localStorage.setItem('xtermWebgl', 'false');
+            const chooser = document.querySelector('#chooser');
+            const notes = document.querySelector('#mac-notes-sheet');
+            if (notes?.open) notes.close();
+            if (!chooser.open) document.querySelector('#computer').click();""")
+        wait("computer chooser", lambda: js("return document.querySelector('#chooser').open"))
+        js(f"""document.querySelector('#host').value = {json.dumps(remote)};
+            document.querySelector('#connection').requestSubmit();""")
+        assert js("""const saved = document.querySelector('#computers button:last-child');
+            if (!saved?.dataset.host) return false;
+            saved.click();
+            return true;"""), f"Computer was not saved: {remote}"
+        row = '[data-session-id="0"]'
+        wait("remote Watch session", lambda: js(f"return !!document.querySelector({json.dumps(row)})"))
+        js(f"document.querySelector({json.dumps(row)}).click()")
+        wait("selected terminal", lambda: js(
+            "return !!document.querySelector('.terminal-surface:not([inert]) .xterm-helper-textarea')"))
+        marker = f"remote smoke {uuid4().hex[:8]}"
+        js(f"""const data = new DataTransfer(); data.setData('text/plain', {json.dumps(marker)});
+              document.querySelector('.xterm-helper-textarea').dispatchEvent(
+              new ClipboardEvent('paste', {{bubbles:true, clipboardData:data}}));""")
+        wait("remote echo round trip", lambda: js(
+            f"return document.querySelector('#terminal').textContent.includes({json.dumps(marker)})"))
+        image = Path(".build/mac-remote.png")
+        image.parent.mkdir(exist_ok=True)
+        image.write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
+        js("document.querySelector('#detach').click()")
+        assert js("return document.querySelector('#terminal').hidden")
+        print(f"PASS: Mac watched {remote}, attached, echoed {marker!r}, and detached. ./{image}")
+        return
 
     retention = "--retention" in sys.argv
     expected = 2 if retention else 1 if real else 4
@@ -338,6 +372,22 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
 
 
 def main():
+    if "--remote" in sys.argv:
+        if len(sys.argv) != 3 or sys.argv[1] != "--remote" or not sys.argv[2]:
+            raise SystemExit("Usage: python3 tests/mac_smoke.py --remote HOST:PORT")
+        with tempfile.TemporaryDirectory(prefix="mmx-remote-") as directory:
+            home = Path(directory)
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            env = dict(os.environ, HOME=directory, CFFIXED_USER_HOME=directory,
+                       MOOMUX_SOCKET=str(home / "missing.sock"), TAURI_WEBDRIVER_PORT=str(port))
+            with subprocess.Popen([os.environ.get("MAC_SMOKE_BINARY", "target/debug/moomux-tauri")], env=env) as app:
+                try:
+                    smoke(port, app.pid, None, remote=sys.argv[2])
+                finally:
+                    app.terminate()
+        return
     manage = "--manage" in sys.argv
     if manage and sys.argv[1:] != ["--manage"]:
         raise SystemExit("--manage requires the disposable demo core; run it alone")
