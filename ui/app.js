@@ -607,7 +607,7 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
   }
   if (detailsOnly) { closePane(); closeChat(); }
   selected = id;
-  if (macDesktop) invoke("set_waiting_selection", {host, id}).catch(console.error);
+  if (desktop) invoke("set_waiting_selection", {host, id}).catch(console.error);
   if (phoneClient && history.state?.phoneSession !== id) {
     const route = {phoneSession:id, host};
     if (document.body.classList.contains("selected")) history.replaceState(route, "");
@@ -621,7 +621,7 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
       (phoneClient || matchMedia("(min-width:651px)").matches)) openPane(explicit);
 }
 
-if (macDesktop) window.addEventListener("moomux-select-waiting", ({detail}) => {
+if (desktop) window.addEventListener("moomux-select-waiting", ({detail}) => {
   if (!online || switching || detail?.host !== host) return;
   const session = snapshot.sessions?.find(s => s.id === detail.id);
   if (!session || session.archived || snapshot.views[session.id]?.state !== "needs-input") return;
