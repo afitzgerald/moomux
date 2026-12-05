@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 
 export const appUrl = process.env.MOOMUX_DIST ? new URL(`file://${process.env.MOOMUX_DIST}/index.html`).href : new URL("../dist/index.html", import.meta.url).href;
+export const chromeLaunchOptions = process.env.CHROME_BIN
+  ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" };
 
 // localStorage persistence on file: URLs is browser-specific. Give reload
 // tests an ordinary origin while fulfilling the real bundle entirely locally.
@@ -22,8 +24,9 @@ export async function gotoStoredApp(page, { csp = false } = {}) {
 // Use an installed browser; running the UI suite needs no native app, SDK,
 // emulator, or downloaded Playwright browser.
 export async function launchBrowser({ firstLaunch = false, swiftImport = false } = {}) {
-  const executablePath = process.env.CHROME_BIN;
-  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+  const browser = process.env.MOOMUX_TEST_BROWSER
+    ? await chromium.connect(process.env.MOOMUX_TEST_BROWSER)
+    : await chromium.launch(chromeLaunchOptions);
   const { version } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
   return {
     close: () => browser.close(),
