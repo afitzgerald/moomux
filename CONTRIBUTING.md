@@ -1,5 +1,20 @@
 # Contributing
 
+## Platform support
+
+Every change and new feature must support Mac, iPhone, Android, Windows, and
+Ubuntu by default, including platforms with preview builds. Prefer shared code
+for shared behavior and use platform-specific controls or integrations where
+needed. Verify the affected behavior across the supported platforms. Use browser
+tests for shared UI and platform-specific branches, and native checks when the
+behavior depends on a native API or WebView.
+
+Limit a change to fewer platforms only if the request explicitly scopes it that
+way or the behavior depends on a capability that has no equivalent on another
+platform. Document which platforms are excluded and why in the change
+description, and update [docs/platform-parity.md](docs/platform-parity.md) if the
+change introduces or closes a parity gap.
+
 ## Build and test
 
 ```sh

@@ -28,6 +28,7 @@ try {
           case "Themes": return { themes: [] };
           case "WorktreeStatus":
           case "ChangeSummary": return { ok: false };
+          case "Changes": throw 'unknown method "Changes"';
           case "Diff": return replies.shift();
         }
       }
@@ -43,12 +44,17 @@ try {
   await button("Show diff for copy.swift").tap();
   // The legacy unified-file fallback cannot represent a copy or render this binary.
   await sheet.locator("#changed-files").getByText("Copied from main.swift", { exact: true }).waitFor();
-  await sheet.getByText("Binary file.", { exact: true }).waitFor();
+  assert.equal(await sheet.locator(".diff-lines").count(), 1, "only the selected patch is mounted");
   const copiedRows = sheet.getByRole("region", { name: "Changes in copy.swift" });
   assert.equal(await copiedRows.locator(".diff-row.added .diff-code").innerText(), "extra");
   assert.equal(await sheet.locator("[data-review-path]").count(), 12);
   const raw = sheet.locator("#patch");
   assert.ok(await raw.isHidden());
+  await button("Back to changed files").tap();
+  await button("Show diff for blob.bin").tap();
+  await sheet.getByText("Binary file.", { exact: true }).waitFor();
+  await button("Back to changed files").tap();
+  await button("Show diff for copy.swift").tap();
 
   await button("Refresh Changes").tap();
   await sheet.waitFor({ state: "visible" });

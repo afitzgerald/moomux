@@ -41,18 +41,13 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
   const dialog = document.createElement("dialog");
   dialog.className = phone ? "mac-batch-confirm phone-batch-confirm" : "mac-batch-confirm mac-compact-dialog";
   dialog.setAttribute("aria-labelledby", "mac-batch-title");
-  dialog.innerHTML = `<h2 id="mac-batch-title"></h2><p></p><ul></ul>
+  dialog.innerHTML = `<h2 id="mac-batch-title"></h2><p></p><ul></ul><p class="batch-risk-summary" role="status" hidden></p>
     <label>Folder <select></select></label><p role="alert"></p>
     <div class="buttons"><button autofocus>Cancel</button><button>Confirm</button></div>`;
   document.body.append(dialog);
-  const [title, description, risks, folderLabel, error] = dialog.children;
+  const [title, description, risks, riskSummary, folderLabel, error] = dialog.children;
   const folder = folderLabel.firstElementChild;
   const [cancel, confirm] = dialog.querySelectorAll("button");
-  const riskSummary = phone ? document.createElement("p") : null;
-  if (riskSummary) {
-    riskSummary.className = "batch-risk-summary";
-    risks.after(riskSummary, description);
-  }
 
   const marked = new Map();
   let active = false, busy = false, review, anchor;
@@ -265,66 +260,70 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
     if (flag || kind === "Park") return execute(plan);
     review = plan;
     dialog.dataset.action = kind;
-    title.textContent = `${kind} ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
-    description.textContent = {File: "Choose a destination.", Park: "Stops each live tmux session. Worktrees and branches stay.",
-      Delete: "Stops live tmux sessions and deletes their worktrees and branches."}[kind];
-    if (phone) {
+    const deleting = kind === "Delete";
+    riskSummary.hidden = !deleting;
+    folderLabel.hidden = deleting;
+    if (deleting) {
       title.textContent = `Delete ${sessions.length} sessions?`;
-      riskSummary.textContent = "Checking for uncommitted or unpushed work…";
+      riskSummary.textContent = `Checking ${sessions.length} worktrees for uncommitted or unpushed work…`;
       description.textContent = "Kills their tmux, removes their worktrees, and deletes the branches moomux made.";
-    }
-    if (skipped.length) description.textContent += `\n\nProtected sessions will stay: ${skipped.join(", ")}.`;
-    error.textContent = "";
-    risks.replaceChildren();
-    folderLabel.hidden = kind !== "File";
-    if (kind === "File") {
+      if (skipped.length) description.textContent += skipped.length === 1
+        ? `\n\n“${skipped[0]}” is protected and stays.`
+        : `\n\n${skipped.length} protected sessions stay.`;
+      risks.after(riskSummary, description);
+      plan.hazards = new Map();
+    } else {
+      title.textContent = `File ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
+      description.textContent = "Choose a destination.";
+      risks.before(description);
       const names = new Set([...Object.keys(state().folders || {}), ...[...available().values()].map(s => s.folder).filter(Boolean)]);
       folder.replaceChildren(new Option("None (top level)", ""), ...[...names].sort().map(n => new Option(n, n)));
-    } else plan.hazards = new Map();
-    confirm.textContent = phone ? `Delete ${sessions.length} Sessions` : kind;
+    }
+    error.textContent = "";
+    risks.replaceChildren();
+    const riskLabels = sessions.map(s => {
+      const item = document.createElement("li");
+      risks.append(item);
+      if (!deleting) {
+        item.textContent = `${s.project} · ${s.name}`;
+        return null;
+      }
+      const name = document.createElement("span");
+      name.className = "batch-session-name";
+      name.textContent = s.name;
+      const project = document.createElement("small");
+      project.textContent = s.project;
+      const risk = document.createElement("span");
+      risk.className = "batch-session-risk";
+      risk.textContent = "Checking…";
+      item.append(name, project, risk);
+      return risk;
+    });
+    confirm.textContent = deleting ? `Delete ${sessions.length} Sessions` : kind;
     confirm.disabled = true;
     hidePane(true);
     dialog.showModal();
     try {
-      for (const s of sessions) {
-        check(plan, s);
-        const item = document.createElement("li");
-        const label = `${s.project} · ${s.name}`;
-        item.textContent = label;
-        if (phone) {
-          const name = document.createElement("span");
-          name.className = "batch-session-name";
-          name.textContent = s.name;
-          const project = document.createElement("small");
-          project.textContent = s.project;
-          item.replaceChildren(name, project);
-        }
-        risks.append(item);
-        if (plan.hazards) {
-          const risk = document.createElement("span");
-          risk.className = "batch-session-risk";
-          risk.textContent = " — checking…";
-          item.append(risk);
+      if (deleting) {
+        for (const [index, s] of sessions.entries()) {
+          check(plan, s);
           const hazard = await inspect(s);
           if (review !== plan || !dialog.open) return;
           plan.hazards.set(s.id, hazard);
-          if (phone) {
-            risk.hidden = hazard === cleanWorktree;
-            risk.textContent = risk.hidden ? "" : `⚠︎ ${hazard.replace(", ", "\n")}`;
-            risk.toggleAttribute("data-risk", !risk.hidden);
-          } else risk.textContent = ` — ${hazard === unchecked ? "⚠︎ " : ""}${hazard}`;
+          const risk = riskLabels[index];
+          risk.hidden = hazard === cleanWorktree;
+          risk.textContent = risk.hidden ? "" : `⚠︎ ${phone ? hazard.replace(", ", "\n") : hazard}`;
+          risk.toggleAttribute("data-risk", !risk.hidden);
         }
-      }
-      sessions.forEach(s => check(plan, s));
-      if (riskSummary) {
         const risky = [...plan.hazards.values()].filter(hazard => hazard !== cleanWorktree).length;
         riskSummary.textContent = risky === 0 ? "Nothing uncommitted or unpushed."
           : `⚠︎ ${risky} of them ${risky === 1 ? "has" : "have"} work that goes with it.`;
       }
+      sessions.forEach(s => check(plan, s));
       confirm.disabled = !!plan.invalid;
     } catch (e) {
       if (review === plan && dialog.open) {
-        if (riskSummary) riskSummary.textContent = "Could not check the selected worktrees.";
+        if (deleting) riskSummary.textContent = "Could not check the selected worktrees.";
         error.textContent = String(e.message || e);
       }
     }

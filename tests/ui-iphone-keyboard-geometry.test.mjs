@@ -70,6 +70,18 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
     return result.grid;
   }
   const portrait = await check(852, "a", 34);
+  // A cold background launch can measure before WebKit has a visible viewport.
+  // The CSS fallback must survive that reading, and resume may not send resize.
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: 0 });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  assert.ok((await page.locator("main").boundingBox()).height >= 852);
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: 852 });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue("--viewport-height")), "852px");
   const row = page.locator(".keybar-modifiers");
   const keyboard = page.getByRole("button", { name: "Hide Keyboard" });
   const pinned = await keyboard.boundingBox();
@@ -189,6 +201,12 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   assert.equal((await placement()).dx, dragged.dx + 16);
   await page.keyboard.press("Enter");
   assert.deepEqual(await placement(), initial);
+  // The restored portrait viewport above models a dismissed keyboard. Bring
+  // the docked viewport back before exercising Hide Keyboard with the pad open.
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: 525 });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
   await page.getByRole("button", { name: "Hide Keyboard" }).tap();
   await pad.waitFor({ state: "hidden" });
   assert.deepEqual([restored.cols, restored.rows], [portrait.cols, portrait.rows]);

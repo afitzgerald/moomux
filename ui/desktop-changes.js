@@ -4,9 +4,10 @@ import { installDesktopDiffStream } from "./desktop-diff-stream.js";
 import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "./desktop-diff-preferences.js";
 import { element, installCommitHistory } from "./desktop-commit-history.js";
 import { installChangesResize } from "./desktop-changes-resize.js";
-import { copyText } from "./mac-inspector.js";
+import { copyText } from "./clipboard.js";
 import { registerDialogCommands } from "./mac-session-commands.js";
 import { readBaseText, readWorktreeText } from "./iphone-markdown.js";
+import { olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
 import "./desktop-changes.css";
 
 const statusMark = { added: "A", modified: "M", removed: "D", renamed: "R", copied: "C", changed: "M" };
@@ -39,35 +40,6 @@ function patchFiles(result) {
       deletions: lines.filter(line => line.type === "removed").length,
     };
   }));
-}
-
-function unknownChanges(error) {
-  return (error?.message ?? error) === 'unknown method "Changes"';
-}
-
-function remoteChangeReader(call, connection) {
-  let state;
-  return async (id, request) => {
-    const generation = connection();
-    if (generation === null) throw Error("The computer is disconnected.");
-    if (state?.generation !== generation) state = { generation };
-    const current = state;
-    if (current.probe) await current.probe;
-    if (generation !== connection()) throw Error("The connection changed.");
-    if (current.unsupported) throw current.unsupported;
-    const read = call("Changes", { id, request });
-    // The first source read doubles as the capability check for concurrent readers.
-    current.probe ??= read.then(() => {}, () => {});
-    let result;
-    try {
-      result = await read;
-    } catch (error) {
-      if (unknownChanges(error)) current.unsupported = error;
-      throw error;
-    }
-    if (generation !== connection()) throw Error("The connection changed.");
-    return result;
-  };
 }
 
 export function installDesktopChanges($, readLocal, call, hideSurface, computer, connection) {
@@ -607,9 +579,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   const olderReads = new WeakMap();
   function readOlder(kind, data) {
     if (olderReads.has(data)) return olderReads.get(data);
-    const page = { kind, offset: data.commits.length, head: data.head };
-    if (data.unpushed_base) page.unpushed_base = data.unpushed_base;
-    const read = readChanges(session.id, page).then(result => {
+    const read = readChanges(session.id, olderChangesRequest(kind, data)).then(result => {
       data.commits.push(...result.commits);
       data.more = result.more;
       return result;

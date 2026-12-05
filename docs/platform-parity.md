@@ -1,8 +1,10 @@
 # Platform parity
 
-The Mac app is the baseline for desktops, and the iPhone app is the baseline for phones.
-Every other platform should do what its baseline does, unless the feature depends on
-something that platform does not have. This page lists each difference and how to close it.
+By default, every change and new feature supports all five platforms in the same
+change. The Mac app is the UI baseline for Windows and Ubuntu, and the iPhone app
+is the UI baseline for Android. See [CONTRIBUTING.md](../CONTRIBUTING.md#platform-support)
+for exceptions and verification guidance. This page tracks differences and how
+to close them.
 
 Update a row in the same pull request that changes it. "In #N" marks a gap that pull request #N closes once it merges.
 
@@ -11,6 +13,7 @@ Status:
 - **Same**: the platform matches the baseline.
 - **Gap**: the platform lacks it and could have it. Size: S (hours), M (a day or two), L (more).
 - **Native**: it needs something the platform does not have. The reason is given.
+- **Future**: a known gap deliberately left for later.
 - **N/A**: it does not apply. For example, Windows always connects to a remote core, so
   features that need a local worktree do not apply there.
 
@@ -48,7 +51,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Release notes heading | "Mac" | Same: "Moomux" (#27) | Same (#27) | |
 | Notifications when a session needs input | Yes, click selects it | Gap | Gap | M: notification plugin; most of `mac_attention.rs` is portable |
 | Waiting count and menu | Dock badge, menu bar item | Gap | Gap | M: tray icon with a menu |
-| Changes dialog | Working tree, Unpushed and History on local and remote computers; older remote cores show a single comparison | Same | Same | |
+| Changes dialog | Working tree, Unpushed and History on local and remote computers; older remote cores show a single comparison | Same (#35, core v0.6.125) | Same | |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
 | Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | |
 | Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool and pairing: Same (#29). Folder picker: Gap | Folder picker: S, the dialog plugin |
@@ -61,7 +64,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Settings: keyboard, menu bar, tools | Yes | Native (keyboard access) / follows the rows above | Same | |
 | Settings import from the Swift app | Once | Native: the Swift app was Mac and iPhone only | Same | |
 | Clipboard | Native | Same | Same | |
-| Distribution | Signed, notarized, Homebrew, TestFlight | Gap: test-signed installers, no updates | Gap: `.deb` only, no updates | M: signing certificate, update channel |
+| Distribution | Signed, notarized, Homebrew, TestFlight | Future: test-signed installers, no update channel | Future: `.deb` only, no update channel | Later, by choice: a code-signing certificate (paid) and an update channel |
 
 ## Phone: Android against iPhone
 
@@ -78,7 +81,8 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
 | File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
 | Keyboard, key bar, Paste | Yes | Same | |
-| Pinch zoom, pairing, sessions, Changes, drawers, appearance, release notes, back navigation | Yes | Same | |
+| Changes | Working tree, Unpushed and History with core v0.6.125 or newer. Compare branch shows the single comparison available on older cores. | Same | |
+| Pinch zoom, pairing, sessions, drawers, appearance, release notes, back navigation | Yes | Same | |
 
 ## Progress
 

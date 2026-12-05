@@ -19,7 +19,7 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
   const modifiers = attachmentOptions && installKeybarModifiers(bar, terminal, attachmentOptions.capturePane, options);
   const row = bar.querySelector(".keybar-modifiers");
   const pad = modifiers && installArrowPad(row, terminal, { press, repeat: startRepeat, stop });
-  const keyboard = modifiers && installKeyboardToggle(bar, terminal, modifiers, attachmentOptions.capturePane, pad.close);
+  const keyboard = modifiers && installKeyboardToggle(bar, terminal, modifiers, attachmentOptions.capturePane, pad.close, files.restoreFocus);
   if (modifiers) {
     const order = ["Ctrl", "Escape", "Tab", "ArrowPad", "Snippets", "Paste", "Attach", "Alt"];
     row.replaceChildren(...order.map(key => bar.querySelector(`[data-key="${key}"]`)));

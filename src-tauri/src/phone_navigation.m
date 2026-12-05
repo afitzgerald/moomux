@@ -7,6 +7,8 @@
 // forms, but let the pane's own accessory sit directly above the keyboard.
 static char terminalInputActive;
 static char terminalSideInsets;
+static char terminalCursorFocus;
+static char terminalCursorDrag;
 
 static UIEdgeInsets moomux_terminal_side_occlusions(WKWebView *web) {
     UIEdgeInsets insets = UIEdgeInsetsZero;
@@ -84,6 +86,113 @@ static UIResponder *moomux_first_responder(UIView *view) {
     return nil;
 }
 
+static WKWebView *moomux_cursor_webview(UIView *view) {
+    for (UIView *parent = view.superview; parent; parent = parent.superview) {
+        if ([parent isKindOfClass:WKWebView.class]) return (WKWebView *)parent;
+    }
+    return nil;
+}
+
+static NSString *moomux_cursor_focus(UIView<UITextInput> *input, WKWebView *web) {
+    NSURL *url = web.URL;
+    if (!input.isFirstResponder || !web.window || ![url.scheme isEqual:@"tauri"] ||
+        ![url.host isEqual:@"localhost"] || url.port != nil) return nil;
+    return objc_getAssociatedObject(web, &terminalCursorFocus);
+}
+
+static void moomux_cursor_event(WKWebView *web, NSString *token, NSString *phase, CGPoint point) {
+    if (!isfinite(point.x) || !isfinite(point.y)) return;
+    NSDictionary *detail = @{@"token": token, @"phase": phase, @"x": @(point.x), @"y": @(point.y)};
+    NSData *data = [NSJSONSerialization dataWithJSONObject:detail options:0 error:nil];
+    if (!data) return;
+    NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    NSString *source = [NSString stringWithFormat:
+        @"if (location.protocol === 'tauri:' && location.host === 'localhost') "
+         "window.dispatchEvent(new CustomEvent('moomux-terminal-cursor', {detail: %@}));", json];
+    [web evaluateJavaScript:source completionHandler:nil];
+}
+
+// WKWebView has no public setter for its text input responder. Discover it
+// through UITextInput instead of depending on WebKit class names or methods.
+// Only this web view's responder gets the optional UIKit callbacks.
+static void moomux_install_cursor_input(UIView *view) {
+    if (![view conformsToProtocol:@protocol(UITextInput)]) return;
+    Class base = object_getClass(view);
+    NSString *baseName = NSStringFromClass(base);
+    if ([baseName hasPrefix:@"MoomuxTerminalCursor_"]) return;
+    NSString *name = [@"MoomuxTerminalCursor_" stringByAppendingString:baseName];
+    Class subclass = NSClassFromString(name);
+    if (!subclass) {
+        SEL caret = @selector(caretRectForPosition:);
+        Method caretMethod = class_getInstanceMethod(base, caret);
+        if (!caretMethod) return;
+        subclass = objc_allocateClassPair(base, name.UTF8String, 0);
+        if (!subclass) return;
+        SEL begin = @selector(beginFloatingCursorAtPoint:), move = @selector(updateFloatingCursorAtPoint:);
+        SEL end = @selector(endFloatingCursor);
+        IMP originalBegin = method_getImplementation(class_getInstanceMethod(base, begin));
+        IMP originalMove = method_getImplementation(class_getInstanceMethod(base, move));
+        IMP originalEnd = method_getImplementation(class_getInstanceMethod(base, end));
+        IMP originalCaret = method_getImplementation(caretMethod);
+        SEL responds = @selector(respondsToSelector:);
+        Method respondsMethod = class_getInstanceMethod(base, responds);
+        IMP originalResponds = method_getImplementation(respondsMethod);
+        Protocol *protocol = @protocol(UITextInput);
+        class_addMethod(subclass, responds, imp_implementationWithBlock(^BOOL(UIView<UITextInput> *input, SEL selector) {
+            if (selector == begin || selector == move || selector == end) {
+                if (objc_getAssociatedObject(input, &terminalCursorDrag) ||
+                    (moomux_cursor_focus(input, moomux_cursor_webview(input)) && !input.markedTextRange)) return YES;
+                if (selector == begin) return originalBegin != NULL;
+                if (selector == move) return originalMove != NULL;
+                return originalEnd != NULL;
+            }
+            return ((BOOL (*)(id, SEL, SEL))originalResponds)(input, responds, selector);
+        }), method_getTypeEncoding(respondsMethod));
+        class_addMethod(subclass, begin, imp_implementationWithBlock(^(UIView<UITextInput> *input, CGPoint point) {
+            WKWebView *web = moomux_cursor_webview(input);
+            NSString *token = moomux_cursor_focus(input, web);
+            if (token && input.markedTextRange) token = nil;
+            objc_setAssociatedObject(input, &terminalCursorDrag, token, OBJC_ASSOCIATION_COPY_NONATOMIC);
+            if (token) moomux_cursor_event(web, token, @"begin", [input convertPoint:point toView:web]);
+            else if (originalBegin) ((void (*)(id, SEL, CGPoint))originalBegin)(input, begin, point);
+        }), protocol_getMethodDescription(protocol, begin, NO, YES).types);
+        class_addMethod(subclass, move, imp_implementationWithBlock(^(UIView<UITextInput> *input, CGPoint point) {
+            NSString *token = objc_getAssociatedObject(input, &terminalCursorDrag);
+            if (token) {
+                WKWebView *web = moomux_cursor_webview(input);
+                if ([token isEqual:moomux_cursor_focus(input, web)]) {
+                    moomux_cursor_event(web, token, @"move", [input convertPoint:point toView:web]);
+                }
+            } else if (originalMove) ((void (*)(id, SEL, CGPoint))originalMove)(input, move, point);
+        }), protocol_getMethodDescription(protocol, move, NO, YES).types);
+        class_addMethod(subclass, end, imp_implementationWithBlock(^(UIView<UITextInput> *input) {
+            NSString *token = objc_getAssociatedObject(input, &terminalCursorDrag);
+            objc_setAssociatedObject(input, &terminalCursorDrag, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+            if (token) {
+                WKWebView *web = moomux_cursor_webview(input);
+                if ([token isEqual:moomux_cursor_focus(input, web)]) moomux_cursor_event(web, token, @"end", CGPointZero);
+            } else if (originalEnd) ((void (*)(id, SEL))originalEnd)(input, end);
+        }), protocol_getMethodDescription(protocol, end, NO, YES).types);
+        class_addMethod(subclass, caret, imp_implementationWithBlock(^CGRect(UIView<UITextInput> *input, UITextPosition *position) {
+            CGRect rect = ((CGRect (*)(id, SEL, id))originalCaret)(input, caret, position);
+            NSString *token = objc_getAssociatedObject(input, &terminalCursorDrag);
+            WKWebView *web = token ? moomux_cursor_webview(input) : nil;
+            if (![token isEqual:moomux_cursor_focus(input, web)]) return rect;
+            // The helper textarea has one line. As in Ghostty, let UIKit
+            // move vertically for the duration of the drag.
+            CGRect bounds = [input convertRect:web.bounds fromView:web];
+            return CGRectMake(rect.origin.x, CGRectGetMinY(bounds), rect.size.width, CGRectGetHeight(bounds));
+        }), method_getTypeEncoding(caretMethod));
+        objc_registerClassPair(subclass);
+    }
+    object_setClass(view, subclass);
+}
+
+static void moomux_prepare_cursor_input(UIView *view) {
+    moomux_install_cursor_input(view);
+    for (UIView *child in view.subviews) moomux_prepare_cursor_input(child);
+}
+
 static void moomux_restore_attachment_focus(WKWebView *web, WKFrameInfo *frame, NSString *token) {
     __weak WKWebView *weakWeb = web;
     void (^restore)(void) = ^{
@@ -126,21 +235,32 @@ static void moomux_restore_attachment_focus(WKWebView *web, WKFrameInfo *frame, 
         moomux_update_terminal_side_insets(web, YES);
         return;
     }
+    NSString *cursorToken = nil;
+    NSNumber *active;
     if ([message.body isKindOfClass:NSDictionary.class]) {
         WKFrameInfo *frame = message.frameInfo;
         WKSecurityOrigin *origin = frame.securityOrigin;
         if (![origin.protocol isEqual:@"tauri"] || ![origin.host isEqual:@"localhost"] ||
             origin.port != 0) return;
-        id token = message.body[@"restoreAttachmentFocus"];
+        id attachment = message.body[@"restoreAttachmentFocus"];
+        if ([attachment isKindOfClass:NSString.class] && [attachment length] > 0 && [attachment length] <= 128) {
+            moomux_restore_attachment_focus(web, frame, attachment);
+            return;
+        }
+        id token = message.body[@"terminalCursor"];
         if (![token isKindOfClass:NSString.class] || [token length] == 0 || [token length] > 128) return;
-        moomux_restore_attachment_focus(web, frame, token);
-        return;
+        cursorToken = token;
+        active = @YES;
+    } else {
+        if (![message.body isKindOfClass:NSNumber.class]) return;
+        active = message.body;
     }
-    if (![message.body isKindOfClass:NSNumber.class]) return;
-    NSNumber *active = message.body;
+    objc_setAssociatedObject(web, &terminalCursorFocus, cursorToken, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    UIResponder *responder = moomux_first_responder(web);
+    if (cursorToken && [responder isKindOfClass:UIView.class]) moomux_install_cursor_input((UIView *)responder);
     if ([objc_getAssociatedObject(web, &terminalInputActive) boolValue] == active.boolValue) return;
     objc_setAssociatedObject(web, &terminalInputActive, active, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [moomux_first_responder(web) reloadInputViews];
+    [responder reloadInputViews];
 }
 @end
 
@@ -165,6 +285,7 @@ static void moomux_use_terminal_accessory(WKWebView *web) {
     }
     objc_registerClassPair(subclass);
     object_setClass(web, subclass);
+    moomux_prepare_cursor_input(web.scrollView);
     if (@available(iOS 27.1, *)) [web setNeedsUpdateConstraints];
 
     WKUserContentController *content = web.configuration.userContentController;
@@ -173,8 +294,10 @@ static void moomux_use_terminal_accessory(WKWebView *web) {
         "if (window.moomuxTerminalFocusInstalled) return;"
         "window.moomuxTerminalFocusInstalled = true;"
         "const reportTerminalFocus = () => {"
-        "const terminal = document.activeElement?.classList.contains('xterm-helper-textarea') === true;"
-        "window.webkit.messageHandlers.moomuxTerminalAccessory.postMessage(terminal);"
+        "const active = document.activeElement;"
+        "const terminal = active?.classList.contains('xterm-helper-textarea') === true;"
+        "const token = terminal && active.dataset.terminalCursor;"
+        "window.webkit.messageHandlers.moomuxTerminalAccessory.postMessage(token ? {terminalCursor: token} : terminal);"
         "};"
         "document.addEventListener('focusin', reportTerminalFocus);"
         "document.addEventListener('focusout', () => queueMicrotask(reportTerminalFocus));"
@@ -235,19 +358,24 @@ static void moomux_use_terminal_accessory(WKWebView *web) {
 }
 @end
 
+extern void moomux_register_phone_page(void *webview);
+
 void moomux_enable_phone_navigation(void *webview) {
     WKWebView *web = (__bridge WKWebView *)webview;
     web.allowsBackForwardNavigationGestures = YES;
-    if (web.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return;
-    moomux_use_terminal_accessory(web);
-    MoomuxTerminalBack *back = [MoomuxTerminalBack new];
-    [back addTarget:back action:@selector(complete)];
-    back.delegate = back;
-    back.cancelsTouchesInView = NO;
-    back.delaysTouchesBegan = NO;
-    back.delaysTouchesEnded = NO;
-    for (UIGestureRecognizer *system in web.gestureRecognizers) {
-        if ([system isKindOfClass:UIPanGestureRecognizer.class]) [back requireGestureRecognizerToFail:system];
+    if (web.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
+        moomux_use_terminal_accessory(web);
+        MoomuxTerminalBack *back = [MoomuxTerminalBack new];
+        [back addTarget:back action:@selector(complete)];
+        back.delegate = back;
+        back.cancelsTouchesInView = NO;
+        back.delaysTouchesBegan = NO;
+        back.delaysTouchesEnded = NO;
+        for (UIGestureRecognizer *system in web.gestureRecognizers) {
+            if ([system isKindOfClass:UIPanGestureRecognizer.class]) [back requireGestureRecognizerToFail:system];
+        }
+        [web addGestureRecognizer:back];
     }
-    [web addGestureRecognizer:back];
+    // Register after the accessory has installed its WKWebView subclass.
+    moomux_register_phone_page(webview);
 }

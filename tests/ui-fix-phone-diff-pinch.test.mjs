@@ -18,6 +18,7 @@ test("iPhone diff text pinches between 8 and 28 pt and persists as diffCodeSize"
         return new Promise(() => {});
       }
       if (command === "session_action") {
+        if (args.action.method === "Changes") throw 'unknown method "Changes"';
         if (args.action.method === "Diff") return { ok: true, base: "main", patch };
         if (args.action.method === "Themes") return { themes: [] };
         if (args.action.method === "Config") return { cfg: { projects: { Tools: {} } } };

@@ -38,6 +38,7 @@ test("iPhone selects terminal cells by touch and copies without tmux mouse input
   await highlight.first().waitFor();
   await copy.tap();
   assert.deepEqual(await page.evaluate(() => copied),["界面"]);
+  assert.ok(await page.locator(".xterm-helper-textarea").evaluate(el => el === document.activeElement));
   const noInput = async stage => assert.deepEqual(await page.evaluate(() => input),[],stage);
   await noInput("double tap");
   await tapWord(); await tapWord(); await tapWord();

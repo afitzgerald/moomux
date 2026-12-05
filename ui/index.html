@@ -572,8 +572,26 @@
     <div id="diff-reader-menu" popover role="group" aria-label="File review options">
       <button id="diff-reader-markdown" type="button" hidden>Show Rendered, Before and After</button>
       <button id="diff-reader-find" type="button" disabled>Find</button>
+      <button id="diff-open-working-file" type="button" hidden>Open working-tree file</button>
+      <button id="diff-compare-branch" type="button" hidden>Compare branch</button>
     </div>
   </header>
+  <nav id="phone-diff-sources" aria-label="Review source" hidden>
+    <button data-phone-source="working" aria-pressed="false">Working tree</button>
+    <button data-phone-source="unpushed" aria-pressed="false">Unpushed</button>
+    <button data-phone-source="history" aria-pressed="false">History</button>
+  </nav>
+  <section id="phone-diff-history" aria-label="Commits" hidden>
+    <p id="phone-diff-basis"></p>
+    <div id="phone-diff-commits"></div>
+    <button id="phone-diff-older" hidden>Load older commits</button>
+  </section>
+  <section id="phone-diff-commit" aria-labelledby="phone-diff-subject" hidden>
+    <h3 id="phone-diff-subject" tabindex="-1"></h3>
+    <p id="phone-diff-author"></p>
+    <p id="phone-diff-message"></p>
+  </section>
+  <p id="phone-diff-status" role="status" hidden></p>
   <p id="diff-summary"></p><div id="diff-list" hidden></div><div id="changed-files" role="group" aria-label="Current files"></div><pre id="patch"></pre>
   <div class="diff-actions">
     <div class="diff-find" hidden>

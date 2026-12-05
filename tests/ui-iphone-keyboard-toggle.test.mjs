@@ -33,6 +33,23 @@ test("iPhone keyboard toggle: single taps change only input mode; double taps se
   await button("Show Keyboard").tap();
   await button("Hide Keyboard").waitFor();
   assert.equal(await input.getAttribute("inputmode"), original);
+  // UIKit can dismiss a keyboard while the DOM textarea still has focus.
+  await page.evaluate(() => {
+    for (const height of [500, 852]) {
+      Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
+      visualViewport.dispatchEvent(new Event("resize"));
+    }
+    window.webkit = { messageHandlers: { moomuxTerminalAccessory: {
+      postMessage({ restoreAttachmentFocus: token }) {
+        window.dispatchEvent(new CustomEvent("moomux-attachment-focus", { detail: token }));
+        window.requestedKeyboard = true;
+      },
+    } } };
+  });
+  await button("Show Keyboard").tap();
+  await page.waitForFunction(() => window.requestedKeyboard);
+  assert.ok(await input.evaluate(el => el === document.activeElement));
+  assert.equal(await input.getAttribute("inputmode"), original);
   const instance = await page.evaluate(() => calls[0][1]);
   const trace = [["attach", instance]];
   assert.deepEqual(await page.evaluate(() => calls), trace);
