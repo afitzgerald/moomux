@@ -299,7 +299,7 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   font: -apple-system-body;
 }
 .ios .phone-list #sessions { --phone-mark-size: 1.1em; --folder-icon-size: var(--phone-mark-size); container-type: inline-size }
-.phone-list > #core-update { text-align: center }
+.phone-list > :is(#core-update, #mac-app-update) { text-align: center }
 .ios .phone-list > header { container: phone-list-toolbar / inline-size }
 .ios .phone-list #sessions .row > .row-badge[title] {
   font: calc(11rem / 14) -apple-system, system-ui, sans-serif;

@@ -212,6 +212,8 @@ const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop,
 } : undefined) : null;
 // The App Store build updates through the App Store, not Homebrew.
 if (desktop && !window.moomuxSandboxed) checkAppUpdate(openWeb, macDesktop);
+// Android sideloads its APK from GitHub, so it has no store to tell it about a new version.
+else if (android) checkAppUpdate(openWeb, false, true);
 // Every xterm.js terminal (and the iPhone's Ghostty) takes its colors from the core's Ghostty config.
 // The Mac's own Ghostty panes read the local config instead.
 const terminalColors = terminalThemes(() => sessionAction("GhosttyConfig"));
@@ -1930,7 +1932,7 @@ if (phoneListToolbar) {
   $("about-sheet").addEventListener("close", () => menu.focus());
   menu.popoverTargetElement = options;
   const notes = $("phone-notes");
-  aside.querySelector("footer").after($("core-update"));
+  aside.querySelector("footer").after($("core-update"), $("mac-app-update"));
   notes.append(aside.querySelector(".release-notes"));
   const showNotes = document.createElement("button");
   showNotes.textContent = "What’s New";
