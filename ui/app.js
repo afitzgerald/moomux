@@ -82,7 +82,7 @@ function readThemes() {
     Array.isArray(reply?.themes) ? reply.themes.filter(t => t?.name) : []).catch(() => []);
 }
 const updateCoreSettings = desktop ? installCoreSettings(sessionAction, readThemes,
-  macDesktop && !host && window.moomuxLocalSocket ? () => invoke("choose_project_folder") : null) : null;
+  desktop && !host && window.moomuxLocalSocket ?() => invoke("choose_project_folder") : null) : null;
 const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightLinks()});
 // Every outside web link opens in the system browser through this one path: Android's preview
 // bridge, or open_external_url (open_url.rs) on the Mac, iPhone, Windows and Linux. The Mac's
@@ -1629,7 +1629,8 @@ function openPane(explicit = false, justLaunched = false) {
   watchDensity();
   if (macDesktop) terminal.textarea.setAttribute("aria-description", $("manage").title);
   const disposeMacSwipe = macDesktop && installMacXtermSwipe(terminal, instance, foreground, selectMacWindow);
-  if (macDesktop) installMacTerminalDrop(surface, {
+  // Windows and Ubuntu upload to a remote computer only; local paths are a separate item.
+  if (macDesktop || (desktop && host)) installMacTerminalDrop(surface, {
     remote: !!host, openCode: snapshot.sessions?.find(session => session.id === id)?.agent === "opencode",
     capture: capturePane, focus: () => terminal.focus(), paste: text => terminal.paste(text),
     save: payload => sessionAction("SaveFile", payload), notice: showNotice,
@@ -2431,7 +2432,7 @@ $("recent-messages").hidden = !desktop && !phoneListToolbar;
 $("recent-messages").onclick = notices.open;
 let pendingCreatedId, attachWhenLive;
 const openDesktopSettings = desktop ? installDesktopSettings(hidden => pane?.hide(hidden), focusCreatedSession,
-  macDesktop ? () => invoke("list_font_families") : null, () => {
+  () => invoke("list_font_families"), () => {
     updateCoreSettings(online && !switching);
     updateDesktopConnection(online && !switching);
   }, macDesktop ? updateWaitingMenuEmoji : null, !host && localSocket) : null;

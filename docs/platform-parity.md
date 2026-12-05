@@ -55,14 +55,14 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Changes dialog | Working tree, Unpushed and History on local and remote computers; older remote cores show a single comparison | Same (#35, core v0.6.125) | Same | |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
 | Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | |
-| Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool and pairing: Same (#29). Folder picker: Gap | Folder picker: S, the dialog plugin |
-| Drag a file into the terminal | Local path, or upload to a remote | Gap | Gap | Upload: S. Local path: M |
+| Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool, pairing and folder picker (dialog plugin): Same | |
+| Drag a file into the terminal | Local path, or upload to a remote | Upload to a remote: Same. Local path: Gap | Same as Windows | Local path: M |
 | MergeRight | Detects it, opens PRs in it | Gap | Gap | M: detect the `mergeright:` handler |
 | Trackpad swipe between tmux windows | Yes | Gap | Gap | L for the gesture. S alternative: next and previous window shortcuts |
 | Dev-server links on a remote computer | Session browser window, as on the phones: through the core's proxy, one data store per session (`mac_browser.m`). Command-click a link, or Open Browser in the row menu | Gap: opens the local machine's localhost | Gap: same as Windows | M: a webview window through the core's proxy, with its own data folder per session. WebView2 needs `--proxy-bypass-list=<-loopback>` so localhost goes through the proxy |
-| Window size and position | Restored | Gap: always 1040×680 | Same | S |
+| Window size and position | Restored | Same (window-state plugin) | Same (window-state plugin) | |
 | App update notice | Yes | Same, links the `desktop-v` release (#27) | Same (#27) | |
-| Settings: sidebar font list | Core Text fonts | Gap | Gap | S |
+| Settings: sidebar font list | Core Text fonts | Same (font-kit, DirectWrite) | Same (font-kit, fontconfig) | |
 | Settings: keyboard, menu bar, tools | Yes | Native (keyboard access) / follows the rows above | Same | |
 | Settings import from the Swift app | Once | Native: the Swift app was Mac and iPhone only | Same | |
 | Clipboard | Native | Same | Same | |

@@ -28,7 +28,14 @@ core-foundation = "0.10"
 libc = "0.2"
 tauri-plugin-wdio-webdriver = { version = "1.5", optional = true }
 
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+# Window size and position (the Mac keeps its own frame autosave) and the system font list.
+tauri-plugin-window-state = "2"
+font-kit = "0.14"
+
 [target.'cfg(target_os = "linux")'.dependencies]
+# The folder picker, as the Mac's NSOpenPanel.
+tauri-plugin-dialog = "2"
 # The same GTK that Tauri already links, for the native clipboard write.
 gtk = "0.18"
 # openpty and ioctl for the local tmux client (local_pty.rs), as on the Mac.
