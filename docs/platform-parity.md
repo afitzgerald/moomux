@@ -1,10 +1,11 @@
 # Platform parity
 
 By default, every change and new feature supports all five platforms in the same
-change. The Mac app is the UI baseline for Windows and Ubuntu, and the iPhone app
-is the UI baseline for Android. See [CONTRIBUTING.md](../CONTRIBUTING.md#platform-support)
-for exceptions and verification guidance. This page tracks differences and how
-to close them.
+change. Mac, iPhone and Android stay at full parity, each with regression tests;
+only **Native** rows may differ between them. The Mac app is the UI baseline for
+Windows and Ubuntu, and the iPhone app is the UI baseline for Android. See
+[CONTRIBUTING.md](../CONTRIBUTING.md#mac-iphone-and-android-parity) for the rules
+and verification guidance. This page tracks differences and how to close them.
 
 Update a row in the same pull request that changes it. "In #N" marks a gap that pull request #N closes once it merges.
 
