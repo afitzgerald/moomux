@@ -82,7 +82,7 @@ const updateCoreSettings = desktop ? installCoreSettings(sessionAction, readThem
 const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightLinks()});
 const openRowTag = macDesktop && (url => openTag(url).catch(error => showNotice(String(error))));
 const desktopInspector = desktop && installMacInspector($, sessionAction, macDesktop ? openTag : null,
-  macDesktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
+  desktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
   macDesktop, macDesktop ? {
     plain: session => folds.config.projects?.[session.project]?.kind === "plain",
     hint: showHint, mergeRight: mergeRightAvailable, openMergeRight: session => openMergeRight(session),
@@ -250,9 +250,9 @@ const updateUsage = supportsLenses ? installUsage($, desktop, () => ({
 let refreshListConfig;
 const folds = listFolds(sessionAction, draw, showNotice, () => refreshListConfig(true));
 let phoneBatch;
-const showAlert = macDesktop ? installMacAlert(hidden => pane?.hide?.(hidden)) : null;
-if (macDesktop) installBaseBranchBlame($("create-sheet"));
-const macBatch = macDesktop ? installSessionBatch({
+const showAlert = desktop ? installMacAlert(hidden => pane?.hide?.(hidden)) : null;
+if (desktop) installBaseBranchBlame($("create-sheet"));
+const macBatch = desktop ? installSessionBatch({
   list: $("sessions"), state: () => ({online: online && !switching && !snapshot.err, snapshot, folders: folds.config.folders, selected}),
   call: sessionAction, notice: showNotice, hidePane: hidden => pane?.hide?.(hidden),
   modeChanged: () => updateSessionCommands?.(),
@@ -279,15 +279,16 @@ const organization = supportsLenses && installOrganization({
 const sessionEdit = supportsLenses && installSessionEdit({ $, mac: desktop, call: sessionAction,
   lookup: id => online && !switching && !phoneBatch?.active && snapshot.sessions?.find(s => s.id === id),
   hideSurface: hidden => pane?.hide?.(hidden) });
-if (macDesktop) installProjectDrag({
+if (desktop) installProjectDrag({
   list: $("sessions"), enabled: () => online && !switching && !snapshot.err && !macBatch.active,
   config: () => folds.config, call: sessionAction, refresh: () => refreshListConfig(true), notice: showNotice,
 });
-const refreshMacMenu = macDesktop && installMacRowMenu($("sessions"),
+const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
   id => online && !switching && snapshot.sessions?.find(s => s.id === id),
   session => {
     const { id } = session;
-    const links = [["Ticket", session.ticket], ["Pull Request", session.pr]].flatMap(([label, tag]) => {
+    // Opening a tag needs the Mac's tag sheet.
+    const links = !macDesktop ? [] : [["Ticket", session.ticket], ["Pull Request", session.pr]].flatMap(([label, tag]) => {
       const url = webTag(tag);
       return url ? [{ label, identity: url, group: "links", run: () => openTag(url) }] : [];
     });
@@ -905,7 +906,7 @@ function draw() {
     macBatch?.refresh();
     phoneBatch?.refresh();
     updateSessionCommands?.();
-    if (macDesktop) refreshMacMenu();
+    if (desktop) refreshMacMenu();
     return;
   }
   listSignature = signature;
@@ -978,17 +979,19 @@ function draw() {
         pin.title = "Pinned";
         row.append(pin);
       }
-      if (macDesktop && online) {
+      if (desktop && online) {
         row.setAttribute("aria-haspopup", "menu");
         row.setAttribute("aria-keyshortcuts", "Shift+F10 ContextMenu");
       }
       row.onclick = event => {
-        if (macDesktop && (event.metaKey || event.shiftKey) && online) return macBatch.pick(id, event.shiftKey);
+        // ⌘-click on the Mac, Ctrl-click elsewhere, adds a row to the selection.
+        const add = macDesktop ? event.metaKey : event.ctrlKey;
+        if (desktop && (add || event.shiftKey) && online) return macBatch.pick(id, event.shiftKey);
         // A phone row is a direct request for its terminal when the session is live.
         if (!(macDesktop && event.ctrlKey)) selectSession(id, { explicit: phoneClient });
       };
       // Swift's DoubleClickCatcher: attach a live session, or start a parked one.
-      if (macDesktop) row.ondblclick = event => {
+      if (desktop) row.ondblclick = event => {
         if (event.metaKey || event.shiftKey || event.ctrlKey || macBatch.active || !online) return;
         selectSession(id);
         if (selected === id && !pane && !parkedLaunch) $("attach").click();
@@ -1043,7 +1046,7 @@ function draw() {
   macBatch?.refresh();
   phoneBatch?.refresh();
   updateSessionCommands?.();
-  if (macDesktop) refreshMacMenu();
+  if (desktop) refreshMacMenu();
   if (focusedHeader) {
     const match = [...$("sessions").querySelectorAll(".list-disclosure")].find(el => el.dataset.foldKey === focusedHeader);
     match?.focus({ preventScroll: true });
@@ -1451,12 +1454,12 @@ function openPane(explicit = false, justLaunched = false) {
     observer.observe(surface);
     return;
   }
-  const macFontSize = 13.29;
+  const desktopFontSize = macDesktop ? 13.29 : 13;
   const terminal = new Terminal({
     // Menlo for text; the bundled symbols font fills in Nerd Font icons.
-    fontFamily: "Menlo, \"Symbols Nerd Font Mono\", monospace",
+    fontFamily: "Menlo, \"Cascadia Mono\", Consolas, \"DejaVu Sans Mono\", \"Symbols Nerd Font Mono\", monospace",
     // Match Ghostty's 8 pt cell advance for 13 pt Menlo with xterm's fractional font metrics.
-    fontSize: phoneClient ? phoneTerminalFont(savedPhoneTerminalSize()) : macDesktop ? macFontSize : 13,
+    fontSize: phoneClient ? phoneTerminalFont(savedPhoneTerminalSize()) : desktopFontSize,
     // WKWebView measures taller Menlo glyphs than the browser preview.
     // Both multipliers target the Swift phone pane's 22-point default row.
     lineHeight: nativePhone ? 1.23 : phoneClient ? 1.38 : 1,
@@ -1596,8 +1599,8 @@ function openPane(explicit = false, justLaunched = false) {
   const observer = new ResizeObserver(() => { if (!surface.inert && surface.clientWidth) fit.fit(); });
   pane = { instance, renderer: "web", get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
     pickFiles: keybar.pickFiles, keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
-    if (!macDesktop || !visible()) return;
-    const size = command === "zoom-reset" ? macFontSize :
+    if (!desktop || !visible()) return;
+    const size = command === "zoom-reset" ? desktopFontSize :
       terminal.options.fontSize + (command === "zoom-in" ? 1 : -1);
     terminal.options.fontSize = Math.max(8.29, Math.min(40.29, size));
     fit.fit();
@@ -1708,6 +1711,15 @@ if (desktop) {
     focusSearch();
   }, { capture: true });
 }
+// Terminal text size: the Mac's View menu sends these commands; elsewhere Ctrl +, − and 0.
+// preventDefault also keeps the webview from zooming the whole page.
+if (desktop && !macDesktop) document.addEventListener("keydown", event => {
+  if (!event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+  const command = { "=": "zoom-in", "+": "zoom-in", "-": "zoom-out", "0": "zoom-reset" }[event.key];
+  if (!command || !pane?.zoom || document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  pane.zoom(command);
+}, { capture: true });
 $("archived").onchange = draw;
 function returnToList() {
   phoneNavigation++;
@@ -2297,7 +2309,7 @@ const busyLabels = { EnsureTmux: "Starting tmux", StartFresh: "Starting fresh", 
 function sessionAction(method, args) {
   const work = invoke("session_action", { host, action: args ? {method, args} : {method} });
   // Slow writes and settings saves show a spinner in the Mac toolbar, as Swift's `busy` does.
-  const label = macDesktop && (busyLabels[method] || (/^Set(?!Session|Folder|Project)/.test(method) && "Saving"));
+  const label = desktop && (busyLabels[method] || (/^Set(?!Session|Folder|Project)/.test(method) && "Saving"));
   if (label) { const end = desktopToolbar.busy(label); work.then(end, end); }
   if (phoneClient && busyLabels[method]) {
     // Like the native app's `busy`: no computer switch while a write is in flight,
@@ -2317,7 +2329,7 @@ const openDesktopSettings = desktop ? installDesktopSettings(hidden => pane?.hid
   macDesktop ? () => invoke("list_font_families") : null, () => {
     updateCoreSettings(online && !switching);
     updateDesktopConnection(online && !switching);
-  }, macDesktop ? updateWaitingMenuEmoji : null) : null;
+  }, macDesktop ? updateWaitingMenuEmoji : null, !host && localSocket) : null;
 function focusCreatedSession() {
   // The Create reply can beat the snapshot where tmux is up, so the new
   // session opens parked on details. Attach once it goes live, if still there.

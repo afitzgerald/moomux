@@ -7,13 +7,15 @@ mod mac_fonts;
 mod mac_attention;
 #[cfg(target_os = "macos")]
 mod mac_waiting_menu;
-#[cfg(target_os = "macos")]
+// Unix code: the Mac and Ubuntu launch a diff tool on a session's local worktree.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod mac_diff_tool;
 #[cfg(target_os = "macos")]
 mod mac_terminal_link;
 #[cfg(target_os = "macos")]
 mod inspector_tag;
-#[cfg(target_os = "macos")]
+// Unix PTY code: the Mac and Ubuntu attach a local session through their own tmux client.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod local_pty;
 #[cfg(target_os = "ios")]
 mod pairing_scanner;
@@ -485,17 +487,31 @@ async fn attach(
                 Err("Ghostty is unavailable".into())
             }
         };
-        #[cfg(target_os = "macos")]
-        if host.is_empty() && std::env::var_os("MOOMUX_STREAM_LOCAL").is_none() {
-            let sessions = endpoint.sessions().await.map_err(|e| e.to_string())?;
-            let target = sessions
-                .into_iter()
-                .find(|s| s.id == id)
+        // A session on this computer attaches through its own tmux client. When that cannot open
+        // (no tmux target, tmux missing), it falls back to the core's stream below, like a
+        // remote session. MOOMUX_STREAM_LOCAL forces the stream: the Mac tests set it to
+        // exercise that path against a local core.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let local = if host.is_empty() && std::env::var_os("MOOMUX_STREAM_LOCAL").is_none() {
+            let target = endpoint
+                .sessions()
+                .await
+                .ok()
+                .and_then(|sessions| sessions.into_iter().find(|s| s.id == id))
                 .map(|s| s.tmux_session)
-                .filter(|s| !s.is_empty())
-                .ok_or("Session has no local tmux target")?;
-            let pty = local_pty::Pane::open(&target, cols, rows)
-                .map_err(|e| format!("Local tmux: {e}"))?;
+                .filter(|s| !s.is_empty());
+            target.and_then(|target| match local_pty::Pane::open(&target, cols, rows) {
+                Ok(pty) => Some(pty),
+                Err(error) => {
+                    eprintln!("Local tmux unavailable, using the core's stream: {error}");
+                    None
+                }
+            })
+        } else {
+            None
+        };
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if let Some(pty) = local {
             loop {
                 tokio::select! {
                     n = pty.read(&mut buffer) => {
@@ -800,7 +816,7 @@ pub fn run() {
             mac_attention::set_waiting_menu_emoji,
             #[cfg(target_os = "macos")]
             mac_attention::set_waiting_selection,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             mac_diff_tool::open_local_diff_tool,
             #[cfg(target_os = "macos")]
             mac_terminal_link::open_mac_terminal_binary,

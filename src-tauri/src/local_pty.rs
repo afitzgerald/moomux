@@ -7,7 +7,7 @@ use std::{
     os::fd::{AsRawFd, FromRawFd},
     os::unix::process::CommandExt,
     path::Path,
-    process::{Child, Command},
+    process::{Child, Command, Stdio},
     ptr,
 };
 use tokio::io::{unix::AsyncFd, Interest};
@@ -70,6 +70,19 @@ impl Pane {
         let paths = std::env::split_paths(&path)
             .chain(["/opt/homebrew/bin", "/usr/local/bin"].map(|p| Path::new(p).to_owned()));
         let path = std::env::join_paths(paths).map_err(io::Error::other)?;
+        // A missing session (or a core on another tmux socket) would only show as an attach
+        // that exits at once; checking first lets the caller fall back to the core's stream.
+        let found = Command::new("tmux")
+            .env("PATH", &path)
+            .env_remove("TMUX")
+            .args(["has-session", "-t", &format!("={name}")])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?;
+        if !found.success() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, format!("no tmux session {name}")));
+        }
         let child = cmd
             .env("PATH", path)
             .env("TERM", "xterm-256color")
@@ -118,5 +131,49 @@ impl Drop for Pane {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // The attach path falls back to the core's stream only when open() fails, so a session
+    // tmux cannot see must fail here rather than as an attach that exits at once.
+    #[tokio::test]
+    async fn refuses_a_session_tmux_cannot_see() {
+        let error = super::Pane::open("moomux-test-no-such-session", 80, 24)
+            .err()
+            .expect("open must fail for a missing session");
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    // Attach to a live session on a private tmux socket and read its output through the PTY.
+    // Runs wherever tmux is installed, which is how the Linux build of this module is checked.
+    #[tokio::test]
+    async fn attaches_and_reads_a_live_session() {
+        if std::process::Command::new("tmux").arg("-V").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("moomux-pty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Pane::open uses tmux's default socket, which TMUX_TMPDIR moves out of the way.
+        std::env::set_var("TMUX_TMPDIR", &dir);
+        let tmux = |args: &[&str]| {
+            std::process::Command::new("tmux").env_remove("TMUX").args(args).status().unwrap()
+        };
+        let script = "printf hello-pty; sleep 30";
+        assert!(tmux(&["new-session", "-d", "-s", "moomux-pty-test", "-x", "80", "-y", "24", script]).success());
+        let pane = super::Pane::open("moomux-pty-test", 80, 24).expect("attach a live session");
+        let (mut seen, mut buf) = (Vec::new(), [0; 4096]);
+        // Bounded by the session's own `sleep 30`: once it ends, the client exits and reads fail.
+        while !String::from_utf8_lossy(&seen).contains("hello-pty") {
+            match pane.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => seen.extend_from_slice(&buf[..n]),
+            }
+        }
+        drop(pane);
+        tmux(&["kill-server"]);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(String::from_utf8_lossy(&seen).contains("hello-pty"), "{}", String::from_utf8_lossy(&seen));
     }
 }
