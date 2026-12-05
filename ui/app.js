@@ -43,7 +43,7 @@ import { installMacRowMenu } from "./mac-row-menu.js";
 import { installBaseBranchBlame, installMacAlert } from "./mac-refusals.js";
 import { installSessionEdit } from "./session-edit.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
-import { installMacTerminalDrop, uploadDroppedFile } from "./mac-terminal-drop.js";
+import { installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
 import { activatePhoneTerminalLink, installPhoneTerminalLinks, isDevServer } from "./phone-terminal-links.js";
 import { mergeRightURL } from "./mergeright-link.js";
 import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
@@ -361,6 +361,8 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
       command("Move Up", "up", "tools"), command("Move Down", "down", "tools"),
       ...(attached ? [{ label: "Detach from tmux", group: "terminal", identity: attached.instance,
         run: () => detachPane(id) }] : []),
+      ...(attached?.pickFiles ? [{ label: "Attach Files…", group: "terminal", identity: attached.instance,
+        run: () => attached.pickFiles() }] : []),
       command("Kill tmux", "kill", "end"), command("Delete Session…", "delete", "end"),
     ];
   }, showAlert, rects => pane?.setOcclusions?.(rects));
@@ -1458,7 +1460,11 @@ function openPane(explicit = false, justLaunched = false) {
       } else if (keys && attached) send("keys", {data: keys});
     };
     let currentDrop;
-    pane = { instance, renderer: "native", rendererLabel: "Ghostty", syncModal, async drop(op, name, base64, epoch) {
+    // No drop epoch here: the capturePane() guard covers a pane switch.
+    pane = { instance, renderer: "native", rendererLabel: "Ghostty", syncModal,
+      pickFiles: () => pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
+        text => handler.postMessage({op:"paste", instance, text}), showNotice),
+      async drop(op, name, base64, epoch) {
       if (op === "begin") currentDrop = capturePane();
       if (!host || !currentDrop?.()) return false;
       if (op === "error") showNotice(name);
@@ -1500,11 +1506,14 @@ function openPane(explicit = false, justLaunched = false) {
     return;
   }
   const desktopFontSize = macDesktop ? 13.29 : 13;
+  // Remembered across panes and reloads; the reset zoom clears it.
+  const savedSize = Number(localStorage.getItem("desktopTerminalFontSize"));
   const terminal = new Terminal({
     // Menlo for text; the bundled symbols font fills in Nerd Font icons.
     fontFamily: "Menlo, \"Cascadia Mono\", Consolas, \"DejaVu Sans Mono\", \"Symbols Nerd Font Mono\", monospace",
     // Match Ghostty's 8 pt cell advance for 13 pt Menlo with xterm's fractional font metrics.
-    fontSize: phoneClient ? phoneTerminalFont(savedPhoneTerminalSize()) : desktopFontSize,
+    fontSize: phoneClient ? phoneTerminalFont(savedPhoneTerminalSize()) :
+      desktop && savedSize >= 8.29 && savedSize <= 40.29 ? savedSize : desktopFontSize,
     // WKWebView measures taller Menlo glyphs than the browser preview.
     // Both multipliers target the Swift phone pane's 22-point default row.
     lineHeight: nativePhone ? 1.23 : phoneClient ? 1.38 : 1,
@@ -1643,11 +1652,16 @@ function openPane(explicit = false, justLaunched = false) {
   };
   const observer = new ResizeObserver(() => { if (!surface.inert && surface.clientWidth) fit.fit(); });
   pane = { instance, renderer: "web", get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
-    pickFiles: keybar.pickFiles, keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
+    pickFiles: keybar.pickFiles ?? (desktop ? () => {
+      if (visible()) pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
+        text => terminal.paste(text), showNotice, { convert: !!host });
+    } : undefined), keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
     if (!desktop || !visible()) return;
     const size = command === "zoom-reset" ? desktopFontSize :
       terminal.options.fontSize + (command === "zoom-in" ? 1 : -1);
     terminal.options.fontSize = Math.max(8.29, Math.min(40.29, size));
+    if (command === "zoom-reset") localStorage.removeItem("desktopTerminalFontSize");
+    else localStorage.setItem("desktopTerminalFontSize", String(terminal.options.fontSize));
     fit.fit();
   }, restoreBrowserFocus() {
     if (!visible() || surface.inert) return;
