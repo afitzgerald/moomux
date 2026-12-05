@@ -10,16 +10,7 @@ extern "C" {
     fn moomux_open_terminal_url(url: *const c_char, merge_right: bool) -> bool;
 }
 
-fn require_main_window(window: &WebviewWindow) -> Result<(), String> {
-    let origin = window.url().map_err(|e| e.to_string())?;
-    if window.label() == "main"
-        && origin.scheme() == "tauri"
-        && origin.host_str() == Some("localhost")
-    {
-        return Ok(());
-    }
-    Err("Only the local terminal pane can open files.".into())
-}
+const REFUSAL: &str = "Only the local terminal pane can open files.";
 
 #[tauri::command]
 pub async fn open_mac_terminal_binary(
@@ -30,7 +21,7 @@ pub async fn open_mac_terminal_binary(
     name: String,
     data: String,
 ) -> Result<(), String> {
-    require_main_window(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     if name.len() > 1024 || data.len() > (8 * 1024 * 1024usize).div_ceil(3) * 4 {
         return Err("Terminal file is too large.".into());
     }
@@ -56,7 +47,7 @@ pub fn open_mac_terminal_url(
     url: String,
     merge_right: Option<bool>,
 ) -> Result<(), String> {
-    require_main_window(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let url = web_url(&url).ok_or("Expected an absolute HTTP or HTTPS URL.")?;
     let text = CString::new(url.as_str()).map_err(|e| e.to_string())?;
     if unsafe { moomux_open_terminal_url(text.as_ptr(), merge_right.unwrap_or(false)) } {
@@ -74,7 +65,7 @@ pub async fn reveal_mac_terminal_file(
     id: String,
     path: String,
 ) -> Result<(), String> {
-    require_main_window(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let matching_pane = || {
         let connections = active.connections.lock().unwrap();
         connections.host.as_deref() == Some("")

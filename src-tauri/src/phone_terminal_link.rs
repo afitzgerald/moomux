@@ -19,16 +19,7 @@ extern "C" {
     fn moomux_phone_can_merge(url: *const c_char) -> bool;
 }
 
-pub(super) fn check_origin(window: &tauri::WebviewWindow) -> Result<(), String> {
-    let origin = window.url().map_err(|e| e.to_string())?;
-    if window.label() != "main"
-        || origin.scheme() != "tauri"
-        || origin.host_str() != Some("localhost")
-    {
-        return Err("Only the local phone pane can open terminal links.".into());
-    }
-    Ok(())
-}
+pub(super) const REFUSAL: &str = "Only the local phone pane can open terminal links.";
 
 #[tauri::command]
 pub async fn phone_merge_target(
@@ -36,7 +27,7 @@ pub async fn phone_merge_target(
     pr: Option<String>,
     ticket: Option<String>,
 ) -> Result<Option<String>, String> {
-    check_origin(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let (sender, receiver) = tokio::sync::oneshot::channel();
     window
         .with_webview(move |_| {
@@ -57,7 +48,7 @@ pub async fn phone_terminal_link(
     destination: Destination,
     merge_right: Option<bool>,
 ) -> Result<(), String> {
-    check_origin(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let (name, data) = match destination {
         Destination::Web { url } => {
             let url = crate::web_url::web_url(&url).ok_or("Expected an HTTP or HTTPS URL.")?;

@@ -81,12 +81,12 @@ test("Mac attached terminal actions share the toolbar and remain keyboard-access
   if (process.env.MAC_TERMINAL_CAPTURE) await page.screenshot({ path: process.env.MAC_TERMINAL_CAPTURE });
   const actionIds = group => group.locator("button:visible").evaluateAll(buttons => buttons.map(button => button.id));
   const workspace = page.getByRole("group", { name: "Workspace actions" });
-  assert.deepEqual(await actionIds(workspace), ["mac-workspace-options", "new", "mac-refresh", "detach", "terminal-info", "view-toggle"]);
+  assert.deepEqual(await actionIds(workspace), ["mac-workspace-options", "new", "mac-refresh", "desktop-changes-open", "detach", "terminal-info", "view-toggle"]);
   const platter = await workspace.boundingBox();
   assert.equal(platter.y, 8);
   assert.equal(platter.height, 36);
   assert.equal(platter.x + platter.width, 1488);
-  for (const control of [info, detach]) {
+  for (const control of [info, detach, page.getByRole("button", { name: "Changes", exact: true })]) {
     assert.equal(await control.evaluate(button => getComputedStyle(button).fontSize), "0px");
     assert.match(await control.evaluate(button => getComputedStyle(button, "::before").maskImage), /data:image\/svg/);
   }
@@ -119,7 +119,7 @@ test("Mac attached terminal actions share the toolbar and remain keyboard-access
   await page.setViewportSize({ width: 360, height: 760 });
   const narrowActions = detail.locator("header > .mac-toolbar-terminal-actions");
   await narrowActions.waitFor();
-  assert.deepEqual(await actionIds(narrowActions), ["detach", "terminal-info", "view-toggle"]);
+  assert.deepEqual(await actionIds(narrowActions), ["desktop-changes-open", "detach", "terminal-info", "view-toggle"]);
   assert.ok(await info.evaluate(button => button === document.activeElement));
   const narrowInfo = await info.boundingBox();
   assert.ok(narrowInfo.x + narrowInfo.width <= 360);
@@ -128,7 +128,7 @@ test("Mac attached terminal actions share the toolbar and remain keyboard-access
   await detach.focus();
   await page.keyboard.press("Enter");
   await terminal.waitFor({ state: "hidden" });
-  assert.ok(await narrowActions.isHidden());
+  assert.deepEqual(await actionIds(narrowActions), ["desktop-changes-open"]);
   await page.setViewportSize({ width: 1496, height: 939 });
   await page.locator('.row[data-session-id="0"]').click();
   assert.ok(await terminal.isHidden());

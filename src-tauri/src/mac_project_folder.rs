@@ -32,13 +32,10 @@ pub async fn choose_project_folder(
     window: WebviewWindow,
     active: State<'_, super::ActiveComputer>,
 ) -> Selection {
-    let origin = window.url().map_err(|error| error.to_string())?;
-    if window.label() != "main"
-        || origin.scheme() != "tauri"
-        || origin.host_str() != Some("localhost")
-        || active.connections.lock().unwrap().host.as_deref() != Some("")
-    {
-        return Err("Choose is available only for projects on this Mac.".into());
+    let refusal = "Choose is available only for projects on this Mac.";
+    crate::require_main_window(&window, refusal)?;
+    if active.connections.lock().unwrap().host.as_deref() != Some("") {
+        return Err(refusal.into());
     }
     let (sender, receiver) = oneshot::channel();
     window

@@ -56,13 +56,13 @@ pub unsafe extern "C" fn moomux_notification_tap(
 
 #[tauri::command]
 pub fn phone_notice_route(window: tauri::WebviewWindow) -> Result<Option<Route>, String> {
-    local_phone(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     Ok(ROUTE.lock().unwrap().1.clone())
 }
 
 #[tauri::command]
 pub fn claim_phone_notice(window: tauri::WebviewWindow, token: u64) -> Result<bool, String> {
-    local_phone(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let mut slot = ROUTE.lock().unwrap();
     if slot.1.as_ref().is_some_and(|route| route.token == token) {
         slot.1 = None;
@@ -77,7 +77,7 @@ pub fn set_phone_visible(
     host: String,
     id: Option<String>,
 ) -> Result<(), String> {
-    local_phone(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     let fields = id.map(|id| vec![host, id]).unwrap_or_default();
     let bytes = serde_json::to_vec(&fields).map_err(|e| e.to_string())?;
     unsafe { moomux_phone_visible(bytes.as_ptr(), bytes.len()) };
@@ -137,7 +137,7 @@ pub fn sync_phone_refresh_hosts(
     hosts: Vec<String>,
     names: Option<HashMap<String, String>>,
 ) -> Result<(), String> {
-    local_phone(&window)?;
+    crate::require_main_window(&window, REFUSAL)?;
     for host in &hosts {
         super::tcp_address(host)?;
     }
@@ -148,13 +148,7 @@ pub fn sync_phone_refresh_hosts(
     Ok(())
 }
 
-fn local_phone(window: &tauri::WebviewWindow) -> Result<(), String> {
-    let url = window.url().map_err(|e| e.to_string())?;
-    if window.label() != "main" || url.scheme() != "tauri" || url.host_str() != Some("localhost") {
-        return Err("Only the local phone window can manage notifications".into());
-    }
-    Ok(())
-}
+const REFUSAL: &str = "Only the local phone window can manage notifications";
 
 #[no_mangle]
 pub unsafe extern "C" fn moomux_refresh_read(

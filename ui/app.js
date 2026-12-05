@@ -13,6 +13,7 @@ import "./iphone-sheets.css";
 import "./mac-dialogs.css";
 import { installNotices } from "./notices.js";
 import { installForms } from "./forms.js";
+import { installDesktopChanges } from "./desktop-changes.js";
 import { autofocusNewSession, installDesktopSettings, mergeRightLinks } from "./mac-settings.js";
 import { installCoreSettings } from "./mac-core-settings.js";
 import { installPhoneSettings, phoneUsesGhostty } from "./phone-settings.js";
@@ -410,6 +411,10 @@ function sessionMenuState() {
   if (session && actions.kill && !pane) actions.attach = true;
   return { id: session?.id ?? null, actions };
 }
+// Changes needs a Git worktree; plain folders have none.
+function hasChanges(session) {
+  return Boolean(session?.worktree_path) && folds.config.projects?.[session.project]?.kind !== "plain";
+}
 function runSessionCommand(command, id, value, fromRowMenu = false) {
   if (!fromRowMenu && macBatch.active) {
     if (["archive", "kill", "delete"].includes(command)) return macBatch.runShortcut(command);
@@ -435,7 +440,8 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "info": return $("terminal-info").click();
     case "terminal-actions": return $("manage").click();
     case "recent-messages": return notices.open();
-    case "zoom-in": case "zoom-out": case "zoom-reset": return pane?.zoom?.(command);
+    case "zoom-in": case "zoom-out": case "zoom-reset":
+      return pane?.zoom?.(command);
     case "computer": return chooseComputer();
     case "about": return $("about").click();
     case "select-sessions": return macBatch.toggle();
@@ -613,6 +619,8 @@ function updateInspector(forceSummary = false) {
   }
   if (!desktopInspector) return;
   const session = snapshot.sessions?.find(s => s.id === selected);
+  $("desktop-changes-open").hidden = !hasChanges(session);
+  $("desktop-changes-open").disabled = !online || switching;
   const attached = pane && panes.get(selected) === pane && session && !$("terminal").hidden;
   const info = $("terminal-info");
   info.hidden = !attached;
@@ -2351,6 +2359,17 @@ const { showChanges, openTerminalFile, showTerminalFile, askDelete } = installFo
   },
   notice: showNotice,
 });
+if (desktop) {
+  const openChanges = installDesktopChanges($,
+    !host && window.moomuxLocalSocket ? (id, request) => invoke("local_changes", { id, request }) : null,
+    sessionAction, hidden => pane?.hide?.(hidden), activeComputer);
+  $("desktop-changes-open").onclick = () => {
+    const session = snapshot.sessions?.find(s => s.id === selected);
+    if (online && !switching && hasChanges(session)) {
+      openChanges(session);
+    }
+  };
+}
 // A webview reload can interrupt a handoff between the Rust acknowledgment
 // and the storage write. Reconcile against the persisted choice on startup.
 function copyNotice(text) {

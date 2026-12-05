@@ -1,0 +1,425 @@
+#desktop-changes {
+  --changes-panel: var(--mac-compact-group);
+  --changes-paper: var(--mac-compact-surface);
+  --changes-line: var(--mac-hairline);
+  --changes-accent: var(--mac-accent);
+  --changes-action-text: color-mix(in srgb, var(--changes-accent) 73%, CanvasText);
+  --changes-text-size: 12px;
+  --changes-selection: color-mix(in srgb, var(--changes-accent) 16%, transparent);
+  --changes-platter: color-mix(in srgb, CanvasText 6%, transparent);
+  --changes-highlight: light-dark(#fff8, #fff1);
+  --changes-positive: light-dark(#176335, #87d6a4);
+  --changes-negative: light-dark(#ad2639, #ffa0ac);
+  /* MergeRight uses the macOS system colors for rows, word emphasis and Find. */
+  --changes-diff-green: light-dark(#34c759, #30d158);
+  --changes-diff-red: light-dark(#ff383c, #ff4245);
+  --changes-find-yellow: light-dark(#ffcc00, #ffd600);
+  --changes-find-orange: light-dark(#ff8d28, #ff9230);
+  box-sizing: border-box;
+  width: min(1320px, calc(100% - 28px));
+  height: min(950px, calc(100% - 28px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--changes-line);
+  border-radius: var(--mac-dialog-radius);
+  background: linear-gradient(var(--changes-highlight), transparent 105px), var(--mac-glass-material);
+  backdrop-filter: var(--mac-glass-filter);
+  box-shadow: inset 0 1px var(--changes-highlight), 0 12px 40px #0004;
+  color: CanvasText;
+}
+#desktop-changes[open] { display: flex; flex-direction: column }
+#desktop-changes::backdrop { background: var(--mac-dialog-backdrop) }
+#desktop-changes [hidden] { display: none }
+#desktop-changes :is(h2, h3, p) { margin: 0 }
+#desktop-changes :is(button, input, select) { font: inherit }
+#desktop-changes button { cursor: pointer }
+#desktop-changes button:disabled { cursor: default }
+#desktop-changes :focus-visible { outline: 2px solid var(--changes-accent); outline-offset: -2px }
+#desktop-changes > .changes-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+#desktop-changes h2 { font-size: 14px; line-height: 1.35 }
+#desktop-changes-session { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.changes-controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap }
+#desktop-changes :is(.changes-controls button, .changes-controls select, [data-more], [data-file-filter]) {
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid var(--changes-line);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--mac-button) 78%, transparent);
+  box-shadow: inset 0 1px var(--changes-highlight), 0 1px 2px #0001;
+  color: inherit;
+}
+#desktop-changes .changes-header [data-close] { background: var(--changes-selection); color: var(--changes-action-text); font-weight: 600 }
+#desktop-changes .changes-controls :disabled { opacity: .5 }
+#desktop-changes .changes-controls button:not(:disabled):hover { background: var(--changes-selection) }
+.changes-scopes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 0 12px 7px;
+  border-bottom: 1px solid var(--changes-line);
+}
+.changes-scopes nav {
+  display: inline-flex; flex: none; max-width: 100%; gap: 2px; flex-wrap: wrap;
+  padding: 2px; box-sizing: border-box;
+  border: 1px solid var(--changes-line); border-radius: 7px; background: var(--changes-platter);
+}
+#desktop-changes [data-source] {
+  padding: 3px 8px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-weight: 600;
+}
+#desktop-changes [data-source]:hover { border-color: var(--changes-line) }
+#desktop-changes [data-source][aria-pressed="true"] {
+  background: var(--changes-selection); color: var(--changes-action-text);
+  box-shadow: inset 0 1px var(--changes-highlight);
+}
+#desktop-changes :is([data-basis], [data-status]) { color: var(--muted); font-size: 12px }
+#desktop-changes [data-status]:empty { display: none }
+.changes-body {
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: clamp(128px, var(--changes-files-width, min(24%, 245px)), max(128px, min(640px, calc(100% - 150px)))) 6px minmax(0, 1fr);
+}
+.changes-body:has(.changes-history:not([hidden])) {
+  grid-template-rows: var(--changes-history-track, fit-content(min(49%, 380px))) 6px minmax(0, 1fr);
+}
+.changes-body > * {
+  overflow: hidden;
+}
+#desktop-changes[data-hide-sidebar] .changes-body { grid-template-columns: minmax(0, 1fr) }
+#desktop-changes[data-hide-sidebar] :is(.changes-sidebar, .changes-files-divider) { display: none }
+.changes-divider {
+  background: var(--changes-panel);
+  touch-action: none;
+  user-select: none;
+}
+.changes-divider:is(:hover, :focus-visible, [data-dragging]) { background: var(--changes-selection) }
+.changes-files-divider {
+  border-inline-start: 1px solid var(--changes-line);
+  cursor: col-resize;
+}
+.changes-history-divider {
+  grid-column: 1 / -1;
+  border-block: 1px solid var(--changes-line);
+  cursor: row-resize;
+}
+.changes-sidebar {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--mac-sidebar);
+}
+.changes-sidebar section { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 7px 0 }
+#desktop-changes .changes-sidebar h3 { padding: 0 10px 5px; font-size: 12px; font-weight: 500; color: var(--muted) }
+.changes-file-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px 4px 10px }
+#desktop-changes .changes-file-list-heading h3 { padding: 0; overflow-wrap: anywhere }
+#desktop-changes [data-file-options] {
+  flex: none; display: flex; align-items: center; gap: 4px; padding: 3px 4px;
+  border: 0; border-radius: 5px; color: var(--muted); background: transparent;
+}
+#desktop-changes [data-file-options]:is(:hover, :focus-visible, :has(+ :popover-open)) { color: var(--changes-action-text); background: var(--changes-selection) }
+#desktop-changes [data-file-options]:disabled { opacity: .5 }
+.changes-menu {
+  position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 150px;
+  max-width: calc(100vw - 8px); border: 1px solid var(--changes-line); border-radius: 10px;
+  color: CanvasText; background: var(--changes-panel); box-shadow: 0 5px 18px #0004;
+}
+#desktop-changes .changes-menu button {
+  display: flex; align-items: center; gap: 7px; width: 100%; padding: 5px 9px;
+  text-align: start; border: 0; border-radius: 5px; color: inherit; background: transparent;
+}
+#desktop-changes .changes-menu button:not(:disabled):is(:hover, :focus-visible) { background: var(--changes-selection) }
+#desktop-changes .changes-menu button:disabled { opacity: .5 }
+.changes-menu button[aria-pressed]::before { content: ""; width: 12px; flex: none }
+.changes-menu button[aria-pressed="true"]::before {
+  height: 12px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.5'%3E%3Cpath d='m2 6 3 3 5-6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.changes-menu hr { border: 0; border-top: 1px solid var(--changes-line); margin: 4px }
+#desktop-changes [data-file-filter] {
+  box-sizing: border-box;
+  margin: 0 10px 6px; width: auto; min-width: 0;
+  border: 0; box-shadow: none;
+  background: var(--changes-platter);
+}
+#desktop-changes [data-more] { margin: 6px 4px 2px }
+.changes-list { overflow: auto; min-height: 0 }
+#desktop-changes .changes-list :is(.changes-file, .changes-directory) {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 8px;
+  display: grid;
+  gap: 2px 6px;
+  align-items: center;
+  text-align: start;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+}
+.changes-tree-row {
+  display: flex;
+  align-items: center;
+  padding-inline-start: calc(6px + 12px * var(--tree-depth));
+}
+#desktop-changes .changes-list .changes-tree-row:hover { background: var(--changes-platter) }
+#desktop-changes .changes-list .changes-tree-row:has([aria-current="true"]) { background: var(--changes-selection) }
+#desktop-changes .changes-directory { grid-template-columns: 9px 13px minmax(0, 1fr); color: var(--muted); font-size: 12px; text-align: start }
+.changes-directory span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.changes-folder-icon {
+  width: 13px; height: 12px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14' fill='none' stroke='black' stroke-width='1.3'%3E%3Cpath d='M1.2 11.4V3.2c0-.7.5-1.2 1.2-1.2h4l1.5 1.6h5.7c.7 0 1.2.5 1.2 1.2v6.6c0 .7-.5 1.2-1.2 1.2H2.4c-.7 0-1.2-.5-1.2-1.2Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#desktop-changes :is(.changes-row-bookmark, [data-bookmark-current])::before {
+  content: ""; display: block; width: 12px; height: 14px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14' fill='none' stroke='black' stroke-width='1.25'%3E%3Cpath d='M2 2h8v10l-4-3-4 3z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#desktop-changes :is(.changes-row-bookmark, [data-bookmark-current])[aria-pressed="true"]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M2 2h8v10l-4-3-4 3z'/%3E%3C/svg%3E");
+}
+#desktop-changes .changes-row-bookmark { flex: none; padding: 3px 1px; background: transparent; border: 0; color: var(--muted) }
+#desktop-changes .changes-row-bookmark[aria-pressed="true"],
+#desktop-changes [data-bookmark-current][aria-pressed="true"] { color: var(--changes-action-text) }
+.changes-file { grid-template-columns: 10px minmax(0, 1fr) auto }
+#desktop-changes .changes-file { padding-inline-start: 3px; font-size: 12px }
+.changes-file[data-kind="removed"] .changes-file-name { text-decoration: line-through; color: var(--muted) }
+.changes-list :is(small, .changes-file-name) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.changes-list small { font-size: 11px; color: var(--muted) }
+.changes-file small { grid-column: 2 / -1 }
+.changes-history {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--changes-paper);
+  scrollbar-gutter: stable;
+}
+.changes-history .changes-list { flex: 1; scrollbar-gutter: stable; overflow-anchor: none }
+.changes-history-columns, #desktop-changes .changes-commit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(70px, 16vw, 155px) 56px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+.changes-history-columns { min-height: 25px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--changes-line) }
+#desktop-changes .changes-commit {
+  min-width: 0;
+  width: 100%;
+  min-height: 26px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+}
+#desktop-changes .changes-commit:hover { background: var(--changes-platter) }
+#desktop-changes .changes-commit[aria-current="true"] { background: var(--changes-selection) }
+.changes-commit-description, .changes-commit-refs { display: flex; align-items: center; min-width: 0; gap: 6px }
+.changes-commit-graph { flex: none; max-width: min(32%, 144px); overflow: hidden }
+.changes-commit-refs { max-width: 52%; flex: 0 1 auto }
+.changes-commit-ref, .changes-commit-title, .changes-commit-author, .changes-commit-age {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.changes-commit-ref {
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--changes-platter);
+  font-size: 11px;
+}
+.changes-commit-ref.commit-head { border-color: var(--changes-accent); color: var(--changes-action-text) }
+.changes-commit-ref.commit-tag { font-style: italic }
+.changes-commit-title { flex: 1 }
+.changes-commit-author, .changes-commit-age { color: var(--muted); font-size: 12px }
+.changes-commit-age { font-variant-numeric: tabular-nums }
+#desktop-changes .changes-history [data-more] { align-self: flex-start; margin: 3px 8px }
+.changes-commit-detail {
+  padding: 6px 10px;
+  max-height: 28%;
+  overflow: auto;
+  border-top: 1px solid var(--changes-line);
+  background: var(--changes-panel);
+  overflow-wrap: anywhere;
+}
+#desktop-changes [data-commit-message] { margin-block: 4px; white-space: pre-wrap }
+#desktop-changes [data-commit-metadata] { color: var(--muted); font-size: 11px; margin-top: 3px }
+.changes-file-mark {
+  color: var(--muted);
+  font: 650 10px/16px ui-monospace, monospace;
+  text-align: center;
+}
+.changes-file-mark:is([data-kind="renamed"], [data-kind="copied"]) { color: var(--changes-find-orange) }
+.changes-counts { display: flex; gap: 4px; font: 11px ui-monospace, monospace }
+.changes-added, .changes-file-mark[data-kind="added"] { color: var(--changes-positive) }
+.changes-removed, .changes-file-mark[data-kind="removed"] { color: var(--changes-negative) }
+.changes-review { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--changes-panel) }
+.changes-review-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--changes-line);
+}
+.changes-review-heading { flex-wrap: wrap; min-height: 30px }
+.changes-review-heading output { color: var(--muted); font-size: 12px }
+#desktop-changes [data-layout] { width: auto }
+#desktop-changes .changes-controls :is([data-bookmark-current], [data-find-open], [data-prev-hunk], [data-next-hunk]) {
+  display: grid; place-items: center; min-width: 22px; padding-inline: 4px; box-shadow: none; border-color: transparent; background: transparent;
+}
+#desktop-changes [data-find-open]::before {
+  content: ""; display: block; width: 13px; height: 13px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='6.5' cy='6.5' r='4.3'/%3E%3Cpath d='m10 10 4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.changes-find { padding: 6px 12px; background: var(--changes-panel); border-bottom: 1px solid var(--changes-line) }
+.changes-find input { min-width: 0; flex: 1 }
+.changes-diff-area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column }
+.changes-pinned-file { position: absolute; inset: 0 auto auto 0; z-index: 1 }
+.changes-diff {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--changes-paper);
+  --surface: var(--changes-paper);
+  --sidebar: var(--changes-panel);
+  --line: var(--changes-line);
+  --good: var(--changes-diff-green);
+  --danger: var(--changes-diff-red);
+  --diff-row-tint: 14%;
+  --diff-font-size: var(--changes-text-size);
+}
+.changes-diff .diff-stream-canvas { position: relative; overflow-anchor: none }
+.changes-diff[data-wrap="false"] .diff-stream-canvas { font: var(--diff-font-size) ui-monospace, SFMono-Regular, monospace }
+.changes-diff[data-wrap="false"] .patch .diff-row { min-width: 0 }
+.changes-diff[data-wrap="false"] .patch .diff-code { overflow: visible }
+.changes-diff[data-split-scroll] { overflow-x: hidden }
+.changes-diff[data-split-scroll] .patch.split .diff-code { position: relative; overflow: hidden }
+.changes-diff[data-split-scroll] [data-stream-side="LEFT"] { --diff-pane-code-width: var(--diff-left-code-width) }
+.changes-diff[data-split-scroll] [data-stream-side="RIGHT"] { --diff-pane-code-width: var(--diff-right-code-width) }
+/* Every line needs the pane's scroll range, even if that line is short. */
+.changes-diff[data-split-scroll] .patch.split .diff-code::after {
+  content: ""; position: absolute; top: 0; left: calc(var(--diff-pane-code-width) - 1px); width: 1px; height: 1px;
+}
+.changes-split-scrollbars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  max-width: 100%;
+  border-top: 1px solid var(--changes-line);
+  background: var(--changes-panel);
+  font: var(--changes-text-size) ui-monospace, SFMono-Regular, monospace;
+}
+.changes-split-scrollbars [data-scroll-side] { height: 14px; overflow: scroll hidden }
+.changes-split-scrollbars [data-scroll-side="RIGHT"] { border-inline-start: 1px solid var(--changes-line) }
+.changes-split-scrollbars [data-scroll-side] > div { height: 1px }
+.changes-split-scrollbars [data-scroll-side]::-webkit-scrollbar { height: 12px }
+.changes-split-scrollbars [data-scroll-side]::-webkit-scrollbar-thumb {
+  border: 2px solid var(--changes-panel);
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 32%, var(--changes-panel));
+}
+.changes-diff .diff-stream-item { position: absolute; inset: 0 0 auto }
+#desktop-changes .changes-stream-heading {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: var(--diff-viewport-width, 100%);
+  height: 30px;
+  margin: 0;
+  padding: 0 8px 0 5px;
+  background: var(--changes-panel);
+  border-block: 1px solid var(--changes-line);
+  font: 500 12px/1.45 ui-monospace, monospace;
+}
+.changes-stream-heading :is(.changes-stream-path, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.changes-stream-heading small { color: var(--muted); font-weight: 400; max-width: 45% }
+#desktop-changes .changes-stream-heading button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+}
+#desktop-changes .changes-stream-heading button:is(:hover, :focus-visible) { background: var(--changes-selection) }
+.changes-stream-heading button svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+.changes-stream-heading button[aria-expanded="true"] svg { transform: rotate(90deg) }
+.changes-collapsed-note {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 12px; color: var(--muted); font: 12px system-ui, sans-serif;
+}
+#desktop-changes .changes-collapsed-note button {
+  padding: 2px 4px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--changes-action-text);
+}
+#desktop-changes .changes-collapsed-note button:is(:hover, :focus-visible) { background: var(--changes-selection) }
+.changes-context {
+  position: sticky;
+  left: 0;
+  width: var(--diff-viewport-width, 100%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 27px;
+  padding: 2px 8px;
+  box-sizing: border-box;
+  color: var(--muted);
+  font: 12px -apple-system, system-ui, sans-serif;
+}
+.changes-diff .diff-stream-item:has(> .changes-context) {
+  background: color-mix(in srgb, CanvasText 6%, var(--changes-paper));
+}
+.changes-context button {
+  border: 0;
+  border-radius: 5px;
+  padding: 2px 5px;
+  color: inherit;
+  background: transparent;
+}
+.changes-context button span { margin-inline-end: 3px }
+.changes-context button:is(:hover, :focus-visible) { color: var(--changes-action-text); background: var(--changes-selection) }
+@media (prefers-reduced-transparency: reduce) {
+  #desktop-changes { background: var(--mac-sheet); backdrop-filter: none }
+}
+.changes-diff .patch { margin: 0; border: 0; border-radius: 0; overflow: visible }
+.changes-diff .added .diff-mark { color: var(--changes-diff-green) }
+.changes-diff .removed .diff-mark { color: var(--changes-diff-red) }
+.changes-diff .diff-match { background: color-mix(in srgb, var(--changes-find-yellow) 35%, transparent) }
+.changes-diff .diff-match.current-match {
+  color: #171109;
+  background: color-mix(in srgb, var(--changes-find-orange) 70%, var(--changes-paper));
+}
+.changes-diff .diff-range { scroll-margin: 6px }
+.changes-diff .changes-active-edit { position: relative }
+.changes-diff .changes-active-edit::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--changes-accent);
+  pointer-events: none;
+}
+#desktop-changes :is(.changes-empty, .changes-diff > p) { padding: 14px; color: var(--muted) }
+.changes-diff .changes-empty { font-family: -apple-system, system-ui, sans-serif }
+.changes-diff pre { padding: 10px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }

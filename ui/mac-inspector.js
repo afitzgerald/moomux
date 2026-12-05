@@ -1,7 +1,7 @@
 import "./mac-inspector.css";
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const relativeFormats = {};
 const relativeUnits = [["year", 31536000], ["month", 2592000], ["week", 604800],
   ["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
 
@@ -11,12 +11,17 @@ function creationDate(value) {
   return Number.isFinite(time) ? dateTime.format(time) : "";
 }
 
-function lastOpened(value) {
-  const time = Date.parse(value);
-  if (!(time > 0)) return "";
+// Shared by the sidebar and the Changes commit list.
+export function relativeAge(time, style = "long") {
   const seconds = (time - Date.now()) / 1000;
   const [unit, scale] = relativeUnits.find(([, size]) => Math.abs(seconds) >= size) || relativeUnits.at(-1);
-  return relativeTime.format(Math.trunc(seconds / scale), unit);
+  relativeFormats[style] ??= new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style });
+  return relativeFormats[style].format(Math.trunc(seconds / scale), unit);
+}
+
+function lastOpened(value) {
+  const time = Date.parse(value);
+  return time > 0 ? relativeAge(time) : "";
 }
 
 function quantity(value, noun, suffix) {

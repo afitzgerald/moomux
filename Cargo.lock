@@ -2001,6 +2001,7 @@ dependencies = [
  "clipboard-win",
  "core-foundation",
  "gtk",
+ "hunkwork",
  "libc",
  "moomux-client",
  "serde",
