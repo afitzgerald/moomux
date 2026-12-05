@@ -6,9 +6,7 @@ export function reviewTop(dialog) {
     : dialog.getBoundingClientRect().top;
 }
 
-import { viewedFiles } from "./viewed-files.js";
-
-export function installPhoneDiffNavigation(dialog, { title, scope, onBack, onReaderBack, onRoute, onMount, bookmarks }) {
+export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack, onRoute, onMount, bookmarks }) {
   const list = dialog.querySelector("#diff-list");
   const page = dialog.querySelector("#changed-files");
   const back = dialog.querySelector("#diff-back");
@@ -27,7 +25,7 @@ export function installPhoneDiffNavigation(dialog, { title, scope, onBack, onRea
     footer.className = "diff-truncation";
     page.after(footer);
   }
-  let viewed = viewedFiles(""), entries = [], selected, origin, listTop = 0, landingTop, activity = 0;
+  let entries = [], selected, origin, listTop = 0, landingTop, activity = 0;
   let bookmarkOwner, bookmarksOnly = false;
   const noBookmarks = document.createElement("p");
   noBookmarks.textContent = "No bookmarked files.";
@@ -121,23 +119,9 @@ export function installPhoneDiffNavigation(dialog, { title, scope, onBack, onRea
     next.className = "reader-next";
     next.setAttribute("aria-label", "Next file");
     next.disabled = index === entries.length - 1;
-    // Next marks this file viewed and moves to the next unviewed file.
-    next.onclick = () => {
-      viewed.set(file);
-      paintViewed();
-      const target = viewed.next(entries.map(e => e.file), file);
-      if (target) jump(entries.find(e => e.file === target));
-    };
+    next.onclick = () => jump(entries[index + 1]);
     controls.append(previous, position, next);
     row.append(controls);
-  }
-
-  function paintViewed() {
-    for (const { file, viewToggle } of entries) {
-      const on = viewed.has(file);
-      viewToggle.setAttribute("aria-pressed", String(on));
-      viewToggle.parentElement.toggleAttribute("data-viewed", on);
-    }
   }
 
   function finishMenuAction() {
@@ -248,7 +232,6 @@ export function installPhoneDiffNavigation(dialog, { title, scope, onBack, onRea
     footer.textContent = result?.truncation ?? "";
     const groups = result?.groups ?? [];
     entries = groups.flatMap(group => group.entries);
-    viewed = viewedFiles(scope());
     if (!entries.length) { route(view ?? (result?.groups ? "list" : "")); return; }
     entries.forEach(prepareReader);
     const marks = bookmarks?.();
@@ -300,15 +283,7 @@ export function installPhoneDiffNavigation(dialog, { title, scope, onBack, onRea
         open.append(filename, stats, sub);
         entry.open = open;
         open.onclick = () => jump(entry);
-        const viewToggle = document.createElement("button");
-        viewToggle.dataset.viewedToggle = "";
-        viewToggle.setAttribute("aria-label", `Viewed ${file.path}`);
-        viewToggle.onclick = () => {
-          viewed.toggle(file);
-          paintViewed();
-        };
-        entry.viewToggle = viewToggle;
-        row.append(open, viewToggle);
+        row.append(open);
         if (marks) row.append(bookmarkButton(entry));
         entry.listRow = row;
         section.append(row);
@@ -321,7 +296,6 @@ export function installPhoneDiffNavigation(dialog, { title, scope, onBack, onRea
       list.append(section);
     }
     paintBookmarks();
-    paintViewed();
     if (reading) {
       const entry = entries.find(e => e.file.path === (anchor?.path ?? selected)) ?? entries[0];
       jump(entry, false);

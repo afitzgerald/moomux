@@ -6,7 +6,6 @@ import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferen
 import { element, installCommitHistory } from "./desktop-commit-history.js";
 import { installChangesResize } from "./desktop-changes-resize.js";
 import { copyText } from "./clipboard.js";
-import { viewedFiles } from "./viewed-files.js";
 import { registerDialogCommands } from "./mac-session-commands.js";
 import { isMarkdownPath, previewMarkdown, readBaseText, readWorktreeText } from "./iphone-markdown.js";
 import { olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
@@ -72,7 +71,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   const command = mac ? "Meta" : "Control";
   const commandLabel = mac ? "⌘" : "Ctrl+";
   let session, source, files, commits, selectedFile, selectedCommit, fileButtons, readContext;
-  let viewed = viewedFiles(""), request = 0, patchRequest = 0, activeChange, codeSize = defaultDiffTextSize, highlightsSyntax = true, bookmarks;
+  let request = 0, patchRequest = 0, activeChange, codeSize = defaultDiffTextSize, highlightsSyntax = true, bookmarks;
   let visible = [];
   let bookmarksOnly = false;
   let flatList = localStorage.getItem("desktopDiffFlatList") === "true";
@@ -168,7 +167,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     updateReviewSearchControls();
     part("bookmark-current").disabled = !file;
     part("preview-markdown").hidden = !(file && isMarkdownPath(file.path));
-    paintViewed();
     const bookmarked = Boolean(file && bookmarks.has(file.path));
     part("bookmark-current").setAttribute("aria-pressed", String(bookmarked));
     updateChanges();
@@ -224,20 +222,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     viewer.jump(file);
     updateReview();
   }
-  function paintViewed() {
-    for (const [file, button] of fileButtons) {
-      const on = viewed.has(file);
-      button.toggleAttribute("data-viewed", on);
-      button.parentElement.querySelector(".changes-row-viewed").checked = on;
-    }
-    const file = selectedFile;
-    part("viewed-current").disabled = !file;
-    part("viewed-current").setAttribute("aria-pressed", String(Boolean(file && viewed.has(file))));
-  }
-  part("viewed-current").onclick = () => {
-    viewed.toggle(selectedFile);
-    paintViewed();
-  };
   function toggleBookmark(path) {
     const enabled = bookmarks.toggle(path);
     for (const [file, button] of fileButtons) {
@@ -361,15 +345,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
       viewer.jump(next);
     }
   }
-  // Next marks the current file viewed and moves to the next unviewed file.
-  function nextFile() {
-    if (!selectedFile) return;
-    viewed.set(selectedFile);
-    const next = viewed.next(visible, selectedFile);
-    if (!next) return paintViewed();
-    setCurrentFile(next);
-    viewer.jump(next);
-  }
   function zoom(delta) {
     codeSize = delta ? Math.max(minDiffTextSize, Math.min(maxDiffTextSize, codeSize + delta)) : defaultDiffTextSize;
     dialog.style.setProperty("--changes-text-size", `${codeSize}px`);
@@ -377,7 +352,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     viewer.update(options());
   }
   registerDialogCommands(dialog, {
-    "diff-file-previous": () => moveFile(-1), "diff-file-next": nextFile,
+    "diff-file-previous": () => moveFile(-1), "diff-file-next": () => moveFile(1),
     "zoom-in": () => zoom(1), "zoom-out": () => zoom(-1), "zoom-reset": () => zoom(0),
   });
 
@@ -433,7 +408,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
       return;
     } else if (!event.shiftKey && (key === "h" || key === "l")) {
       event.preventDefault();
-      if (key === "h") moveFile(-1); else nextFile();
+      moveFile(key === "h" ? -1 : 1);
     } else if (["+", "=", "-", "0"].includes(key)) {
       event.preventDefault();
       zoom(key === "0" ? 0 : key === "-" ? -1 : 1);
@@ -500,15 +475,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
       button.setAttribute("aria-current", String(file === selectedFile));
       button.dataset.kind = file.status || "";
       fileButtons.set(file, button);
-      const mark = element("input", "", "changes-row-viewed");
-      mark.type = "checkbox";
-      mark.checked = viewed.has(file);
-      mark.setAttribute("aria-label", `Viewed ${file.path}`);
-      mark.onchange = () => {
-        viewed.set(file, mark.checked);
-        paintViewed();
-      };
-      button.toggleAttribute("data-viewed", mark.checked);
       const bookmark = element("button", "", "changes-row-bookmark");
       bookmark.setAttribute("aria-label", `Bookmark ${file.path}`);
       bookmark.title = `Bookmark ${basename}`;
@@ -545,7 +511,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
         const bounds = button.getBoundingClientRect();
         openFileMenu(bounds.left, bounds.bottom);
       };
-      row.append(mark, bookmark, button);
+      row.append(bookmark, button);
       list.append(row);
     }
   }
@@ -595,7 +561,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   function showResult(result, prefer) {
     files = patchFiles(result);
     lastResult = result;
-    viewed = viewedFiles(JSON.stringify([computer, session.worktree_path, source, source === "working" ? "" : selectedCommit?.hash]));
     readContext = contextReader(session, result);
     const empty = result.ok === false ? "No Git worktree." : result.truncated ? "The first file exceeds the patch limit." :
       source === "working" ? "No working-tree edits." : "No changes in this comparison.";

@@ -195,9 +195,6 @@
 #desktop-changes .changes-row-bookmark { flex: none; padding: 3px 1px; background: transparent; border: 0; color: var(--muted) }
 #desktop-changes .changes-row-bookmark[aria-pressed="true"],
 #desktop-changes [data-bookmark-current][aria-pressed="true"] { color: var(--changes-action-text) }
-#desktop-changes .changes-row-viewed { flex: none; margin: 0 2px }
-#desktop-changes [data-viewed-current][aria-pressed="true"] { color: var(--changes-action-text) }
-#desktop-changes .changes-file[data-viewed] .changes-file-name { color: var(--muted) }
 .changes-file { grid-template-columns: 10px minmax(0, 1fr) auto }
 #desktop-changes .changes-file { padding-inline-start: 3px; font-size: 12px }
 .changes-file[data-kind="removed"] .changes-file-name { text-decoration: line-through; color: var(--muted) }
