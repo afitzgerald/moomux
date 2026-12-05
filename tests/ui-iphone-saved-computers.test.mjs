@@ -19,7 +19,9 @@ test("iPhone saved computer names, rescans and confirmed forgets follow the endp
   await page.exposeFunction("watchFixture", host => calls.push(["watch", host]));
   await page.addInitScript(() => {
     window.moomuxPhoneRefresh = true;
+    window.sweeps = [];
     window.__TAURI__ = { core: { Channel: class {}, async invoke(command, args) {
+      if (command === "sweep_phone_browsers") sweeps.push(args);
       if (command === "sync_phone_refresh_hosts") await refreshFixture(args.hosts);
       if (command === "switch_computer") await switchFixture(args.host, Boolean(args.restoring));
       if (command === "watch") {
@@ -112,6 +114,8 @@ test("iPhone saved computer names, rescans and confirmed forgets follow the endp
   await forget(second);
   assert.deepEqual(await rows.allTextContents(), [updated]);
   assert.equal(calls.length, before, "forgetting an inactive computer must not reconnect");
+  // Its in-app browser data goes too: no session of a forgotten computer is live.
+  assert.deepEqual(await page.evaluate(() => sweeps.at(-1)), { host: `${host}:8765`, sessions: [] });
   await forget(updated);
   await page.getByText("Choose a computer to connect.", { exact: true }).waitFor();
   await chooser.waitFor();
