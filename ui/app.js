@@ -82,7 +82,7 @@ function readThemes() {
     Array.isArray(reply?.themes) ? reply.themes.filter(t => t?.name) : []).catch(() => []);
 }
 const updateCoreSettings = desktop ? installCoreSettings(sessionAction, readThemes,
-  desktop && !host && window.moomuxLocalSocket ?() => invoke("choose_project_folder") : null) : null;
+  desktop && !host && window.moomuxLocalSocket ? () => invoke("choose_project_folder") : null) : null;
 const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightLinks()});
 // Every outside web link opens in the system browser through this one path: Android's preview
 // bridge, or open_external_url (open_url.rs) on the Mac, iPhone, Windows and Linux. The Mac's
