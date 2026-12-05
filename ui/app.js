@@ -709,6 +709,9 @@ const phoneTag = (iosClient || androidPreview) && {
   open: (url, mergeRight = false) => androidPreview ? openWeb((mergeRight && mergeRightURL(url)) || url)
     : invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
 };
+// Drops session-browser data for sessions that are gone (browser_stores.m, BrowserActivity.kt).
+const sweepBrowsers = (host, sessions) => androidPreview ? androidPreview.sweep(host, sessions)
+  : invoke("sweep_phone_browsers", { host, sessions });
 // The tag MergeRight would open, like the iPhone's phone_merge_target: the PR's, else the ticket's.
 async function androidMergeTarget(pr, ticket) {
   const url = [pr, ticket].find(tag => tag && mergeRightURL(tag));
@@ -953,7 +956,7 @@ function draw() {
     const heading = document.createElement("h2");
     heading.textContent = groupName;
     if (supportsLenses && kind === "project") {
-      heading.draggable = macDesktop && online;
+      heading.draggable = desktop && online;
       heading.dataset.dragProject = groupName;
     }
     if (kind === "project") addProjectEmoji(heading, groupName);
@@ -1142,7 +1145,7 @@ async function watch() {
       const signature = JSON.stringify(sessions);
       if (signature !== browserSessions) {
         browserSessions = signature;
-        invoke("sweep_phone_browsers", { host, sessions }).catch(() => { browserSessions = undefined; });
+        sweepBrowsers(host, sessions).catch(() => { browserSessions = undefined; });
       }
     }
     updateReleaseNotes?.(next);
@@ -2022,7 +2025,7 @@ function saveComputer(target) {
   syncPhoneRefreshHosts();
 }
 function removeComputer(target) {
-  if (iosClient || macDesktop) invoke("sweep_phone_browsers", { host: target, sessions: [] }).catch(error => showNotice(String(error)));
+  if (phoneClient || macDesktop) sweepBrowsers(target, []).catch(error => showNotice(String(error)));
   localStorage.setItem("computers", JSON.stringify([...computers].filter(saved => saved !== target)));
   computers.delete(target);
   syncPhoneRefreshHosts();
