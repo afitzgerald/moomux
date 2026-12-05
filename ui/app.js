@@ -1935,7 +1935,7 @@ function updatePhoneComputerTitle() {
   if (phoneListToolbar) $("phone-computer-title").textContent = activeComputer ? computerName(activeComputer) : "Computers";
 }
 function syncPhoneRefreshHosts() {
-  if (iosClient && window.moomuxPhoneRefresh) {
+  if (phoneClient && window.moomuxPhoneRefresh) {
     const names = Object.fromEntries([...computers].map(saved => [saved, computerName(saved)]));
     invoke("sync_phone_refresh_hosts", { hosts: [...computers], names }).catch(console.error);
   }
@@ -2422,7 +2422,7 @@ async function start() {
     $("status").textContent = "Choose a computer to connect.";
     chooseComputer();
   }
-  if (iosClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();
+  if (phoneClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();
   if (ios && !desktop) listenForPairing();
   else if (androidScan || androidLinks) listenForAndroidPairing(androidScan, androidLinks);
 }
