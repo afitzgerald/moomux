@@ -28,7 +28,7 @@ mod refresh_ledger;
 mod phone_terminal_link;
 #[cfg(target_os = "ios")]
 mod phone_browser;
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
 mod web_url;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod swift_defaults;
@@ -94,6 +94,8 @@ fn endpoint(host: &str) -> Result<Endpoint, String> {
 
 #[cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))]
 mod desktop_changes;
+#[cfg(any(target_os = "linux", windows))]
+mod desktop_open;
 
 /// Native commands that touch local files or apps accept only the bundled main page.
 // Every caller is macOS, iOS or Unix-desktop only.
@@ -866,6 +868,8 @@ pub fn run() {
             resize,
             #[cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))]
             desktop_changes::local_changes,
+            #[cfg(any(target_os = "linux", windows))]
+            desktop_open::open_external_url,
             session_action
         ])
         .build(tauri::generate_context!())

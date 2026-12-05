@@ -2,8 +2,8 @@ import { version } from "../src-tauri/tauri.conf.json";
 
 const releases = "https://api.github.com/repos/afitzgerald/moomux-tauri/releases/latest";
 
-// Mac only. Any failure (offline, 404, odd JSON) shows nothing.
-export async function checkAppUpdate(notice = document.getElementById("mac-app-update")) {
+// Desktops. `open` shows a page in the browser. Any failure (offline, 404, odd JSON) shows nothing.
+export async function checkAppUpdate(open, mac, notice = document.getElementById("mac-app-update")) {
   try {
     const reply = await fetch(releases, { headers: { Accept: "application/vnd.github+json" } });
     const tag = reply.ok && (await reply.json())?.tag_name;
@@ -12,14 +12,16 @@ export async function checkAppUpdate(notice = document.getElementById("mac-app-u
     if (!latest || latest.localeCompare(version, "en", { numeric: true }) <= 0) return;
     notice.querySelector("summary").textContent = `Moomux update available: ${version} → ${latest}`;
     // The app cannot tell a Homebrew install from a DMG one, so it offers both.
-    const page = `https://github.com/afitzgerald/moomux-tauri/releases/tag/${encodeURIComponent(tag)}`;
+    // Windows and Ubuntu installers ship on the matching desktop-v release.
+    const release = mac ? tag : tag.replace(/^(mac-)?v?/, "desktop-v");
+    const page = `https://github.com/afitzgerald/moomux-tauri/releases/tag/${encodeURIComponent(release)}`;
     const link = Object.assign(document.createElement("a"), { href: page, textContent: "release page" });
     // A plain link would navigate the app's own webview; open it in the browser instead.
     link.onclick = event => {
       event.preventDefault();
-      window.__TAURI__?.core.invoke("open_mac_terminal_url", { url: page }).catch(() => {});
+      Promise.resolve(open(page)).catch(() => {});
     };
-    notice.querySelector("p").replaceChildren("Run brew upgrade, or download it from the ", link, ".");
+    notice.querySelector("p").replaceChildren(mac ? "Run brew upgrade, or download it from the " : "Download it from the ", link, ".");
     notice.hidden = false;
   } catch { /* No notice beats a wrong one. */ }
 }

@@ -12,6 +12,21 @@ async function keyboardTo(page, height) {
   await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
+// Two taps' touch events in one task: separate Playwright taps can land past a double-tap
+// window (300 ms on the keyboard button, 500 ms for selection) on a busy CI runner.
+function doubleTap(page, x, y) {
+  return page.evaluate(([x, y]) => {
+    for (const identifier of [1, 2]) {
+      // Look up the target per tap: a refocus between taps can redraw the row under the finger.
+      const target = document.elementFromPoint(x, y);
+      const touch = new Touch({ identifier, target, clientX: x, clientY: y });
+      const init = { bubbles: true, cancelable: true, composed: true };
+      target.dispatchEvent(new TouchEvent("touchstart", { ...init, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
+      target.dispatchEvent(new TouchEvent("touchend", { ...init, touches: [], targetTouches: [], changedTouches: [touch] }));
+    }
+  }, [x, y]);
+}
+
 async function openTerminal(t) {
   const browser = await launchBrowser();
   t.after(() => browser.close());
@@ -182,8 +197,8 @@ test("Android keyboard button hides an open keyboard, and a double tap sends Ret
   await button.tap();
   await page.waitForFunction(() => document.querySelector(".xterm-helper-textarea").getAttribute("inputmode") !== "none");
   await keyboardTo(page, 500);
-  await button.tap();
-  await button.tap();
+  const box = await button.boundingBox();
+  await doubleTap(page, box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForFunction(() => window.received.includes(13));
   await page.waitForTimeout(400);
   assert.notEqual(await textarea.getAttribute("inputmode"), "none");

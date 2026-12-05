@@ -20,13 +20,18 @@ export function sessionShortcutAllowed() {
   return !menuBlocked() && workspaceHasFocus();
 }
 
-export function installMacSessionCommands(getState, getPane, run, notice, workspaceActions) {
+// The inspector's Tags and Edit buttons, on every desktop.
+export function installInspectorCommands(getState, run, notice) {
   for (const command of ["tags", "edit"]) {
     document.getElementById(`inspector-${command}`).onclick = () => {
       const current = getState();
-      if (current?.actions[command]) run(command, current.id).catch(error => notice(String(error)));
+      if (current?.actions[command]) Promise.resolve(run(command, current.id)).catch(error => notice(String(error)));
     };
   }
+}
+
+export function installMacSessionCommands(getState, getPane, run, notice, workspaceActions) {
+  installInspectorCommands(getState, run, notice);
   const bridge = () => window.webkit?.messageHandlers?.moomuxSessionMenu;
   let published;
   let revision = 0, busy = false;
