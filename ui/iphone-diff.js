@@ -64,7 +64,7 @@ function installDiffPinch(container) {
   container.addEventListener("touchcancel", finish);
 }
 
-export function showPhoneDiff(container, raw, summary, result, openFile, readText, readBase, phoneList) {
+export function showPhoneDiff(container, raw, summary, result, openFile, readText, readBase, { phoneList, changes, guard, inMenu } = {}) {
   installDiffPinch(container);
   const patch = result.patch || "";
   const headOnly = result.base === "HEAD";
@@ -72,7 +72,7 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
   const truncated = phoneList && result.truncated;
   const local = Array.isArray(result.uncommitted) && result.uncommitted.every(p => typeof p === "string")
     ? new Set(result.uncommitted) : null;
-  summary.textContent = [headOnly ? "Uncommitted changes only" : base ? `Against ${base}` : "Comparison base unavailable",
+  if (!changes) summary.textContent = [headOnly ? "Uncommitted changes only" : base ? `Against ${base}` : "Comparison base unavailable",
     !headOnly && !local ? "Local classification unavailable" : "", !phoneList && result.truncated ? "truncated" : ""].filter(Boolean).join(" · ");
   const supplied = Array.isArray(result.hunkwork_files) && result.hunkwork_files.length > 0;
   const omitted = "Too large to send whole — the files after these were left out.";
@@ -82,14 +82,16 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
     return { groups: [], truncation: "Too large to send — the first file alone is over the limit." };
   }
   if (!patch && !supplied) {
-    raw.textContent = result.truncated ? "Too large to send — no files included." :
-      headOnly ? "No uncommitted changes" : base ? `No differences returned against ${base}.` : "No patch returned.";
+    raw.textContent = changes?.empty ?? (result.truncated ? "Too large to send — no files included." :
+      headOnly ? "No uncommitted changes" : base ? `No differences returned against ${base}.` : "No patch returned.");
+    if (changes) return { groups: [], empty: raw.textContent };
     return;
   }
   function fileLabel(path) {
-    if (!openFile || !safeCurrentPath(path)) return element("span", path);
+    if ((inMenu && structured) || !openFile || !safeCurrentPath(path)) return element("span", path);
     const button = element("button", path);
-    button.title = `Open current file: ${path}`;
+    button.title = phoneList ? "Open working-tree file" : `Open current file: ${path}`;
+    if (phoneList) button.setAttribute("aria-description", button.title);
     button.onclick = () => openFile(path);
     return button;
   }
@@ -99,7 +101,7 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
   let structured;
   if (truncated) {
     structured = unifiedFiles(patch, { truncated: true })?.map(legacyFile);
-  } else if (!result.truncated && !large) {
+  } else if (!result.truncated && (!large || changes)) {
     if (supplied) {
       const originals = new Map(patchPaths(patch).map(file => [file.path, file.patch]));
       structured = result.hunkwork_files.map(file => {
@@ -108,11 +110,19 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
           similarity: file.status === "renamed" && original?.match(/^similarity index (\d+%)$/m)?.[1],
           rawPatch: original ?? JSON.stringify(file) };
       });
-    } else structured = unifiedFiles(patch)?.map(legacyFile);
+    } else {
+      structured = (changes && unifiedFiles(patch, { truncated: true }) || unifiedFiles(patch))?.map(legacyFile);
+      if (changes && !structured) structured = patchPaths(patch).map(file =>
+        unifiedFiles(file.patch, { truncated: true })?.map(legacyFile)[0] ?? {
+          ...file, rawPatch: file.patch, raw: true, additions: 0, deletions: 0,
+          binary: /^Binary files /m.test(file.patch),
+          addedFile: /^new file mode /m.test(file.patch),
+        });
+    }
   }
   const files = structured || patchPaths(patch);
   if (!files.length) return truncated ? { truncation: incomplete } : undefined;
-  function fileContents(file) {
+  function fileHeader(file) {
     const label = file.currentPath ? fileLabel(file.path) : element("span", file.path);
     if (!structured) return label;
     const section = element("section");
@@ -122,7 +132,10 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
     section.append(heading);
     if (file.previousPath) section.append(element("small",
       `${file.status === "copied" ? "Copied" : "Renamed"} from ${file.previousPath}${file.similarity ? ` · ${file.similarity} similar` : ""}`));
-    if (large && file.patch) {
+    return section;
+  }
+  function fileContents(section, file, rawFile) {
+    if (rawFile) {
       const pre = element("pre", file.rawPatch);
       pre.className = "diff-file-raw";
       pre.setAttribute("role", "region");
@@ -148,7 +161,9 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
     for (const row of scroll.querySelectorAll("[data-stream-row]")) {
       if (!visible.has(Number(row.dataset.streamRow))) row.dataset.whitespaceOnly = "";
     }
-    if (safeCurrentPath(file.currentPath)) installHunkContext(scroll, file, readText);
+    if (safeCurrentPath(file.currentPath)) installHunkContext(scroll, file,
+      changes ? changes.readContext : (readText && (() => readText(file.currentPath))),
+      { guard, fullContext: Boolean(changes), historical: changes?.historical });
     if (!visible.size) {
       scroll.dataset.whitespaceOnly = "";
       const placeholder = element("p", "Only whitespace changed");
@@ -165,12 +180,24 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
     const row = element("div");
     row.dataset.reviewPath = file.path;
     const entry = { file, row };
+    if (inMenu && openFile && safeCurrentPath(file.currentPath)) entry.openWorkingTree = () => openFile(file.currentPath);
     review.push(entry);
-    if (structured && phoneList) entry.renderPatch = () => row.prepend(fileContents(file));
-    else row.prepend(fileContents(file));
+    const section = fileHeader(file);
+    row.prepend(section);
+    if (structured) {
+      const rawFile = file.raw || (changes ? (file.patch || "").split("\n", 3001).length > 3000 : large && file.patch);
+      const render = body => fileContents(body, file, rawFile);
+      if (phoneList) {
+        entry.renderPatch = render;
+        if (!rawFile && file.patch) entry.searchFile = file;
+      } else render(section);
+    }
     if (structured && /\.(?:md|markdown|mdown|mkd)$/i.test(file.path)) {
       const preview = element("button", "Preview Markdown");
-      preview.onclick = () => previewMarkdown(file, result.commit, readBase, readText);
+      preview.hidden = Boolean(inMenu);
+      preview.onclick = () => previewMarkdown(file, changes?.markdown(file) ?? {
+        base: result.commit, readBefore: readBase, readAfter: readText, current: guard?.(file),
+      });
       entry.preview = preview;
       row.append(preview);
     }
@@ -185,7 +212,9 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
     if (!members.length) section.append(element("p", empty));
     container.append(section);
   }
-  if (headOnly) {
+  if (changes) {
+    group("Changed files", files);
+  } else if (headOnly) {
     group("Uncommitted changes only", files);
   } else if (!local) {
     group("Changed files", files);
@@ -198,7 +227,7 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
       local.size ? "No uncommitted files in this patch." : "No uncommitted changes");
     if (other.length) group(base ? `Committed on this branch · against ${base}` : "Other changed files", other);
   }
-  if ((supplied || truncated) && structured && patch) {
+  if ((supplied || truncated || changes) && structured && patch) {
     // The file model omits extended headers such as old/new mode and binary object IDs.
     const details = element("details");
     details.dataset.originalPatch = "";

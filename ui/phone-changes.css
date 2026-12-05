@@ -1,0 +1,137 @@
+#diff-sheet .reader-mount {
+  padding-inline: 16px;
+  background: transparent;
+  color: LinkText;
+  border: 0;
+  font: inherit;
+}
+
+#diff-sheet[data-phone-modern] #diff-heading {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+#diff-sheet[data-phone-modern][data-diff-route="list"] #diff-heading #diff-reader-more:not([hidden]) {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  background: color-mix(in srgb, CanvasText 6%, Canvas);
+  font: 600 1.1rem system-ui, sans-serif;
+}
+
+#diff-sheet[data-phone-modern][data-diff-route="list"] #diff-reader-menu {
+  position: fixed;
+  inset: calc(52px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) auto auto;
+  max-width: calc(100% - 32px);
+  padding: 4px;
+  margin: 0;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: Canvas;
+  color: CanvasText;
+}
+
+#diff-compare-branch {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+}
+
+#phone-diff-sources:not([hidden]) {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow: visible;
+  padding: 8px 0;
+}
+
+#phone-diff-sources button {
+  flex: 1 1 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: Canvas;
+  color: CanvasText;
+  font: inherit;
+  font-size: .88em;
+}
+
+#phone-diff-sources button[aria-pressed="true"] {
+  border-color: var(--phone-tint, LinkText);
+  background: color-mix(in srgb, var(--phone-tint, LinkText) 13%, Canvas);
+  font-weight: 650;
+}
+
+#phone-diff-basis, #phone-diff-author, #phone-diff-status, #phone-diff-commits small {
+  color: var(--muted);
+  font-size: .82em;
+  overflow-wrap: anywhere;
+}
+
+#phone-diff-commits button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: .65em;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+#phone-diff-commits button::after {
+  content: "›" / "";
+  grid-area: 1 / 2 / span 2;
+  color: var(--muted);
+}
+
+#phone-diff-commits button > * {
+  grid-column: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#phone-diff-commits small { display: flex; white-space: pre-wrap }
+#phone-diff-commits .phone-commit-author {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#phone-diff-older {
+  min-height: 44px;
+  margin-top: 8px;
+  font: inherit;
+  font-size: .88em;
+}
+
+#phone-diff-commit {
+  margin-top: .9em;
+  padding-bottom: .6em;
+  border-bottom: 1px solid var(--edge);
+}
+
+#phone-diff-subject { margin: 0 0 .35em; overflow-wrap: anywhere }
+#phone-diff-author { margin: 0 }
+#phone-diff-message { margin: .75em 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
+#phone-diff-message:empty { display: none }
+#phone-diff-status { margin: 1em 0; padding-inline: 4px }
+
+.ios #diff-sheet[data-phone-modern][data-diff-route="list"] #diff-list h3 {
+  margin: 1em 0 .35em;
+}
