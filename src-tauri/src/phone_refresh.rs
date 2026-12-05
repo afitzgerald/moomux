@@ -225,6 +225,10 @@ mod android {
     use std::sync::Mutex;
 
     static DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+    // The foreground Watch keeps running after the app leaves the screen. Its snapshots stand
+    // for what the person saw only while the app is visible (the iPhone checks the same):
+    // recording them while hidden would swallow the change the background job must notify.
+    static ON_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     // The page and a background job run in one process and can both write; one at a time.
     static STORE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -250,6 +254,9 @@ mod android {
     }
 
     pub fn foreground(host: &str, bytes: &[u8]) {
+        if !ON_SCREEN.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         if let Ok(rows) = serde_json::from_slice::<Vec<Row>>(bytes) {
             update(|store| store.foreground(host, rows));
         }
@@ -285,6 +292,15 @@ mod android {
         if let Some(dir) = text(&mut env, &dir) {
             *DIR.lock().unwrap() = Some(dir.into());
         }
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_app_moomux_Moomux_PhoneRefresh_visible(
+        _: JNIEnv,
+        _: JClass,
+        on_screen: jni::sys::jboolean,
+    ) {
+        ON_SCREEN.store(on_screen != 0, std::sync::atomic::Ordering::Relaxed);
     }
 
     #[no_mangle]
