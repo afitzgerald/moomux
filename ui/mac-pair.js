@@ -17,8 +17,9 @@ export function installMacPairing({ local, host, call, choose, macDesktop }) {
     status.hidden = true;
     status.textContent = "";
   }
-  button.hidden = !macDesktop;
-  $("pair-help").hidden = !macDesktop;
+  // Pairing asks the local core for a link, which Ubuntu has too.
+  button.hidden = !macDesktop && !local;
+  $("pair-help").hidden = !macDesktop && !local;
   $("pair-help").textContent = local
     ? "Pairing can turn on this core’s Tailscale listener for devices signed in with your account."
     : "To pair a phone, select the local Unix socket on the Mac running the core.";

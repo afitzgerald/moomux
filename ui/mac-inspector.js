@@ -185,7 +185,8 @@ export function installMacInspector($, call, openTag, openDiffTool, macDesktop, 
   edit.title = "Edit this session’s name and agent";
   attach.title = "Attach terminal";
   review.title = "Open this worktree’s diff in a new tmux window" + (macDesktop ? " (⌘G)" : "");
-  toolButton.hidden = !macDesktop;
+  // Shown on the Mac always; elsewhere only where a local diff tool can launch (Ubuntu's local core).
+  toolButton.hidden = !macDesktop && !openDiffTool;
   labelAction(attach, "Attach", "M1 2.5h14v11H1z M4 5.5l2.5 2L4 9.5m4 0h3");
   labelAction(tags, "Tags", "M1 9l8-8h4l2 2v4l-8 8z M11.5 4.5h.1");
   labelAction(mergeRight, "MergeRight", "M3.5 1.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 4v5m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12.5 14.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0-4V7a2 2 0 0 0-2-2H8");
@@ -214,8 +215,8 @@ export function installMacInspector($, call, openTag, openDiffTool, macDesktop, 
     mergeRight.disabled = !available || busy;
     tags.disabled = edit.disabled = !available || busy;
     toolButton.disabled = !available || busy || !openDiffTool || !session.worktree_path?.startsWith("/") || !executable.value.trim();
-    toolButton.title = openDiffTool ? "Open this worktree in the diff tool from Settings (⌘D)" :
-      "A Mac diff tool can only open a local session";
+    toolButton.title = openDiffTool ? `Open this worktree in the diff tool from Settings${macDesktop ? " (⌘D)" : ""}` :
+      "A diff tool can only open a local session";
     for (const button of fields.querySelectorAll(".inspector-link")) button.disabled = !available || busy;
     const firstPrompt = view?.prompt || session.prompt || "";
     if (promptText.textContent !== firstPrompt) promptText.textContent = firstPrompt;

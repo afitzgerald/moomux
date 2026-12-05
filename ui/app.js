@@ -82,7 +82,7 @@ const updateCoreSettings = desktop ? installCoreSettings(sessionAction, readThem
 const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightLinks()});
 const openRowTag = macDesktop && (url => openTag(url).catch(error => showNotice(String(error))));
 const desktopInspector = desktop && installMacInspector($, sessionAction, macDesktop ? openTag : null,
-  macDesktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
+  desktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
   macDesktop, macDesktop ? {
     plain: session => folds.config.projects?.[session.project]?.kind === "plain",
     hint: showHint, mergeRight: mergeRightAvailable, openMergeRight: session => openMergeRight(session),
@@ -2320,7 +2320,7 @@ const openDesktopSettings = desktop ? installDesktopSettings(hidden => pane?.hid
   macDesktop ? () => invoke("list_font_families") : null, () => {
     updateCoreSettings(online && !switching);
     updateDesktopConnection(online && !switching);
-  }, macDesktop ? updateWaitingMenuEmoji : null) : null;
+  }, macDesktop ? updateWaitingMenuEmoji : null, !host && localSocket) : null;
 function focusCreatedSession() {
   // The Create reply can beat the snapshot where tmux is up, so the new
   // session opens parked on details. Attach once it goes live, if still there.
