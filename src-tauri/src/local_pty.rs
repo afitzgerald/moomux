@@ -145,4 +145,35 @@ mod tests {
             .expect("open must fail for a missing session");
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
+
+    // Attach to a live session on a private tmux socket and read its output through the PTY.
+    // Runs wherever tmux is installed, which is how the Linux build of this module is checked.
+    #[tokio::test]
+    async fn attaches_and_reads_a_live_session() {
+        if std::process::Command::new("tmux").arg("-V").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("moomux-pty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Pane::open uses tmux's default socket, which TMUX_TMPDIR moves out of the way.
+        std::env::set_var("TMUX_TMPDIR", &dir);
+        let tmux = |args: &[&str]| {
+            std::process::Command::new("tmux").env_remove("TMUX").args(args).status().unwrap()
+        };
+        let script = "printf hello-pty; sleep 30";
+        assert!(tmux(&["new-session", "-d", "-s", "moomux-pty-test", "-x", "80", "-y", "24", script]).success());
+        let pane = super::Pane::open("moomux-pty-test", 80, 24).expect("attach a live session");
+        let (mut seen, mut buf) = (Vec::new(), [0; 4096]);
+        // Bounded by the session's own `sleep 30`: once it ends, the client exits and reads fail.
+        while !String::from_utf8_lossy(&seen).contains("hello-pty") {
+            match pane.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => seen.extend_from_slice(&buf[..n]),
+            }
+        }
+        drop(pane);
+        tmux(&["kill-server"]);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(String::from_utf8_lossy(&seen).contains("hello-pty"), "{}", String::from_utf8_lossy(&seen));
+    }
 }
