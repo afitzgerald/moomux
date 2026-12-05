@@ -67,6 +67,39 @@ jobs:
         timeout-minutes: 15
         run: npm run test:ui
 
+  # Windows and Ubuntu code sits behind cfg, so the macOS jobs never compile it. Check both
+  # here, warnings as errors, so a desktop change can't break the release builds unseen.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The release's Ubuntu dependencies, plus fontconfig for the font list.
+      - name: Install Ubuntu build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake file pkg-config libwebkit2gtk-4.1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libfontconfig1-dev
+
+      # tauri embeds dist/ at compile time.
+      - name: Build the UI
+        shell: bash
+        run: |
+          npm ci
+          npm run build
+
+      - name: Warnings are errors
+        shell: bash
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo check -p moomux-tauri --all-targets
+
   # Nothing under 72 hours old gets in: a crate that Cargo.lock adds or changes, or an action
   # in a workflow. Actions must also be pinned to a commit SHA. See tools/dependency_age.sh.
   dependency-age:
