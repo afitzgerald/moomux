@@ -37,7 +37,7 @@ import { drawBadge, sessionBadges } from "./session-badges.js";
 import { installOrganization } from "./file-reorder.js";
 import { installProjectDrag, projectGroupsInOrder } from "./mac-project-drag.js";
 import { checkWords, copyText, installMacInspector, webTag } from "./mac-inspector.js";
-import { installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
+import { installInspectorCommands, installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
 import { installMacRowMenu } from "./mac-row-menu.js";
 import { installBaseBranchBlame, installMacAlert } from "./mac-refusals.js";
 import { installSessionEdit } from "./session-edit.js";
@@ -80,8 +80,13 @@ function readThemes() {
 const updateCoreSettings = desktop ? installCoreSettings(sessionAction, readThemes,
   macDesktop && !host && window.moomuxLocalSocket ? () => invoke("choose_project_folder") : null) : null;
 const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightLinks()});
-const openRowTag = macDesktop && (url => openTag(url).catch(error => showNotice(String(error))));
-const desktopInspector = desktop && installMacInspector($, sessionAction, macDesktop ? openTag : null,
+// The system browser: the Mac's terminal-link command, or desktop_open.rs on Windows and Linux.
+const openExternal = macDesktop ? url => invoke("open_mac_terminal_url", { url })
+  : desktop ? url => invoke("open_external_url", { url }) : null;
+// Row badges and the row menu: the Mac's tag sheet, or the browser elsewhere.
+const openLink = macDesktop ? openTag : openExternal;
+const openRowTag = desktop && (url => openLink(url).catch(error => showNotice(String(error))));
+const desktopInspector = desktop && installMacInspector($, sessionAction, macDesktop ? openTag : openExternal,
   desktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
   macDesktop, macDesktop ? {
     plain: session => folds.config.projects?.[session.project]?.kind === "plain",
@@ -200,7 +205,7 @@ const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop,
   return true;
 } : undefined) : null;
 // The App Store build updates through the App Store, not Homebrew.
-if (macDesktop && !window.moomuxSandboxed) checkAppUpdate();
+if (desktop && !window.moomuxSandboxed) checkAppUpdate(openExternal, macDesktop);
 // Every xterm.js terminal (and the iPhone's Ghostty) takes its colors from the core's Ghostty config.
 // The Mac's own Ghostty panes read the local config instead.
 const terminalColors = terminalThemes(() => sessionAction("GhosttyConfig"));
@@ -287,10 +292,9 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
   id => online && !switching && snapshot.sessions?.find(s => s.id === id),
   session => {
     const { id } = session;
-    // Opening a tag needs the Mac's tag sheet.
-    const links = !macDesktop ? [] : [["Ticket", session.ticket], ["Pull Request", session.pr]].flatMap(([label, tag]) => {
+    const links = [["Ticket", session.ticket], ["Pull Request", session.pr]].flatMap(([label, tag]) => {
       const url = webTag(tag);
-      return url ? [{ label, identity: url, group: "links", run: () => openTag(url) }] : [];
+      return url ? [{ label, identity: url, group: "links", run: () => openLink(url) }] : [];
     });
     if (mergeRightAvailable(session)) {
       links.push({ label: "Open in MergeRight", identity: [session.pr, session.ticket], group: "links",
@@ -403,7 +407,7 @@ function sessionMenuState() {
     actions.protect = session.protected ? "off" : "on";
     if (folds.config.projects) actions.collapse = true;
   }
-  if (macBatch.hasFinished) actions["select-finished"] = true;
+  if (macBatch?.hasFinished) actions["select-finished"] = true;
   if (session && mergeRightAvailable(session)) actions.merge = [session.pr, session.ticket].filter(Boolean);
   if (session && actions.kill && !pane) actions.attach = true;
   return { id: session?.id ?? null, actions };
@@ -413,7 +417,7 @@ function hasChanges(session) {
   return Boolean(session?.worktree_path) && folds.config.projects?.[session.project]?.kind !== "plain";
 }
 function runSessionCommand(command, id, value, fromRowMenu = false) {
-  if (!fromRowMenu && macBatch.active) {
+  if (!fromRowMenu && macBatch?.active) {
     if (["archive", "kill", "delete"].includes(command)) return macBatch.runShortcut(command);
     if (command === "pin" || command === "protect") return macBatch.act(command === "pin" ? "Pin" : "Protect");
   }
@@ -466,6 +470,8 @@ const updateSessionCommands = macDesktop ? installMacSessionCommands(sessionMenu
     } : {}),
     ...(macBatch.canToggle ? { "select-sessions": macBatch.active ? "finish" : "start" } : {}),
   })) : null;
+// Windows and Ubuntu have no session menu, but the inspector's Tags and Edit buttons still act.
+if (desktop && !macDesktop) installInspectorCommands(sessionMenuState, runSessionCommand, showNotice);
 if (macDesktop) document.addEventListener("keydown", event => {
   if (macBatch?.active || window.webkit?.messageHandlers?.moomuxSessionMenu ||
       !(event.metaKey && event.ctrlKey) || event.shiftKey || event.altKey || event.defaultPrevented ||
@@ -1233,7 +1239,7 @@ function openChat() {
   $("terminal").hidden = true;
   $("chat").hidden = false;
   const root = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
-  const openUrl = url => macDesktop ? invoke("open_mac_terminal_url", { url })
+  const openUrl = url => openExternal ? openExternal(url)
     : androidPreview ? androidPreview({ web: { url } }) : phoneTag?.open(url);
   chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, openUrl, action: sessionAction, onTerminal: () => showChat(false) });
   chat.state(snapshot.views?.[selected]?.state);
@@ -1473,6 +1479,7 @@ function openPane(explicit = false, justLaunched = false) {
       : { background: "#181a1d" },
   });
   if (readMacLink) installMacTerminalLinks(terminal, readMacLink);
+  else if (desktop) installMacTerminalLinks(terminal, null, { open: url => openExternal(url).catch(error => showNotice(String(error))) });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(surface);
