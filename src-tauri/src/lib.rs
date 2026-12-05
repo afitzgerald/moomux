@@ -266,7 +266,7 @@ async fn switch_computer(
     };
     let closed = {
         let mut connections = active.connections.lock().unwrap();
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         {
             let changed = connections.host.as_ref() != Some(&host);
             connections.dock.switch(changed);
