@@ -79,7 +79,8 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
 | File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
 | Keyboard, key bar, Paste | Yes | Same | |
-| Pinch zoom, pairing, sessions, Changes, drawers, appearance, release notes, back navigation | Yes | Same | |
+| Changes | Working tree, Unpushed and History with core v0.6.125 or newer. Compare branch shows the single comparison available on older cores. | Same | |
+| Pinch zoom, pairing, sessions, drawers, appearance, release notes, back navigation | Yes | Same | |
 
 ## Progress
 

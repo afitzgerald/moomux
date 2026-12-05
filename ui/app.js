@@ -228,20 +228,21 @@ async function runPhoneGit(id, method, fromPane) {
     return method === "Review" ? available.review : available.changes;
   }
   if (!allowed() || phoneRequest?.navigation === phoneNavigation) return;
+  if (method === "Diff") {
+    phoneChanges.open(session, snapshot.views[id], fromPane?.restoreChangesFocus);
+    return;
+  }
   const request = { navigation: phoneNavigation };
   phoneRequest = request;
   const current = () => phoneRequest === request && phoneNavigation === request.navigation &&
     (!fromPane || pane === fromPane) && allowed() && !document.querySelector("dialog[open]");
   details();
   try {
-    if (method === "Diff") await showChanges(session, current, fromPane?.restoreChangesFocus);
-    else {
-      const reply = await sessionAction("Review", { id });
-      createHints.set(id, reply?.hint || "Opened a review window.");
-      if (current()) {
-        if (showingPaneDetails) $("back").click();
-        else selectSession(id);
-      }
+    const reply = await sessionAction("Review", { id });
+    createHints.set(id, reply?.hint || "Opened a review window.");
+    if (current()) {
+      if (showingPaneDetails) $("back").click();
+      else selectSession(id);
     }
   } catch (error) { if (current()) showNotice(String(error)); }
   finally {
@@ -1116,12 +1117,14 @@ async function watch() {
       online = false;
       updateUsage?.(null);
       watchDisconnects++;
+      phoneChanges?.connectionChanged();
       $("status").textContent = `${computerLabel(activeComputer)} · Could not load sessions: ${next.err}`;
       draw();
       return;
     }
     if (!online && terminalColors) terminalColors.reconnect();
     online = true;
+    phoneChanges?.connectionChanged();
     snapshot = next;
     if (phoneClient && host && !next.err) {
       const sessions = (next.sessions || []).map(s => s.id);
@@ -1165,6 +1168,7 @@ async function watch() {
     online = false;
     updateUsage?.(null);
     watchDisconnects++;
+    phoneChanges?.connectionChanged();
     const hint = phoneClient && phoneConnectionHint(error, computerName(activeComputer), answered);
     $("status").textContent = hint || `${computerLabel(activeComputer)} disconnected · ${error}`;
     draw();
@@ -1751,6 +1755,18 @@ function returnToList() {
   detailStatusKey = null;
 }
 let leavingPhonePane = false;
+let removingChangesHistory = false;
+// Android's activity delegates system Back to the WebView's history. A guard
+// entry lets Back unwind the review even when it was opened from the session list.
+function pushChangesHistory() {
+  if (android && !removingChangesHistory && !history.state?.phoneChanges)
+    history.pushState({ ...history.state, phoneChanges: true }, "");
+}
+function removeChangesHistory() {
+  if (!android || !history.state?.phoneChanges) return;
+  removingChangesHistory = true;
+  history.back();
+}
 function resetPaneBackButton() {
   $("back").setAttribute("aria-label", showingPaneDetails ? "Back to terminal" : "‹ Sessions");
   $("back").title = showingPaneDetails ? "Back to terminal" : "Back to sessions";
@@ -1821,6 +1837,16 @@ if (phoneClient) {
   history.replaceState(null, "");
   window.addEventListener("popstate", ({state}) => {
     leavingPhonePane = false;
+    if (removingChangesHistory) {
+      removingChangesHistory = false;
+      if ($("diff-sheet").open) pushChangesHistory();
+      return;
+    }
+    if (android && state?.phoneChanges) return;
+    if (android && phoneChanges.back()) {
+      if ($("diff-sheet").open) pushChangesHistory();
+      return;
+    }
     if (document.body.classList.contains("selected") && document.querySelector("dialog[open]")) {
       history.pushState({phoneSession:selected, host, ...(showingPaneDetails && {paneDetails:pane.instance})}, "");
       return;
@@ -2374,7 +2400,7 @@ function focusCreatedSession() {
   selectSession(id);
   if (!pane && snapshot.views[id].state === "parked") attachWhenLive = id;
 }
-const { showChanges, openTerminalFile, showTerminalFile, askDelete } = installForms({
+const { phoneChanges, openTerminalFile, showTerminalFile, askDelete } = installForms({
   canCreate: () => online && !switching && !noPhoneProjects(),
   reviewTarget: id => online && !switching && selected === id &&
     snapshot.sessions?.find(s => s.id === id),
@@ -2393,7 +2419,11 @@ const { showChanges, openTerminalFile, showTerminalFile, askDelete } = installFo
     if (selected === id) details();
   },
   inspectFiles: phoneClient,
-  phoneGit: phoneClient && { available: phoneGitActions, run: runPhoneGit },
+  phoneGit: phoneClient && {
+    available: phoneGitActions, run: runPhoneGit,
+    connection: () => online && !switching ? watchDisconnects : null,
+    changesOpened: pushChangesHistory, changesClosed: removeChangesHistory,
+  },
   call: sessionAction,
   hideSurface: hidden => pane?.hide?.(hidden),
   selection() {

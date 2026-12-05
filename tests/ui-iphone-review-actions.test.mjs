@@ -33,6 +33,7 @@ test("iPhone Git actions: inspect without attaching; review opens only the inten
       if (method !== "session_action") return;
       const action = args.action;
       if (action.method === "Config") return { cfg: { projects: { Moomux: {}, MergeRight: { kind: "plain" } } } };
+      if (action.method === "Changes") throw 'unknown method "Changes"';
       if (action.method === "Diff") {
         if (window.delayDiff) await new Promise(resolve => { window.finishDiff = resolve; });
         return git[action.args.id].Diff;
@@ -93,6 +94,9 @@ test("iPhone Git actions: inspect without attaching; review opens only the inten
   await button("Show diff for terminal.toml").waitFor();
   await button("Close").dispatchEvent("click"); // hidden on touch
   assert.deepEqual(await logs(), [["Diff", "2"], ["Diff", "2"], ["Diff", "0"]]);
+  assert.deepEqual(await page.evaluate(() => calls.filter(c => c.method === "Changes")), [
+    { method: "Changes", args: { id: "2", request: { kind: "working" } } },
+  ]);
   await button("Review in tmux").tap();
   await page.waitForFunction(() => !!window.finishReview);
   await button("‹ Sessions").tap();
@@ -138,6 +142,7 @@ test("iPhone Git actions: inspect without attaching; review opens only the inten
   await page.evaluate(() => { window.delayDiff = true; });
   await changes.tap();
   await page.waitForFunction(() => !!window.finishDiff);
+  await page.locator("#diff-sheet[open] [data-close]").dispatchEvent("click");
   await button("‹ Sessions").tap();
   await parked.tap();
   await page.evaluate(() => window.finishDiff());
