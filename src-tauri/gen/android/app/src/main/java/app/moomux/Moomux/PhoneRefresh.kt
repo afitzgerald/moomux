@@ -27,14 +27,17 @@ object PhoneRefresh {
   @JvmStatic external fun configure(dir: String)
   @JvmStatic external fun poll(): String
   @JvmStatic external fun tapped(host: String, id: String)
+  @JvmStatic private external fun visible(onScreen: Boolean)
 
   private const val JOB = 1
   private const val CHANNEL = "needs-input"
   const val EXTRA_HOST = "app.moomux.notice.host"
   const val EXTRA_ID = "app.moomux.notice.id"
 
-  // The foreground Watch covers the screen; the job polls only while the app is away.
+  // The foreground Watch covers the screen; the job polls only while the app is away. Rust
+  // records foreground snapshots only while on screen, or it would swallow what the job notifies.
   @Volatile var onScreen = false
+    set(value) { field = value; visible(value) }
 
   // iOS's BGAppRefresh asks for 15 minutes too; Android allows no shorter period.
   fun schedule(context: Context) {

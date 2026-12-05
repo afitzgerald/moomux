@@ -97,12 +97,20 @@ mod desktop_changes;
 #[cfg(any(target_os = "linux", windows))]
 mod desktop_open;
 
+/// The bundled page's origin: `tauri://localhost` on macOS, iOS and Linux, and
+/// `http(s)://tauri.localhost` on Windows and Android, where the webview cannot serve a custom scheme.
+fn bundled_origin(origin: &tauri::Url) -> bool {
+    match (origin.scheme(), origin.host_str()) {
+        ("tauri", Some("localhost")) => true,
+        ("http" | "https", Some("tauri.localhost")) => origin.port().is_none(),
+        _ => false,
+    }
+}
+
 /// Native commands that touch local files or apps accept only the bundled main page.
-// Every caller is macOS, iOS or Unix-desktop only.
-#[cfg_attr(any(windows, target_os = "android"), allow(dead_code))]
 fn require_main_window(window: &tauri::WebviewWindow, refusal: &str) -> Result<(), String> {
     let origin = window.url().map_err(|e| e.to_string())?;
-    let bundled = origin.scheme() == "tauri" && origin.host_str() == Some("localhost");
+    let bundled = bundled_origin(&origin);
     // `cargo tauri dev` serves the same bundle from its own local server.
     #[cfg(debug_assertions)]
     let bundled = bundled
@@ -878,4 +886,19 @@ pub fn run() {
     app.run(on_ios_event);
     #[cfg(not(target_os = "ios"))]
     app.run(|_, _| {});
+}
+
+#[cfg(test)]
+mod origin_tests {
+    #[test]
+    fn only_the_bundled_page_counts_as_the_main_window() {
+        let ok = |url: &str| super::bundled_origin(&url.parse().unwrap());
+        assert!(ok("tauri://localhost/index.html"));
+        assert!(ok("http://tauri.localhost/"));
+        assert!(ok("https://tauri.localhost/index.html"));
+        assert!(!ok("http://tauri.localhost:8080/"));
+        assert!(!ok("https://example.com/"));
+        assert!(!ok("http://localhost/"));
+        assert!(!ok("https://tauri.localhost.example.com/"));
+    }
 }
