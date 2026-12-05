@@ -77,7 +77,9 @@ test("Android terminal previews remote files and opens web links through the hos
   await tap("report.pdf");
   await page.getByRole("status").filter({ hasText: "No installed Android app" }).waitFor();
   assert.deepEqual(await page.evaluate(() => opens), [
-    { url: "https://www.example.invalid/" }, { url: "http://localhost:9130/start?q=1" },
+    // A dev server opens in the in-app browser, through the computer, as on the iPhone.
+    { url: "https://www.example.invalid/" },
+    { browser: { host: "fixture.invalid", session: "test", url: "http://localhost:9130/start?q=1" } },
     { name: "report.pdf", data: Buffer.from("%PDF-fixture").toString("base64") },
   ]);
   await tap("binary.bin");

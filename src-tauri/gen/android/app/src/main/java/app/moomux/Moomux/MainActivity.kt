@@ -172,6 +172,12 @@ class MainActivity : TauriActivity() {
           request.has("probe") -> answer.put("installed", packageManager.resolveActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("mergeright://open")), 0) != null)
           request.has("url") -> openTerminalUrl(request.getString("url"))
+          // A dev-server link, or the More sheet's Browser: the in-app browser (BrowserActivity).
+          request.has("browser") -> request.getJSONObject("browser").let {
+            require(BrowserActivity.proxyHost(it.getString("host")) != null)
+            BrowserActivity.open(this, it.getString("host"), it.getString("session"),
+              it.optString("url").ifEmpty { null })
+          }
           else -> openTerminalPdf(request.getString("name"), request.getString("data"))
         }
       } catch (error: ActivityNotFoundException) {
