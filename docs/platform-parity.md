@@ -1,8 +1,10 @@
 # Platform parity
 
-The Mac app is the baseline for desktops, and the iPhone app is the baseline for phones.
-Every other platform should do what its baseline does, unless the feature depends on
-something that platform does not have. This page lists each difference and how to close it.
+By default, every change and new feature supports all five platforms in the same
+change. The Mac app is the UI baseline for Windows and Ubuntu, and the iPhone app
+is the UI baseline for Android. See [CONTRIBUTING.md](../CONTRIBUTING.md#platform-support)
+for exceptions and verification guidance. This page tracks differences and how
+to close them.
 
 Update a row in the same pull request that changes it. "In #N" marks a gap that pull request #N closes once it merges.
 

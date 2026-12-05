@@ -78,13 +78,15 @@
   grid-column: 3;
 }
 
-.mac-settings :is(#action-confirmation, #pairing, #chooser, #manage-sheet, .mac-batch-confirm)[open],
+.mac-settings :is(#action-confirmation, #pairing, #chooser, #manage-sheet)[open],
+.mac-settings .mac-batch-confirm[data-action="File"][open],
 .mac-settings #computer-action form {
   display: grid; gap: var(--mac-dialog-gap);
 }
-.mac-settings :is(#action-confirmation, #pairing, #computer-action, .mac-batch-confirm) p { margin: 0; line-height: 1.45 }
+.mac-settings :is(#action-confirmation, #pairing, #computer-action) p,
+.mac-settings .mac-batch-confirm[data-action="File"] p { margin: 0; line-height: 1.45 }
 .mac-settings #computer-nickname { margin-top: 5px }
-.mac-settings .mac-batch-confirm ul {
+.mac-settings .mac-batch-confirm[data-action="File"] ul {
   padding: 8px 12px 8px 26px; margin: 0; border-radius: 8px; background: var(--mac-group);
 }
 
