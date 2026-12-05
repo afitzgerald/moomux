@@ -11,6 +11,7 @@ Status:
 - **Same**: the platform matches the baseline.
 - **Gap**: the platform lacks it and could have it. Size: S (hours), M (a day or two), L (more).
 - **Native**: it needs something the platform does not have. The reason is given.
+- **Future**: a known gap deliberately left for later.
 - **N/A**: it does not apply. For example, Windows always connects to a remote core, so
   features that need a local worktree do not apply there.
 
@@ -61,7 +62,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Settings: keyboard, menu bar, tools | Yes | Native (keyboard access) / follows the rows above | Same | |
 | Settings import from the Swift app | Once | Native: the Swift app was Mac and iPhone only | Same | |
 | Clipboard | Native | Same | Same | |
-| Distribution | Signed, notarized, Homebrew, TestFlight | Gap: test-signed installers, no updates | Gap: `.deb` only, no updates | M: signing certificate, update channel |
+| Distribution | Signed, notarized, Homebrew, TestFlight | Future: test-signed installers, no update channel | Future: `.deb` only, no update channel | Later, by choice: a code-signing certificate (paid) and an update channel |
 
 ## Phone: Android against iPhone
 
