@@ -98,16 +98,14 @@ for (const mac of [true, false]) {
     await open();
     const form = page.locator("#apple-session-fields"), save = page.locator("#save-session-edit");
     assert.equal(await form.getByLabel("Name").inputValue(), "a");
-    assert.equal(await form.getByLabel("Agent", {exact:true}).isVisible(), mac);
+    assert.ok(await form.getByLabel("Agent", {exact:true}).isVisible());
     if (process.env.SESSION_EDIT_DIR) await page.screenshot({path:`${process.env.SESSION_EDIT_DIR}/${mac ? "mac-edit" : "iphone-rename"}.png`});
     await save.click();
     assert.deepEqual(await page.evaluate(() => writes), []);
     await open();
-    if (mac) {
-      assert.ok(await form.getByLabel("Skip permission prompts").isChecked());
-      await form.getByLabel("Agent", {exact:true}).selectOption("opencode");
-      assert.ok(await form.getByLabel("Skip permission prompts").isDisabled());
-    }
+    assert.ok(await form.getByLabel("Skip permission prompts").isChecked());
+    await form.getByLabel("Agent", {exact:true}).selectOption("opencode");
+    assert.ok(await form.getByLabel("Skip permission prompts").isDisabled());
     await page.evaluate(() => { reorder(); window.refuse = "RenameSession"; });
     await form.getByLabel("Name").fill(" renamed ");
     await save.click();
@@ -121,13 +119,11 @@ for (const mac of [true, false]) {
     assert.equal((await calls()).length, 2);
     await page.evaluate(() => { window.hold = ""; release(); });
     const agent = {host:"edit.test", method:"SetSessionAgent", id:"a", agent:"opencode", dangerous:false};
-    if (mac) {
-      await form.getByText(/Fixture refused edit/).waitFor();
-      assert.deepEqual(await calls(), [rename, rename, agent]);
-      await page.evaluate(() => { window.refuse = ""; });
-      await save.click();
-      assert.deepEqual(await calls(), [rename, rename, agent, agent]);
-    } else assert.deepEqual(await calls(), [rename, rename]);
+    await form.getByText(/Fixture refused edit/).waitFor();
+    assert.deepEqual(await calls(), [rename, rename, agent]);
+    await page.evaluate(() => { window.refuse = ""; });
+    await save.click();
+    assert.deepEqual(await calls(), [rename, rename, agent, agent]);
     await form.waitFor({state:"hidden"});
     await open(true);
     assert.ok(await form.getByLabel("Name").isHidden());
@@ -137,18 +133,14 @@ for (const mac of [true, false]) {
     await save.click();
     assert.deepEqual((await calls()).at(-1), {host:"edit.test", method:"SetSessionTags", id:"a", ticket:"", pr:"new PR"});
     await open();
-    if (mac) {
-      await form.getByLabel("Name").fill("In flight");
-      await form.getByLabel("Agent", {exact:true}).selectOption("claude");
-      await page.evaluate(() => { window.hold = "RenameSession"; });
-      await save.click();
-    }
+    await form.getByLabel("Name").fill("In flight");
+    await form.getByLabel("Agent", {exact:true}).selectOption("claude");
+    await page.evaluate(() => { window.hold = "RenameSession"; });
+    await save.click();
     await page.evaluate(() => remove());
-    if (mac) {
-      await page.evaluate(() => release());
-      await form.getByRole("button", {name:"Cancel"}).waitFor();
-      assert.equal((await calls()).at(-1).method, "RenameSession");
-    }
+    await page.evaluate(() => release());
+    await form.getByRole("button", {name:"Cancel"}).waitFor();
+    assert.equal((await calls()).at(-1).method, "RenameSession");
     assert.ok(await save.isDisabled());
     assert.match(await form.innerText(), /no longer available/);
     const count = (await calls()).length;

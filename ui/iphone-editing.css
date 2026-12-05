@@ -126,6 +126,7 @@
 }
 #detail-folder { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM3 9h18'/%3E%3C/svg%3E") }
 #detail-rename { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='m4 16 12-12 4 4L8 20l-5 1zM14 6l4 4'/%3E%3C/svg%3E") }
+#detail-copy-path { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Crect x='8' y='8' width='13' height='13' rx='2'/%3E%3Cpath d='M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'/%3E%3C/svg%3E") }
 #detail-tags { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Crect x='2' y='5' width='20' height='14' rx='3'/%3E%3Cpath d='M6 7v10M18 7v10' stroke-dasharray='2 1'/%3E%3C/svg%3E") }
 .ios #edit-session-sheet {
   --edit-control: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 13%));
@@ -187,3 +188,8 @@
 }
 #detail-park { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Crect x='8' y='8' width='8' height='8' fill='black'/%3E%3C/svg%3E") }
 #detail-delete { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M2 6h20M5 6l1 15h12l1-15M9 6V3h6v3M10 9v9m4-9v9'/%3E%3C/svg%3E") }
+.ios #edit-agent-fields > * + * { border-top: 1px solid var(--edge) }
+.ios #edit-session-sheet .edit-agent-row { display: flex; align-items: center; gap: 8px; min-height: 48px }
+.ios #edit-session-sheet .edit-agent-row select { text-align: end; color: var(--muted) }
+.ios #edit-session-sheet input[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 0 }
+.ios #edit-session-help { margin: 8px 6px 0; color: var(--muted); font-size: .8em }
