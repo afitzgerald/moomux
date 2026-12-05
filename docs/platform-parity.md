@@ -74,9 +74,9 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Swipe between tmux windows | Horizontal flick | Same (#26) | |
 | Ticket and PR links (Details, More) | Yes | Same, in the system browser (#26) | |
 | "New to Tailscale?" link when pairing | Yes | Same (#26) | |
-| MergeRight links | Opens PRs in MergeRight when installed | Gap: the setting is hidden on Android (#26) | M: Android intent check, if MergeRight's Android app registers `mergeright:` |
+| MergeRight links | Opens PRs in MergeRight when installed | Gap: the setting is hidden on Android | Needs MergeRight's Android app to register `mergeright://open` (in progress there), then an installed-app check here |
 | Dev-server links | In-app browser through the computer's proxy | Gap: system browser, where `localhost` is the phone | M–L: a browser activity with a proxy override |
-| Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it, badge | Same: 15-minute poll, needs-input notifications, tap opens the session. Gap: banners for other sessions while the app is open | **In #33**. The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
+| Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it; banners while the app is open, except for the session on screen | Same: 15-minute poll, banners while open (not for the session on screen), tap opens the session | The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Android Ghostty build | |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
 | File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |

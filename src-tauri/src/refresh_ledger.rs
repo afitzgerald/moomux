@@ -104,11 +104,13 @@ impl Store {
         self.names = names;
     }
 
-    /// A foreground snapshot: record it so a later poll does not notify what was seen.
-    pub fn foreground(&mut self, host: &str, rows: Vec<Row>) {
-        if self.hosts.iter().any(|saved| saved == host) {
-            self.ledger.apply(host, rows);
-        }
+    /// A foreground snapshot while the app is on screen: record it, so a later poll does not
+    /// notify what was seen, and notify sessions that start waiting, except the one on screen
+    /// (the iPhone's foreground banners).
+    pub fn foreground(&mut self, host: &str, rows: Vec<Row>, visible: Option<&str>) -> Poll {
+        let mut poll = self.apply_reads(vec![(host.to_owned(), Some(rows))]);
+        poll.post.retain(|post| post.host != host || Some(post.id.as_str()) != visible);
+        poll
     }
 
     /// A background poll's reads, one per saved computer (None: it did not answer).
@@ -188,9 +190,9 @@ mod tests {
         let mut store = Store::default();
         store.save_hosts(vec!["studio".into(), "laptop".into()], HashMap::from([("studio".into(), "Studio".into())]));
         // The app saw both computers in the foreground first.
-        store.foreground("studio", vec![row("a", false), row("b", true)]);
-        store.foreground("laptop", vec![row("c", false)]);
-        store.foreground("forgotten", vec![row("z", false)]);
+        store.foreground("studio", vec![row("a", false), row("b", true)], None);
+        store.foreground("laptop", vec![row("c", false)], None);
+        store.foreground("forgotten", vec![row("z", false)], None);
         let poll = store.apply_reads(vec![
             ("studio".into(), Some(vec![row("a", true), row("b", false)])),
             ("laptop".into(), None), // did not answer
@@ -206,6 +208,20 @@ mod tests {
         let saved: Store = serde_json::from_str(&serde_json::to_string(&store).unwrap()).unwrap();
         assert_eq!(saved.hosts, store.hosts);
         assert_eq!(saved.ledger.waiting(), 1);
+    }
+
+    #[test]
+    fn a_foreground_snapshot_notifies_except_the_session_on_screen() {
+        let mut store = Store::default();
+        store.save_hosts(vec!["studio".into()], HashMap::new());
+        store.foreground("studio", vec![row("a", false), row("b", false)], None);
+        let poll = store.foreground("studio", vec![row("a", true), row("b", true)], Some("b"));
+        assert_eq!(poll.post.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["a"]);
+        // b is recorded as waiting all the same: a later poll does not notify it either.
+        assert!(store.apply_reads(vec![("studio".into(), Some(vec![row("a", true), row("b", true)]))]).post.is_empty());
+        // An unsaved computer is not recorded and posts nothing.
+        let other = store.foreground("other", vec![row("x", true)], None);
+        assert!(other.post.is_empty() && other.cancel.is_empty());
     }
 
     #[test]

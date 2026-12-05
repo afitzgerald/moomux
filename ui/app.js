@@ -2466,6 +2466,10 @@ async function start() {
     chooseComputer();
   }
   if (phoneClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();
+  // Android's banners while the app is open: Rust computes them, MainActivity posts them.
+  if (window.moomuxAndroidNotices) addEventListener("moomux-android-notices", event => {
+    window.moomuxAndroidNotices.postMessage(event.detail);
+  });
   if (ios && !desktop) listenForPairing();
   else if (androidScan || androidLinks) listenForAndroidPairing(androidScan, androidLinks);
 }
