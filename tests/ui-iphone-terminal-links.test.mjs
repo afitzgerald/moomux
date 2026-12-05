@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { androidUserAgent, appUrl, launchBrowser } from "./ui-browser.mjs";
 
 test("iPhone terminal follows clean taps on the attached core, without terminal input", async t => {
   const browser = await launchBrowser();
@@ -136,6 +136,7 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
   await page.waitForFunction(() => window.mergePreference === true);
 });
 
+// iPhone only by design: Ghostty is a native UIKit view with no Android build.
 test("iPhone Ghostty presents only the most recently tapped terminal link", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
@@ -175,4 +176,95 @@ test("iPhone Ghostty presents only the most recently tapped terminal link", asyn
     await new Promise(resolve => requestAnimationFrame(resolve));
   });
   assert.deepEqual(await page.evaluate(() => presented), [{ web: { url: "https://example.invalid/next" } }]);
+});
+
+// The iPhone test above hands links to Tauri commands (phone_terminal_link, phone_browser). Android has none:
+// the page posts the destination to MainActivity's preview bridge (ui/android-terminal-preview.js), so the
+// same taps are asserted against that bridge. Remote file previews are in ui-android-terminal-preview.test.mjs.
+test("Android terminal follows clean taps through the preview bridge, without terminal input", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: androidUserAgent, hasTouch: true, isMobile: true, viewport: { width: 393, height: 852 } });
+  await page.addInitScript(() => {
+    localStorage.setItem("host", "fixture.invalid");
+    window.opens = []; window.keys = []; window.attaches = []; window.mergeRightInstalled = false;
+    const osc = (link, label) => `\x1b]8;;${link}\x07${label}\x1b]8;;\x07`;
+    window.moomuxAndroidTerminalPreview = {
+      postMessage(data) {
+        const { id, ...target } = JSON.parse(data);
+        if (target.probe) return queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id, installed: mergeRightInstalled }) }));
+        opens.push(target);
+        queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
+      },
+    };
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+      if (method === "watch") {
+        args.snapshots.onmessage({ sessions: [{ id: "test", name: "Links", project: "Fixture" }], views: { test: { state: "working" } } });
+        return new Promise(() => {});
+      }
+      if (method === "attach") {
+        attaches.push(args.request.instance);
+        args.bytes.onmessage(new TextEncoder().encode("\x1b[?1003h\x1b[?1006h" + [
+          "www.example.invalid", osc("http://example.invalid/doc", "web label"),
+          osc("https://github.com/demo/app/pull/7", "pr label"), osc("javascript:alert(1)", "bad script"),
+          osc("ssh://example.invalid", "bad scheme"), osc("http://localhost:9130/start?q=1", "dev server"), "plain row",
+        ].join("\r\n")).buffer);
+        return new Promise(() => {});
+      }
+      if (method === "keys") keys.push(args.data);
+    } } };
+  });
+  await page.goto(appUrl);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Links: working").tap();
+  const row = label => page.locator(".xterm-rows > div").filter({ hasText: label });
+  const tap = label => row(label).tap({ position: { x: 9, y: 5 } });
+  const opens = () => page.evaluate(() => window.opens);
+  await row("web label").waitFor();
+  // A tap opens its link after the double-tap window, and the next touch cancels a pending one.
+  for (const [i, label] of ["www.example.invalid", "web label", "dev server"].entries()) {
+    await tap(label);
+    await page.waitForFunction(count => opens.length === count, i + 1);
+  }
+  await button("More").tap();
+  await button("Browser").tap();
+  await page.waitForFunction(() => opens.length === 4);
+  assert.deepEqual(await opens(), [
+    { url: "https://www.example.invalid/" }, { url: "http://example.invalid/doc" },
+    { browser: { host: "fixture.invalid", session: "test", url: "http://localhost:9130/start?q=1" } },
+    { browser: { host: "fixture.invalid", session: "test" } },
+  ]);
+  assert.equal(await page.evaluate(() => attaches.length), 1);
+  await page.waitForFunction(() => !document.querySelector(".terminal-surface").inert);
+  // Closing the browser puts typing back in the terminal.
+  const textarea = page.locator(".xterm-helper-textarea");
+  await textarea.focus();
+  const refocused = await textarea.evaluate(el => {
+    let focusCalls = 0;
+    el.addEventListener("focus", () => { focusCalls++; }, { once: true });
+    window.dispatchEvent(new CustomEvent("moomux-browser-done", { detail: attaches[0] }));
+    return focusCalls;
+  });
+  assert.equal(refocused, 1);
+  // Schemes the terminal does not follow open nothing.
+  for (const label of ["bad script", "bad scheme"]) {
+    await tap(label);
+    await page.waitForTimeout(350);
+    assert.equal((await opens()).length, 4, label);
+  }
+  // With MergeRight installed and chosen, a pull request opens there; any other link stays in the browser.
+  await page.evaluate(() => { localStorage.setItem("mergeRightLinks", "true"); window.mergeRightInstalled = true; });
+  await tap("pr label");
+  await page.waitForFunction(() => opens.length === 5);
+  await tap("web label");
+  await page.waitForFunction(() => opens.length === 6);
+  assert.deepEqual((await opens()).slice(4), [
+    { url: `mergeright://open?url=${encodeURIComponent("https://github.com/demo/app/pull/7")}` },
+    { url: "http://example.invalid/doc" },
+  ]);
+  // Off a link, the tap is a tmux click (mouse reporting is on). Links never are.
+  await page.evaluate(() => { keys.length = 0; });
+  await row("plain row").tap({ position: { x: 9, y: 5 } });
+  await page.waitForFunction(() => keys.length === 2);
+  assert.deepEqual((await page.evaluate(() => keys)).map(k => String.fromCharCode(...k).at(-1)), ["M", "m"]);
 });

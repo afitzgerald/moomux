@@ -6,6 +6,10 @@ export const appUrl = process.env.MOOMUX_DIST ? new URL(`file://${process.env.MO
 export const chromeLaunchOptions = process.env.CHROME_BIN
   ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" };
 
+// The phone UI is shared (docs/platform-parity.md): a test of shared phone behaviour runs once per entry.
+export const androidUserAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36";
+export const phoneUserAgents = [["iPhone", "iPhone"], ["Android", androidUserAgent]];
+
 // localStorage persistence on file: URLs is browser-specific. Give reload
 // tests an ordinary origin while fulfilling the real bundle entirely locally.
 // `csp` serves the page under the app's real Content-Security-Policy from tauri.conf.json.

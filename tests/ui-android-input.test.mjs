@@ -218,3 +218,26 @@ test("Android Paste reads the clipboard through the app, not navigator.clipboard
   assert.equal(Buffer.from(await page.evaluate(() => window.received)).toString(), "from android");
   assert.ok(await page.locator(".keybar-feedback").isHidden());
 });
+
+// Counterpart of ui-iphone-keyboard-toggle, which reads the keyboard through UIKit and `window.webkit`.
+// Android reads the visual viewport, so the same Return rules are asserted against that.
+test("Android keyboard button: single taps send no input; a double tap or Shift+Enter sends one unmodified Return", async t => {
+  const page = await openTerminal(t);
+  const textarea = page.locator(".xterm-helper-textarea");
+  await textarea.focus();
+  const button = page.locator('button[data-key="Keyboard"]');
+  await keyboardTo(page, 500);
+  await page.getByRole("button", { name: "Alt", exact: true }).tap();
+  const box = await button.boundingBox();
+  await doubleTap(page, box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForFunction(() => window.received.length === 1);
+  await page.keyboard.type("x");
+  // The double tap cleared the armed Alt: a plain x follows the Return.
+  assert.deepEqual(await page.evaluate(() => window.received), [13, 120]);
+  await button.tap();
+  await page.waitForFunction(() => document.querySelector(".xterm-helper-textarea").getAttribute("inputmode") === "none");
+  assert.deepEqual(await page.evaluate(() => window.received), [13, 120], "a single tap changes only the input mode");
+  await button.focus();
+  await page.keyboard.press("Shift+Enter");
+  assert.deepEqual(await page.evaluate(() => window.received), [13, 120, 13]);
+});
