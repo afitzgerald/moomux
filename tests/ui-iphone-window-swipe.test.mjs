@@ -35,13 +35,18 @@ test("attached iPhone terminal switches only on a deliberate sideways flick", as
   await page.getByRole("button",{name:"first: working"}).tap();
   await page.locator(".xterm-rows").getByText("Swipe fixture").waitFor();
   const cdp = await page.context().newCDPSession(page);
+  // CDP timestamps alone don't advance the long-press timer. Drive both the
+  // touch timestamps and the page's timers with the gesture's elapsed time.
+  await page.clock.install({time:new Date("2026-01-01T12:00:00Z")});
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+  const touch = (type,touchPoints) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
   const points = async (path, end = "touchEnd") => {
-    const start = Date.now()/1000;
     for (const [i,[x,y,ms]] of path.entries()) {
-      await cdp.send("Input.dispatchTouchEvent",{type:i ? "touchMove" : "touchStart",
-        touchPoints:[{x,y,id:1}],timestamp:start+ms/1000});
+      if (i) await page.clock.runFor(ms - path[i-1][2]);
+      await touch(i ? "touchMove" : "touchStart", [{x,y,id:1}]);
     }
-    await cdp.send("Input.dispatchTouchEvent",{type:end,touchPoints:[],timestamp:start+(path.at(-1)[2]+5)/1000});
+    await page.clock.runFor(5);
+    await touch(end, []);
   };
   const calls = () => page.evaluate(() => trace);
   const delta = (id,n) => ["SelectWindow","fixture.invalid",id,n];
@@ -73,18 +78,15 @@ test("attached iPhone terminal switches only on a deliberate sideways flick", as
   // Even a late native completion cannot act on a cancelled gutter touch.
   await page.evaluate(() => window.dispatchEvent(new Event("moomux-terminal-edge-back")));
   assert.ok(await page.locator("#terminal").isVisible());
-  // Extend a terminal text selection with touch: the existing highlight wins.
-  const row = await page.locator(".xterm-rows > div").first().boundingBox();
-  await page.mouse.move(row.x + 2,row.y + 5);
-  await page.mouse.down();
-  await page.mouse.move(row.x + 60,row.y + 5,{steps:4});
-  await page.mouse.up();
-  await page.locator(".xterm-selection div").first().waitFor();
-  await points([[260,200,0],[180,200,40]]);
-  await page.locator(".xterm-screen").click({position:{x:5,y:50}});
+  // Same flick as above, but hold before moving: selection wins even with a fast release.
+  await points([[270,200,0],[220,201,550],[155,200,580]]);
+  const done = page.locator(".selection-menu").getByRole("button",{name:"Done"});
+  assert.ok(await done.isVisible(), "the hold selected a terminal cell");
+  await points([[270,200,0],[180,200,40]]);
+  assert.deepEqual(await calls(),expected, "neither the hold nor a flick on an existing selection switches windows");
+  await done.tap();
   // A second finger invalidates the one-finger drag even when pinch drains
   // back to a single moving finger before release.
-  const touch = (type,touchPoints) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
   const finger = (id,x) => ({id,x,y:230});
   await touch("touchStart",[finger(1,210)]);
   await touch("touchStart",[finger(1,210),finger(2,100)]);
@@ -123,6 +125,7 @@ test("attached iPhone terminal switches only on a deliberate sideways flick", as
   expected.push(["attach","second"],delta("second",1));
   assert.deepEqual(await calls(),expected);
   assert.ok(await page.locator("#notice").isHidden());
+  await page.clock.resume();
   await page.goBack();
   await page.getByRole("button",{name:"second: working"}).waitFor();
   await page.goForward();
