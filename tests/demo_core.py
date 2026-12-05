@@ -1,9 +1,10 @@
-"""Disposable Unix-socket core for the terminal trial. Never opens real sessions."""
+"""Disposable core for terminal tests. Never opens real sessions."""
 import argparse
 import asyncio
 import base64
 from dataclasses import dataclass, field
 import difflib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -271,13 +272,18 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("socket", nargs="?")
     group.add_argument("--loopback", action="store_true", help="serve the iPhone simulator on localhost:45876")
+    group.add_argument("--listen", type=ipaddress.ip_address, metavar="IP",
+                       help="serve a different machine over TCP; use a private test network")
     parser.add_argument("--benchmark", action="store_true")
     parser.add_argument("--tmux-socket")
     parser.add_argument("--keybar", action="store_true")
     parser.add_argument("--legacy-attach", action="store_true", help="reject AttachExisting like core 0.6.106")
     parser.add_argument("--omit-watch-view", choices=VIEWS, help="send the session without its Watch view")
     parser.add_argument("--host", choices=("127.0.0.1", "::1"), default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=45876, help="loopback TCP port; 0 assigns a free port")
+    parser.add_argument("--port", type=int, default=45876, help="TCP port; 0 assigns a free port")
     args = parser.parse_args()
-    asyncio.run(main(args.socket, args.benchmark, args.tmux_socket, args.keybar, args.host, args.port,
+    if args.listen and args.tmux_socket:
+        parser.error("--listen cannot attach to tmux")
+    host = str(args.listen) if args.listen else args.host
+    asyncio.run(main(args.socket, args.benchmark, args.tmux_socket, args.keybar, host, args.port,
                      args.legacy_attach, args.omit_watch_view))

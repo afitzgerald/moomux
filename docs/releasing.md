@@ -207,6 +207,36 @@ core and verify terminal input.
 - **Ubuntu:** Run `python3 tests/linux_release.py /usr/bin/moomux-tauri`. The script's
   header lists its Xvfb and OCR dependencies.
 
+### Optional: Check remote desktop connections
+
+Use this separate smoke test when you want to verify cross-platform remote
+connections. It is not a release requirement. For a full pass, check these six
+directions with the native desktop apps, running the demo core on a different
+machine or VM from the app in each case.
+
+| Desktop app | Demo core hosts |
+| --- | --- |
+| Mac | Windows, Ubuntu |
+| Windows | Mac, Ubuntu |
+| Ubuntu | Mac, Windows |
+
+On the core host, run `python3 tests/demo_core.py --listen CORE_IP --port 45876`
+(use `py -3` instead of `python3` on Windows if needed). Use the core host's IP
+on a private test network; the fixture listens for plain TCP without authentication.
+It serves sample sessions and an echo pane. No installed Moomux core or agents are required.
+
+On the app host, use **Computer…** to save and select `CORE_IP:45876`. Check
+that the session list loads, open **Compare terminal renderers**, and type a
+unique phrase followed by Enter. Verify that it appears in the terminal and
+that the core logs `Watch`, `AttachExisting`, and `input:`. Detach and repeat
+with the other core host.
+
+For an automated check, pass `--remote CORE_IP:45876` to the Windows or Ubuntu
+smoke command above. On Mac, build the native app with the test driver:
+`cargo build --locked -p moomux-tauri --features custom-protocol,desktop-webdriver`
+(build the UI and Ghostty first; see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+Then run `python3 tests/mac_smoke.py --remote CORE_IP:45876`.
+
 ### Windows test signing
 
 Local releases look for the test identity and Tauri signing config in
