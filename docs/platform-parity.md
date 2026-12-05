@@ -73,7 +73,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | "New to Tailscale?" link when pairing | Yes | Gap: hidden | S **In #26** |
 | MergeRight links | Opens PRs in MergeRight when installed | Gap: the setting shows but does nothing | M: Android intent check. Until then, hide the setting **In #26 hides the setting on Android** |
 | Dev-server links | In-app browser through the computer's proxy | Gap: system browser, where `localhost` is the phone | M–L: a browser activity with a proxy override |
-| Background refresh and notifications | Polls computers, notifies, badges | Gap | L: WorkManager job and notifications |
+| Background refresh and notifications | Polls computers, notifies, badges | Gap | L: WorkManager job and notifications **In #33** |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Android Ghostty build | |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
 | File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
@@ -92,9 +92,11 @@ Pull requests that close rows above. Remove a row's **In #N** note and mark it S
 | #28 | Windows, Ubuntu | Row menu, multi-selection, alerts, zoom, font, double-click, project drag, busy indicator | Merged |
 | #29 | Ubuntu | Diff tool, pair a phone | Merged |
 | #31 | Ubuntu | Local tmux attach | Merged |
+| #32 | All | CI: computer-switch test race, label check reads current labels | Open |
+| #33 | Android | Background refresh and needs-input notifications | Open |
 
 Next, in the order agreed:
 
-1. Android background refresh and notifications (L).
+1. Android background refresh and notifications (L): **#33**.
 2. A consolidation pass: move per-platform copies of shared logic into one place, as its own pull request.
 3. The remaining gaps above, using official Tauri plugins where one is the standard way.
