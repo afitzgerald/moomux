@@ -1177,7 +1177,8 @@ async function watch() {
     updateUsage?.(null);
     watchDisconnects++;
     phoneChanges?.connectionChanged();
-    const hint = phoneClient && phoneConnectionHint(error, computerName(activeComputer), answered);
+    const hint = (phoneClient || (desktop && activeComputer)) &&
+      phoneConnectionHint(error, computerName(activeComputer), answered, desktop ? (macDesktop ? "Mac" : "computer") : "phone");
     $("status").textContent = hint || `${computerLabel(activeComputer)} disconnected · ${error}`;
     draw();
     watchRetry = setTimeout(() => { watchRetry = 0; watch(); }, 2000);
@@ -2108,7 +2109,8 @@ function drawComputers() {
     row.setAttribute("aria-label", row.textContent);
     row.setAttribute("aria-current", String(target === activeComputer));
     row.onclick = () => switchComputer(target);
-    if (phoneClient) {
+    // The local computer ("") has nothing to rename or forget.
+    if ((phoneClient || desktop) && target) {
       const group = document.createElement("div");
       group.className = "saved-computer";
       group.append(row);
