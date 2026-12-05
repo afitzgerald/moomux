@@ -193,7 +193,7 @@ test("Android terminal follows clean taps through the preview bridge, without te
       postMessage(data) {
         const { id, ...target } = JSON.parse(data);
         if (target.probe) return queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id, installed: mergeRightInstalled }) }));
-        opens.push(target);
+        if (!target.sweep) opens.push(target);
         queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
       },
     };

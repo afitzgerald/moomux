@@ -20,11 +20,19 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.exposeFunction("watchFixture", host => calls.push(["watch", host]));
     await page.addInitScript(android => {
       window.moomuxPhoneRefresh = true;
+      window.sweeps = [];
       // Android has no scan_pairing_qr command: MainActivity answers the page's "scan" message instead.
       if (android) window.moomuxAndroidScanner = { postMessage() {
         queueMicrotask(() => this.onmessage({ data: JSON.stringify({ text: window.scanResult }) }));
       } };
+      // Android sweeps through MainActivity's bridge, not a Tauri command.
+      if (android) window.moomuxAndroidTerminalPreview = { postMessage(data) {
+        const { id, sweep } = JSON.parse(data);
+        if (sweep) sweeps.push(sweep);
+        queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
+      } };
       window.__TAURI__ = { core: { Channel: class {}, async invoke(command, args) {
+        if (command === "sweep_phone_browsers") sweeps.push(args);
         if (command === "sync_phone_refresh_hosts") await refreshFixture(args.hosts);
         if (command === "switch_computer") await switchFixture(args.host, Boolean(args.restoring));
         if (command === "watch") {
@@ -117,6 +125,8 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await forget(second);
     assert.deepEqual(await rows.allTextContents(), [updated]);
     assert.equal(calls.length, before, "forgetting an inactive computer must not reconnect");
+    // Its in-app browser data goes too: no session of a forgotten computer is live.
+    assert.deepEqual(await page.evaluate(() => sweeps.at(-1)), { host: `${host}:8765`, sessions: [] });
     await forget(updated);
     await page.getByText("Choose a computer to connect.", { exact: true }).waitFor();
     await chooser.waitFor();
