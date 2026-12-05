@@ -95,7 +95,7 @@ function macNotes(hidePane) {
   let macShown = [], coreShown = [];
   function render(mac, core) {
     body.replaceChildren();
-    for (const [name, releases] of [["Mac", mac], ["Core", core]]) {
+    for (const [name, releases] of [[/Macintosh/.test(navigator.userAgent) ? "Mac" : "Moomux", mac], ["Core", core]]) {
       if (!releases.length) continue;
       const heading = document.createElement("h3");
       heading.textContent = name;
