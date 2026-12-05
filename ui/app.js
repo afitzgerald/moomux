@@ -1326,6 +1326,8 @@ function openPane(explicit = false, justLaunched = false) {
   manualAttach.delete(id);
   const surface = document.createElement("div");
   surface.className = "terminal-surface";
+  // Native checks (tests/mac_browser.py) address the pane by it, as the page does.
+  surface.dataset.instance = instance;
   if (nativePhone) surface.classList.add("native-phone-terminal");
   $("terminal").append(surface);
   const current = () => panes.get(id)?.instance === instance;
