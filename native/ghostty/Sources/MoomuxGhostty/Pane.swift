@@ -271,7 +271,7 @@ private final class Pane: NSObject, WKScriptMessageHandler, TerminalSurfaceOpenU
             return
         }
         if op == "paste" {
-            if key == instance, body["epoch"] as? Int == dropEpoch, let surface, !surface.isHidden, let text = body["text"] as? String,
+            if key == instance, body["epoch"] == nil || body["epoch"] as? Int == dropEpoch, let surface, !surface.isHidden, let text = body["text"] as? String,
                text.rangeOfCharacter(from: .controlCharacters) == nil { _ = surface.paste(text: text) }
             return
         }

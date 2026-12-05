@@ -1,11 +1,12 @@
 //! Client for the existing `moomux serve` daemon. No UI or renderer dependencies.
 mod actions;
+mod tailnet;
 pub use actions::{Action, ChangeRequest, UnpushedBase};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{io, time::Duration};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::TcpStream;
+use tokio::net::{TcpSocket, TcpStream};
 use tokio::time::timeout;
 
 pub enum Endpoint {
@@ -15,6 +16,39 @@ pub enum Endpoint {
         host: String,
         port: u16,
     },
+}
+
+/// Resolves `host`, refuses any address that is neither loopback nor
+/// Tailscale, and sends tailnet traffic from the tailnet's own source address.
+async fn connect_tailnet(host: &str, port: u16) -> io::Result<TcpStream> {
+    let addrs: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+    let mut plans = Vec::new();
+    for addr in &addrs {
+        plans.push((
+            *addr,
+            tailnet::plan(addr.ip(), || tailnet::route_source(addr.ip()))?,
+        ));
+    }
+    let mut last = io::Error::other("no address for host");
+    for (addr, source) in plans {
+        let attempt = async {
+            let Some(source) = source else {
+                return TcpStream::connect(addr).await;
+            };
+            let socket = if addr.is_ipv4() {
+                TcpSocket::new_v4()?
+            } else {
+                TcpSocket::new_v6()?
+            };
+            socket.bind((source, 0).into())?;
+            socket.connect(addr).await
+        };
+        match attempt.await {
+            Ok(stream) => return Ok(stream),
+            Err(err) => last = err,
+        }
+    }
+    Err(last)
 }
 
 pub trait Socket: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -348,7 +382,7 @@ impl Endpoint {
             #[cfg(unix)]
             Self::Unix(path) => Ok(Box::new(tokio::net::UnixStream::connect(path).await?)),
             Self::Tcp { host, port } => {
-                let socket = TcpStream::connect((host.as_str(), *port)).await?;
+                let socket = connect_tailnet(host, *port).await?;
                 // A silently dead path (sleep, NAT, tailnet change) must surface
                 // as a read error within about a minute, not leave Watch stale.
                 let keepalive = socket2::TcpKeepalive::new()

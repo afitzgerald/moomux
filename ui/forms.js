@@ -265,7 +265,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     edit.hidden = true;
     for (const [button, tags] of [[$("edit-session"), false], [$("edit-tags"), true]]) {
       button.hidden = false;
-      button.querySelector(".action-label").textContent = tags ? "Tags…" : desktop ? "Edit Session…" : "Rename…";
+      button.querySelector(".action-label").textContent = tags ? "Tags…" : "Edit Session…";
       button.onclick = () => {
         if (!terminalActions()) manage.close();
         sessionEdit.open(managed.id, tags);

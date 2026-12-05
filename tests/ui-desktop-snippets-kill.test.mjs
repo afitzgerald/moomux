@@ -92,7 +92,7 @@ for (const [platform, userAgent] of platforms) test(`${platform} row menu insert
   await row("c").click({ button: "right" });
   await item("Kill tmux").click();
   const batch = page.locator("dialog[open]");
-  await batch.getByText("Kill tmux for 2 sessions?").waitFor();
+  await batch.getByText("Kill tmux for 2 selected sessions?").waitFor();
   assert.equal((await page.evaluate(() => calls)).length, 1);
   await batch.getByRole("button", { name: "Cancel" }).click();
   assert.equal((await page.evaluate(() => calls)).length, 1);

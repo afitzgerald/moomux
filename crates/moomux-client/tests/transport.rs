@@ -384,3 +384,18 @@ async fn conversation_reports_unknown_method() {
     let err = result.err().expect("an older core refuses Conversation");
     assert_eq!(err.to_string(), "unknown method \"Conversation\"");
 }
+
+// A computer's LAN or public address must never get a connection, however the
+// platform routes it. Port 9 on a documentation address would hang if tried.
+#[tokio::test]
+async fn tcp_refuses_addresses_outside_the_tailnet() {
+    for host in ["192.0.2.1", "198.51.100.7", "2001:db8::1"] {
+        let endpoint = Endpoint::Tcp { host: host.into(), port: 9 };
+        let err = tokio::time::timeout(std::time::Duration::from_secs(1), endpoint.sessions())
+            .await
+            .expect("a non-tailnet address must fail at once")
+            .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied, "{host}");
+        assert!(err.to_string().contains("only connects through Tailscale"));
+    }
+}

@@ -39,7 +39,7 @@ export function installSessionEdit({ $, mac, lookup, call, hideSurface }) {
   async function open(id, tags = false) {
     const s = lookup(id);
     if (!s || draft) return;
-    const editingAgent = mac && !tags;
+    const editingAgent = !tags;
     const current = draft = { id, tags, busy: false, loading: editingAgent,
       name: s.name, agent: s.agent || "claude", dangerous: !!s.dangerous, ticket: s.ticket || "", pr: s.pr || "" };
     name.value = current.name;
@@ -48,13 +48,13 @@ export function installSessionEdit({ $, mac, lookup, call, hideSurface }) {
     agent.replaceChildren(new Option(current.agent, current.agent));
     dangerous.checked = current.dangerous;
     $("edit-session-title").textContent = mac ? `${tags ? "Tags for" : "Edit"} “${s.name}”`
-      : tags ? "Tags" : "Rename session";
+      : tags ? "Tags" : "Edit session";
     $("edit-identity").hidden = tags;
     $("edit-agent-fields").hidden = !editingAgent;
     $("edit-session-help").hidden = !editingAgent;
     $("edit-tag-fields").hidden = !tags;
     sheet.toggleAttribute("data-tags", tags);
-    save.textContent = !mac && !tags ? "Rename" : "Save";
+    save.textContent = "Save";
     error.textContent = "";
     update();
     hideSurface(true);
@@ -117,7 +117,7 @@ export function installSessionEdit({ $, mac, lookup, call, hideSurface }) {
           current.name = n; // A refused agent change must not replay a successful rename.
         }
         const a = agent.value, flag = a !== "opencode" && dangerous.checked;
-        if (mac && (a !== current.agent || flag !== current.dangerous)) {
+        if (a !== current.agent || flag !== current.dangerous) {
           await send("SetSessionAgent", { agent: a, dangerous: flag });
         }
       }

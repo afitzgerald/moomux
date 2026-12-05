@@ -95,7 +95,9 @@
 .mac-settings #chooser #computers:empty { display: none }
 .mac-settings #chooser #computers { margin: 0; border-radius: 8px; background: var(--mac-group); overflow: hidden }
 .mac-settings #chooser #computers button { min-height: 32px; padding: 4px 10px; border-radius: 0 }
-.mac-settings #chooser #computers button:last-child { border-bottom: 0 }
+.mac-settings #chooser #computers > :last-child, .mac-settings #chooser #computers > :last-child button { border-bottom: 0 }
+.mac-settings #chooser #computers .computer-action { color: var(--mac-accent) }
+.mac-settings #chooser #computers .computer-action:last-child { color: #ff3b30 }
 .mac-settings #chooser #computers button[aria-current=true]::after { color: var(--mac-accent) }
 .mac-settings #chooser #host { margin-top: 5px }
 .mac-settings #chooser #host-help { color: var(--muted) }
