@@ -30,6 +30,12 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.moomux_tauri"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <!-- Dev-server links: its own process, so the proxy never touches the app's WebView. -->
+        <activity
+            android:name=".BrowserActivity"
+            android:process=":browser"
+            android:exported="false"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode" />
         <service
             android:name=".PhoneRefreshJob"
             android:permission="android.permission.BIND_JOB_SERVICE"

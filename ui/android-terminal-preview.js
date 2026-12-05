@@ -23,8 +23,10 @@ export function installAndroidTerminalPreview() {
     });
   }
 
-  const preview = ({ web, file }, showFile) => {
+  const preview = ({ web, browser, file }, showFile) => {
     if (web) return open(web);
+    // A dev-server link or the More sheet's Browser: MainActivity opens BrowserActivity.
+    if (browser) return open({ browser });
     const { name, data } = file;
     if (data.length > Math.ceil(maxBytes / 3) * 4) throw Error("File exceeds 8 MiB.");
     const binary = atob(data);
