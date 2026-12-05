@@ -2,12 +2,13 @@ import "./phone-settings.css";
 import { autofocusNewSession, mergeRightLinks } from "./mac-settings.js";
 import { agentLabel } from "./labels.js";
 import { appearanceSetting, setAppearance } from "./appearance.js";
+import { applyPalette } from "./session-state.js";
 
 const ghosttyPreference = "phoneUseGhostty";
 // xterm.js by default; Ghostty when chosen in Settings.
 export const phoneUsesGhostty = () => localStorage.getItem(ghosttyPreference) === "true";
 
-export function installPhoneSettings({ $, menu, options, aside, call, connected, computer, closed, ghosttyAvailable, mergeRightAvailable }) {
+export function installPhoneSettings({ $, menu, options, aside, call, connected, computer, closed, ghosttyAvailable, mergeRightAvailable, readThemes }) {
   const sheet = $("phone-settings");
   const root = $("phone-settings-root");
   const agentsPage = $("phone-settings-agents");
@@ -16,7 +17,9 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
   const retry = $("phone-settings-retry");
   const send = $("send-first");
   const terminal = $("terminal-pane");
-  const shared = [send, terminal];
+  const sortRecent = $("sort-recent");
+  const theme = $("core-theme");
+  const shared = [send, terminal, sortRecent, theme];
   const trigger = $("settings");
   trigger.textContent = "Settings…";
   trigger.hidden = false;
@@ -40,6 +43,8 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
   const defaults = $("phone-new-defaults");
   device("autofocus-new", defaults, "Open New Sessions", autofocusNewSession(), "autoFocusNewSession");
   $("autofocus-new").removeAttribute("aria-describedby");
+  place(sortRecent, $("phone-core-prefs"), "Sort Sessions by Last Opened");
+  place(theme, $("phone-theme-prefs"), "Theme");
   place(send, defaults, "Send First Prompt by Default");
   place(terminal, defaults, "Include a Terminal Pane");
   device("list-emoji", $("phone-device-prefs"), "Show Project Emoji",
@@ -58,6 +63,13 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
     ghostty.onchange = () => localStorage.setItem(ghosttyPreference, String(ghostty.checked));
   }
 
+  let appearance = "";
+  function showThemes(names, selected) {
+    const choices = new Set(names.length ? names : ["default"]);
+    choices.add(selected);
+    theme.replaceChildren(...Array.from(choices, name => new Option(name, name)));
+    theme.value = selected;
+  }
   let page = "root", selectedAgent, generation = 0, write, previousConnection, fromUsage = false;
   function group(title) {
     const section = document.createElement("fieldset");
@@ -171,6 +183,16 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
       if (!cfg) throw Error("No configuration in the core reply.");
       send.checked = !!cfg.auto_submit_default;
       terminal.checked = !cfg.no_terminal_pane;
+      sortRecent.checked = !!cfg.sort_recent_first;
+      appearance = cfg.appearance || "";
+      const selected = cfg.theme || "default";
+      // An older core may serve Config but not Themes. Keep its stored value.
+      showThemes([], selected);
+      readThemes().then(themes => {
+        if (request !== generation) return;
+        showThemes(themes.map(t => t.name), selected);
+        applyPalette(themes, selected);
+      });
       for (const input of shared) input.disabled = false;
       const agents = table?.agents || [];
       if (page === "agents") showAgents(agents, cfg);
@@ -202,6 +224,8 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
   }
   send.onchange = () => save("SetAutoSubmitDefault", { on: send.checked }, send.labels[0].textContent);
   terminal.onchange = () => save("SetTerminalPane", { on: terminal.checked }, terminal.labels[0].textContent);
+  sortRecent.onchange = () => save("SetSortRecentFirst", { on: sortRecent.checked }, sortRecent.labels[0].textContent);
+  theme.onchange = () => save("SetTheme", { theme: theme.value, appearance }, theme.labels[0].textContent);
   retry.onclick = () => load();
   trigger.onclick = () => {
     fromUsage = false;

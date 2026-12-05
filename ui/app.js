@@ -36,7 +36,7 @@ import { applyPalette, knownState, stateIcon, stateLabel } from "./session-state
 import { drawBadge, sessionBadges } from "./session-badges.js";
 import { installOrganization } from "./file-reorder.js";
 import { installProjectDrag, projectGroupsInOrder } from "./mac-project-drag.js";
-import { checkWords, installMacInspector, webTag } from "./mac-inspector.js";
+import { checkWords, creationDate, installMacInspector, lastOpened, webTag } from "./mac-inspector.js";
 import { copyFromTerminal, copyText } from "./clipboard.js";
 import { installInspectorCommands, installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
 import { installMacRowMenu } from "./mac-row-menu.js";
@@ -812,6 +812,13 @@ function details() {
     // Which renderer draws this session's open terminal: Ghostty, or xterm.js with WebGL or DOM.
     const drawing = panes.get(session.id)?.rendererLabel;
     if (drawing) line("Terminal", drawing);
+    // The same fields as the Mac inspector.
+    for (const [label, value] of [["Worktree", session.worktree_path],
+      ["tmux", session.tmux_session && session.tmux_session + (view?.state === "parked" ? "  (not running)" : "")],
+      ["Created", creationDate(session.created_at)], ["Last opened", lastOpened(session.last_opened)]]) {
+      if (value) line(label, value);
+    }
+    $("detail-copy-path").hidden = !session.worktree_path;
     if (session.dangerous) {
       const warning = document.createElement("strong");
       warning.className = "permission-warning";
@@ -1832,6 +1839,10 @@ $("back").onclick = () => {
 };
 if (phoneClient) {
   $("detail-folder").onclick = () => organization.open(selected, $("detail-folder"));
+  $("detail-copy-path").onclick = () => {
+    const path = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
+    if (path) copyText(path).then(() => showNotice("Copied worktree path"), e => showNotice(`Couldn’t copy: ${e}`));
+  };
   $("detail-rename").onclick = () => sessionEdit.open(selected);
   $("detail-tags").onclick = () => sessionEdit.open(selected, true);
   window.addEventListener("moomux-browser-done", ({detail}) => {
@@ -1943,7 +1954,7 @@ if (phoneListToolbar) {
   updatePhoneSettings = installPhoneSettings({ $, menu, options, aside, call: sessionAction,
     ghosttyAvailable: !!phoneGhosttyBridge, mergeRightAvailable: iosClient || android,
     connected: () => online && !switching, computer: () => computerName(activeComputer) || "the connected computer",
-    closed: focusCreatedSession });
+    closed: focusCreatedSession, readThemes });
   $("about-sheet").addEventListener("close", () => menu.focus());
   menu.popoverTargetElement = options;
   const notes = $("phone-notes");
