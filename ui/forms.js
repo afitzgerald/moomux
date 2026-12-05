@@ -514,8 +514,10 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     const request = { method, id: session.id, name: session.name };
     requested = request;
     const remove = method === "DeleteSession";
-    $("action-title").textContent = remove ? `Delete ${request.name}?` : `Stop ${request.name}'s agent?`;
-    const fromTerminalActions = manage.open && terminalActions();
+    // The desktop row menu and shortcut have no sheet; they word it like the phone's terminal actions.
+    const fromTerminalActions = desktop || (manage.open && terminalActions());
+    $("action-title").textContent = remove ? `Delete ${request.name}?` :
+      desktop ? `Kill tmux for ${request.name}?` : `Stop ${request.name}'s agent?`;
     confirm.textContent = remove ? (fromTerminalActions ? "Delete" : "Delete worktree and session") :
       (fromTerminalActions ? "Kill tmux" : "Stop agent");
     confirm.disabled = remove;
@@ -567,16 +569,17 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     if (!confirmation.open || confirm.disabled || mutating) return;
     const { method, id, name } = requested;
     const current = selection();
-    // Delete acts on the session that was asked about, which a Mac row menu
-    // may not have selected. Other actions still follow the selection.
+    // Delete, and any desktop action, acts on the session that was asked about,
+    // which a Mac row menu may not have selected. The phone follows the selection.
     const del = method === "DeleteSession";
+    const byId = del || desktop;
     if ((desktop || phoneGit) && del && sessionById(id)?.protected) {
       confirm.disabled = true;
       error(confirmation, "This session is protected from deletion.");
       return;
     }
-    if (!(del ? sessionById(id) : reviewTarget(id)) || (!del && current?.id !== id) ||
-        (method === "KillTmux" && current.state === "parked")) {
+    if (!(byId ? sessionById(id) : reviewTarget(id)) || (!byId && current?.id !== id) ||
+        (method === "KillTmux" && (byId ? sessionById(id) : current).state === "parked")) {
       confirm.disabled = true;
       error(confirmation, "This session is no longer available for that action.");
       return;
@@ -598,6 +601,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     }
   };
   return { phoneChanges, askDelete: session => askAction("DeleteSession", session),
+    askKill: session => askAction("KillTmux", session),
     openTerminalFile: (id, path, reply) => openFile(id, path, path, "‹ Terminal", reply),
     showTerminalFile: (name, content) => showFile(name, "‹ Terminal", content, content === "" ? "Empty file" : "") };
 }

@@ -45,18 +45,21 @@ for (const [platform, userAgent, font] of platforms) test(`${platform} has the M
   // Right-click opens the row menu; Kill tmux shows the busy indicator until the core replies.
   await row("a").click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Kill tmux", exact: true }).click();
+  const ask = page.locator("#action-confirmation");
+  await ask.getByText("Kill tmux for a?").waitFor();
+  assert.deepEqual(await page.evaluate(() => calls.filter(c => c[0] === "KillTmux")), []);
+  await ask.getByRole("button", { name: "Kill tmux", exact: true }).click();
   await page.locator("#mac-busy").filter({ hasText: "Killing tmux" }).waitFor();
   await page.evaluate(() => finishKill({}));
   await page.locator("#mac-busy").filter({ hasText: "Killing tmux" }).waitFor({ state: "hidden" });
 
-  // A refused action raises the Mac's alert.
+  // A refused kill stays in the confirmation, as a refused delete does.
   await page.evaluate(() => { window.refuse = true; });
   await row("b").click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Kill tmux", exact: true }).click();
-  const alert = page.getByRole("alertdialog");
-  await alert.getByText("Fixture refusal").waitFor();
-  await alert.getByRole("button", { name: "OK" }).click();
-  await alert.waitFor({ state: "hidden" });
+  await ask.getByRole("button", { name: "Kill tmux", exact: true }).click();
+  await ask.getByText("Fixture refusal").waitFor();
+  await ask.getByRole("button", { name: "Cancel" }).click();
 
   // Double-click attaches.
   await row("c").dblclick();

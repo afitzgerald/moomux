@@ -281,8 +281,8 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
     const [, flag] = actions[kind];
     const plan = {kind, sessions, on: flag && !sessions.every(s => s[flag])};
     const skipped = kind === "Delete" ? targets().filter(s => s.protected).map(s => s.name) : [];
-    // Like Swift, Kill tmux asks nothing on Mac; phones keep their confirmation.
-    if (flag || (kind === "Park" && !phone)) return execute(plan);
+    // Kill tmux asks first everywhere, as owner-decided for parity; the worktree stays.
+    if (flag) return execute(plan);
     review = plan;
     dialog.dataset.action = kind;
     const deleting = kind === "Delete";

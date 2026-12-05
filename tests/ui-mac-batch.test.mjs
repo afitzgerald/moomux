@@ -226,8 +226,11 @@ test("Mac: marking and filing keeps the pane; flags reach each marked ID and par
 test("Mac: batch delete reviews every target and refuses replacement IDs and protected targets", async t => {
   const {page, row, action, dialog, trace, markBoth} = await fixture(t);
   await markBoth();
-  // Like Swift, Kill tmux asks nothing: the worktree stays and Attach brings it back.
+  // Kill tmux asks first, like the phones; the worktree stays and Attach brings it back.
   await action("Park").click();
+  await dialog.getByText("Kill tmux for 2 selected sessions?").waitFor();
+  assert.deepEqual(await trace("KillTmux"), []);
+  await dialog.getByRole("button", {name:"Kill tmux", exact:true}).click();
   await page.waitForFunction(() => trace.filter(r => r[0] === "KillTmux").length === 2);
   assert.deepEqual((await trace("KillTmux")).map(r => r[1]), ["one","two"]);
   assert.equal(await dialog.evaluate(d => d.open), false);

@@ -97,8 +97,12 @@ test("Mac: command-click and shift-click select, and the row menu acts on the wh
   await row("c").click({ button: "right" });
   await item("Unpin").waitFor();
   await item("Kill tmux").click();
+  const ask = page.locator("dialog[open]");
+  await ask.getByText("Kill tmux for 2 selected sessions?").waitFor();
+  assert.equal((await callsOf("KillTmux")).length, 0, "nothing is killed before the answer");
+  await ask.getByRole("button", { name: "Kill tmux", exact: true }).click();
   await page.waitForFunction(() => calls.filter(c => c[0] === "KillTmux").length === 2);
-  assert.equal(await page.locator("dialog[open]").count(), 0, "Kill tmux asks nothing");
+  assert.equal(await page.locator("dialog[open]").count(), 0);
   // A row outside the selection gets the single-session menu and acts alone.
   await row("a").click({ button: "right" });
   await menu().getByRole("menuitem", { name: "Edit Session…" }).waitFor();
