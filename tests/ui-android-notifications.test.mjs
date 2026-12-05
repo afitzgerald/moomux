@@ -3,7 +3,8 @@ import test from "node:test";
 import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
 // Android background refresh (phone_refresh.rs, PhoneRefresh.kt) shares the iPhone's page side:
-// saved computers sync to the native poll, and a tapped notification opens its session.
+// saved computers sync to the native poll, a tapped notification opens its session, and banners
+// while the app is open skip the session on screen.
 test("Android syncs saved computers for background refresh and opens a tapped notification's session", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
@@ -16,6 +17,8 @@ test("Android syncs saved computers for background refresh and opens a tapped no
     localStorage.host = "studio.invalid";
     localStorage.computers = JSON.stringify(["studio.invalid"]);
     window.calls = [];
+    window.banners = [];
+    window.moomuxAndroidNotices = { postMessage: notices => banners.push(notices) };
     let route = null;
     window.tapNotice = id => {
       route = { token: 7, host: "studio.invalid", id };
@@ -48,4 +51,13 @@ test("Android syncs saved computers for background refresh and opens a tapped no
   await page.evaluate(() => tapNotice("w"));
   await page.waitForFunction(() => calls.some(([c, a]) => c === "attach" && a.request.id === "w"));
   assert.ok(await page.evaluate(() => calls.some(([c, a]) => c === "claim_phone_notice" && a.token === 7)));
+
+  // Banners while the app is open: Rust leaves out the session on screen, so the page reports it.
+  await page.waitForFunction(() => calls.some(([c, a]) => c === "set_phone_visible" && a.id === "w"));
+  assert.deepEqual(await page.evaluate(() => calls.findLast(([c]) => c === "set_phone_visible")[1]),
+    { host: "studio.invalid", id: "w" });
+  // Rust computes the banners and the page hands them to MainActivity.
+  const notices = JSON.stringify({ post: [{ host: "studio.invalid", id: "x" }], cancel: [] });
+  await page.evaluate(detail => dispatchEvent(new CustomEvent("moomux-android-notices", { detail })), notices);
+  assert.deepEqual(await page.evaluate(() => banners), [notices]);
 });
