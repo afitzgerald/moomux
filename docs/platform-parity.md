@@ -50,8 +50,8 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Double-click a row, drag a project | Yes | Same (#28) | Same (#28) | |
 | Busy indicator | "Saving", "Creating session" | Same (#28) | Same (#28) | |
 | Release notes heading | "Mac" | Same: "Moomux" (#27) | Same (#27) | |
-| Notifications when a session needs input | Yes, click selects it | Gap | Gap | M: notification plugin; most of `mac_attention.rs` is portable |
-| Waiting count and menu | Dock badge, menu bar item | Gap | Gap | M: tray icon with a menu |
+| Notifications when a session needs input | Yes, click selects it | Same (`attention.rs`, notification plugin). A click selects only while the toast is on screen, not once it is in the Action Center | Same (click needs a notification server that reports the default action) | Unverified: first compiled by the new CI job; not run on Windows or Ubuntu yet. Posted banners are not withdrawn when a session stops waiting (the plugin cannot remove them on desktop) |
+| Waiting count and menu | Dock badge, menu bar item | Same: tray icon, menu of waiting sessions, count in the tooltip. No count badge (an overlay icon would need a drawn image) | Same: tray icon and menu, count beside the icon (no tooltip on Ubuntu), launcher badge on Unity only | Unverified, as above |
 | Changes dialog | Working tree, Unpushed and History on local and remote computers; older remote cores show a single comparison | Same (#35, core v0.6.125) | Same | |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
 | Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | |

@@ -32,6 +32,10 @@ tauri-plugin-wdio-webdriver = { version = "1.5", optional = true }
 # Window size and position (the Mac keeps its own frame autosave) and the system font list.
 tauri-plugin-window-state = "2"
 font-kit = "0.14"
+# The waiting-sessions tray icon and menu (the Mac's menu bar item) and the "needs input"
+# notifications.
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The folder picker, as the Mac's NSOpenPanel.

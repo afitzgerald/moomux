@@ -7,10 +7,10 @@ mod mac_fonts;
 mod linux_project_folder;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod desktop_fonts;
-#[cfg(target_os = "macos")]
-mod mac_attention;
-#[cfg(target_os = "macos")]
-mod mac_waiting_menu;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+mod attention;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+mod waiting_menu;
 // Unix code: the Mac and Ubuntu launch a diff tool on a session's local worktree.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod mac_diff_tool;
@@ -170,8 +170,8 @@ struct ActiveComputer {
 
 #[derive(Default)]
 struct Connections {
-    #[cfg(target_os = "macos")]
-    dock: mac_attention::DockBadge,
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    dock: attention::DockBadge,
     host: Option<String>,
     watch: Option<WatchHandle>,
     // One chat at a time: only the selected session shows one.
@@ -287,8 +287,8 @@ async fn switch_computer(
         }
         closed
     };
-    #[cfg(target_os = "macos")]
-    mac_attention::refresh(&_app);
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    attention::refresh(&_app);
     // A cancellation request alone is not proof the old Attach and Watch
     // sockets have been dropped. New UI is loaded only after this barrier.
     for stream in closed {
@@ -340,13 +340,13 @@ async fn watch(
         let mut connections = active.connections.lock().unwrap();
         connections.check_host(&host)?;
         connections.watch.replace(WatchHandle { stream: handle, refresh });
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         {
             generation = connections.dock.next_watch();
         }
     }
-    #[cfg(target_os = "macos")]
-    mac_attention::refresh(&_app);
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    attention::refresh(&_app);
     let result = tokio::select! {
         biased;
         _ = cancelled => Ok(()),
@@ -383,18 +383,18 @@ async fn watch(
                 };
                 #[cfg(any(target_os = "ios", target_os = "android"))]
                 phone_refresh::foreground(&host, &snapshot);
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
                 if active.connections.lock().unwrap().dock.adopt(generation, &snapshot) {
-                    mac_attention::refresh(&_app);
+                    attention::refresh(&_app);
                 }
                 snapshots.send(snapshot)
                     .map_err(|e| e.to_string())?;
             }
         } => result
     };
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     if active.connections.lock().unwrap().dock.disconnected(generation) {
-        mac_attention::refresh(&_app);
+        attention::refresh(&_app);
     }
     result
 }
@@ -776,6 +776,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
     #[cfg(target_os = "linux")]
     let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
     #[cfg(all(target_os = "macos", debug_assertions, feature = "desktop-webdriver"))]
     let builder = match std::env::var("TAURI_WEBDRIVER_PORT")
         .ok()
@@ -798,8 +800,8 @@ pub fn run() {
                     moomux_enable_phone_navigation(web.inner())
                 })?;
             }
-            #[cfg(target_os = "macos")]
-            mac_attention::install(_app.handle());
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            attention::install(_app.handle());
             #[cfg(target_os = "macos")]
             {
                 use tauri::Manager;
@@ -840,10 +842,10 @@ pub fn run() {
             mac_project_folder::choose_project_folder,
             #[cfg(target_os = "linux")]
             linux_project_folder::choose_project_folder,
-            #[cfg(target_os = "macos")]
-            mac_attention::set_waiting_menu_emoji,
-            #[cfg(target_os = "macos")]
-            mac_attention::set_waiting_selection,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            attention::set_waiting_menu_emoji,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            attention::set_waiting_selection,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             mac_diff_tool::open_local_diff_tool,
             #[cfg(target_os = "macos")]
