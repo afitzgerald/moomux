@@ -88,15 +88,15 @@ pub fn set_phone_visible(
     id: Option<String>,
 ) -> Result<(), String> {
     crate::require_main_window(&window, REFUSAL)?;
-    // Android posts only while the app is off screen, so it needs no visible session.
+    // The session on screen gets no banner of its own.
     #[cfg(target_os = "ios")]
     {
         let fields = id.map(|id| vec![host, id]).unwrap_or_default();
         let bytes = serde_json::to_vec(&fields).map_err(|e| e.to_string())?;
         unsafe { moomux_phone_visible(bytes.as_ptr(), bytes.len()) };
     }
-    #[cfg(not(target_os = "ios"))]
-    let _ = (host, id);
+    #[cfg(target_os = "android")]
+    android::set_visible(host_key(&host).zip(id));
     Ok(())
 }
 
@@ -229,6 +229,12 @@ mod android {
     // for what the person saw only while the app is visible (the iPhone checks the same):
     // recording them while hidden would swallow the change the background job must notify.
     static ON_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    // The session on screen, as (host, id): it gets no banner of its own.
+    static VISIBLE: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+    pub fn set_visible(session: Option<(String, String)>) {
+        *VISIBLE.lock().unwrap() = session;
+    }
     // The page and a background job run in one process and can both write; one at a time.
     static STORE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -257,9 +263,23 @@ mod android {
         if !ON_SCREEN.load(std::sync::atomic::Ordering::Relaxed) {
             return;
         }
-        if let Ok(rows) = serde_json::from_slice::<Vec<Row>>(bytes) {
-            update(|store| store.foreground(host, rows));
+        let Ok(rows) = serde_json::from_slice::<Vec<Row>>(bytes) else { return };
+        let visible = VISIBLE.lock().unwrap().clone().filter(|(on, _)| on == host).map(|(_, id)| id);
+        let Some(poll) = update(|store| store.foreground(host, rows, visible.as_deref())) else { return };
+        if poll.post.is_empty() && poll.cancel.is_empty() {
+            return;
         }
+        // Rust cannot reach Kotlin from this thread; the page forwards the notices to
+        // MainActivity's moomuxAndroidNotices bridge (ui/app.js).
+        let (Ok(json), Some(window)) = (
+            serde_json::to_string(&poll).and_then(|poll| serde_json::to_string(&poll)),
+            super::APP.get().and_then(|app| tauri::Manager::get_webview_window(app, "main")),
+        ) else {
+            return;
+        };
+        let _ = window.eval(format!(
+            "window.dispatchEvent(new CustomEvent('moomux-android-notices', {{ detail: {json} }}))"
+        ));
     }
 
     /// Read every saved computer once, and say which notifications to post and cancel.

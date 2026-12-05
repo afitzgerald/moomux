@@ -156,6 +156,11 @@ class MainActivity : TauriActivity() {
       val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
       reply.postMessage(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString() ?: "")
     }
+    // Banners for sessions that start waiting while the app is open (phone_refresh.rs).
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidNotices", app) { _, message, _, isMainFrame, _ ->
+      val notices = message.data
+      if (isMainFrame && notices != null) PhoneRefresh.post(this, notices)
+    }
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidTerminalPreview", app) { _, message, _, isMainFrame, reply ->
       if (!isMainFrame) return@addWebMessageListener
       val answer = JSONObject()
