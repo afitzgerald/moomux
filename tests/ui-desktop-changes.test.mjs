@@ -498,6 +498,31 @@ test("paired desktops show the daemon comparison in the same viewer", async t =>
   await dialog.locator(".patch .added .diff-code").getByText("frames = 120", {exact:true}).waitFor();
 });
 
+test("a local desktop falls back to the core's comparison when local Git cannot read the session", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "Macintosh" });
+  await installDemoBrowser(page, { desktop: true });
+  await page.addInitScript(() => {
+    window.moomuxLocalSocket = true;
+    localStorage.setItem("host", "");
+    window.localReads = 0;
+    const core = window.__TAURI__.core, invoke = core.invoke;
+    core.invoke = (method, args) => method === "local_changes"
+      ? (localReads++, Promise.reject(Error("The selected session has no local worktree.")))
+      : invoke(method, args);
+  });
+  await gotoStoredApp(page);
+  await page.locator('#sessions .row[data-session-id="0"]').click();
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+  await dialog.getByText(/Comparison provided by the connected computer/).waitFor();
+  assert.equal(await page.evaluate(() => localReads), 3);
+  assert.equal(await dialog.getByText(/Couldn’t check/).count(), 0);
+  await dialog.locator('.changes-file[title="bench/render.toml"]').click();
+  await dialog.locator(".patch .added .diff-code").getByText("frames = 120", {exact:true}).waitFor();
+});
+
 test("Diff settings control the viewer and remember desktop preferences", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());

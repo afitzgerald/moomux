@@ -62,7 +62,7 @@ function installDiffPreferences() {
   };
 }
 
-export function installDesktopSettings(hideSurface, onClose, readFamilies, updateCoreSettings, updateWaitingMenuEmoji) {
+export function installDesktopSettings(hideSurface, onClose, readFamilies, updateCoreSettings, updateWaitingMenuEmoji, localDiffTool) {
   const sheet = $("settings-sheet");
   const categories = [...$("settings-categories").querySelectorAll("button")];
   const updateGhosttyPreferences = installGhosttyPreferences();
@@ -86,7 +86,10 @@ export function installDesktopSettings(hideSurface, onClose, readFamilies, updat
   const emoji = $("list-emoji");
   const menuEmoji = $("menu-bar-emoji");
   font.closest("label").hidden = !readFamilies;
-  $("desktop-tools-settings").hidden = $("menu-bar-settings").hidden = !updateWaitingMenuEmoji;
+  $("menu-bar-settings").hidden = !updateWaitingMenuEmoji;
+  // Tools: the diff tool wherever it can launch on a local worktree; MergeRight detection is Mac-only.
+  $("desktop-tools-settings").hidden = !updateWaitingMenuEmoji && !localDiffTool;
+  mergeRight.closest("label").hidden = !updateWaitingMenuEmoji;
   menuEmoji.checked = localStorage.getItem("showMenuBarEmoji") !== "false";
   menuEmoji.onchange = () => {
     localStorage.setItem("showMenuBarEmoji", String(menuEmoji.checked));
