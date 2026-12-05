@@ -2392,7 +2392,7 @@ const { showChanges, openTerminalFile, showTerminalFile, askDelete } = installFo
 if (desktop) {
   const openChanges = installDesktopChanges($,
     !host && window.moomuxLocalSocket ? (id, request) => invoke("local_changes", { id, request }) : null,
-    sessionAction, hidden => pane?.hide?.(hidden), activeComputer);
+    sessionAction, hidden => pane?.hide?.(hidden), activeComputer, () => online ? watchDisconnects : null);
   $("desktop-changes-open").onclick = () => {
     const session = snapshot.sessions?.find(s => s.id === selected);
     if (online && !switching && hasChanges(session)) {

@@ -1,5 +1,6 @@
 use crate::{endpoint, ActiveComputer};
-use serde::{Deserialize, Serialize};
+use moomux_client::{ChangeRequest, UnpushedBase};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -16,37 +17,6 @@ const WORKTREE_TTL: Duration = Duration::from_secs(30);
 
 static WORKTREE: tokio::sync::Mutex<Option<(String, String, Instant)>> =
     tokio::sync::Mutex::const_new(None);
-
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ChangeRequest {
-    Working,
-    Unpushed {
-        offset: usize,
-        head: Option<String>,
-        unpushed_base: Option<UnpushedBase>,
-    },
-    History {
-        offset: usize,
-        head: Option<String>,
-    },
-    Commit {
-        hash: String,
-    },
-    Context {
-        base: String,
-        revision: Option<String>,
-        path: String,
-        old_path: String,
-    },
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(tag = "kind", content = "hashes", rename_all = "snake_case")]
-pub enum UnpushedBase {
-    Upstream(String),
-    Remotes(Vec<String>),
-}
 
 #[derive(Serialize)]
 struct Commit {

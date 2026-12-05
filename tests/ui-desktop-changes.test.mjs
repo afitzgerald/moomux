@@ -483,19 +483,196 @@ deleted file mode 100644
   await dialog.waitFor({ state: "hidden" });
 });
 
-test("paired desktops show the daemon comparison in the same viewer", async t => {
+async function installRemoteChangesCore(page, { platform = "mac", legacy = false } = {}) {
+  const fixture = demoBrowserFixture({ desktop: true });
+  if (!legacy) Object.assign(fixture.sessions[0], { name: "Connection retries", branch: "connection-retries" });
+  await page.addInitScript(({ fixture, commits, firstPage, secondPage, transportPatch, notesPatch, context, platform, legacy }) => {
+    window.moomuxDesktop = true;
+    window.moomuxLocalSocket = platform !== "windows";
+    localStorage.setItem("host", "127.0.0.1:52661");
+    const { sessions, views, git } = fixture;
+    const core = window.remoteCore = { reads: [], watches: 0, failures: [], legacy };
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+      if (method === "watch") {
+        core.watches++;
+        args.snapshots.onmessage({ sessions, views });
+        return new Promise((_, reject) => { core.disconnect = () => reject("Disconnected"); });
+      }
+      if (method === "take_pairing_links") return [];
+      if (method === "attach") return new Promise(() => {});
+      if (method === "local_changes") core.reads.push({ method });
+      if (method !== "session_action") return;
+      const action = args.action;
+      const { id, request } = action.args || {};
+      if (action.method === "Diff") core.reads.push(action);
+      if (action.method !== "Changes") return git[id]?.[action.method] || {};
+      core.reads.push(action);
+      if (core.holdNextChanges) {
+        core.holdNextChanges = false;
+        return new Promise((_, reject) => { core.rejectPendingChanges = reject; });
+      }
+      if (core.legacy) throw 'unknown method "Changes"';
+      if (core.failures.includes(request.kind)) throw "Git could not read the worktree.";
+      const base = commits[2].hash;
+      switch (request.kind) {
+        case "working": return {
+          ok: true, patch: core.unborn ? notesPatch : transportPatch, truncated: false,
+          base_commit: core.unborn ? "4b825dc642cb6eb9a060e54bf8d69288fbee4904" : base, revision: null,
+        };
+        case "unpushed":
+        case "history": {
+          if (core.unborn) return { commits: [], more: false, basis: "No commits yet." };
+          const history = request.kind === "history";
+          return {
+            commits: (request.offset ? secondPage : firstPage).slice(),
+            head: commits[0].hash,
+            more: !request.offset,
+            basis: history ? "Branch history" : "Compared with upstream",
+            unpushed_base: history ? null : { kind: "upstream", hashes: base },
+          };
+        }
+        case "commit": return { ok: true, patch: request.hash === base ? notesPatch : transportPatch,
+          truncated: false, base_commit: base, revision: request.hash, message: "Bound the delay between retries." };
+        case "context": return context;
+        default: throw Error("Unexpected Changes request.");
+      }
+    } } };
+  }, { fixture, commits, firstPage, secondPage, transportPatch, notesPatch, context, platform, legacy });
+  await gotoStoredApp(page, { csp: true });
+  page.setDefaultTimeout(5000);
+  await page.locator('#sessions .row[data-session-id="0"]').click();
+}
+
+test("remote Changes shows raw patches, paged history and context from the session's core", async t => {
+  const browser = await launchBrowser({ showScrollbars: Boolean(process.env.DESKTOP_CHANGES_CAPTURE) });
+  t.after(() => browser.close());
+  for (const [platform, userAgent] of [["windows", "Windows NT 10.0"], ["mac", "Macintosh"], ["ubuntu", "X11; Linux x86_64"]]) {
+    await t.test(platform, async t => {
+      const page = await browser.newPage({ userAgent, colorScheme: "dark", viewport: { width: 1260, height: 800 } });
+      t.after(() => page.close());
+      await installRemoteChangesCore(page, { platform });
+      const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+      await page.getByRole("button", { name: "Changes", exact: true }).click();
+      const button = name => dialog.getByRole("button", { name, exact: true });
+      await dialog.getByRole("button", { name: "Working tree", pressed: true }).waitFor();
+      const diff = dialog.locator("[data-diff]");
+      const path = "src/transport/retry.ts";
+      const lastRead = () => page.evaluate(() => remoteCore.reads.at(-1));
+      const checkContext = async revision => {
+        await button("Show 15 unchanged lines").click();
+        await diff.getByText("// unchanged line 16", { exact: true }).first().waitFor();
+        assert.deepEqual(await lastRead(), { method: "Changes", args: { id: "0",
+          request: { kind: "context", base: hashes[2], revision, path, old_path: path } } });
+      };
+      await checkContext(null);
+      for (const kind of ["unpushed", "history"]) {
+        await button(kind === "history" ? "History" : "Unpushed").click();
+        await dialog.getByText("Bound the delay between retries.").waitFor();
+        await checkContext(hashes[0]);
+        await button("Load older commits").click();
+        await dialog.getByRole("button", { name: /Add transport configuration/ }).waitFor();
+        assert.deepEqual(await lastRead(), { method: "Changes", args: { id: "0", request: {
+          kind, offset: firstPage.length, head: hashes[0],
+          ...(kind === "unpushed" && { unpushed_base: { kind: "upstream", hashes: hashes[2] } }),
+        } } });
+      }
+      await dialog.getByRole("button", { name: /Add transport configuration/ }).click();
+      await diff.getByText("# Retrying a connection").waitFor();
+      if (process.env.DESKTOP_CHANGES_CAPTURE) {
+        await dialog.getByRole("button", { name: /Make retry delays predictable/ }).click();
+        await diff.getByText("const exponential", { exact: false }).first().waitFor();
+        await mkdir(".build", { recursive: true });
+        await page.screenshot({ path: `.build/remote-${platform}.png` });
+      }
+      assert.equal(await page.evaluate(() => remoteCore.reads.every(call => call.method === "Changes")), true);
+    });
+  }
+});
+
+test("remote Changes attributes ordinary Git errors and handles an unborn repository", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: "Macintosh" });
-  await installDemoBrowser(page, { desktop: true });
-  await gotoStoredApp(page);
-  await page.locator('#sessions .row[data-session-id="0"]').click();
+  await installRemoteChangesCore(page);
+  await page.evaluate(() => { remoteCore.failures = ["working"]; });
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+  const button = name => dialog.getByRole("button", { name, exact: true });
+  await dialog.getByText("Couldn’t check: Working tree.").waitFor();
+  await dialog.getByRole("button", { name: "Unpushed", pressed: true }).waitFor();
+  await button("History").waitFor();
+
+  await page.evaluate(() => { remoteCore.failures = ["working", "history", "unpushed"]; });
+  await button("Refresh").click();
+  await dialog.getByText("Couldn’t check: Working tree, Unpushed, History.").waitFor();
+  assert.equal(await page.evaluate(() => remoteCore.reads.every(call => call.method === "Changes")), true);
+
+  await page.evaluate(() => {
+    remoteCore.failures = [];
+    remoteCore.unborn = true;
+    remoteCore.reads.length = 0;
+  });
+  await button("Refresh").click();
+  await dialog.locator("[data-diff]").getByText("# Retrying a connection").waitFor();
+  assert.equal(await button("Unpushed").count(), 0);
+  assert.equal(await button("History").count(), 0);
+  assert.equal(await button("Load older commits").count(), 0);
+  assert.deepEqual(await page.evaluate(() => remoteCore.reads.map(({ method, args }) => [method, args.request])), [
+    ["Changes", { kind: "working" }], ["Changes", { kind: "unpushed", offset: 0 }], ["Changes", { kind: "history", offset: 0 }],
+  ]);
+});
+
+test("an older core gets one Changes request per connection and serves Diff on every open or refresh", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "Macintosh" });
+  await installRemoteChangesCore(page, { legacy: true });
   await page.getByRole("button", { name: "Changes", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
   await dialog.getByText(/Comparison provided by the connected computer/).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Unpushed" }).count(), 0);
   await dialog.locator('.changes-file[title="bench/render.toml"]').click();
-  await dialog.locator(".patch .added .diff-code").getByText("frames = 120", {exact:true}).waitFor();
+  await dialog.locator(".patch .added .diff-code").getByText("frames = 120", { exact: true }).waitFor();
+  const reads = () => page.evaluate(() => remoteCore.reads.map(call => call.method));
+  const comparison = dialog.getByText(/Comparison provided by the connected computer/);
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  await comparison.waitFor();
+  assert.deepEqual((await reads()).slice(-2), ["Diff", "Diff"]);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await comparison.waitFor();
+  assert.equal((await reads()).filter(name => name === "Changes").length, 1);
+  await page.evaluate(() => remoteCore.disconnect());
+  await page.waitForFunction(() => remoteCore.watches === 2);
+  await page.evaluate(() => { remoteCore.reads.length = 0; });
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  await comparison.waitFor();
+  assert.deepEqual(await reads(), ["Changes", "Diff"]);
+});
+
+test("an in-flight Changes probe from an older core cannot select Diff after reconnect", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "Macintosh" });
+  await installRemoteChangesCore(page, { legacy: true });
+  await page.evaluate(() => { remoteCore.holdNextChanges = true; });
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await page.waitForFunction(() => Boolean(remoteCore.rejectPendingChanges));
+  await page.evaluate(() => {
+    remoteCore.disconnect();
+    remoteCore.legacy = false;
+  });
+  await page.waitForFunction(() => remoteCore.watches === 2);
+  await page.evaluate(() => remoteCore.rejectPendingChanges('unknown method "Changes"'));
+  const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+  await dialog.getByText("Couldn’t check: Working tree, Unpushed, History.").waitFor();
+  await dialog.getByRole("button", { name: "Refresh" }).click();
+  await dialog.getByRole("button", { name: "Working tree", pressed: true }).waitFor();
+  await dialog.getByRole("button", { name: "Unpushed", exact: true }).waitFor();
+  await dialog.getByRole("button", { name: "History", exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => remoteCore.reads.map(({ method, args }) => [method, args.request.kind])), [
+    ["Changes", "working"], ["Changes", "working"], ["Changes", "unpushed"], ["Changes", "history"],
+  ]);
 });
 
 test("a local desktop falls back to the core's comparison when local Git cannot read the session", async t => {

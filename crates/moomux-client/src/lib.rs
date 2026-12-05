@@ -1,6 +1,6 @@
 //! Client for the existing `moomux serve` daemon. No UI or renderer dependencies.
 mod actions;
-pub use actions::Action;
+pub use actions::{Action, ChangeRequest, UnpushedBase};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{io, time::Duration};
