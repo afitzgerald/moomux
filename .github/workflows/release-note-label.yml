@@ -1,0 +1,24 @@
+# Each pull request's label picks its release-notes heading (.github/release.yml). Without one it
+# ships under "Other changes", so require exactly one (CONTRIBUTING.md).
+name: Release note label
+
+on:
+  pull_request:
+    types: [opened, reopened, labeled, unlabeled, synchronize]
+
+permissions: {}
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check for exactly one release-note label
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          count=$(jq '[.[] | select(IN("enhancement", "bug", "internal", "documentation"))] | length' <<< "$LABELS")
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Add exactly one label: enhancement (New), bug (Fixed), internal or documentation (left out). See CONTRIBUTING.md."
+            exit 1
+          fi
