@@ -167,10 +167,12 @@ class MainActivity : TauriActivity() {
       try {
         val request = JSONObject(message.data ?: "")
         answer.put("id", request.getLong("id"))
-        if (request.has("url")) {
-          openTerminalUrl(request.getString("url"))
-        } else {
-          openTerminalPdf(request.getString("name"), request.getString("data"))
+        when {
+          // Whether an app opens mergeright://open links: the page offers MergeRight only then.
+          request.has("probe") -> answer.put("installed", packageManager.resolveActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("mergeright://open")), 0) != null)
+          request.has("url") -> openTerminalUrl(request.getString("url"))
+          else -> openTerminalPdf(request.getString("name"), request.getString("data"))
         }
       } catch (error: ActivityNotFoundException) {
         answer.put("error", "No installed Android app can open this link or PDF.")
@@ -217,6 +219,12 @@ class MainActivity : TauriActivity() {
 
   private fun openTerminalUrl(url: String) {
     val target = URI(url)
+    // MergeRight's own links, built by the page (ui/mergeright-link.js); everything else is web.
+    if (target.scheme == "mergeright") {
+      require(target.host == "open" && target.userInfo == null)
+      startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.toASCIIString())))
+      return
+    }
     require(target.scheme in listOf("http", "https") && target.host != null && target.userInfo == null)
     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.toASCIIString()))
       .addCategory(Intent.CATEGORY_BROWSABLE))
