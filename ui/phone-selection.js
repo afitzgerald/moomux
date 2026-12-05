@@ -1,4 +1,5 @@
 import "./phone-selection.css";
+import { copyText } from "./clipboard.js";
 
 // Keep selection in xterm's buffer, not in a DOM range over recycled rows.
 // Offsets are terminal cells (including the second cell of wide characters).
@@ -83,10 +84,7 @@ export function installPhoneSelection(surface, terminal, capturePane, cancelLink
     const original = range;
     if (!original?.current()) return reset();
     try {
-      // Android's WebView refuses clipboard writes outside a user gesture; the app writes it.
-      const android = window.moomuxAndroidClipboard;
-      if (android) android.postMessage(terminal.getSelection());
-      else await navigator.clipboard.writeText(terminal.getSelection());
+      await copyText(terminal.getSelection());
       if (original === range) reset();
     } catch { if (original === range && original.current()) notice("Could not copy the terminal selection."); }
   };
