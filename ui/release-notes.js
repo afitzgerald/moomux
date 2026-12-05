@@ -101,6 +101,7 @@ function releaseContent(releases, versionHeading = "h3") {
 
 const appKey = "WhatsNew.lastSeenVersion", coreKey = "WhatsNew.lastSeenCoreVersion";
 const appData = { version: previewVersion, releases: previewNotes };
+const appNotesLabel = "Moomux";
 
 function macNotes(hidePane) {
   const sheet = document.getElementById("mac-notes-sheet");
@@ -111,7 +112,7 @@ function macNotes(hidePane) {
   let macShown = [], coreShown = [];
   function render(mac, core) {
     body.replaceChildren();
-    for (const [name, releases] of [[/Macintosh/.test(navigator.userAgent) ? "Mac" : "Moomux", mac], ["Core", core]]) {
+    for (const [name, releases] of [[appNotesLabel, mac], ["Core", core]]) {
       if (!releases.length) continue;
       const heading = document.createElement("h3");
       heading.textContent = name;
@@ -179,7 +180,7 @@ const coreVersion = value => typeof value === "string" && /^\d{1,9}\.\d{1,9}\.\d
 
 export function installReleaseNotes(macDesktop, hidePane, present) {
   const panel = id => document.getElementById(id);
-  if (!macDesktop) notesPanel(panel("app-notes"), appKey, "Moomux", present)(previewVersion, releaseList(appData));
+  if (!macDesktop) notesPanel(panel("app-notes"), appKey, appNotesLabel, present)(previewVersion, releaseList(appData));
   const core = macDesktop ? macNotes(hidePane) : notesPanel(panel("core-notes"), coreKey, "Core");
   const update = panel(macDesktop ? "mac-core-update" : "core-update");
   const label = macDesktop ? update.querySelector("summary") : update;
