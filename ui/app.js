@@ -19,6 +19,7 @@ import { installCoreSettings } from "./mac-core-settings.js";
 import { installPhoneSettings, phoneUsesGhostty } from "./phone-settings.js";
 import { installMacPairing } from "./mac-pair.js";
 import { installKeybar } from "./keybar.js";
+import { insertSnippet, terminalSnippets } from "./snippets.js";
 import { savedPhoneTerminalSize, phoneTerminalFont, installPhoneTerminalSize } from "./phone-terminal-size.js";
 import { terminalThemes } from "./phone-terminal-theme.js";
 import { installAndroidInput } from "./android-input.js";
@@ -295,6 +296,13 @@ if (desktop) installProjectDrag({
   list: $("sessions"), enabled: () => online && !switching && !snapshot.err && !macBatch.active,
   config: () => folds.config, call: sessionAction, refresh: () => refreshListConfig(true), notice: showNotice,
 });
+function snippetsItem(target, agent) {
+  const { choices } = terminalSnippets();
+  return { label: "Snippets", group: "terminal", identity: [target.instance, agent, choices.map(c => c.title(agent))],
+    children: [...choices.map(choice => ({ label: choice.title(agent),
+      run: () => target.insertSnippet(choice, agent) })),
+    { label: "Edit Snippets…", group: "edit", run: () => target.editSnippets() }] };
+}
 const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
   id => online && !switching && snapshot.sessions?.find(s => s.id === id),
   session => {
@@ -357,6 +365,8 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
       { label: "Copy Path", group: "tools", identity: session.worktree_path,
         disabled: !session.worktree_path, run: () => copyText(session.worktree_path) },
       command("Move Up", "up", "tools"), command("Move Down", "down", "tools"),
+      // The key bar's snippet list and insertion. Only the xterm.js pane has them.
+      ...(attached?.insertSnippet ? [snippetsItem(attached, session.agent || "claude")] : []),
       ...(attached ? [{ label: "Detach from tmux", group: "terminal", identity: attached.instance,
         run: () => detachPane(id) }] : []),
       command("Kill tmux", "kill", "end"), command("Delete Session…", "delete", "end"),
@@ -460,7 +470,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "pin": case "archive":
       return sessionAction(command === "pin" ? "SetSessionPinned" : "SetSessionArchived", { id, on: value === "on" });
     case "review": return reviewSession(id);
-    case "kill": return sessionAction("KillTmux", { id });
+    case "kill": return askKill(snapshot.sessions.find(s => s.id === id));
     case "diff": return invoke("open_local_diff_tool", { id, executable: value.executable, arguments: value.arguments });
     case "delete": return askDelete(snapshot.sessions.find(s => s.id === id));
   }
@@ -1641,6 +1651,8 @@ function openPane(explicit = false, justLaunched = false) {
   };
   const observer = new ResizeObserver(() => { if (!surface.inert && surface.clientWidth) fit.fit(); });
   pane = { instance, renderer: "web", get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
+    insertSnippet: (choice, agent) => insertSnippet(terminal, choice, agent),
+    editSnippets: () => terminalSnippets().edit(terminal),
     pickFiles: keybar.pickFiles, keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
     if (!desktop || !visible()) return;
     const size = command === "zoom-reset" ? desktopFontSize :
@@ -2422,7 +2434,7 @@ function focusCreatedSession() {
   selectSession(id);
   if (!pane && snapshot.views[id].state === "parked") attachWhenLive = id;
 }
-const { phoneChanges, openTerminalFile, showTerminalFile, askDelete } = installForms({
+const { phoneChanges, openTerminalFile, showTerminalFile, askDelete, askKill } = installForms({
   canCreate: () => online && !switching && !noPhoneProjects(),
   reviewTarget: id => online && !switching && selected === id &&
     snapshot.sessions?.find(s => s.id === id),

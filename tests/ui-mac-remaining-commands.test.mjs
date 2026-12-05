@@ -53,6 +53,8 @@ test("Session menu targets the selected Watch row and rejects stale commands", a
   for (const [command, method] of [["pin","SetSessionPinned"], ["archive","SetSessionArchived"],
     ["kill","KillTmux"], ["review","Review"]]) {
     assert.equal(await run(command), true);
+    // Kill tmux asks first, like the phones.
+    if (command === "kill") await page.locator("#action-confirmation #confirm-action").click();
     const args = { id: "B" };
     if (command === "pin" || command === "archive") args.on = false;
     assert.deepEqual(await last(), { method, args });

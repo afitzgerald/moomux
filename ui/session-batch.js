@@ -256,13 +256,13 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
     const [, flag] = actions[kind];
     const plan = {kind, sessions, on: flag && !sessions.every(s => s[flag])};
     const skipped = kind === "Delete" ? targets().filter(s => s.protected).map(s => s.name) : [];
-    // Like Swift, Kill tmux asks nothing: the worktree stays and Attach brings it back.
-    if (flag || kind === "Park") return execute(plan);
+    if (flag) return execute(plan);
     review = plan;
     dialog.dataset.action = kind;
     const deleting = kind === "Delete";
     riskSummary.hidden = !deleting;
-    folderLabel.hidden = deleting;
+    const parking = kind === "Park";
+    folderLabel.hidden = deleting || parking;
     if (deleting) {
       title.textContent = `Delete ${sessions.length} sessions?`;
       riskSummary.textContent = `Checking ${sessions.length} worktrees for uncommitted or unpushed work…`;
@@ -272,6 +272,10 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
         : `\n\n${skipped.length} protected sessions stay.`;
       risks.after(riskSummary, description);
       plan.hazards = new Map();
+    } else if (parking) {
+      title.textContent = `Kill tmux for ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}?`;
+      description.textContent = "Their tmux sessions end. The worktrees and branches stay. Attach starts them again.";
+      risks.before(description);
     } else {
       title.textContent = `File ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
       description.textContent = "Choose a destination.";
@@ -299,7 +303,7 @@ export function installSessionBatch({ list, state, call, notice, hidePane, modeC
       item.append(name, project, risk);
       return risk;
     });
-    confirm.textContent = deleting ? `Delete ${sessions.length} Sessions` : kind;
+    confirm.textContent = deleting ? `Delete ${sessions.length} Sessions` : parking ? "Kill tmux" : kind;
     confirm.disabled = true;
     hidePane(true);
     dialog.showModal();

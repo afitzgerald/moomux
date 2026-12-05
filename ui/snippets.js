@@ -313,6 +313,13 @@ export function terminalSnippets() {
   };
 }
 
+// Shared by the key bar menu and the desktop row menu.
+export function insertSnippet(terminal, { textForAgent, submit }, agent) {
+  terminal.paste(textForAgent(agent));
+  if (submit) terminal.input("\r", true);
+  terminal.focus();
+}
+
 export function installSnippets(bar, terminal, getAgent, options) {
   const trigger = button("ϟ", null, "Snippets");
   trigger.dataset.key = "Snippets";
@@ -346,11 +353,9 @@ export function installSnippets(bar, terminal, getAgent, options) {
       if (!menu.hidden) { hide(); terminal.focus(); return; }
       const { choices, edit } = terminalSnippets();
       const agent = getAgent();
-      menu.replaceChildren(...choices.map(({ title, textForAgent, submit }) => button(title(agent), () => {
+      menu.replaceChildren(...choices.map(choice => button(choice.title(agent), () => {
         hide();
-        terminal.paste(textForAgent(agent));
-        if (submit) terminal.input("\r", true);
-        terminal.focus();
+        insertSnippet(terminal, choice, agent);
       })), button("Edit Snippets…", () => { hide(); closeEditor = edit(terminal); }));
       menu.hidden = false;
       menu.style.setProperty("--snippet-anchor", `${trigger.getBoundingClientRect().left - menu.parentElement.getBoundingClientRect().left}px`);
