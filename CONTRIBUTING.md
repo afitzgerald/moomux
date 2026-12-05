@@ -6,16 +6,14 @@
 npm ci
 npm run build                                        # bundles ui/ into dist/
 cargo test -p moomux-client                          # RPC client and transport
-npm run test:ui    # builds dist, then the UI tests in headless Chrome, four files at a time
-swift test --package-path native/ghostty             # Mac Ghostty config (theme lookup)
+npm run test:ui    # builds dist, then runs four test files at a time with a shared headless Chrome
+swift test --package-path native/ghostty --configuration release   # tests and builds the Mac Ghostty library
 ```
 
 Run all four before you open a pull request. Tauri embeds `dist/` at compile time, so build
 the UI before `cargo check` or `cargo test` on the app crate. On a Mac, the app crate also
-needs the Ghostty library: run
-`swift build --package-path native/ghostty --configuration release --product MoomuxGhostty`
-first. The UI tests need Google Chrome,
-or Chromium through `CHROME_BIN`. CI also runs
+needs the Ghostty library: run the release-mode Swift test above first. The UI tests need Google
+Chrome, or Chromium through `CHROME_BIN`. CI also runs
 `RUSTFLAGS='-D warnings' cargo check --workspace --all-targets`. The README has the build
 commands for each platform. [docs/releasing.md](docs/releasing.md) covers signing, TestFlight
 and releases.

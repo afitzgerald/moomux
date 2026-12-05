@@ -1,5 +1,4 @@
-# Runs the Rust and UI tests on every pull request and every push to main.
-# The app links macOS frameworks, so it builds only on a macOS runner.
+# Run the native checks and browser suite in parallel. Both exercise macOS frameworks.
 name: CI
 
 on:
@@ -16,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  native:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -28,9 +27,10 @@ jobs:
           npm ci
           npm run build
 
-      # tauri.macos.conf.json bundles these release-build files, and tauri-build checks they exist.
-      - name: Build Ghostty
-        run: swift build --package-path native/ghostty --configuration release --product MoomuxGhostty
+      # Testing the release configuration also produces the dylib and resource bundle
+      # that tauri-build checks. No separate debug build of Ghostty is needed.
+      - name: Build and test Ghostty
+        run: swift test --package-path native/ghostty --configuration release
 
       # The zero-warnings rule as an exit code. `cargo check` reports every warning without the
       # cost of linking.
@@ -42,19 +42,21 @@ jobs:
       - name: Rust tests
         run: cargo test -p moomux-client
 
-      - name: Swift tests
-        run: swift test --package-path native/ghostty
+  ui:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: npm ci
 
       # The window-swipe tests start a private tmux server, and the runner image has no tmux.
       - name: Install tmux
         run: brew install tmux
 
-      # tests/ui-browser.mjs drives the runner's installed Google Chrome (channel "chrome"),
-      # so there is no browser to download.
-      - name: UI tests
-        # About 9 minutes normally. A test file that never exits fails here instead of using up the job.
+      - name: Build and test the UI
         timeout-minutes: 15
-        run: node --test --test-concurrency=4 tests/*.test.mjs
+        run: npm run test:ui
 
   # Nothing under 72 hours old gets in: a crate that Cargo.lock adds or changes, or an action
   # in a workflow. Actions must also be pinned to a commit SHA. See tools/dependency_age.sh.
