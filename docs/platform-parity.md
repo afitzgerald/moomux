@@ -50,7 +50,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Waiting count and menu | Dock badge, menu bar item | Gap | Gap | M: tray icon with a menu |
 | Changes dialog | Local Git: Working tree, Unpushed, History | Core comparison only, as for a remote Mac | Same as Mac | Windows: L, needs new core requests |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
-| Local terminal attach | Own tmux client, core stream as fallback | N/A | Core stream over the socket | Ubuntu: S, `local_pty` is plain Unix code |
+| Local terminal attach | Own tmux client, core stream as fallback | N/A | Core stream over the socket | Ubuntu: S, `local_pty` is plain Unix code **In #31** |
 | Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Gap | S each: widen the Mac checks to the local core **In #29 (diff tool, pairing; folder picker still open)** |
 | Drag a file into the terminal | Local path, or upload to a remote | Gap | Gap | Upload: S. Local path: M |
 | MergeRight | Detects it, opens PRs in it | Gap | Gap | M: detect the `mergeright:` handler |
