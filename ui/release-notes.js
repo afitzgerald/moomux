@@ -17,6 +17,24 @@ function releaseList(data) {
     .filter(r => r.sections.length) : [];
 }
 
+const coreNoteHeadings = { feat: "New", fix: "Fixed" };
+
+function groupCoreNotes(release) {
+  const groups = new Map([["New", []], ["Fixed", []]]);
+  for (const { title, items } of release.sections) {
+    for (const item of items) {
+      // Older and unlabelled Core PRs often carry the category in their title.
+      const prefix = /^(feat|fix)(?:\([^)]+\))?!?:\s+(?=\S)/i.exec(item);
+      const canInfer = !title || title === "Other changes";
+      const heading = prefix && canInfer ? coreNoteHeadings[prefix[1].toLowerCase()] : title;
+      if (!groups.has(heading)) groups.set(heading, []);
+      groups.get(heading).push(prefix ? item.slice(prefix[0].length) : item);
+    }
+  }
+  const sections = [...groups].filter(([, items]) => items.length).map(([title, items]) => ({ title, items }));
+  return { ...release, sections };
+}
+
 function takeUnseen(current, releases, key, mark = true) {
   if (!releases.length) return [];
   const seen = localStorage.getItem(key);
@@ -30,9 +48,7 @@ function notesPanel(panel, key, subject, present) {
   const summary = panel.querySelector("summary");
   const body = panel.querySelector("div");
   let signature;
-  return data => {
-    const current = data?.version;
-    const releases = releaseList(data);
+  return (current, releases) => {
     const next = JSON.stringify([current, releases]);
     if (next === signature) return;
     signature = next;
@@ -140,14 +156,13 @@ function macNotes(hidePane) {
   document.addEventListener("close", () => queueMicrotask(present), true);
   const timeout = setTimeout(() => { ready = true; present(); }, 2000);
   let signature;
-  return data => {
+  return (current, releases) => {
     clearTimeout(timeout);
     ready = true;
-    const releases = releaseList(data);
-    const next = JSON.stringify([data?.version, releases]);
+    const next = JSON.stringify([current, releases]);
     if (next !== signature) {
       signature = next;
-      version = data?.version;
+      version = current;
       core = releases;
       if (historyMode && sheet.open) {
         takeUnseen(version, core, coreKey);
@@ -164,12 +179,13 @@ const coreVersion = value => typeof value === "string" && /^\d{1,9}\.\d{1,9}\.\d
 
 export function installReleaseNotes(macDesktop, hidePane, present) {
   const panel = id => document.getElementById(id);
-  if (!macDesktop) notesPanel(panel("app-notes"), appKey, "Moomux", present)(appData);
+  if (!macDesktop) notesPanel(panel("app-notes"), appKey, "Moomux", present)(previewVersion, releaseList(appData));
   const core = macDesktop ? macNotes(hidePane) : notesPanel(panel("core-notes"), coreKey, "Core");
   const update = panel(macDesktop ? "mac-core-update" : "core-update");
   const label = macDesktop ? update.querySelector("summary") : update;
   return snapshot => {
-    core(snapshot?.whats_new);
+    const notes = snapshot?.whats_new;
+    core(notes?.version, releaseList(notes).map(groupCoreNotes));
     const info = snapshot?.update_available;
     const text = coreVersion(info?.current) && coreVersion(info?.latest) && compare(info.latest, info.current) > 0
       ? `Core reports an update: ${info.current} → ${info.latest}` : "";

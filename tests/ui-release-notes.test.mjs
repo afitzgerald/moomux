@@ -166,3 +166,52 @@ test("Android: unseen app notes open their sheet once at launch, and stay in the
   await page.getByRole("button", { name: "What’s New" }).click();
   await sheet.waitFor();
 });
+
+const platforms = [
+  { name: "mac", userAgent: "Macintosh", desktop: true },
+  { name: "windows", userAgent: "Windows NT 10.0", desktop: true },
+  { name: "ubuntu", userAgent: "X11; Ubuntu; Linux x86_64", desktop: true },
+  { name: "iphone", userAgent: "iPhone", desktop: false },
+  { name: "android", userAgent: "Linux; Android 16; Mobile", desktop: false },
+];
+for (const { name, userAgent, desktop } of platforms) test(`${name}: group Core notes by PR title when no category is supplied`, async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent, viewport: desktop ? { width: 1040, height: 840 } : { width: 393, height: 840 } });
+  const sections = [
+    { title: "New", items: ["Show full Git changes for remote sessions"] },
+    { title: "Other changes", items: ["feat: Send chat messages to a Claude session",
+      "fix(ipc): Detach idle tmux clients on disconnect", "Update the macOS CLI icon"] },
+    { title: "", items: ["feat(chat)!: Stream a Claude session as read-only chat"] },
+  ];
+  await page.addInitScript(({ desktop, sections }) => {
+    window.moomuxDesktop = desktop;
+    localStorage.setItem("host", "fixture.invalid");
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+      if (cmd === "watch") {
+        args.snapshots.onmessage({ sessions: [], views: {},
+          whats_new: { version: "0.6.126", releases: [{ version: "0.6.126", sections }] } });
+        return new Promise(() => {});
+      }
+      if (cmd === "session_action") return { cfg: { projects: {} } };
+      return [];
+    } } };
+  }, { desktop, sections });
+  await gotoStoredApp(page);
+  if (!desktop) {
+    await page.getByRole("button", { name: "List options" }).click();
+    await page.getByRole("button", { name: "What’s New" }).click();
+  }
+  const sheet = page.getByRole("dialog", { name: "What’s New" });
+  const body = sheet.locator(desktop ? ".mac-notes-body section" : "#core-notes > div");
+  await body.waitFor();
+  assert.deepEqual(await body.locator("strong, li").allTextContents(), [
+    "New", "Show full Git changes for remote sessions", "Send chat messages to a Claude session",
+    "Stream a Claude session as read-only chat",
+    "Fixed", "Detach idle tmux clients on disconnect",
+    "Other changes", "Update the macOS CLI icon",
+  ]);
+  if (process.env.RELEASE_NOTES_EVIDENCE) {
+    await page.screenshot({ path: `${process.env.RELEASE_NOTES_EVIDENCE}/notes-${name}.png` });
+  }
+});
