@@ -69,7 +69,7 @@ for (const width of [320, 402]) for (const colorScheme of ["light", "dark"]) {
     assert.match(await details.innerText(), /Branch\s+terminal\/render-trial/);
     assert.ok(await details.getByRole("heading", {name:"First prompt"}).isVisible());
     assert.ok(await details.getByRole("link", {name:"Pull Request"}).isVisible());
-    for (const label of ["View Changes", "Review in tmux", "Protect from Deletion", "Rename…", "Tags…", "Kill tmux", "Delete Session…"]) {
+    for (const label of ["View Changes", "Review in tmux", "Protect from Deletion", "Edit Session…", "Tags…", "Kill tmux", "Delete Session…"]) {
       assert.ok(await details.getByRole("button", {name:label, exact:true}).isEnabled(), label);
     }
     assert.ok(await page.locator("#terminal").isHidden());
