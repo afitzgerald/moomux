@@ -39,8 +39,17 @@ jobs:
           RUSTFLAGS: -D warnings
         run: cargo check --workspace --all-targets
 
+      # The app crate's tests include the phones' notification rules and the local tmux attach,
+      # which needs tmux; the runner image has none.
+      - name: Install tmux
+        run: brew install tmux
+
+      # Its own target folder: a second build into the check's folder fails with "Permission
+      # denied" while tauri-build copies the bundle resources again.
       - name: Rust tests
-        run: cargo test -p moomux-client
+        env:
+          CARGO_TARGET_DIR: target/test
+        run: cargo test --workspace
 
   ui:
     runs-on: macos-latest

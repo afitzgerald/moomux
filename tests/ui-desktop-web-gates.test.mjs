@@ -3,11 +3,16 @@ import test from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
 
 // Windows and Ubuntu against the Mac sidebar (docs/platform-parity.md): row menu, Ctrl-click
-// selection, double-click attach, busy indicator and Ctrl +/−/0 text size.
-test("Windows has the Mac's row menu, multi-selection, double-click attach, busy feedback and zoom", async t => {
+// selection, double-click attach, busy indicator, refused-action alert, terminal font and
+// Ctrl +/−/0 text size.
+const platforms = [
+  ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Cascadia Mono"],
+  ["Ubuntu", "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)", "DejaVu Sans Mono"],
+];
+for (const [platform, userAgent, font] of platforms) test(`${platform} has the Mac's row menu, multi-selection, double-click attach, busy feedback, alerts, font and zoom`, async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
-  const page = await browser.newPage({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", viewport: { width: 1200, height: 750 } });
+  const page = await browser.newPage({ userAgent, viewport: { width: 1200, height: 750 } });
   page.setDefaultTimeout(8000);
   await page.addInitScript(() => {
     window.moomuxDesktop = true;
@@ -26,6 +31,7 @@ test("Windows has the Mac's row menu, multi-selection, double-click attach, busy
       const { method, args: data } = args.action;
       if (method === "Config") return { cfg: { projects: { Demo: {} } } };
       if (method === "KillTmux") {
+        if (window.refuse) throw Error("Fixture refusal");
         calls.push([method, data.id]);
         return new Promise(resolve => { window.finishKill = resolve; });
       }
@@ -43,12 +49,22 @@ test("Windows has the Mac's row menu, multi-selection, double-click attach, busy
   await page.evaluate(() => finishKill({}));
   await page.locator("#mac-busy").filter({ hasText: "Killing tmux" }).waitFor({ state: "hidden" });
 
+  // A refused action raises the Mac's alert.
+  await page.evaluate(() => { window.refuse = true; });
+  await row("b").click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Kill tmux", exact: true }).click();
+  const alert = page.getByRole("alertdialog");
+  await alert.getByText("Fixture refusal").waitFor();
+  await alert.getByRole("button", { name: "OK" }).click();
+  await alert.waitFor({ state: "hidden" });
+
   // Double-click attaches.
   await row("c").dblclick();
   await page.waitForFunction(() => calls.some(([cmd, id]) => cmd === "attach" && id === "c"));
   const fontSize = () => page.locator(".xterm-rows").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   await page.locator(".xterm-rows").getByText("Fixture pane").waitFor();
   const start = await fontSize();
+  assert.match(await page.locator(".xterm-rows").evaluate(el => getComputedStyle(el).fontFamily), new RegExp(font));
   await page.locator(".xterm-helper-textarea").focus();
   await page.keyboard.press("Control+=");
   await page.waitForFunction(size => parseFloat(getComputedStyle(document.querySelector(".xterm-rows")).fontSize) > size, start);

@@ -10,13 +10,13 @@ test("Android terminal previews remote files and opens web links through the hos
   });
   await page.addInitScript(() => {
     localStorage.setItem("host", "fixture.invalid");
-    window.reads = []; window.opens = []; window.keys = [];
+    window.reads = []; window.opens = []; window.keys = []; window.sweeps = [];
     const osc = (url, label) => `\x1b]8;;${url}\x07${label}\x1b]8;;\x07`;
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQozQooAAAAASUVORK5CYII=";
     window.moomuxAndroidTerminalPreview = {
       postMessage(data) {
         const { id, ...target } = JSON.parse(data);
-        opens.push(target);
+        (target.sweep ? sweeps : opens).push(target.sweep || target);
         const error = target.data ? "No installed Android app can open this link or PDF." : undefined;
         queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id, error }) }));
       },
@@ -99,6 +99,9 @@ test("Android terminal previews remote files and opens web links through the hos
   const bounds = await row("dev server").boundingBox();
   const touch = () => page.touchscreen.tap(bounds.x + 9, bounds.y + 5);
   await page.clock.install();
+  // The fake clock still runs in real time. Paused, only runFor advances it, so a slow runner
+  // cannot turn the double tap below into two single taps.
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
   await touch();
   await page.clock.runFor(100);
   await touch();
@@ -131,6 +134,8 @@ test("Android terminal previews remote files and opens web links through the hos
     "src/report.txt:23:4:", "/remote/two words", "see.txt).", "see.txt",
     "report.pdf", "binary.bin", "cut.txt", "slow.txt",
   ].map(path => ["fixture.invalid", "test", path]));
+  // The live sessions reach MainActivity, which lets the in-app browser drop the others' profiles.
+  assert.deepEqual(await page.evaluate(() => sweeps), [{ host: "fixture.invalid", sessions: ["test"] }]);
 });
 
 test("Android sends a tapped outside page link to the system browser instead of loading it in the app", async t => {
@@ -145,7 +150,7 @@ test("Android sends a tapped outside page link to the system browser instead of 
     window.moomuxAndroidTerminalPreview = {
       postMessage(data) {
         const { id, ...target } = JSON.parse(data);
-        opens.push(target);
+        if (!target.sweep) opens.push(target);
         queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
       },
     };
