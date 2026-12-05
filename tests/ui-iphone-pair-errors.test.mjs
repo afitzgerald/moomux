@@ -22,7 +22,8 @@ for (const [platform, userAgent] of phoneUserAgents) {
           queueMicrotask(() => this.onmessage({ data: JSON.stringify(reply) }));
         } };
         window.moomuxAndroidLinks = { postMessage(data) {
-          if (data === "subscribe" && launchLink) queueMicrotask(() => this.onmessage({ data: JSON.stringify([launchLink]) }));
+          // MainActivity answers every subscribe, with no links too.
+          if (data === "subscribe") queueMicrotask(() => this.onmessage({ data: JSON.stringify(launchLink ? [launchLink] : []) }));
         } };
       }
       if (host) {
@@ -53,12 +54,11 @@ for (const [platform, userAgent] of phoneUserAgents) {
   const scanCount = page => page.evaluate(() =>
     calls.filter(c => c.command === "scan_pairing_qr").length + scans.length);
 
-  // The iPhone opens the scanner by itself on first run. Android opens the camera only when "Scan QR code" is tapped.
-  test(`${platform}: first run ${platform === "iPhone" ? "scans once" : "waits for a tap on Scan QR code"}, then manual Save connects directly to a usable endpoint`, async t => {
+  // Both phones open the scanner by themselves on first run.
+  test(`${platform}: first run scans once, then manual Save connects directly to a usable endpoint`, async t => {
     const page = await phone(t);
-    const firstScans = platform === "iPhone" ? 1 : 0;
-    if (platform === "iPhone") await page.waitForFunction(() => calls.some(c => c.command === "scan_pairing_qr"));
-    else await page.getByRole("button", { name: "Scan QR code" }).waitFor();
+    const firstScans = 1;
+    await page.waitForFunction(() => calls.some(c => c.command === "scan_pairing_qr") || scans.length);
     await page.getByRole("button", { name: "Close", exact: true }).dispatchEvent("click"); // hidden on touch
     await page.locator("#computer").tap();
     await page.getByRole("button", { name: "Manage Computers…", exact: true }).tap();
@@ -89,8 +89,8 @@ for (const [platform, userAgent] of phoneUserAgents) {
   });
 
   test(`${platform} scanner failures, false codes and repeated cancels preserve the attached terminal`, async t => {
-    // Android names any code that is not a pairing link; the iPhone ignores it silently.
-    const foreign = platform === "Android" ? "That isn't a moomux pairing link." : "";
+    // Both phones name any code that is not a pairing link.
+    const foreign = "This isn't a moomux pairing link.";
     const host = "100.64.0.1";
     const page = await phone(t, host);
     // Close is hidden on touch (drag down closes the drawer); press it the way VoiceOver would.

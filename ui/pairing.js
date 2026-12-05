@@ -1,4 +1,4 @@
-const notALink = "This isn't a moomux pairing link.";
+export const notALink ="This isn't a moomux pairing link.";
 const outsideTailnet = "This link points outside your tailnet. Enter the address manually if you meant it.";
 
 // Watch rejects with the Rust transport's display string. A refused TCP

@@ -26,7 +26,7 @@ import { installAndroidInput } from "./android-input.js";
 import { installAndroidAppearance } from "./android-appearance.js";
 import { applyAppearance } from "./appearance.js";
 import { installRowActions } from "./iphone-row-gestures.js";
-import { phoneConnectionHint, parsePairingLink } from "./pairing.js";
+import { notALink, phoneConnectionHint, parsePairingLink } from "./pairing.js";
 import { sessionListState } from "./list-state.js";
 import { sessionGroups } from "./list-lenses.js";
 import { listFolds } from "./list-folds.js";
@@ -2344,80 +2344,65 @@ function pairingQueue() {
   };
 }
 
-// The camera and, since Android registers moomux:// too, tapped links. Both
-// feed the same queue and the same confirmation the iPhone uses.
-function listenForAndroidPairing(scanOnce, subscribeToLinks) {
+// Pairing links and the QR camera, on both phones: one queue, one set of checks,
+// one confirmation. Only the native ends are passed in: Tauri commands on the
+// iPhone, MainActivity's bridges on Android (android-scanner.js, android-links.js).
+function listenForPairing({ scanOnce, takeLinks, subscribeToLinks, webLinks }) {
   const schedule = pairingQueue();
-  if (androidPreview) {
+  if (webLinks) {
     $("tailscale-link").hidden = false;
     $("tailscale-link").onclick = event => {
       event.preventDefault();
       openWeb(event.currentTarget.href).catch(error => showNotice(String(error)));
     };
   }
-  if (scanOnce) {
-    const scan = $("scan-qr");
-    $("qr-scan").hidden = false;
-    let busy = false;
-    scan.onclick = async () => {
-      if (busy || switching) return;
-      busy = scan.disabled = true;
-      $("scan-error").textContent = "";
-      await schedule(async () => {
-        try {
-          const raw = (await scanOnce())?.trim();
-          if (!raw) return []; // Cancelled.
-          // A camera also reads unrelated codes. Only our own links reach the
-          // confirmation path; never open a scanned URL.
-          if (/^moomux:\/\/connect(?:[/?#]|$)/i.test(raw)) return [raw];
-          $("scan-error").textContent = "That isn't a moomux pairing link.";
-        } catch (error) {
-          $("scan-error").textContent = String(error?.message || error);
-        }
-        return [];
-      });
-      busy = false;
-      scan.disabled = switching;
-    };
+  // The iPhone collects links when told they are ready; Android pushes them,
+  // and its first reply (possibly empty) is the launch batch.
+  let launchLinks = takeLinks || (async () => []);
+  if (takeLinks) window.addEventListener("moomux-pairing-ready", () => schedule(takeLinks));
+  if (subscribeToLinks) {
+    let first;
+    const launched = new Promise(resolve => { first = resolve; });
+    subscribeToLinks(links => {
+      if (first) { first(links); first = null; } else schedule(async () => links);
+    });
+    launchLinks = () => launched;
   }
-  subscribeToLinks?.(links => schedule(async () => links));
-}
-
-function listenForPairing() {
-  const schedule = pairingQueue();
-  const drain = () => schedule(() => invoke("take_pairing_links"));
-  window.addEventListener("moomux-pairing-ready", drain);
-
+  if (!scanOnce) {
+    schedule(launchLinks);
+    return;
+  }
   const scan = $("scan-qr");
   $("qr-scan").hidden = false;
-  $("tailscale-link").hidden = false;
-  $("tailscale-link").onclick = event => {
-    event.preventDefault();
-    openWeb(event.currentTarget.href).catch(error => showNotice(String(error)));
-  };
+  // A queued scan (the first-run one) may come due after the chooser closed or a
+  // switch began; it must not open the camera over a terminal.
   async function readScan() {
     if (!$("chooser").open || switching) return [];
     try {
-      const raw = (await invoke("scan_pairing_qr"))?.trim();
+      const raw = (await scanOnce())?.trim();
       // A camera also reads unrelated codes. Only pass our own to the
       // normal validation and confirmation path; never open a scanned URL.
-      return raw && /^moomux:\/\/connect(?:[/?#]|$)/i.test(raw) ? [raw] : [];
+      if (raw && /^moomux:\/\/connect(?:[/?#]|$)/i.test(raw)) return [raw];
+      if (raw) $("scan-error").textContent = notALink; // Empty: cancelled.
     } catch (error) {
-      $("scan-error").textContent = String(error);
-      return [];
+      $("scan-error").textContent = String(error?.message || error);
     }
+    return [];
   }
+  let busy = false;
   scan.onclick = async () => {
-    scan.disabled = true;
+    if (busy || switching) return;
+    busy = scan.disabled = true;
     $("scan-error").textContent = "";
     await schedule(readScan);
+    busy = false;
     scan.disabled = switching;
   };
-  // A cold-start URL gets its own confirmation instead of a camera sheet.
+  // First run opens the camera by itself, unless a launch link gets its own confirmation.
   const firstRun = !computers.size && localStorage.getItem("host") === null;
   scan.disabled = firstRun;
   schedule(async () => {
-    const links = await invoke("take_pairing_links");
+    const links = await launchLinks();
     if (!firstRun || links.length || sessionStorage.getItem(pendingPairingKey) || $("host").value) return links;
     return readScan();
   }).finally(() => { if (firstRun) scan.disabled = switching; });
@@ -2544,8 +2529,10 @@ async function start() {
   if (window.moomuxAndroidNotices) addEventListener("moomux-android-notices", event => {
     window.moomuxAndroidNotices.postMessage(event.detail);
   });
-  if (ios && !desktop) listenForPairing();
-  else if (androidScan || androidLinks) listenForAndroidPairing(androidScan, androidLinks);
+  if (ios && !desktop) listenForPairing({ scanOnce: () => invoke("scan_pairing_qr"),
+    takeLinks: () => invoke("take_pairing_links"), webLinks: true });
+  else if (androidScan || androidLinks) listenForPairing({ scanOnce: androidScan,
+    subscribeToLinks: androidLinks, webLinks: !!androidPreview });
 }
 
 function installPhoneNotices() {

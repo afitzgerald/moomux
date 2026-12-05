@@ -11,7 +11,7 @@ export function installAndroidPairingLinks() {
       try { batch = JSON.parse(data); } catch { return; }
       if (!Array.isArray(batch)) return;
       const links = batch.filter(link => typeof link === "string");
-      if (links.length) deliver(links);
+      deliver(links); // The subscribe reply may be empty.
     };
     // A reloaded document subscribes again and collects whatever is queued.
     bridge.postMessage("subscribe");

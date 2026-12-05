@@ -15,7 +15,7 @@ for (const [name, userAgent] of [["iPhone", "iPhone"], ["Android", android]]) {
     await page.addInitScript(() => {
       localStorage.setItem("host", "studio.test");
       window.moomuxAndroidClipboard = { postMessage() {} };
-      window.moomuxAndroidLinks = { postMessage() {} };
+      window.moomuxAndroidLinks = { postMessage() { queueMicrotask(() => this.onmessage?.({ data: "[]" })); } };
       window.moomuxAndroidTerminalPreview = { postMessage() {} };
       const projects = { Alpha: { repo: "/work/alpha", emoji: "🅰️" }, Beta: { repo: "/work/beta", dangerous: true } };
       const order = ["Alpha", "Beta"];

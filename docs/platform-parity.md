@@ -85,6 +85,79 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Keyboard, key bar, Paste | Yes | Same | |
 | Changes | Working tree, Unpushed and History with core v0.6.125 or newer. Compare branch shows the single comparison available on older cores. | Same | |
 | Pinch zoom, pairing, sessions, drawers, appearance, release notes, back navigation | Yes | Same | |
+| Pairing: QR scan, moomux:// links, first-run scan | Yes | Same: one shared `listenForPairing`, with only the scanner and link bridges native | |
+
+## Mac and the phones
+
+**Mac, iPhone and Android are in sync.** Every feature works the same way on all
+three, from the same code in `ui/` and `crates/`. The tables below are the only
+differences, each with its reason:
+
+- **Form factor**: a 6-inch touch screen makes the Mac's version the wrong one,
+  and the owner has agreed.
+- **Native**: the platform does not have what the feature needs.
+
+Anything else that differs is a bug. Fix it in the shared code, not with a
+platform branch, and add the platform to the test's user-agent loop.
+
+### How they stay in sync
+
+- **One UI.** The same `ui/` runs on all three. A platform check (`macDesktop`,
+  `iosClient`, `android`) chooses only between native ends, such as a Tauri command
+  on the iPhone and a `MainActivity` bridge on Android, never between two copies of
+  a feature.
+- **Shared Rust.** Connections, Tailscale pinning and the background refresh rules
+  are in `crates/` and `src-tauri/src/`, used by every platform.
+- **Tests run per platform.** UI tests loop over the user agents: `phoneUserAgents`
+  for iPhone and Android, plus the Mac, Windows and Ubuntu agents for the desktop.
+  Native checks drive each real app: `tests/mac_browser.py`,
+  `tests/iphone_browser.py`, `tests/android_browser.py`.
+
+### Form factor
+
+| Feature | Mac | Phones | Why |
+|---|---|---|---|
+| Create or remove a project | Settings > Projects | Edit only: name, emoji, order, skip-permissions (#59) | A new project needs a repository path on the computer. Removing one is a decision made at the computer |
+| Menu bar, Dock, keyboard shortcuts | Yes | None | A hardware keyboard reaches the pane, but the phones define no commands |
+| Row actions | Right-click menu, multi-selection | Swipe, Details, Select mode with Actions and Delete (#61) | Actions follow the input device. The same session calls run underneath |
+| Selecting text | Pointer | Long-press, grips, Copy | Touch input |
+| Key bar over the keyboard | None | Yes | The Mac has no on-screen keyboard to add to |
+| Changes layout | Unified or side by side | Unified | A side-by-side diff does not fit a phone screen |
+| Diff tool, folder picker | Yes, on the local core | None | They open apps on the computer the phone is not at |
+| Text size | Ghostty config, zoom | Ghostty config served by the core, plus pinch | A phone has no Ghostty config files of its own |
+
+### Native
+
+| Feature | Mac | Phones | Why |
+|---|---|---|---|
+| Notifications | When a session needs input, while running | The same rule, from a 15-minute background poll | Real-time delivery needs a push server and a certificate, out of scope by decision |
+| Ghostty renderer | Opt-in | iPhone: opt-in. Android: none | No Android Ghostty build |
+| App updates | Update notice | Android: update notice (#54). iPhone: TestFlight | iPhone apps update through TestFlight, never the App Store |
+
+### Decisions
+
+Owner decisions that changed the Swift apps' behaviour (old `docs/macos-vs-ios.md`):
+
+- **No session grid** on any platform.
+- **Connections go only through Tailscale** (#60), unless the core is local. Any
+  other address must be in `100.64.0.0/10` or `fd7a:115c:a1e0::/48`, and the socket
+  binds to the Tailscale source address (`crates/moomux-client/src/tailnet.rs`).
+  The session browsers reach the computer's proxy at its saved address instead.
+- **Kill tmux asks first** (#58), for one session and for a selection.
+- **Each session has its own browser** for dev servers (#45, #46, #53): through
+  the computer's proxy, with its own cookies, removed when the session ends or the
+  computer is forgotten.
+- **No notification actions.** An Approve button would send keys into an agent's
+  pane, with no safe write path.
+
+### Facts worth keeping
+
+- **Neither device takes a session from the other.** Each is an ordinary tmux
+  client. Under `window-size latest`, the window follows whoever typed last.
+- **Shared settings live in the core's `config.toml`.** Everything else is per
+  device, with no sync.
+- **Attachments on a remote computer go through the core**, so the computer gets
+  the file, not a path on this device.
 
 ## Progress
 
@@ -106,6 +179,21 @@ Pull requests that close rows above. Remove a row's **In #N** note and mark it S
 | #40 | Android | Banners while the app is open | Merged |
 | #41 | Android | MergeRight links | Merged |
 | #45 | Android | Dev-server links in an in-app browser | Merged |
+| #46 | Android | A browser profile per session | Merged |
+| #47 | Windows, Ubuntu | Project drag; parity regression tests | Merged |
+| #49 | All | Repo guidance: Mac, iPhone and Android parity, shared code first | Merged |
+| #50, #51 | Android, iPhone | CI: gesture and selection test flakes | Merged |
+| #52 | All | Optional cross-platform desktop smoke tests | Merged |
+| #53 | Mac | Session browser for remote dev servers | Merged |
+| #54 | Android | App update notice | Merged |
+| #55 | iPhone, Android | Session settings, edit fields, Details fields | Merged |
+| #56 | Mac | Attach Files, remembered zoom | Merged |
+| #57 | Mac, Windows, Ubuntu | Rename and forget saved computers | Merged |
+| #58 | Mac, Windows, Ubuntu | Snippets, Kill tmux confirmation | Merged |
+| #59 | iPhone, Android | Project edits | Merged |
+| #60 | All | Tailscale-only connections | Merged |
+| #61 | iPhone, Android | Select mode Actions menu | Merged |
+| #62 | Android | The phone UI tests run on Android too | Merged |
 
 Next, in the order agreed:
 

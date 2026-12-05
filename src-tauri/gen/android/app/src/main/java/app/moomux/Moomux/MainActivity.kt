@@ -104,9 +104,11 @@ class MainActivity : TauriActivity() {
     if (pairingLinks.size < 8) pairingLinks.addLast(link.toString())
   }
 
-  private fun flushPairingLinks() {
+  // A subscribe always gets an answer, even an empty one, so a first run knows
+  // no launch link is waiting before it opens the camera (pairing.js).
+  private fun flushPairingLinks(always: Boolean = false) {
     val reply = linksReply ?: return
-    if (pairingLinks.isEmpty()) return
+    if (pairingLinks.isEmpty() && !always) return
     val batch = JSONArray()
     while (pairingLinks.isNotEmpty()) batch.put(pairingLinks.removeFirst())
     reply.postMessage(batch.toString())
@@ -141,7 +143,7 @@ class MainActivity : TauriActivity() {
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidLinks", app) { _, message, _, isMainFrame, reply ->
       if (!isMainFrame || message.data != "subscribe") return@addWebMessageListener
       linksReply = reply
-      flushPairingLinks()
+      flushPairingLinks(always = true)
     }
     // Terminal copies (OSC 52). WebView refuses navigator.clipboard without a user gesture.
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidClipboard", app) { _, message, _, isMainFrame, _ ->
