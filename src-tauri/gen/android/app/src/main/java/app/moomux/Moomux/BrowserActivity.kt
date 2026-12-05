@@ -40,6 +40,8 @@ class BrowserActivity : Activity() {
     private const val PROXY_PORT = 45877
     // Live sessions per computer, written by the app's process and read here.
     private const val LIVE = "browser-sessions.json"
+    // Profiles already unlinked from their session, still to be deleted.
+    private const val PENDING = "pending"
 
     fun open(context: Context, host: String, session: String, url: String?) {
       context.startActivity(Intent(context, BrowserActivity::class.java)
@@ -138,6 +140,7 @@ class BrowserActivity : Activity() {
   private fun sweep(saved: SharedPreferences, current: String, profiles: Boolean) {
     val live = runCatching { JSONObject(File(filesDir, LIVE).readText()) }.getOrNull()
     val edit = saved.edit()
+    val pending = saved.getStringSet(PENDING, emptySet()).orEmpty().toMutableSet()
     for ((key, value) in saved.all) {
       // Pages saved per "host|session" before profiles existed.
       if (key.startsWith("last:") && "|" in key) edit.remove(key)
@@ -146,12 +149,16 @@ class BrowserActivity : Activity() {
       val sessions = live.optJSONArray(computer) ?: continue
       if ((0 until sessions.length()).any { sessions.optString(it) == session }) continue
       val id = value as? String ?: continue
-      // WebView refuses to delete a profile this process has already loaded. Android ends the
-      // idle browser process soon enough, and a later open deletes it then.
-      if (profiles && runCatching { ProfileStore.getInstance().deleteProfile(id) }.isFailure) continue
+      // Unlink first, as the iPhone does: a new session with the same id gets a fresh profile
+      // even while this one waits to be deleted.
       edit.remove(key).remove("last:$id")
+      pending += id
     }
-    edit.apply()
+    // WebView refuses to delete a profile this process has already loaded. Android ends the
+    // idle browser process soon enough, and a later open deletes it then.
+    if (profiles) pending.removeAll { runCatching { ProfileStore.getInstance().deleteProfile(it) }.isSuccess }
+    else pending.clear()
+    edit.putStringSet(PENDING, pending).apply()
   }
 
   private fun go(text: String) {
