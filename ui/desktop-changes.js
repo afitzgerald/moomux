@@ -1,12 +1,13 @@
 import { changeGroups, createDiffSearch, fileOrder, fileTreeRows, patchLines, walkChange } from "@afitzgerald/hunkwork-web";
 import { patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
+import { loadBookmarks } from "./diff-bookmarks.js";
 import { installDesktopDiffStream } from "./desktop-diff-stream.js";
 import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "./desktop-diff-preferences.js";
 import { element, installCommitHistory } from "./desktop-commit-history.js";
 import { installChangesResize } from "./desktop-changes-resize.js";
 import { copyText } from "./clipboard.js";
 import { registerDialogCommands } from "./mac-session-commands.js";
-import { readBaseText, readWorktreeText } from "./iphone-markdown.js";
+import { isMarkdownPath, previewMarkdown, readBaseText, readWorktreeText } from "./iphone-markdown.js";
 import { olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
 import "./desktop-changes.css";
 
@@ -42,7 +43,7 @@ function patchFiles(result) {
   }));
 }
 
-export function installDesktopChanges($, readLocal, call, hideSurface, computer, connection) {
+export function installDesktopChanges($, readLocal, call, hideSurface, computer, connection, openFile) {
   const readChanges = readLocal || remoteChangeReader(call, connection);
   const dialog = $("desktop-changes");
   const part = name => dialog.querySelector(`[data-${name}]`);
@@ -70,11 +71,11 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   const command = mac ? "Meta" : "Control";
   const commandLabel = mac ? "⌘" : "Ctrl+";
   let session, source, files, commits, selectedFile, selectedCommit, fileButtons, readContext;
-  let request = 0, patchRequest = 0, activeChange, codeSize = defaultDiffTextSize, highlightsSyntax = true, bookmarks, bookmarkKey;
+  let request = 0, patchRequest = 0, activeChange, codeSize = defaultDiffTextSize, highlightsSyntax = true, bookmarks;
   let visible = [];
   let bookmarksOnly = false;
   let flatList = localStorage.getItem("desktopDiffFlatList") === "true";
-  let menuFile;
+  let menuFile, lastResult;
   const sources = [...dialog.querySelectorAll("[data-source]")];
   let sourceData = new Map();
   let unavailableSources = "";
@@ -165,6 +166,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     layout.disabled = wrap.disabled = whitespace.disabled = !file;
     updateReviewSearchControls();
     part("bookmark-current").disabled = !file;
+    part("preview-markdown").hidden = !(file && isMarkdownPath(file.path));
     const bookmarked = Boolean(file && bookmarks.has(file.path));
     part("bookmark-current").setAttribute("aria-pressed", String(bookmarked));
     updateChanges();
@@ -221,12 +223,10 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     updateReview();
   }
   function toggleBookmark(path) {
-    const enabled = !bookmarks.delete(path);
-    if (enabled) bookmarks.add(path);
+    const enabled = bookmarks.toggle(path);
     for (const [file, button] of fileButtons) {
       if (file.path === path) button.previousElementSibling.setAttribute("aria-pressed", String(enabled));
     }
-    localStorage.setItem(bookmarkKey, JSON.stringify([...bookmarks]));
     if (bookmarksOnly) {
       const index = visible.indexOf(selectedFile);
       const prefer = selectedFile?.path === path ? (visible[index + 1] ?? visible[index - 1])?.path : selectedFile?.path;
@@ -304,6 +304,38 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     } catch (error) {
       part("status").textContent = `${unavailableSources} Could not copy the file path: ${error.message}`.trim();
     }
+  };
+
+  const worktreeRoot = () => session.worktree_path?.startsWith("/") ? session.worktree_path.replace(/\/+$/, "") : null;
+  part("open-file").onclick = () => {
+    const file = menuFile;
+    fileMenu.hidePopover();
+    openFile(session.id, `${worktreeRoot()}/${file.path}`, file.path, "‹ Changes", undefined, () => dialog.open);
+  };
+  // Same sides as the phones' Changes: pinned commits for a commit, the working file otherwise.
+  function previewFile(source) {
+    const file = { ...source, currentPath: source.currentPath ?? (source.status === "removed" ? "" : source.path),
+      addedFile: source.addedFile ?? source.status === "added" };
+    const { base_commit: base = lastResult.commit, revision } = lastResult;
+    const root = worktreeRoot();
+    const readPinned = (path, hash) => readBaseText(call, session.id, path, hash);
+    const both = readContext && !file.addedFile && file.currentPath;
+    const [token, patchToken] = [request, patchRequest];
+    let sides;
+    const readSides = () => sides ??= readContext(file);
+    previewMarkdown(file, {
+      base, revision,
+      readBefore: both ? async () => (await readSides()).before : readPinned,
+      readAfter: both ? async () => (await readSides()).after :
+        revision ? path => readPinned(path, revision) : root && (path => readWorktreeText(call, session.id, `${root}/${path}`)),
+      current: () => dialog.open && token === request && patchToken === patchRequest,
+    });
+  }
+  part("preview-markdown").onclick = () => previewFile(selectedFile);
+  part("menu-preview-markdown").onclick = () => {
+    const file = menuFile;
+    fileMenu.hidePopover();
+    previewFile(file);
   };
 
   function moveFile(delta) {
@@ -462,6 +494,8 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
       };
       function openFileMenu(x, y) {
         menuFile = file;
+        part("open-file").hidden = file.status === "removed" || worktreeRoot() === null;
+        part("menu-preview-markdown").hidden = !isMarkdownPath(file.path);
         fileMenu.style.left = `${x}px`;
         fileMenu.style.top = `${y}px`;
         fileMenu.showPopover();
@@ -484,7 +518,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
 
   function showFiles(prefer = selectedFile?.path, empty = "No changed files.") {
     const query = filter.value.trim().toLowerCase();
-    const scope = bookmarksOnly ? files.filter(file => bookmarks.has(file.path)) : files;
+    const scope = bookmarks.scope(files, bookmarksOnly);
     visible = scope.filter(file => `${file.path} ${file.previousPath || ""}`.toLowerCase().includes(query));
     const list = part("files");
     const totals = visible.reduce((counts, file) => [counts[0] + (file.additions || 0), counts[1] + (file.deletions || 0)], [0, 0]);
@@ -526,6 +560,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
 
   function showResult(result, prefer) {
     files = patchFiles(result);
+    lastResult = result;
     readContext = contextReader(session, result);
     const empty = result.ok === false ? "No Git worktree." : result.truncated ? "The first file exceeds the patch limit." :
       source === "working" ? "No working-tree edits." : "No changes in this comparison.";
@@ -729,10 +764,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     if (document.querySelector("dialog[open]")) return;
     session = target;
     foldedDirectories.clear();
-    bookmarkKey = `desktopDiffBookmarks:${JSON.stringify([computer, target.worktree_path])}`;
-    let saved = [];
-    try { saved = JSON.parse(localStorage.getItem(bookmarkKey) || "[]"); } catch {}
-    bookmarks = new Set(Array.isArray(saved) ? saved.filter(path => typeof path === "string") : []);
+    bookmarks = loadBookmarks(computer, target.worktree_path);
     bookmarksOnly = false;
     bookmarkFilter.setAttribute("aria-pressed", "false");
     allFiles.setAttribute("aria-pressed", "true");

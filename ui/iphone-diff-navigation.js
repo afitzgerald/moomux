@@ -6,7 +6,7 @@ export function reviewTop(dialog) {
     : dialog.getBoundingClientRect().top;
 }
 
-export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack, onRoute, onMount }) {
+export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack, onRoute, onMount, bookmarks }) {
   const list = dialog.querySelector("#diff-list");
   const page = dialog.querySelector("#changed-files");
   const back = dialog.querySelector("#diff-back");
@@ -26,6 +26,35 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
     page.after(footer);
   }
   let entries = [], selected, origin, listTop = 0, landingTop, activity = 0;
+  let bookmarkOwner, bookmarksOnly = false;
+  const noBookmarks = document.createElement("p");
+  noBookmarks.textContent = "No bookmarked files.";
+
+  // One star per place a file shows: its list row and its page header.
+  function bookmarkButton(entry) {
+    const star = document.createElement("button");
+    star.dataset.bookmark = "";
+    star.setAttribute("aria-label", `Bookmark ${entry.file.path}`);
+    star.onclick = () => {
+      bookmarks().toggle(entry.file.path);
+      paintBookmarks();
+    };
+    (entry.stars ??= []).push(star);
+    return star;
+  }
+  function paintBookmarks() {
+    const marks = bookmarks?.();
+    if (!marks) return;
+    for (const entry of entries) {
+      const on = marks.has(entry.file.path);
+      for (const star of entry.stars) {
+        star.setAttribute("aria-pressed", String(on));
+        star.textContent = on ? "★" : "☆";
+      }
+      entry.listRow.hidden = bookmarksOnly && !on;
+    }
+    noBookmarks.hidden = !bookmarksOnly || entries.some(entry => !entry.listRow.hidden);
+  }
 
   function isolatedPath(text) {
     const path = document.createElement("bdi");
@@ -71,6 +100,7 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
       collapse.setAttribute("aria-expanded", String(!body.hidden));
       collapse.setAttribute("aria-label", `${body.hidden ? "Expand" : "Collapse"} ${file.path}`);
     };
+    if (bookmarks?.()) header.append(bookmarkButton(entry));
     header.append(collapse);
     const counts = heading.querySelector("small");
     const additions = document.createElement("span");
@@ -205,6 +235,20 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
     entries = groups.flatMap(group => group.entries);
     if (!entries.length) { route(view ?? (result?.groups ? "list" : "")); return; }
     entries.forEach(prepareReader);
+    const marks = bookmarks?.();
+    if (marks !== bookmarkOwner) { bookmarkOwner = marks; bookmarksOnly = false; }
+    if (marks) {
+      const filter = document.createElement("button");
+      filter.dataset.bookmarkFilter = "";
+      filter.textContent = "Bookmarked files";
+      filter.setAttribute("aria-pressed", String(bookmarksOnly));
+      filter.onclick = () => {
+        bookmarksOnly = !bookmarksOnly;
+        filter.setAttribute("aria-pressed", String(bookmarksOnly));
+        paintBookmarks();
+      };
+      list.append(filter, noBookmarks);
+    }
     for (const group of groups) {
       const section = document.createElement("section");
       section.setAttribute("aria-label", group.title);
@@ -241,6 +285,8 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
         entry.open = open;
         open.onclick = () => jump(entry);
         row.append(open);
+        if (marks) row.append(bookmarkButton(entry));
+        entry.listRow = row;
         section.append(row);
       }
       if (!group.entries.length && group.empty) {
@@ -250,6 +296,7 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
       }
       list.append(section);
     }
+    paintBookmarks();
     if (reading) {
       const entry = entries.find(e => e.file.path === (anchor?.path ?? selected)) ?? entries[0];
       jump(entry, false);

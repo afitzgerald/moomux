@@ -2459,7 +2459,7 @@ function focusCreatedSession() {
   selectSession(id);
   if (!pane && snapshot.views[id].state === "parked") attachWhenLive = id;
 }
-const { phoneChanges, openTerminalFile, showTerminalFile, askDelete, askKill } = installForms({
+const { phoneChanges, openFile, openTerminalFile, showTerminalFile, askDelete, askKill } = installForms({
   canCreate: () => online && !switching && !noPhoneProjects(),
   reviewTarget: id => online && !switching && selected === id &&
     snapshot.sessions?.find(s => s.id === id),
@@ -2494,7 +2494,7 @@ const { phoneChanges, openTerminalFile, showTerminalFile, askDelete, askKill } =
 if (desktop) {
   const openChanges = installDesktopChanges($,
     !host && window.moomuxLocalSocket ? (id, request) => invoke("local_changes", { id, request }) : null,
-    sessionAction, hidden => pane?.hide?.(hidden), activeComputer, () => online ? watchDisconnects : null);
+    sessionAction, hidden => pane?.hide?.(hidden), activeComputer, () => online ? watchDisconnects : null, openFile);
   $("desktop-changes-open").onclick = () => {
     const session = snapshot.sessions?.find(s => s.id === selected);
     if (online && !switching && hasChanges(session)) {

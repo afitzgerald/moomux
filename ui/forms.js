@@ -1,6 +1,7 @@
 import { installWhitespaceFilter, showPhoneDiff } from "./iphone-diff.js";
 import { installDiffFind } from "./iphone-diff-find.js";
 import { readBaseText, readWorktreeText } from "./iphone-markdown.js";
+import { normalizeHost } from "./host.js";
 import { installPhoneChanges } from "./phone-changes.js";
 import { installCreateFields } from "./create-fields.js";
 import { installPromptSnippets } from "./snippets.js";
@@ -452,7 +453,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     }
   }
   const phoneChanges = phoneGit ? installPhoneChanges($, {
-    call, openFile, show, hideSurface, connection: phoneGit.connection,
+    call, computer: normalizeHost(host) || host, openFile, show, hideSurface, connection: phoneGit.connection,
     opened: phoneGit.changesOpened, closed: phoneGit.changesClosed,
   }) : null;
   function renderChanges(session, result) {
@@ -600,7 +601,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       mutating = false;
     }
   };
-  return { phoneChanges, askDelete: session => askAction("DeleteSession", session),
+  return { phoneChanges, openFile, askDelete: session => askAction("DeleteSession", session),
     askKill: session => askAction("KillTmux", session),
     openTerminalFile: (id, path, reply) => openFile(id, path, path, "‹ Terminal", reply),
     showTerminalFile: (name, content) => showFile(name, "‹ Terminal", content, content === "" ? "Empty file" : "") };

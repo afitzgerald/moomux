@@ -50,6 +50,8 @@ export function renderSafeMarkdown(text) {
   return content.innerHTML;
 }
 
+export const isMarkdownPath = path => /\.(?:md|markdown|mdown|mkd)$/i.test(path);
+
 export function revisionText(reply) {
   if (reply.truncated || (reply.data != null && typeof reply.data !== "string")) throw Error("Incomplete file");
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })

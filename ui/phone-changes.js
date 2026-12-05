@@ -1,4 +1,6 @@
 import { safeCurrentPath } from "./changed-files.js";
+import { readDiffPreferences, writeDiffPreference } from "./desktop-diff-preferences.js";
+import { loadBookmarks } from "./diff-bookmarks.js";
 import { installDiffFind } from "./iphone-diff-find.js";
 import { installPhoneDiffNavigation } from "./iphone-diff-navigation.js";
 import { installWhitespaceFilter, showPhoneDiff } from "./iphone-diff.js";
@@ -19,7 +21,7 @@ function commitAge(timestamp) {
   return Number.isFinite(time) ? relativeAge(time, "short") : "";
 }
 
-export function installPhoneChanges($, { call, connection, openFile, show, hideSurface, opened, closed }) {
+export function installPhoneChanges($, { call, computer, connection, openFile, show, hideSurface, opened, closed }) {
   const dialog = $("diff-sheet");
   const sources = $("phone-diff-sources");
   const buttons = [...sources.querySelectorAll("button")];
@@ -42,7 +44,12 @@ export function installPhoneChanges($, { call, connection, openFile, show, hideS
   const pages = new Map();
   let target, source, preferred, commit, listPosition, restoreFocus, legacyComparison;
   let legacyConnection, generation, request = 0, pending, updateFilters;
-  let rawVisible = false, filesVisible = false;
+  let rawVisible = false, filesVisible = false, bookmarks;
+  const wrap = $("diff-wrap");
+  wrap.onchange = () => {
+    writeDiffPreference("wrap", wrap.checked);
+    dialog.toggleAttribute("data-wrap", wrap.checked);
+  };
 
   function setStatus(text, { error = false } = {}) {
     status.textContent = text;
@@ -77,6 +84,7 @@ export function installPhoneChanges($, { call, connection, openFile, show, hideS
       back.setAttribute("aria-label", "Back to commits");
     }
     if (!reading) $("diff-whitespace").closest("label").hidden = true;
+    wrap.closest("label").hidden = !reading;
   }
 
   const navigation = installPhoneDiffNavigation(dialog, {
@@ -84,7 +92,7 @@ export function installPhoneChanges($, { call, connection, openFile, show, hideS
       if (pending) setStatus("");
       invalidate();
     },
-    onRoute: paintRoute, onMount: () => updateFilters(),
+    onRoute: paintRoute, onMount: () => updateFilters(), bookmarks: () => bookmarks,
   });
 
   function invalidate() {
@@ -394,6 +402,9 @@ export function installPhoneChanges($, { call, connection, openFile, show, hideS
     open(session, view, focus) {
       if (document.querySelector("dialog[open]")) return;
       target = session;
+      bookmarks = loadBookmarks(computer, session.worktree_path);
+      wrap.checked = readDiffPreferences().wrap;
+      dialog.toggleAttribute("data-wrap", wrap.checked);
       source = commit = listPosition = undefined;
       generation = connection();
       pages.clear();

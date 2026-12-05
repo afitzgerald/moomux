@@ -3,7 +3,7 @@ import "@afitzgerald/hunkwork-web/patch.css";
 import { patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
 import "./iphone-diff.css";
 import { installHunkContext } from "./iphone-diff-context.js";
-import { previewMarkdown } from "./iphone-markdown.js";
+import { isMarkdownPath, previewMarkdown } from "./iphone-markdown.js";
 
 function element(tag, text) {
   const el = document.createElement(tag);
@@ -192,7 +192,7 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
         if (!rawFile && file.patch) entry.searchFile = file;
       } else render(section);
     }
-    if (structured && /\.(?:md|markdown|mdown|mkd)$/i.test(file.path)) {
+    if (structured && isMarkdownPath(file.path)) {
       const preview = element("button", "Preview Markdown");
       preview.hidden = Boolean(inMenu);
       preview.onclick = () => previewMarkdown(file, changes?.markdown(file) ?? {
