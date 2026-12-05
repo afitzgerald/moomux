@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
-const phones = {
-  ios: { userAgent: "iPhone", viewport: { width: 393, height: 852 } },
-  android: {
-    userAgent: "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36",
-    viewport: { width: 412, height: 892 },
-  },
-};
+const viewports = { iPhone: { width: 393, height: 852 }, Android: { width: 412, height: 892 } };
+const phones = Object.fromEntries(phoneUserAgents.map(([name, userAgent]) =>
+  [name === "iPhone" ? "ios" : "android", { userAgent, viewport: viewports[name] }]));
 const root = "/worktrees/field-guide";
 const guide = "writing/field-guide.md";
 const workingFile = "writing/draft.md";
@@ -21,6 +17,7 @@ const fileBefore = "# A walk by the river\n\nPack a light jacket.\nMeet at the f
 const fileAfter = "# A walk through the woods\n\nPack a light jacket.\nMeet at the trailhead.\n";
 const workingBytes = "# Unpublished notes from today\n\nBring a map instead.\n";
 const commitMessage = "Move the weekend walk off the flooded river path.";
+const wideLine = Array.from({ length: 30 }, (_, i) => `waypoint${i + 1}`).join(" ");
 const readError = "Git could not read the worktree.";
 
 function patch(path, hunk) {
@@ -70,7 +67,7 @@ let browser;
 before(async () => { browser = await launchBrowser(); });
 after(async () => { await browser?.close(); });
 
-async function openPhone(t, platform, { legacy = false, cleanAhead = false, manyFiles = false } = {}) {
+async function openPhone(t, platform, { legacy = false, cleanAhead = false, manyFiles = false, wide = false } = {}) {
   const page = await browser.newPage({ ...phones[platform], hasTouch: true, isMobile: true, colorScheme: "dark", locale: "en-US" });
   t.after(() => page.close());
   await page.clock.setFixedTime(new Date("2026-12-05T12:00:00Z"));
@@ -149,7 +146,8 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
   }, {
     root, guide, head, revision, base, recent, historical, older, historyPatch, commitMessage, fileBefore, fileAfter,
     workingBytes, legacy, cleanAhead, readError,
-    working: manyFiles ? { patch: null, hunkwork_files: busyFiles } :
+    working: manyFiles ? { patch: null, hunkwork_files: busyFiles } : wide ? { patch:
+      oneLinePatch(workingFile, "Draft outline", wideLine) + oneLinePatch(comparisonFile, "Short outline", "Outline") } :
       { patch: cleanAhead ? "" : oneLinePatch(workingFile, "Draft outline", "Unpublished notes from today") },
     comparisonPatch: oneLinePatch(comparisonFile, "Short outline", "Outline with landmarks"),
   });
@@ -389,3 +387,50 @@ test("iPhone mounts the selected patch lazily and Find jumps to a distant file w
   assert.ok(await patches.count() < busyPaths.length / 2);
   assert.deepEqual(await reads(), [changes({ kind: "working" })]);
 });
+
+// Bookmarks and wrapping share the desktop Changes storage keys.
+for (const [name] of phoneUserAgents) {
+  const platform = name === "iPhone" ? "ios" : "android";
+  test(`${name}: Changes bookmarks files and wraps lines like the desktop`, async t => {
+    const { page, sheet, open } = await openPhone(t, platform, { wide: true });
+    await open();
+    const list = sheet.locator("#diff-list");
+    const star = path => list.getByRole("button", { name: `Bookmark ${path}`, exact: true });
+    await star(workingFile).waitFor();
+    await star(workingFile).tap();
+    await star(workingFile).and(page.locator('[aria-pressed="true"]')).waitFor();
+    const stored = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+    const [key, value] = Object.entries(stored).find(([k]) => k.startsWith("desktopDiffBookmarks:"));
+    assert.ok(key.includes("/worktrees/field-guide"));
+    assert.deepEqual(JSON.parse(value), [workingFile]);
+
+    await list.getByRole("button", { name: "Bookmarked files", exact: true }).tap();
+    await list.getByRole("button", { name: fileRow(comparisonFile), exact: true }).waitFor({ state: "hidden" });
+    await list.getByRole("button", { name: fileRow(workingFile), exact: true }).waitFor();
+
+    await list.getByRole("button", { name: fileRow(workingFile), exact: true }).tap();
+    const code = sheet.locator(".diff-code").last();
+    await code.waitFor();
+    const whiteSpace = () => code.evaluate(el => getComputedStyle(el).whiteSpace);
+    assert.equal(await whiteSpace(), "pre");
+    await sheet.getByRole("button", { name: "More", exact: true }).tap();
+    await sheet.getByLabel("Wrap lines").check();
+    assert.equal(await whiteSpace(), "pre-wrap");
+    assert.equal(await page.evaluate(() => localStorage.getItem("desktopDiffWrapLines")), "true");
+    assert.ok(await code.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "wrapped lines must not scroll sideways");
+    if (platform === "ios" && process.env.PHONE_BOOKMARKS_SHOT) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: process.env.PHONE_BOOKMARKS_SHOT, animations: "disabled" });
+    }
+
+    // A fresh phone view reads both settings back.
+    await page.reload();
+    await page.getByRole("button", { name: "Field guide: parked", exact: true }).tap();
+    await open();
+    await list.getByRole("button", { name: "Bookmarked files", exact: true }).tap();
+    await star(workingFile).waitFor();
+    assert.equal(await star(comparisonFile).count(), 0);
+    await list.getByRole("button", { name: "Bookmarked files", exact: true }).tap();
+    await star(comparisonFile).waitFor();
+  });
+}

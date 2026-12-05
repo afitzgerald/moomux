@@ -461,3 +461,17 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
 .ios .phone-list #sessions .session-folder.in-folder h3 {
   margin-inline-start: calc(21px + var(--phone-mark-size) + var(--phone-row-gap, 7px));
 }
+/* The refusal alert: a centred card on both phones, reusing the sheet surface and tint. */
+.ios .refusal-alert[open] {
+  position: fixed; inset: 0; margin: auto; width: min(calc(100% - 48px), 20rem); max-width: none;
+  display: flex; flex-direction: column; gap: 10px; padding: 18px 16px 8px;
+  border: 0; border-radius: 24px; background: light-dark(white, var(--phone-grouped)); color: CanvasText;
+  font: -apple-system-body;
+}
+.ios .refusal-alert::backdrop { background: light-dark(#0003, #000b) }
+.ios .refusal-alert h2 { margin: 0; font: -apple-system-headline; line-height: 1.2; text-align: center }
+.ios .refusal-alert p { margin: 0; overflow-wrap: anywhere; text-align: center; line-height: 1.31 }
+.ios .refusal-alert .buttons { display: flex; margin: 0 }
+.ios .refusal-alert .buttons button {
+  flex: 1; min-height: 44px; border: 0; background: none; color: var(--phone-tint); font: inherit; font-weight: 600;
+}

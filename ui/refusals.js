@@ -1,8 +1,8 @@
-// A refused action is an alert on the Mac, as in Swift (`actionError`), not a
+// A refused action is an alert on every client (Swift `actionError` on the Mac), not a
 // toast that vanishes after six seconds before the reason can be read.
-export function installMacAlert(hidePane, record) {
+export function installRefusalAlert(hidePane, record) {
   const dialog = document.createElement("dialog");
-  dialog.className = "mac-compact-dialog";
+  dialog.className = "mac-compact-dialog refusal-alert";
   dialog.setAttribute("role", "alertdialog");
   dialog.setAttribute("aria-labelledby", "mac-alert-title");
   dialog.innerHTML = `<h2 id="mac-alert-title">Something went wrong</h2><p></p>
@@ -19,7 +19,7 @@ export function installMacAlert(hidePane, record) {
   };
 }
 
-// Swift outlines the Base branch field and focuses it when the core blames it.
+// Every client outlines the Base branch field and focuses it when the core blames it.
 export function installBaseBranchBlame(sheet) {
   const error = sheet.querySelector(".error");
   const field = sheet.querySelector('input[name="BaseBranch"]');

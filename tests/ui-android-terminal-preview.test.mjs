@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 test("Android terminal previews remote files and opens web links through the host", async t => {
   const browser = await launchBrowser();
@@ -75,7 +75,7 @@ test("Android terminal previews remote files and opens web links through the hos
   await tap("dev server");
   await page.waitForFunction(() => opens.length === 2);
   await tap("report.pdf");
-  await page.getByRole("status").filter({ hasText: "No installed Android app" }).waitFor();
+  await dismissRefusal(page, "No installed Android app");
   assert.deepEqual(await page.evaluate(() => opens), [
     // A dev server opens in the in-app browser, through the computer, as on the iPhone.
     { url: "https://www.example.invalid/" },
@@ -83,9 +83,9 @@ test("Android terminal previews remote files and opens web links through the hos
     { name: "report.pdf", data: Buffer.from("%PDF-fixture").toString("base64") },
   ]);
   await tap("binary.bin");
-  await page.getByRole("status").filter({ hasText: "Unsupported binary file" }).waitFor();
+  await dismissRefusal(page, "Unsupported binary file");
   await tap("cut.txt");
-  await page.getByRole("status").filter({ hasText: "Incomplete file reply" }).waitFor();
+  await dismissRefusal(page, "Incomplete file reply");
 
   await tap("slow.txt");
   await page.waitForFunction(() => !!window.finishRead);
@@ -109,6 +109,8 @@ test("Android terminal previews remote files and opens web links through the hos
   await tap("bad script");
   await page.clock.runFor(350);
   assert.deepEqual(await page.evaluate(() => keys), [], "link taps never report mouse input to the PTY");
+  // Closing a refusal alert refocuses the terminal, and a touch then drops the page selection.
+  await page.evaluate(() => document.activeElement.blur());
   await row("dev server").evaluate(el => getSelection().selectAllChildren(el));
   await touch();
   await page.clock.runFor(350);

@@ -28,7 +28,7 @@ for (const [name, userAgent, releases, shown] of [
       },
     };
     window.moomuxAndroidClipboard = { postMessage() {} };
-    window.moomuxAndroidLinks = { postMessage() {} };
+    window.moomuxAndroidLinks = { postMessage() { queueMicrotask(() => this.onmessage?.({ data: "[]" })); } };
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
       if (cmd === "watch") { args.snapshots.onmessage({ sessions: [], views: {} }); return new Promise(() => {}); }
       if (args?.action?.method === "Config") return { cfg: { projects: {} } };

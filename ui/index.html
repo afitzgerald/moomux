@@ -580,6 +580,7 @@
       <button id="diff-reader-find" type="button" disabled>Find</button>
       <button id="diff-open-working-file" type="button" hidden>Open working-tree file</button>
       <button id="diff-compare-branch" type="button" hidden>Compare branch</button>
+      <label hidden><input type="checkbox" id="diff-wrap"> Wrap lines</label>
     </div>
   </header>
   <nav id="phone-diff-sources" aria-label="Review source" hidden>
@@ -667,6 +668,7 @@
         <div class="changes-controls">
           <button data-prev-hunk aria-label="Previous change" title="Previous change">↑</button>
           <button data-next-hunk aria-label="Next change" title="Next change">↓</button>
+          <button data-preview-markdown hidden>Preview Markdown</button>
           <button data-bookmark-current aria-label="Bookmark file" aria-pressed="false"></button>
           <button data-find-open aria-label="Find"></button>
           <label><input data-wrap-lines type="checkbox"> Wrap lines</label>
@@ -693,6 +695,8 @@
   </div>
   <div data-file-menu class="changes-menu" popover aria-label="File actions">
     <button data-copy-file-path type="button" autofocus>Copy path</button>
+    <button data-open-file type="button">Open file</button>
+    <button data-menu-preview-markdown type="button">Preview Markdown</button>
   </div>
 </dialog>
 <dialog id="file-sheet" class="mac-compact-dialog" aria-labelledby="file-title"><button id="file-back" data-close>‹ Changes</button><h2 id="file-title"></h2><p id="file-status" role="status"></p><pre id="file-content"></pre></dialog>

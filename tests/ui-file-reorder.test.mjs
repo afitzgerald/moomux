@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { after, before, test } from "node:test";
-import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -171,7 +171,8 @@ for (const desktop of [true, false]) {
     }
     await page.evaluate(() => { window.refuse = true; });
     await move.click();
-    await page.getByText(/core refused move/).waitFor();
+    if (desktop) await dismissRefusal(page, /core refused move/);
+    else await page.getByText(/core refused move/).waitFor();
     await page.evaluate(() => { window.refuse = false; });
     if (desktop) await menu();
     await move.click();
@@ -234,7 +235,7 @@ test("Mac: filtered moves send the complete latest project order, once, and pers
   await page.evaluate(() => { window.lateMember(); window.refuse = true; });
   await menu("b"); // An open menu with stale options closes on Watch.
   await down.click();
-  await page.getByText(/core refused move/).waitFor();
+  await dismissRefusal(page, /core refused move/);
   const first = ["a", "e", "c", "d", "b", "f", "g", "h"];
   assert.deepEqual((await writes())[0], { method: "ReorderSessions", args: { ids: first } });
   await page.evaluate(() => { window.refuse = false; window.delay = true; window.holdWatch = true; });

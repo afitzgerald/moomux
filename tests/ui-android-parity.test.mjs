@@ -38,7 +38,7 @@ async function openAndroid(t, { sessions, views, output = "" }) {
       },
     };
     window.moomuxAndroidClipboard = { postMessage: text => copied.push(text) };
-    window.moomuxAndroidLinks = { postMessage() {} }; // moomux:// pairing links
+    window.moomuxAndroidLinks = { postMessage() { queueMicrotask(() => this.onmessage?.({ data: "[]" })); } }; // moomux:// pairing links
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
       if (cmd === "watch") { args.snapshots.onmessage({ sessions, views }); return new Promise(() => {}); }
       if (cmd === "attach") {

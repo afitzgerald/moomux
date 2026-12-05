@@ -3,6 +3,10 @@ use moomux_client::{Endpoint, Snapshot};
 mod mac_project_folder;
 #[cfg(target_os = "macos")]
 mod mac_fonts;
+#[cfg(target_os = "linux")]
+mod linux_project_folder;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod desktop_fonts;
 #[cfg(target_os = "macos")]
 mod mac_attention;
 #[cfg(target_os = "macos")]
@@ -766,6 +770,10 @@ pub fn run() {
     };
     #[cfg(target_os = "linux")]
     let builder = builder.append_invoke_initialization_script("window.moomuxLocalSocket = true;");
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
     #[cfg(all(target_os = "macos", debug_assertions, feature = "desktop-webdriver"))]
     let builder = match std::env::var("TAURI_WEBDRIVER_PORT")
         .ok()
@@ -824,8 +832,12 @@ pub fn run() {
             clipboard::write_clipboard,
             #[cfg(target_os = "macos")]
             mac_fonts::list_font_families,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            desktop_fonts::list_font_families,
             #[cfg(target_os = "macos")]
             mac_project_folder::choose_project_folder,
+            #[cfg(target_os = "linux")]
+            linux_project_folder::choose_project_folder,
             #[cfg(target_os = "macos")]
             mac_attention::set_waiting_menu_emoji,
             #[cfg(target_os = "macos")]

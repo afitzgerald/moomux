@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { test } from "node:test";
-import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 test("Mac and iPhone: shared project/folder folds and device-only subheaders", async t => {
   const browser = await launchBrowser();
@@ -207,7 +207,7 @@ test("Mac and iPhone: shared project/folder folds and device-only subheaders", a
     const release = header(page, "folder", "MergeRight", "Release");
     refuse = true;
     await release.click();
-    await page.getByText(/write refused/).waitFor();
+    await dismissRefusal(page, /write refused/);
     await expectNames(page, 2, 1);
     refuse = false;
     await release.click();

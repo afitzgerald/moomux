@@ -10,6 +10,17 @@ export const chromeLaunchOptions = process.env.CHROME_BIN
 export const androidUserAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36";
 export const phoneUserAgents = [["iPhone", "iPhone"], ["Android", androidUserAgent]];
 
+// A refusal is a modal alert on every platform: read the reason, then dismiss it.
+export async function dismissRefusal(page, text) {
+  const alert = page.getByRole("alertdialog");
+  await alert.getByText(text).waitFor();
+  const ok = alert.getByRole("button", { name: "OK" });
+  // A touch page taps: a mouse click would also hover whatever sits under the button.
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await ok.tap();
+  else await ok.click();
+  await alert.waitFor({ state: "hidden" });
+}
+
 // localStorage persistence on file: URLs is browser-specific. Give reload
 // tests an ordinary origin while fulfilling the real bundle entirely locally.
 // `csp` serves the page under the app's real Content-Security-Policy from tauri.conf.json.

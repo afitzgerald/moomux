@@ -20,8 +20,8 @@ async function android(t, { bridge = true, links = true, launchLinks = [] } = {}
       window.moomuxAndroidLinks = {
         onmessage: null,
         postMessage(data) {
-          if (data !== "subscribe" || !launchLinks.length) return;
-          // MainActivity flushes whatever the launch intent queued.
+          if (data !== "subscribe") return;
+          // MainActivity answers every subscribe with whatever the launch intent queued, even nothing.
           queueMicrotask(() => this.onmessage?.({ data: JSON.stringify(launchLinks) }));
         },
         // Stands in for a link tapped while the app is already running.
@@ -42,6 +42,8 @@ async function android(t, { bridge = true, links = true, launchLinks = [] } = {}
       if (command === "watch") args.snapshots.onmessage({ sessions: [], views: {} });
       if (command === "attach") return new Promise(() => {});
     } } };
+    // First run opens the camera by itself, as on the iPhone; these tests cancel it.
+    window.nextScanReply = JSON.stringify({ cancelled: true });
   }, { bridge, links, launchLinks });
   await gotoStoredApp(page);
   return page;
@@ -53,10 +55,11 @@ test("Android scans a pairing QR code into the same confirmation as the iPhone",
   const page = await android(t);
   const scan = page.getByRole("button", { name: "Scan QR code" });
   await scan.waitFor();
+  await page.waitForFunction(() => scans.length === 1); // The first-run scan, cancelled.
   await reply(page, { text: "moomux://connect?host=localhost&name=Fixture" });
   await scan.tap();
   await page.getByRole("heading", { name: "Connect to Fixture?" }).waitFor();
-  assert.deepEqual(await page.evaluate(() => scans), ["scan"]);
+  assert.deepEqual(await page.evaluate(() => scans), ["scan", "scan"]);
   await page.getByRole("button", { name: "Cancel", exact: true }).dispatchEvent("click");
   assert.equal(await page.evaluate(() => localStorage.getItem("computers")), null);
 });
@@ -66,6 +69,7 @@ test("Android reports a refused camera, a foreign code and a cancel", async t =>
   const scan = page.getByRole("button", { name: "Scan QR code" });
   const error = page.locator("#scan-error");
   await scan.waitFor();
+  await page.waitForFunction(() => scans.length === 1); // The first-run scan, cancelled.
 
   await reply(page, { error: "Camera access is off. Allow camera access in Settings, or enter the address manually." });
   await scan.tap();
@@ -74,12 +78,12 @@ test("Android reports a refused camera, a foreign code and a cancel", async t =>
   // A camera reads any code. A foreign one must never reach the pairing flow.
   await reply(page, { text: "https://example.invalid/" });
   await scan.tap();
-  await error.getByText("That isn't a moomux pairing link.").waitFor();
+  await error.getByText("This isn't a moomux pairing link.").waitFor();
 
   await reply(page, { cancelled: true });
   await scan.tap();
   await page.waitForFunction(() => document.getElementById("scan-error").textContent === "");
-  assert.equal(await page.evaluate(() => scans.length), 3);
+  assert.equal(await page.evaluate(() => scans.length), 4);
   assert.ok(await scan.isEnabled(), "the button must come back after every outcome");
   assert.equal(await page.evaluate(() => !!document.querySelector("dialog#pairing[open]")), false);
 });

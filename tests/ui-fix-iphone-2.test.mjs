@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 let browser, first;
 before(async () => { browser = await launchBrowser(); first = await launchBrowser({ firstLaunch: true }); });
@@ -139,7 +139,7 @@ test("a computer switch is refused while a session write is running", async t =>
   await page.locator("#phone-computer-choices button", { hasText: "b.example" }).tap();
   await page.waitForTimeout(300);
   assert.equal(await count(page, "switch_computer"), 1, "only the startup restore");
-  assert.match(await page.locator("body").innerText(), /Starting tmux… Switch computers when it finishes\./);
+  await dismissRefusal(page, /Starting tmux… Switch computers when it finishes\./);
 });
 
 test("pairing confirmation has an editable name; the saved computer uses it, blank keeps the link's", async t => {

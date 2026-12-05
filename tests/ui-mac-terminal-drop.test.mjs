@@ -3,7 +3,7 @@ import {mkdtemp, writeFile, unlink, rmdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
-import {appUrl, launchBrowser} from "./ui-browser.mjs";
+import {appUrl, launchBrowser, dismissRefusal} from "./ui-browser.mjs";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=", "base64");
@@ -108,6 +108,7 @@ test("remote terminal drop uploads in order, rejects controls, and discards a la
   await row("b").click();
   await row("a").click();
   await page.evaluate(async () => { finish(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
+  await dismissRefusal(page, /bad/);
   const trace = await page.evaluate(() => ({saves,markers,inputs}));
   assert.deepEqual(trace.saves, ["ok","bad","two words","delay"].map(name => ({name,data:"Zml4dHVyZQ==",host:"remote.invalid"})));
   assert.equal(trace.markers.length,0);

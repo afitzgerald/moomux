@@ -1,6 +1,7 @@
 import { installWhitespaceFilter, showPhoneDiff } from "./iphone-diff.js";
 import { installDiffFind } from "./iphone-diff-find.js";
 import { readBaseText, readWorktreeText } from "./iphone-markdown.js";
+import { normalizeHost } from "./host.js";
 import { installPhoneChanges } from "./phone-changes.js";
 import { installCreateFields } from "./create-fields.js";
 import { installPromptSnippets } from "./snippets.js";
@@ -14,7 +15,7 @@ const $ = id => document.getElementById(id);
 const field = (form, name) => form.elements.namedItem(name);
 const error = (dialog, message) => { dialog.querySelector(".error").textContent = message; };
 
-export function installForms({ call, host, selection, canCreate, hideSurface, notice, inspectFiles, sessionCreated, phoneGit,
+export function installForms({ call, host, selection, canCreate, hideSurface, notice, alert, inspectFiles, sessionCreated, phoneGit,
   organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, phoneTag, onManageRefresh,
   sessionById = reviewTarget, onDeleted }) {
   const create = $("create-sheet");
@@ -114,7 +115,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       form.querySelector(".create-body").scrollTop = 0;
     } catch (e) {
       if (fromPane && manage.open) error(manage, String(e));
-      else notice(String(e));
+      else alert(String(e));
     }
     finally { opening = false; }
   }
@@ -452,7 +453,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     }
   }
   const phoneChanges = phoneGit ? installPhoneChanges($, {
-    call, openFile, show, hideSurface, connection: phoneGit.connection,
+    call, computer: normalizeHost(host) || host, openFile, show, hideSurface, connection: phoneGit.connection,
     opened: phoneGit.changesOpened, closed: phoneGit.changesClosed,
   }) : null;
   function renderChanges(session, result) {
@@ -493,7 +494,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
         if (same?.getClientRects().length) dialog.scrollTop += same.getBoundingClientRect().top - offset;
         else dialog.scrollTop = scroll;
       } catch (error) {
-        if (dialog.open && refresh.onclick === reload) notice(`Could not refresh changes: ${error}`);
+        if (dialog.open && refresh.onclick === reload) alert(`Could not refresh changes: ${error}`);
       } finally {
         if (refresh.onclick === reload) refresh.disabled = false;
       }
@@ -508,7 +509,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   async function askAction(method, session = managed) {
     if (confirmation.open || mutating) return;
     if ((desktop || phoneGit) && method === "DeleteSession" && sessionById(session.id)?.protected) {
-      notice(`${session.name} is protected from deletion.`);
+      alert(`${session.name} is protected from deletion.`);
       return;
     }
     const request = { method, id: session.id, name: session.name };
@@ -556,7 +557,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
         if (!current || !reviewTarget(current.id) || $(id).disabled) return;
         $(id).disabled = true;
         try { await call(method, { id: current.id, on: !reviewTarget(current.id)[key] }); }
-        catch (e) { notice(String(e)); }
+        catch (e) { alert(String(e)); }
         finally { $(id).disabled = false; }
       };
     }
@@ -600,7 +601,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       mutating = false;
     }
   };
-  return { phoneChanges, askDelete: session => askAction("DeleteSession", session),
+  return { phoneChanges, openFile, askDelete: session => askAction("DeleteSession", session),
     askKill: session => askAction("KillTmux", session),
     openTerminalFile: (id, path, reply) => openFile(id, path, path, "‹ Terminal", reply),
     showTerminalFile: (name, content) => showFile(name, "‹ Terminal", content, content === "" ? "Empty file" : "") };
