@@ -77,7 +77,12 @@ def main():
 
     def add_computer():
         # A fresh install asks for notifications first; that native alert hides the page.
-        if '|tap|button|Allow|' in json.dumps(phone.tree()):
+        def tree():
+            try:
+                return phone.tree()
+            except subprocess.CalledProcessError:  # AXe cannot read the app while it launches
+                return None
+        if '|tap|button|Allow|' in json.dumps(wait("the app's accessibility tree", tree)):
             phone.axe("tap", "--label", "Allow")
         _, seen = phone.wait_for("Tailnet hostname", A[1])
         if seen == "Tailnet hostname":
