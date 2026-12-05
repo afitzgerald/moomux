@@ -3,9 +3,21 @@
 ## Platform support
 
 Every change and new feature must support Mac, iPhone, Android, Windows, and
-Ubuntu by default, including platforms with preview builds. Prefer shared code
-for shared behavior and use platform-specific controls or integrations where
-needed. Verify the affected behavior across the supported platforms. Use browser
+Ubuntu by default, including platforms with preview builds. Use as much shared
+code as possible:
+
+- Shared behavior goes in the web UI (`ui/`) or in Rust that compiles for every
+  target. Branch on the platform (see the flags in
+  [docs/platform-parity.md](docs/platform-parity.md#how-the-platform-is-chosen))
+  only for what a platform really does differently.
+- Native code stays thin: it reaches a platform API and hands the result back to
+  shared code. When two platforms need the same native logic, share one
+  implementation (for example `refresh_ledger.rs`, the notification rules for
+  both phones) rather than copying it.
+- A per-platform copy of shared logic is a bug. Fold it into one place when you
+  touch it, or record it on the parity page.
+
+Use platform-specific controls or integrations where needed. Verify the affected behavior across the supported platforms. Use browser
 tests for shared UI and platform-specific branches, and native checks when the
 behavior depends on a native API or WebView.
 
