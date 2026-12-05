@@ -7,8 +7,8 @@ let browser;
 before(async () => { browser = await launchBrowser(); });
 after(async () => { await browser?.close(); });
 
-async function fixture(t, colorScheme) {
-  const page = await browser.newPage({ colorScheme, userAgent: "Macintosh", viewport: { width: 1040, height: 680 } });
+async function fixture(t, colorScheme, userAgent = "Macintosh") {
+  const page = await browser.newPage({ colorScheme, userAgent, viewport: { width: 1040, height: 680 } });
   t.after(() => page.close());
   await page.addInitScript(() => {
     window.moomuxDesktop = true;
@@ -61,9 +61,15 @@ const actions = page => page.evaluate(() => window.trace.actions.filter(a => a.m
 const headings = page => page.locator("[data-drag-project]").evaluateAll(nodes => nodes.map(n => n.dataset.dragProject));
 const step = (name, delta) => ({ method: "MoveProject", args: { name, delta } });
 
-for (const scheme of ["light", "dark"]) {
-  test(`Mac ${scheme}: header drag persists adjacent project swaps and keeps the selected pane`, async t => {
-    const page = await fixture(t, scheme);
+// Windows and Ubuntu share the Mac's project drag (docs/platform-parity.md).
+const platforms = [
+  ["Mac", "light", "Macintosh"], ["Mac", "dark", "Macintosh"],
+  ["Windows", "light", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"],
+  ["Ubuntu", "light", "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)"],
+];
+for (const [platform, scheme, userAgent] of platforms) {
+  test(`${platform} ${scheme}: header drag persists adjacent project swaps and keeps the selected pane`, async t => {
+    const page = await fixture(t, scheme, userAgent);
     const target = page.locator('.row[data-session-id="Tools"]');
     await target.click();
     const terminal = page.locator(".terminal-surface:not([inert]) .xterm");
@@ -87,7 +93,7 @@ for (const scheme of ["light", "dark"]) {
     assert.equal(style[2], "100%");
     assert.match(style[3], / 2px$/);
     assert.equal(await page.evaluate(() => window.trace.effect), "move");
-    if (process.env.MAC_PROJECT_DRAG_DIR) await page.screenshot({ path: `${process.env.MAC_PROJECT_DRAG_DIR}/${scheme}.png` });
+    if (process.env.MAC_PROJECT_DRAG_DIR) await page.screenshot({ path: `${process.env.MAC_PROJECT_DRAG_DIR}/${platform}-${scheme}.png` });
     await page.mouse.up();
     await page.waitForFunction(() => document.querySelector("[data-drag-project]")?.dataset.dragProject === "Atlas");
     assert.deepEqual(await actions(page), Array(3).fill(step("Studio", 1)));
