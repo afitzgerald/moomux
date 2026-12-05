@@ -90,16 +90,4 @@ pub async fn phone_browser(
     received.await.map_err(|e| e.to_string())?
 }
 
-extern "C" {
-    fn moomux_open_external_url(url: *const c_char);
-}
 
-#[tauri::command]
-pub async fn open_external_url(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
-    crate::require_main_window(&window, REFUSAL)?;
-    let url = crate::web_url::web_url(&url).ok_or("Expected an HTTP or HTTPS URL.")?;
-    let url = CString::new(url.as_str()).map_err(|e| e.to_string())?;
-    window
-        .run_on_main_thread(move || unsafe { moomux_open_external_url(url.as_ptr()) })
-        .map_err(|e| e.to_string())
-}

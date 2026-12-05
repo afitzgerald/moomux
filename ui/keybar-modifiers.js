@@ -1,3 +1,4 @@
+import { readClipboard } from "./clipboard.js";
 const arrows = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D" };
 const special = { Escape: "\x1b", Enter: "\r", Tab: "\t", Backspace: "\x7f" };
 // Ghostty's input/paste.zig replaces these clipboard controls in either mode.
@@ -67,15 +68,6 @@ export function installKeybarModifiers(bar, terminal, capturePane, options) {
       event.stopPropagation();
     }
   }, { ...options, capture: true });
-  // Android's WebView never grants navigator.clipboard reads; the app reads it natively.
-  function readClipboard() {
-    const android = window.moomuxAndroidPaste;
-    if (!android) return navigator.clipboard.readText();
-    return new Promise(resolve => {
-      android.onmessage = ({ data }) => resolve(data);
-      android.postMessage("read");
-    });
-  }
   async function paste() {
     reset();
     terminal.focus();

@@ -373,7 +373,8 @@ test("an artifact or PR a call made shows as a link outside the fold", async t =
   const links = page.locator("#chat .chat-list > .chat-link");
   assert.deepEqual(await links.allTextContents(), ["Artifact: Tool card mockups", "Pull request #42"]);
   await press(page, links.first().locator("a"));
-  assert.ok((await calls(page)).includes("open_mac_terminal_url"));
+  // Chat links open through the one shared opener (open_url.rs), not the terminal-link command.
+  assert.ok((await calls(page)).includes("open_external_url"));
 });
 
 test("a background shell shows as running until it finishes", async t => {

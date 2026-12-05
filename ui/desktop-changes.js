@@ -4,7 +4,7 @@ import { installDesktopDiffStream } from "./desktop-diff-stream.js";
 import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "./desktop-diff-preferences.js";
 import { element, installCommitHistory } from "./desktop-commit-history.js";
 import { installChangesResize } from "./desktop-changes-resize.js";
-import { copyText } from "./mac-inspector.js";
+import { copyText } from "./clipboard.js";
 import { registerDialogCommands } from "./mac-session-commands.js";
 import { readBaseText, readWorktreeText } from "./iphone-markdown.js";
 import "./desktop-changes.css";

@@ -11,6 +11,7 @@ Status:
 - **Same**: the platform matches the baseline.
 - **Gap**: the platform lacks it and could have it. Size: S (hours), M (a day or two), L (more).
 - **Native**: it needs something the platform does not have. The reason is given.
+- **Future**: a known gap deliberately left for later.
 - **N/A**: it does not apply. For example, Windows always connects to a remote core, so
   features that need a local worktree do not apply there.
 
@@ -48,7 +49,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Release notes heading | "Mac" | Same: "Moomux" (#27) | Same (#27) | |
 | Notifications when a session needs input | Yes, click selects it | Gap | Gap | M: notification plugin; most of `mac_attention.rs` is portable |
 | Waiting count and menu | Dock badge, menu bar item | Gap | Gap | M: tray icon with a menu |
-| Changes dialog | Working tree, Unpushed and History on local and remote computers; older remote cores show a single comparison | Same | Same | |
+| Changes dialog | Working tree, Unpushed and History on local and remote computers; older remote cores show a single comparison | Same (#35, core v0.6.125) | Same | |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
 | Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | |
 | Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool and pairing: Same (#29). Folder picker: Gap | Folder picker: S, the dialog plugin |
@@ -61,7 +62,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Settings: keyboard, menu bar, tools | Yes | Native (keyboard access) / follows the rows above | Same | |
 | Settings import from the Swift app | Once | Native: the Swift app was Mac and iPhone only | Same | |
 | Clipboard | Native | Same | Same | |
-| Distribution | Signed, notarized, Homebrew, TestFlight | Gap: test-signed installers, no updates | Gap: `.deb` only, no updates | M: signing certificate, update channel |
+| Distribution | Signed, notarized, Homebrew, TestFlight | Future: test-signed installers, no update channel | Future: `.deb` only, no update channel | Later, by choice: a code-signing certificate (paid) and an update channel |
 
 ## Phone: Android against iPhone
 
