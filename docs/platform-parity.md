@@ -1,10 +1,11 @@
 # Platform parity
 
 By default, every change and new feature supports all five platforms in the same
-change. The Mac app is the UI baseline for Windows and Ubuntu, and the iPhone app
-is the UI baseline for Android. See [CONTRIBUTING.md](../CONTRIBUTING.md#platform-support)
-for exceptions and verification guidance. This page tracks differences and how
-to close them.
+change. Mac, iPhone and Android stay at full parity, each with regression tests;
+only **Native** rows may differ between them. The Mac app is the UI baseline for
+Windows and Ubuntu, and the iPhone app is the UI baseline for Android. See
+[CONTRIBUTING.md](../CONTRIBUTING.md#mac-iphone-and-android-parity) for the rules
+and verification guidance. This page tracks differences and how to close them.
 
 Update a row in the same pull request that changes it. "In #N" marks a gap that pull request #N closes once it merges.
 
@@ -58,6 +59,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Drag a file into the terminal | Local path, or upload to a remote | Gap | Gap | Upload: S. Local path: M |
 | MergeRight | Detects it, opens PRs in it | Gap | Gap | M: detect the `mergeright:` handler |
 | Trackpad swipe between tmux windows | Yes | Gap | Gap | L for the gesture. S alternative: next and previous window shortcuts |
+| Dev-server links on a remote computer | Gap: opens the Mac's own localhost; the phones use an in-app browser through the core's proxy | Same as Mac | Same as Mac | M: an in-app browser window through the core's proxy, as on the phones |
 | Window size and position | Restored | Gap: always 1040×680 | Same | S |
 | App update notice | Yes | Same, links the `desktop-v` release (#27) | Same (#27) | |
 | Settings: sidebar font list | Core Text fonts | Gap | Gap | S |
@@ -75,7 +77,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Ticket and PR links (Details, More) | Yes | Same, in the system browser (#26) | |
 | "New to Tailscale?" link when pairing | Yes | Same (#26) | |
 | MergeRight links | Opens PRs in MergeRight when installed | Same once MergeRight's Android app registers `mergeright://open`: the setting, Details link and terminal links check for it and open it | MergeRight side in progress in its own repo |
-| Dev-server links | In-app browser through the computer's proxy | Same: in-app browser in its own process, through the core's proxy. Plain http needs core v0.6.126 or later | |
+| Dev-server links | In-app browser through the computer's proxy, with its own cookies and storage per session, removed when the session ends or the computer is forgotten | Same: in-app browser in its own process, through the core's proxy, one WebView profile per session. Plain http needs core v0.6.126 or later. A WebView without multi-profile support shares one profile across sessions. A forgotten session's profile is removed on a later browser open, once Android has restarted the browser process | |
 | Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it; banners while the app is open, except for the session on screen | Same: 15-minute poll, banners while open (not for the session on screen), tap opens the session | The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Android Ghostty build | |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
@@ -97,11 +99,16 @@ Pull requests that close rows above. Remove a row's **In #N** note and mark it S
 | #29 | Ubuntu | Diff tool, pair a phone | Merged |
 | #31 | Ubuntu | Local tmux attach | Merged |
 | #32 | All | CI: computer-switch test race | Merged |
-| #33 | Android | Background refresh and needs-input notifications | Open |
-| #34 | All | CI: the label check reads current labels | Open |
+| #33 | Android | Background refresh and needs-input notifications | Merged |
+| #34 | All | CI: the label check reads current labels | Merged |
+| #35 | Windows, Ubuntu | Changes dialog on remote computers | Merged |
+| #37 | iPhone, Android | Changes: working tree, Unpushed and History | Merged |
+| #40 | Android | Banners while the app is open | Merged |
+| #41 | Android | MergeRight links | Merged |
+| #45 | Android | Dev-server links in an in-app browser | Merged |
 
 Next, in the order agreed:
 
-1. Android background refresh and notifications (L): **#33**.
+1. Android background refresh and notifications (L): done in #33.
 2. A consolidation pass: move per-platform copies of shared logic into one place, as its own pull request.
 3. The remaining gaps above, using official Tauri plugins where one is the standard way.

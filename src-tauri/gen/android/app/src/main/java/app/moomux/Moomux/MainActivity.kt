@@ -178,6 +178,10 @@ class MainActivity : TauriActivity() {
             BrowserActivity.open(this, it.getString("host"), it.getString("session"),
               it.optString("url").ifEmpty { null })
           }
+          // The computer's live sessions: the in-app browser drops the profiles of the others.
+          request.has("sweep") -> request.getJSONObject("sweep").let {
+            BrowserActivity.recordLive(this, it.getString("host"), it.getJSONArray("sessions"))
+          }
           else -> openTerminalPdf(request.getString("name"), request.getString("data"))
         }
       } catch (error: ActivityNotFoundException) {
