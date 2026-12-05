@@ -51,7 +51,6 @@ export function installPhoneDiffNavigation(dialog, { title, scope, onBack, onRea
       const on = marks.has(entry.file.path);
       for (const star of entry.stars) {
         star.setAttribute("aria-pressed", String(on));
-        star.textContent = on ? "★" : "☆";
       }
       entry.listRow.hidden = bookmarksOnly && !on;
     }

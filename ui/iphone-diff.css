@@ -48,7 +48,7 @@
 #diff-list strong, #diff-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #diff-list small { grid-column: 1 / -1; color: var(--muted) }
 #diff-list button[data-open-diff] strong { font: 15px ui-monospace, monospace }
-#diff-list button[data-bookmark] { flex: none; min-width: 44px; font-size: 1.2em; color: var(--muted) }
+#diff-list button[data-bookmark] { flex: none; min-width: 44px; display: grid; place-items: center; color: var(--muted) }
 #diff-list button[data-bookmark][aria-pressed="true"] { color: var(--phone-tint, LinkText) }
 #diff-list button[data-bookmark-filter] { width: 100%; margin: 8px 0 0; border: 1px solid var(--edge); border-radius: 12px }
 #diff-list button[data-bookmark-filter][aria-pressed="true"] { border-color: var(--phone-tint, LinkText); font-weight: 650 }
@@ -178,5 +178,5 @@
   background: color-mix(in srgb, CanvasText 6%, Canvas);
   color: CanvasText;
 }
-.reader-file-header button[data-bookmark] { flex: 0 0 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 1.2em }
+.reader-file-header button[data-bookmark] { flex: 0 0 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center }
 .reader-file-header button[data-bookmark][aria-pressed="true"], #diff-list button[data-bookmark][aria-pressed="true"] { color: var(--phone-tint, LinkText) }
