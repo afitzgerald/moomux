@@ -469,8 +469,9 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     // An option that asks for typed text gets it in the terminal: the chat
     // types only into the input box, not into a menu's own field.
     const typed = label => /^\d\. (\[.\] )?(Type something|Tell Claude what to change)/.test(label);
-    const buttons = [...found.options.map(o => [o.label, o.key]),
-      ...(found.next ? [["Next", "Tab"]] : []), ...(found.cancel ? [["Cancel", "Escape"]] : [])];
+    const pick = k => found.preview ? [k, "Enter"] : [k];
+    const buttons = [...found.options.map(o => [o.label, pick(o.key)]),
+      ...(found.next ? [["Next", ["Tab"]]] : []), ...(found.cancel ? [["Cancel", ["Escape"]]] : [])];
     const row = node("div", "chat-menu-options");
     for (const [label, k] of buttons) {
       const b = node("button", "", label);
@@ -484,7 +485,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         if (!live) return;
         const now = readMenu(reply?.screens?.[id]);
         if (JSON.stringify(now) !== key) return showMenu(now);
-        const ok = await action("SendKeys", { id, keys: [k] }).then(() => true, e => { if (live) error.textContent = String(e); });
+        const ok = await action("SendKeys", { id, keys: k }).then(() => true, e => { if (live) error.textContent = String(e); });
         if (ok && live && typed(label)) return onTerminal();
         shown = "";
         setTimeout(readPane, 300);

@@ -608,6 +608,10 @@ test("options with a preview box beside them show only their own labels", async 
   await menu.waitFor();
   assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. Unified", "2. Side by side", "Next", "Cancel"]);
   assert.equal(await menu.locator("pre").textContent(), "←  ☐ Diff style  ☐ Next  ✔ Submit  →\n\nWhich diff style should your viewer use?");
+  // There a digit only moves the cursor; Enter picks.
+  await press(page, button(page, "2. Side by side"));
+  await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendKeys"));
+  assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["2", "Enter"] } }]);
 });
 
 test("an attached file's path goes into the message", async t => {

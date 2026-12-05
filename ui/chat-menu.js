@@ -12,11 +12,16 @@ export function readMenu(screen) {
   let start = at;
   while (start > 0 && !rule(lines[start - 1])) start--;
   const options = [], head = [];
+  let preview = false;
   for (const line of lines.slice(start)) {
     const option = /^[\s❯]*([1-9])\.\s+(.*?)\s*$/.exec(line);
     // A preview box can sit to the right of the options, on the same lines.
+    // There a digit only moves the cursor, and Enter picks.
     const label = option?.[2].replace(/\s+[│┌└├╭╰].*$/, "");
-    if (option && line.search(/[1-9]\./) === column) options.push({ key: option[1], label: `${option[1]}. ${label}` });
+    if (option && line.search(/[1-9]\./) === column) {
+      options.push({ key: option[1], label: `${option[1]}. ${label}` });
+      preview ||= label !== option[2];
+    }
     // The ╌ lines frame a permission prompt's command; on a phone they only wrap.
     else if (!options.length && !rule(line) && !/^\s*╌+\s*$/.test(line)) head.push(line.trimEnd());
   }
@@ -28,6 +33,7 @@ export function readMenu(screen) {
   return {
     text: head.map(line => line.slice(indent)).join("\n"),
     options,
+    preview,
     next: /Tab\/Arrow keys to navigate|Tab to switch questions/.test(rest),
     cancel: /Esc to cancel/.test(rest),
   };
