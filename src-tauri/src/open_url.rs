@@ -5,6 +5,11 @@
 #[tauri::command]
 pub fn open_external_url(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
     crate::require_main_window(&window, "Only the app can open links.")?;
+    // Windows and Ubuntu also open the page's mergeright://open?url=… link (desktop_mergeright.rs).
+    #[cfg(any(target_os = "linux", windows))]
+    if crate::desktop_mergeright::is_open_link(&url) {
+        return launch(&url);
+    }
     let url = crate::web_url::web_url(&url).ok_or("Expected an HTTP or HTTPS URL.")?;
     open(&window, url.as_str())
 }
@@ -27,9 +32,15 @@ fn open(window: &tauri::WebviewWindow, url: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-// The URL is one argument, never a shell line, so `&` or quotes in it cannot run anything.
 #[cfg(any(target_os = "linux", windows))]
 fn open(_: &tauri::WebviewWindow, url: &str) -> Result<(), String> {
+    launch(url)
+}
+
+// Also opens a folder on Linux (the terminal file "reveal"). The target is one argument, never
+// a shell line, so `&` or quotes in it cannot run anything.
+#[cfg(any(target_os = "linux", windows))]
+pub fn launch(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     let mut command = {
         let mut command = std::process::Command::new("rundll32");

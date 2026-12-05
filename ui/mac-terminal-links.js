@@ -42,7 +42,7 @@ export function activateMacTerminalLink(text, read, browse) {
   }
 }
 
-// Windows and Ubuntu pass `open`: Ctrl-click opens web links in the browser (no file previews).
+// Windows and Ubuntu pass `open`: Ctrl-click opens web links in the browser and file paths in the preview.
 export function installMacTerminalLinks(terminal, read, { open, browse } = {}) {
   let hover, pressed, listening = false;
   const command = e => (open ? e.ctrlKey && !e.metaKey : e.metaKey && !e.ctrlKey) &&
@@ -50,8 +50,9 @@ export function installMacTerminalLinks(terminal, read, { open, browse } = {}) {
   function activate(event, text) {
     if (!command(event)) return;
     if (!open) return activateMacTerminalLink(text, read, browse);
-    const url = terminalLinkTarget(text)?.url;
-    if (url) open(url);
+    const link = terminalLinkTarget(text);
+    if (link?.path) read?.(link.path);
+    else if (link?.url) open(link.url);
   }
   installTerminalLinkProviders(terminal, { activate,
     hover(_, text) {

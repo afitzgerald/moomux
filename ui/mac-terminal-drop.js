@@ -134,3 +134,22 @@ export function installMacTerminalDrop(surface, { remote, openCode, capture, foc
     }).catch(error => { if (current()) notice(String(error)); });
   });
 }
+
+// Ubuntu with a local core: the window's drag-drop event (src-tauri/tauri.linux.conf.json)
+// carries real paths. Type them quoted, as the Mac does; `listen` is Tauri's event listener.
+export function installLocalPathDrop(surface, { openCode, capture, focus, paste, notice, listen, signal }) {
+  const localQuote = openCode ? openCodeQuote : quote;
+  const stop = listen("tauri://drag-drop", ({ payload }) => {
+    const { paths, position } = payload ?? {};
+    const x = (position?.x ?? 0) / devicePixelRatio, y = (position?.y ?? 0) / devicePixelRatio;
+    if (!capture()() || !surface.contains(document.elementFromPoint(x, y))) return;
+    if (!Array.isArray(paths) || !paths.length) return;
+    if (paths.some(p => typeof p !== "string" || !p.startsWith("/") || controls.test(p))) {
+      notice("The dropped paths were not usable");
+      return;
+    }
+    focus();
+    paste(paths.map(localQuote).join(" "));
+  });
+  signal.addEventListener("abort", () => stop.then(unlisten => unlisten(), () => {}), { once: true });
+}

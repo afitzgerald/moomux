@@ -44,7 +44,7 @@ import { installMacRowMenu } from "./mac-row-menu.js";
 import { installBaseBranchBlame, installRefusalAlert } from "./refusals.js";
 import { installSessionEdit } from "./session-edit.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
-import { installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
+import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
 import { activatePhoneTerminalLink, installPhoneTerminalLinks, isDevServer } from "./phone-terminal-links.js";
 import { mergeRightURL } from "./mergeright-link.js";
 import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
@@ -91,22 +91,35 @@ const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightL
 function openWeb(url) {
   return androidPreview ? androidPreview({ web: { url } }) : invoke("open_external_url", { url });
 }
+// Windows and Ubuntu: MergeRight is installed when its mergeright: handler is registered
+// (mergeright_installed). The page builds the link, as Android does; open_external_url opens it.
+let mergeRightHandler = false;
+if (desktop && !macDesktop) {
+  invoke("mergeright_installed").then(ok => { mergeRightHandler = ok === true; updateInspector(); }, () => {});
+}
+function openWebMerge(url) {
+  const merge = mergeRightLinks() && mergeRightHandler && mergeRightURL(url);
+  return merge ? openWeb(merge).catch(() => openWeb(url)) : openWeb(url);
+}
 // Row badges and the row menu: the Mac's tag sheet, or the browser elsewhere.
-const openLink = macDesktop ? openTag : openWeb;
+const openLink = macDesktop ? openTag : openWebMerge;
 const openRowTag = desktop && (url => openLink(url).catch(error => showAlert(String(error))));
-const desktopInspector = desktop && installMacInspector($, sessionAction, macDesktop ? openTag : openWeb,
+const desktopInspector = desktop && installMacInspector($, sessionAction, openLink,
   desktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
-  macDesktop, macDesktop ? {
-    plain: session => folds.config.projects?.[session.project]?.kind === "plain",
-    hint: showHint, mergeRight: mergeRightAvailable, openMergeRight: session => openMergeRight(session),
-    renderer: id => panes.get(id)?.rendererLabel,
-  } : {});
+  macDesktop, {
+    mergeRight: mergeRightAvailable, openMergeRight: session => openMergeRight(session),
+    ...(macDesktop && {
+      plain: session => folds.config.projects?.[session.project]?.kind === "plain",
+      hint: showHint, renderer: id => panes.get(id)?.rendererLabel,
+    }),
+  });
 // Swift's installedMergeRightLink: the PR link, else the ticket's, when an installed app opens it.
 // The native side owns the check; keep its answer per tag pair so menus can stay synchronous.
 const mergeRightKnown = new Map();
 function mergeRightAvailable(session) {
-  if (!macDesktop || !session) return false;
+  if (!desktop || !session) return false;
   const { pr, ticket } = session;
+  if (!macDesktop) return mergeRightHandler && !!mergeRightTag(session);
   const key = JSON.stringify([pr || "", ticket || ""]);
   if (!mergeRightKnown.has(key)) {
     mergeRightKnown.set(key, false);
@@ -117,8 +130,11 @@ function mergeRightAvailable(session) {
   }
   return mergeRightKnown.get(key);
 }
-const openMergeRight = session => invoke("mergeright_link", { pr: session.pr || null, ticket: session.ticket || null, open: true })
-  .then(opened => { if (!opened) throw Error("Couldn’t open MergeRight."); });
+const mergeRightTag = session => [session.pr, session.ticket].find(tag => tag && mergeRightURL(tag));
+const openMergeRight = macDesktop
+  ? session => invoke("mergeright_link", { pr: session.pr || null, ticket: session.ticket || null, open: true })
+    .then(opened => { if (!opened) throw Error("Couldn’t open MergeRight."); })
+  : session => openWeb(mergeRightURL(mergeRightTag(session))).catch(() => { throw Error("Couldn’t open MergeRight."); });
 function showHint(id, text) {
   createHints.set(id, text);
   if (selected === id) details();
@@ -1401,10 +1417,13 @@ function openPane(explicit = false, justLaunched = false) {
     invoke("mac_browser", { instance, url }).catch(error => showAlert(String(error)));
     return true;
   });
-  const readMacLink = macDesktop && macTerminalFileReader({
+  // Windows and Ubuntu preview text files the same way. Images and PDFs open on the Mac only,
+  // so Ubuntu falls back to showing the folder and Windows to a notice.
+  const readMacLink = desktop && macTerminalFileReader({
     capture: capturePane, read: path => sessionAction("ReadFile", { id, path }),
     preview: (path, reply) => openTerminalFile(id, path, reply),
-    openCopy: (name, data) => invoke("open_mac_terminal_binary", { host, instance, name, data }),
+    openCopy: macDesktop ? (name, data) => invoke("open_mac_terminal_binary", { host, instance, name, data })
+      : async () => { throw Error("This file type opens only on the Mac."); },
     reveal: !host && (path => invoke("reveal_mac_terminal_file", { instance, id, path })),
     notice: showAlert,
   });
@@ -1470,7 +1489,7 @@ function openPane(explicit = false, justLaunched = false) {
     const input = ({detail}) => {
       if (detail.instance !== instance) return;
       if (typeof detail.data.terminalLink === "string") {
-        if (readMacLink && attached && foreground()) activateMacTerminalLink(detail.data.terminalLink, readMacLink, browseMac);
+        if (macDesktop && readMacLink && attached && foreground()) activateMacTerminalLink(detail.data.terminalLink, readMacLink, browseMac);
         return;
       }
       if (detail.data.toggleInfo === true) {
@@ -1555,8 +1574,8 @@ function openPane(explicit = false, justLaunched = false) {
       ? { background: "#282c34", foreground: "#fff", green: "#b4bd68" }
       : { background: "#181a1d" },
   });
-  if (readMacLink) installMacTerminalLinks(terminal, readMacLink, { browse: browseMac });
-  else if (desktop) installMacTerminalLinks(terminal, null, { open: url => openWeb(url).catch(error => showAlert(String(error))) });
+  if (desktop) installMacTerminalLinks(terminal, readMacLink, macDesktop ? { browse: browseMac }
+    : { open: url => openWebMerge(url).catch(error => showAlert(String(error))) });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(surface);
@@ -1629,11 +1648,16 @@ function openPane(explicit = false, justLaunched = false) {
   watchDensity();
   if (macDesktop) terminal.textarea.setAttribute("aria-description", $("manage").title);
   const disposeMacSwipe = macDesktop && installMacXtermSwipe(terminal, instance, foreground, selectMacWindow);
-  // Windows and Ubuntu upload to a remote computer only; local paths are a separate item.
+  // Windows and Ubuntu upload to a remote computer; Ubuntu types the paths of a local one.
+  const dropOptions = {
+    openCode: snapshot.sessions?.find(session => session.id === id)?.agent === "opencode",
+    capture: capturePane, focus: () => terminal.focus(), paste: text => terminal.paste(text), notice: showAlert,
+  };
   if (macDesktop || (desktop && host)) installMacTerminalDrop(surface, {
-    remote: !!host, openCode: snapshot.sessions?.find(session => session.id === id)?.agent === "opencode",
-    capture: capturePane, focus: () => terminal.focus(), paste: text => terminal.paste(text),
-    save: payload => sessionAction("SaveFile", payload), notice: showAlert,
+    ...dropOptions, remote: !!host, save: payload => sessionAction("SaveFile", payload),
+  });
+  else if (desktop && window.moomuxLocalSocket) installLocalPathDrop(surface, {
+    ...dropOptions, signal, listen: (name, handler) => window.__TAURI__.event.listen(name, handler),
   });
   const cancelLinks = phoneLink && installPhoneTerminalLinks(terminal, {
     ...phoneLink,
@@ -2435,7 +2459,7 @@ const openDesktopSettings = desktop ? installDesktopSettings(hidden => pane?.hid
   () => invoke("list_font_families"), () => {
     updateCoreSettings(online && !switching);
     updateDesktopConnection(online && !switching);
-  }, macDesktop ? updateWaitingMenuEmoji : null, !host && localSocket) : null;
+  }, macDesktop ? updateWaitingMenuEmoji : null, !host && localSocket, () => mergeRightHandler) : null;
 function focusCreatedSession() {
   // The Create reply can beat the snapshot where tmux is up, so the new
   // session opens parked on details. Attach once it goes live, if still there.

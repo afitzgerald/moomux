@@ -39,7 +39,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 |---|---|---|---|---|
 | Connect to the local core | Unix socket, "This Mac" | Native: the core needs tmux; run it in WSL or on another machine | Same | |
 | Inspector Tags and Edit buttons | Work | Same (#27) | Same (#27) | |
-| Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Web links: Same, Ctrl-click (#27). File paths: Gap | Same as Windows | File paths: M, reuse the file preview |
+| Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Ctrl-click: web links (#27) and file paths in the core's file preview. Images and PDFs: Gap (the Mac opens a copy), shows a notice | Same. A file that cannot be previewed opens its folder (`xdg-open`) | Images and PDFs: S, open a temporary copy with the system opener |
 | Links in chat, ticket and PR fields | Open | Same (#27) | Same (#27) | |
 | Keyboard shortcuts and menus | AppKit menu bar, about 30 commands | Gap: only Ctrl+F and the Changes keys | Same | M: Ctrl shortcuts through the existing session commands |
 | Session row menu | Right-click or Shift+F10 | Same (#28, links #27) | Same (#28, links #27) | |
@@ -56,8 +56,8 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
 | Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | |
 | Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool, pairing and folder picker (dialog plugin): Same | |
-| Drag a file into the terminal | Local path, or upload to a remote | Upload to a remote: Same. Local path: Gap | Same as Windows | Local path: M |
-| MergeRight | Detects it, opens PRs in it | Gap | Gap | M: detect the `mergeright:` handler |
+| Drag a file into the terminal | Local path, or upload to a remote | Upload to a remote: Same. Local path: N/A, no local core | Upload to a remote: Same. Local path: Same, from Tauri's drag-drop event (unverified on a device) | Check that remote drops still upload on Ubuntu: the Tauri drag-drop handler can swallow HTML5 file drops. The picker uploads either way |
+| MergeRight | Detects it, opens PRs in it | Same: the registered `mergeright:` handler (`HKEY_CLASSES_ROOT\mergeright`), same setting and links | Same: `xdg-mime query default x-scheme-handler/mergeright` | |
 | Trackpad swipe between tmux windows | Yes | Gap | Gap | L for the gesture. S alternative: next and previous window shortcuts |
 | Dev-server links on a remote computer | Session browser window, as on the phones: through the core's proxy, one data store per session (`mac_browser.m`). Command-click a link, or Open Browser in the row menu | Gap: opens the local machine's localhost | Gap: same as Windows | M: a webview window through the core's proxy, with its own data folder per session. WebView2 needs `--proxy-bypass-list=<-loopback>` so localhost goes through the proxy |
 | Window size and position | Restored | Same (window-state plugin) | Same (window-state plugin) | |
