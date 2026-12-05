@@ -38,20 +38,20 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Gap | Gap | M: an OS opener command (`ShellExecute`, `xdg-open`); reuse the file preview **In #27 (web links; file paths still open)** |
 | Links in chat, ticket and PR fields | Open | Gap: nothing happens | Same | S once the opener exists **In #27** |
 | Keyboard shortcuts and menus | AppKit menu bar, about 30 commands | Gap: only Ctrl+F and the Changes keys | Same | M: Ctrl shortcuts through the existing session commands |
-| Session row menu | Right-click or Shift+F10 | Gap | Gap | S: web code behind `macDesktop` **In #28** |
-| Select several sessions | ⌘- or ⇧-click | Gap | Gap | S: web code; use Ctrl-click **In #28** |
-| Refused-action alert | Modal, highlights the field | Gap: a toast | Same | S: web code **In #28** |
-| Terminal text zoom | ⌘+, ⌘−, ⌘0 | Gap | Gap | S: Ctrl +, −, 0 **In #28** |
-| Terminal font | Menlo | Gap: generic monospace fallback | Same | S: add Cascadia Mono and DejaVu Sans Mono **In #28** |
-| Double-click a row, drag a project | Yes | Gap | Gap | S: web code **In #28** |
-| Busy indicator | "Saving", "Creating session" | Gap | Gap | S: web code **In #28** |
+| Session row menu | Right-click or Shift+F10 | Same (#28) | Same (#28) | Its Ticket and Pull Request items open in the browser **In #27** |
+| Select several sessions | ⌘- or ⇧-click | Same: Ctrl- or ⇧-click (#28) | Same (#28) | |
+| Refused-action alert | Modal, highlights the field | Same (#28) | Same (#28) | |
+| Terminal text zoom | ⌘+, ⌘−, ⌘0 | Same: Ctrl +, −, 0 (#28) | Same (#28) | |
+| Terminal font | Menlo | Same: Cascadia Mono or Consolas (#28) | Same: DejaVu Sans Mono (#28) | |
+| Double-click a row, drag a project | Yes | Same (#28) | Same (#28) | |
+| Busy indicator | "Saving", "Creating session" | Same (#28) | Same (#28) | |
 | Release notes heading | "Mac" | **Gap (bug)**: also says "Mac" | Same | S: name the platform **In #27** |
 | Notifications when a session needs input | Yes, click selects it | Gap | Gap | M: notification plugin; most of `mac_attention.rs` is portable |
 | Waiting count and menu | Dock badge, menu bar item | Gap | Gap | M: tray icon with a menu |
 | Changes dialog | Local Git: Working tree, Unpushed, History | Core comparison only, as for a remote Mac | Same as Mac | Windows: L, needs new core requests |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
-| Local terminal attach | Own tmux client, core stream as fallback | N/A | Core stream over the socket | Ubuntu: S, `local_pty` is plain Unix code **In #31** |
-| Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Gap | S each: widen the Mac checks to the local core **In #29 (diff tool, pairing; folder picker still open)** |
+| Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | |
+| Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool and pairing: Same (#29). Folder picker: Gap | Folder picker: S, the dialog plugin |
 | Drag a file into the terminal | Local path, or upload to a remote | Gap | Gap | Upload: S. Local path: M |
 | MergeRight | Detects it, opens PRs in it | Gap | Gap | M: detect the `mergeright:` handler |
 | Trackpad swipe between tmux windows | Yes | Gap | Gap | L for the gesture. S alternative: next and previous window shortcuts |
@@ -79,3 +79,22 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
 | Keyboard, key bar, Paste | Yes | Same | |
 | Pinch zoom, pairing, sessions, Changes, drawers, appearance, release notes, back navigation | Yes | Same | |
+
+## Progress
+
+Pull requests that close rows above. Remove a row's **In #N** note and mark it Same when #N merges.
+
+| PR | Platforms | Closes | State |
+|---|---|---|---|
+| #24 | Mac, Ubuntu | Local terminal and Changes fall back to the core | Merged |
+| #26 | Android | Text selection and copy, window swipe, ticket and PR links, Tailscale link; hides the MergeRight setting | Open |
+| #27 | Windows, Ubuntu | Browser opener for terminal, inspector, row menu, chat and update links; Tags and Edit bug; "Mac" heading bug | Open |
+| #28 | Windows, Ubuntu | Row menu, multi-selection, alerts, zoom, font, double-click, project drag, busy indicator | Merged |
+| #29 | Ubuntu | Diff tool, pair a phone | Merged |
+| #31 | Ubuntu | Local tmux attach | Merged |
+
+Next, in the order agreed:
+
+1. Android background refresh and notifications (L).
+2. A consolidation pass: move per-platform copies of shared logic into one place, as its own pull request.
+3. The remaining gaps above, using official Tauri plugins where one is the standard way.
