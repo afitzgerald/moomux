@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "cargo tauri dev --config src-tauri/tauri.dev.conf.json",
     "test:ui": "npm run build && node tests/run-ui.mjs tests/*.test.mjs",
-    "build": "esbuild ui/app.js --bundle --loader:.svg=dataurl --loader:.ttf=file --outdir=dist && node -e \"require('node:fs').copyFileSync('ui/index.html','dist/index.html')\" && node tools/build-about.mjs && node tools/build-mermaid.mjs"
+    "build": "esbuild ui/app.js ui/platform.js --bundle --loader:.svg=dataurl --loader:.ttf=file --outdir=dist && node -e \"require('node:fs').copyFileSync('ui/index.html','dist/index.html')\" && node tools/build-about.mjs && node tools/build-mermaid.mjs"
   },
   "dependencies": {
     "@afitzgerald/hunkwork-web": "https://github.com/afitzgerald/hunkwork/releases/download/v0.1.0/afitzgerald-hunkwork-web-0.1.0.tgz",

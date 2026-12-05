@@ -67,12 +67,21 @@ export function installKeybarModifiers(bar, terminal, capturePane, options) {
       event.stopPropagation();
     }
   }, { ...options, capture: true });
+  // Android's WebView never grants navigator.clipboard reads; the app reads it natively.
+  function readClipboard() {
+    const android = window.moomuxAndroidPaste;
+    if (!android) return navigator.clipboard.readText();
+    return new Promise(resolve => {
+      android.onmessage = ({ data }) => resolve(data);
+      android.postMessage("read");
+    });
+  }
   async function paste() {
     reset();
     terminal.focus();
     const samePane = capturePane(), request = activePaste;
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await readClipboard();
       if (!text || !samePane() || request !== activePaste) return;
       const clean = text.replace(pasteControls, " ");
       if (terminal.modes.bracketedPasteMode) {
@@ -90,6 +99,7 @@ export function installKeybarModifiers(bar, terminal, capturePane, options) {
     }
   }
   const feedback = document.createElement("output");
+  feedback.className = "keybar-feedback";
   feedback.hidden = true;
   bar.before(feedback);
   return {

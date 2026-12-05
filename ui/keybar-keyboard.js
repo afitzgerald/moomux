@@ -10,31 +10,40 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
   row.append(button);
   const textarea = terminal.textarea;
   const originalMode = textarea.getAttribute("inputmode");
-  // `hidden` is our inputmode switch. `dismissed` is the system keyboard being
-  // swiped away (Android) while the textarea keeps focus; the window grows back.
-  // A later tap then focuses nothing new, so Android would keep the keyboard closed.
-  let hidden = false, dismissed = false, timer, firstTapPane, height = innerHeight, width = innerWidth;
-  // Only Android resizes the window for its keyboard; iOS keeps it and shrinks the visual viewport.
+  // `hidden` is our inputmode switch. `dismissed` is the system keyboard closed while the
+  // textarea keeps focus (a native sheet on iOS). A later tap then focuses nothing new, so
+  // the keyboard would stay closed.
+  let hidden = false, dismissed = false, timer, firstTapPane, width = innerWidth;
   const android = /Android/.test(navigator.userAgent);
+  // On Android the visual viewport shrinks while the keyboard is up (the window keeps its full
+  // height), so its height says whether the keyboard is up. A focused textarea alone does not:
+  // Android leaves the keyboard closed for the focus an attach gives it.
+  const viewport = window.visualViewport;
+  const viewHeight = () => viewport?.height ?? innerHeight;
+  let tallest = viewHeight(), shown;
+  const keyboardUp = () => viewHeight() < tallest - 100;
+  const isDismissed = () => android
+    ? document.activeElement === textarea && !hidden && !keyboardUp()
+    : dismissed;
   function label() {
-    const show = hidden || dismissed;
+    const show = hidden || isDismissed();
+    // Redrawing replaces the icon under a finger, and the key bar then drops that touch.
+    if (show === shown) return;
+    shown = show;
     setKeybarIcon(button, "Keyboard", show);
     button.setAttribute("aria-label", show ? "Show Keyboard" : "Hide Keyboard");
   }
   label();
   const onResize = () => {
     // A width change is a rotation, not the keyboard.
-    if (android && innerWidth === width) {
-      // Our own Hide Keyboard grows the window too; that is `hidden`, not a dismissal.
-      if (innerHeight > height + 100 && document.activeElement === textarea && !hidden) dismissed = true;
-      else if (innerHeight < height - 100) dismissed = false;
-    }
-    height = innerHeight;
+    if (android) tallest = innerWidth === width ? Math.max(tallest, viewHeight()) : viewHeight();
     width = innerWidth;
     label();
   };
   const listeners = new AbortController();
   addEventListener("resize", onResize, { signal: listeners.signal });
+  viewport?.addEventListener("resize", onResize, { signal: listeners.signal });
+  for (const type of ["focus", "blur"]) textarea.addEventListener(type, label, { signal: listeners.signal });
   function reopen() {
     // Refocusing is what brings the system keyboard back.
     dismissed = false;
@@ -55,7 +64,7 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
       const tap = start && f && Math.hypot(f.clientX - start.x, f.clientY - start.y) < 10;
       start = null;
       // Hide Keyboard sets inputmode="none"; respect it.
-      if (tap && dismissed && textarea.getAttribute("inputmode") !== "none") reopen();
+      if (tap && isDismissed() && textarea.getAttribute("inputmode") !== "none") reopen();
     }, options);
   }
   function cancel() {
@@ -80,10 +89,17 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
       const current = capturePane();
       if (!current()) return;
       firstTapPane = current;
+      // Read the keyboard before the tap's own effects: Android may start showing it on the touch.
+      const wasDismissed = isDismissed();
       timer = setTimeout(() => {
         cancel();
         if (!current()) return;
-        if (dismissed && !hidden) { reopen(); return; }
+        if (wasDismissed && !hidden) {
+          // Already coming up from the touch: a blur now would close it again.
+          if (android && keyboardUp()) label();
+          else reopen();
+          return;
+        }
         hidden = !hidden;
         if (hidden) { closePad(); textarea.setAttribute("inputmode", "none"); }
         else if (originalMode === null) textarea.removeAttribute("inputmode");

@@ -16,7 +16,7 @@ console.log(`Disposable profiles: ${run}`);
 
 async function assets(dir) {
   const files = new Map();
-  for (const [name, contentType] of [["index.html", "text/html"], ["app.js", "text/javascript"], ["app.css", "text/css"]]) {
+  for (const [name, contentType] of [["index.html", "text/html"], ["app.js", "text/javascript"], ["app.css", "text/css"], ["platform.js", "text/javascript"]]) {
     const body = await readFile(join(dir, name));
     console.log(`${createHash("sha256").update(body).digest("hex")}  ${join(dir, name)}`);
     files.set(`/${name}`, { body, contentType });
