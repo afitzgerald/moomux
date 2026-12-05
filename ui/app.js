@@ -706,6 +706,9 @@ const phoneTag = (iosClient || androidPreview) && {
   open: (url, mergeRight = false) => androidPreview ? openWeb((mergeRight && mergeRightURL(url)) || url)
     : invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
 };
+// Drops in-app browser data for sessions that are gone (phone_browser.m, BrowserActivity.kt).
+const sweepBrowsers = (host, sessions) => androidPreview ? androidPreview.sweep(host, sessions)
+  : invoke("sweep_phone_browsers", { host, sessions });
 // The tag MergeRight would open, like the iPhone's phone_merge_target: the PR's, else the ticket's.
 async function androidMergeTarget(pr, ticket) {
   const url = [pr, ticket].find(tag => tag && mergeRightURL(tag));
@@ -1139,7 +1142,7 @@ async function watch() {
       const signature = JSON.stringify(sessions);
       if (signature !== browserSessions) {
         browserSessions = signature;
-        invoke("sweep_phone_browsers", { host, sessions }).catch(() => { browserSessions = undefined; });
+        sweepBrowsers(host, sessions).catch(() => { browserSessions = undefined; });
       }
     }
     updateReleaseNotes?.(next);
@@ -2013,7 +2016,7 @@ function saveComputer(target) {
   syncPhoneRefreshHosts();
 }
 function removeComputer(target) {
-  if (iosClient) invoke("sweep_phone_browsers", { host: target, sessions: [] }).catch(error => showNotice(String(error)));
+  if (phoneClient) sweepBrowsers(target, []).catch(error => showNotice(String(error)));
   localStorage.setItem("computers", JSON.stringify([...computers].filter(saved => saved !== target)));
   computers.delete(target);
   syncPhoneRefreshHosts();

@@ -30,7 +30,8 @@ async function openAndroid(t, { sessions, views, output = "" }) {
     window.opened = []; window.copied = []; window.trace = [];
     window.moomuxAndroidTerminalPreview = {
       postMessage(data) {
-        const { id, url, probe } = JSON.parse(data);
+        const { id, url, probe, sweep } = JSON.parse(data);
+        if (sweep) return queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
         if (probe) return queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id, installed: !!window.mergeRightInstalled }) }));
         opened.push(url);
         queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
