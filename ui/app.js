@@ -45,6 +45,7 @@ import { installSessionEdit } from "./session-edit.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
 import { installMacTerminalDrop, uploadDroppedFile } from "./mac-terminal-drop.js";
 import { activatePhoneTerminalLink, installPhoneTerminalLinks, isDevServer } from "./phone-terminal-links.js";
+import { mergeRightURL } from "./mergeright-link.js";
 import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
 import { openPhoneGhostty } from "./phone-ghostty.js";
 import { installPhoneWindowSwipe } from "./phone-window-swipe.js";
@@ -696,13 +697,20 @@ if (desktop) {
   }, { capture: true });
 }
 
-// Ticket and PR links. Android opens them in the system browser and has no MergeRight check.
+// Ticket and PR links. Android opens them in the browser, or in MergeRight when that is chosen
+// in Settings and its Android app is installed; ui/mergeright-link.js builds the link.
 const phoneTag = (iosClient || androidPreview) && {
   url: value => webTag(value?.trim()),
-  mergeTarget: (pr, ticket) => iosClient && mergeRightLinks() && invoke("phone_merge_target", { pr, ticket }),
-  open: (url, mergeRight = false) => androidPreview ? openWeb(url)
+  mergeTarget: (pr, ticket) => iosClient ? mergeRightLinks() && invoke("phone_merge_target", { pr, ticket })
+    : androidMergeTarget(pr, ticket),
+  open: (url, mergeRight = false) => androidPreview ? openWeb((mergeRight && mergeRightURL(url)) || url)
     : invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
 };
+// The tag MergeRight would open, like the iPhone's phone_merge_target: the PR's, else the ticket's.
+async function androidMergeTarget(pr, ticket) {
+  const url = [pr, ticket].find(tag => tag && mergeRightURL(tag));
+  return mergeRightLinks() && url && await androidPreview.mergeRightInstalled() ? url : null;
+}
 let detailLinkKey;
 function updateDetailLinks(session) {
   const pr = phoneTag.url(session?.pr);
@@ -1367,8 +1375,13 @@ function openPane(explicit = false, justLaunched = false) {
   const phoneLink = (iosClient || android) && {
     read: path => sessionAction("ReadFile", { id, path }),
     requireComplete: android,
-    present(destination) {
-      if (android) return androidPreview(destination, showTerminalFile);
+    async present(destination) {
+      if (android) {
+        // The terminal honors "Open PRs in MergeRight" too, as on the iPhone.
+        const merge = destination.web && mergeRightLinks() && mergeRightURL(destination.web.url);
+        if (merge && await androidPreview.mergeRightInstalled()) return androidPreview({ web: { url: merge } });
+        return androidPreview(destination, showTerminalFile);
+      }
       return destination.web && isDevServer(destination.web.url)
         ? invoke("phone_browser", { instance, url: destination.web.url })
         : invoke("phone_terminal_link", { destination, mergeRight: mergeRightLinks() });
@@ -1902,7 +1915,7 @@ if (phoneListToolbar) {
   folderProjectsLabel.replaceChildren(folderProjects, " Projects in Folders");
   options.querySelector("#lens-control").after(folderProjectsLabel);
   updatePhoneSettings = installPhoneSettings({ $, menu, options, aside, call: sessionAction,
-    ghosttyAvailable: !!phoneGhosttyBridge, mergeRightAvailable: iosClient,
+    ghosttyAvailable: !!phoneGhosttyBridge, mergeRightAvailable: iosClient || android,
     connected: () => online && !switching, computer: () => computerName(activeComputer) || "the connected computer",
     closed: focusCreatedSession });
   $("about-sheet").addEventListener("close", () => menu.focus());

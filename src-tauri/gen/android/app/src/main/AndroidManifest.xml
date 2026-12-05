@@ -16,6 +16,14 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"
         tools:replace="android:required" />
 
+    <!-- Android 11+ hides other apps' handlers unless declared: the MergeRight check needs it. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="mergeright" />
+        </intent>
+    </queries>
+
     <application
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

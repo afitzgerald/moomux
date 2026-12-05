@@ -30,7 +30,8 @@ async function openAndroid(t, { sessions, views, output = "" }) {
     window.opened = []; window.copied = []; window.trace = [];
     window.moomuxAndroidTerminalPreview = {
       postMessage(data) {
-        const { id, url } = JSON.parse(data);
+        const { id, url, probe } = JSON.parse(data);
+        if (probe) return queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id, installed: !!window.mergeRightInstalled }) }));
         opened.push(url);
         queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
       },
@@ -62,11 +63,25 @@ test("Android Details opens ticket and PR links in the system browser, without M
   await page.waitForFunction(() => opened.length === 2);
   assert.deepEqual(await page.evaluate(() => opened), ["https://example.test/ticket/1", "https://example.test/pr/2"]);
   assert.equal(await page.getByRole("link", { name: "Open in MergeRight" }).count(), 0);
-  // The setting would do nothing on Android, so it is not offered.
-  assert.equal(await page.locator("#phone-device-prefs #mergeright-links").count(), 0);
+  // The setting is offered, as on the iPhone; with MergeRight not installed it changes nothing.
+  assert.equal(await page.locator("#phone-device-prefs #mergeright-links").count(), 1);
   // Pairing help opens in the browser too.
   await page.locator("#tailscale-link").evaluate(el => { if (el.hidden) throw Error("hidden"); el.click(); });
   await page.waitForFunction(() => opened.includes("https://tailscale.com/download"));
+});
+
+test("Android opens a pull request in MergeRight when it is installed and chosen", async t => {
+  const pr = "https://github.com/demo/app/pull/7";
+  const page = await openAndroid(t, {
+    sessions: [{ id: "a", project: "Demo", name: "Review", pr }],
+    views: { a: { state: "parked" } },
+  });
+  await page.evaluate(() => { window.mergeRightInstalled = true; });
+  await page.getByRole("button", { name: "Review: parked", exact: true }).tap();
+  await page.getByRole("link", { name: "Open in MergeRight", exact: true }).click();
+  await page.getByRole("link", { name: "Pull Request", exact: true }).click();
+  await page.waitForFunction(() => opened.length === 2);
+  assert.deepEqual(await page.evaluate(() => opened), [`mergeright://open?url=${encodeURIComponent(pr)}`, pr]);
 });
 
 test("Android selects terminal text to copy, and a sideways flick switches tmux windows", async t => {

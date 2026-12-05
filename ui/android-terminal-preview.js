@@ -10,20 +10,20 @@ export function installAndroidTerminalPreview() {
     if (!request) return;
     pending.delete(id);
     if (error) request.reject(Error(error));
-    else request.resolve();
+    else request.resolve(JSON.parse(data));
   };
 
   async function open(destination) {
     if (!bridge) throw Error("This Android WebView cannot open terminal links or PDFs.");
     const id = ++next;
-    await new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });
       try { bridge.postMessage(JSON.stringify({ id, ...destination })); }
       catch (error) { pending.delete(id); reject(error); }
     });
   }
 
-  return ({ web, file }, showFile) => {
+  const preview = ({ web, file }, showFile) => {
     if (web) return open(web);
     const { name, data } = file;
     if (data.length > Math.ceil(maxBytes / 3) * 4) throw Error("File exceeds 8 MiB.");
@@ -50,4 +50,7 @@ export function installAndroidTerminalPreview() {
     catch { throw Error("Unsupported binary file."); }
     showFile(name, text);
   };
+  // Whether an installed app opens mergeright:// links (MergeRight's Android app).
+  preview.mergeRightInstalled = () => open({ probe: "mergeright" }).then(answer => answer.installed === true, () => false);
+  return preview;
 }
