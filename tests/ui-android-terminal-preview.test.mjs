@@ -99,6 +99,9 @@ test("Android terminal previews remote files and opens web links through the hos
   const bounds = await row("dev server").boundingBox();
   const touch = () => page.touchscreen.tap(bounds.x + 9, bounds.y + 5);
   await page.clock.install();
+  // The fake clock still runs in real time. Paused, only runFor advances it, so a slow runner
+  // cannot turn the double tap below into two single taps.
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
   await touch();
   await page.clock.runFor(100);
   await touch();
