@@ -389,8 +389,12 @@ def main():
             if real and "--stream" not in flags and reconnect is None:
                 env["TMUX_TMPDIR"] = scratch
                 env.pop("MOOMUX_STREAM_LOCAL", None)
-            else:
+            elif real:
                 env["MOOMUX_STREAM_LOCAL"] = "1"
+            else:
+                # Demo sessions have no tmux target, so the app falls back to the core's
+                # stream by itself. This run is the check that the fallback works.
+                env.pop("MOOMUX_STREAM_LOCAL", None)
             if manage:
                 env.update(HOME=str(Path(scratch).resolve()), CFFIXED_USER_HOME=str(Path(scratch).resolve()))
             app = subprocess.Popen([os.environ.get("MAC_SMOKE_BINARY", "target/debug/moomux-tauri")], env=env)

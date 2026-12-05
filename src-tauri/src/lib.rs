@@ -485,17 +485,31 @@ async fn attach(
                 Err("Ghostty is unavailable".into())
             }
         };
+        // A session on this Mac attaches through its own tmux client. When that cannot open
+        // (no tmux target, tmux missing), it falls back to the core's stream below, like a
+        // remote session. MOOMUX_STREAM_LOCAL forces the stream: the Mac tests set it to
+        // exercise that path against a local core.
         #[cfg(target_os = "macos")]
-        if host.is_empty() && std::env::var_os("MOOMUX_STREAM_LOCAL").is_none() {
-            let sessions = endpoint.sessions().await.map_err(|e| e.to_string())?;
-            let target = sessions
-                .into_iter()
-                .find(|s| s.id == id)
+        let local = if host.is_empty() && std::env::var_os("MOOMUX_STREAM_LOCAL").is_none() {
+            let target = endpoint
+                .sessions()
+                .await
+                .ok()
+                .and_then(|sessions| sessions.into_iter().find(|s| s.id == id))
                 .map(|s| s.tmux_session)
-                .filter(|s| !s.is_empty())
-                .ok_or("Session has no local tmux target")?;
-            let pty = local_pty::Pane::open(&target, cols, rows)
-                .map_err(|e| format!("Local tmux: {e}"))?;
+                .filter(|s| !s.is_empty());
+            target.and_then(|target| match local_pty::Pane::open(&target, cols, rows) {
+                Ok(pty) => Some(pty),
+                Err(error) => {
+                    eprintln!("Local tmux unavailable, using the core's stream: {error}");
+                    None
+                }
+            })
+        } else {
+            None
+        };
+        #[cfg(target_os = "macos")]
+        if let Some(pty) = local {
             loop {
                 tokio::select! {
                     n = pty.read(&mut buffer) => {
