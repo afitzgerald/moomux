@@ -108,6 +108,41 @@ struct PhoneNotice: Equatable {
     }
 }
 
+struct PhonePageWake {
+    enum Activation: Equatable {
+        case none, replaceBackgroundPage, probe(Int)
+    }
+
+    private var hasBeenActive = false
+    private var coldBackgroundLaunch = false
+    private(set) var replacingBackgroundPage = false
+    private var revision = 0
+
+    var canDeliverTap: Bool { hasBeenActive && !replacingBackgroundPage }
+
+    mutating func backgroundRefreshDelivered() {
+        if !hasBeenActive { coldBackgroundLaunch = true }
+    }
+
+    mutating func becameActive(hasPage: Bool, isLoading: Bool) -> Activation {
+        hasBeenActive = true
+        revision += 1
+        defer { coldBackgroundLaunch = false }
+        guard hasPage else { return .none }
+        if coldBackgroundLaunch {
+            replacingBackgroundPage = true
+            return .replaceBackgroundPage
+        }
+        return isLoading || replacingBackgroundPage ? .none : .probe(revision)
+    }
+
+    mutating func pageChanged() { revision += 1 }
+
+    mutating func foregroundReplacementFinished() { replacingBackgroundPage = false }
+
+    func stillCurrent(_ probe: Int) -> Bool { revision == probe }
+}
+
 #if os(iOS)
 private let refreshLog = Logger(subsystem: "app.moomux.Moomux", category: "background-refresh")
 
@@ -159,6 +194,10 @@ private func readHost(_ host: String, using readSnapshot: PhoneRead) async -> [P
     private var serial: UInt64 = 0
     private var work: Task<Void, Never>?
     private var requestedAuthorization = false
+    private weak var appPage: WKWebView?
+    private var pageLoading: NSKeyValueObservation?
+    private var pageWake = PhonePageWake()
+    private var deferredTap: PhoneNotice?
     var visible: String?
     private var tapped: PhoneTap?
 
@@ -177,30 +216,87 @@ private func readHost(_ host: String, using readSnapshot: PhoneRead) async -> [P
             MainActor.assumeIsolated { self.schedule() }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { self.authorizeNotifications(); self.reviveWebViews() }
+            MainActor.assumeIsolated { self.reviveAppPage(); self.authorizeNotifications() }
         }
     }
 
-    // iOS can end the page's web process while the app is in the background,
-    // and the page then stays black on return. Ask each page for a reply and
-    // reload a page that gives none.
-    private func reviveWebViews() {
-        func webViews(in view: UIView) -> [WKWebView] {
-            (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(webViews)
-        }
-        let pages = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows).flatMap(webViews)
-        for page in pages {
-            var answered = false
-            page.evaluateJavaScript("document.readyState") { result, _ in answered = result != nil }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                guard !answered else { return }
-                refreshLog.error("Web page did not answer after resume; reloading")
-                if page.url == nil, let start = URL(string: "tauri://localhost") {
-                    page.load(URLRequest(url: start))
-                } else {
-                    page.reload()
+    func registerPage(_ page: WKWebView) {
+        appPage = page
+        pageWake.pageChanged()
+        pageWake.foregroundReplacementFinished()
+        pageLoading = page.observe(\.isLoading) { [weak self] page, _ in
+            MainActor.assumeIsolated {
+                guard let self, self.appPage === page else { return }
+                self.pageWake.pageChanged()
+                guard self.pageWake.replacingBackgroundPage, !page.isLoading else { return }
+                DispatchQueue.main.async { [weak page] in
+                    // Replacing a provisional load can emit an intermediate
+                    // "not loading" before WebKit starts the new navigation.
+                    guard let page, self.appPage === page, !page.isLoading else { return }
+                    self.pageWake.foregroundReplacementFinished()
+                    self.deliverDeferredTap()
                 }
+            }
+        }
+        deliverDeferredTap()
+    }
+
+    private func reviveAppPage() {
+        let page = appPage
+        switch pageWake.becameActive(hasPage: page != nil, isLoading: page?.isLoading == true) {
+        case .none:
+            break
+        case .replaceBackgroundPage:
+            // A document built without a visible scene can answer JavaScript
+            // even though the screen is blank. Replace it once on first activation.
+            refreshLog.notice("Loading foreground UI after a background-only launch")
+            if let page, !reload(page) { pageWake.foregroundReplacementFinished() }
+        case .probe(let revision):
+            if let page, canProbe(page) { probe(page, revision: revision) }
+        }
+        deliverDeferredTap()
+    }
+
+    private func canProbe(_ page: WKWebView) -> Bool {
+        guard UIApplication.shared.applicationState == .active,
+              let window = page.window, !window.isHidden else { return false }
+        return window.rootViewController?.presentedViewController == nil
+    }
+
+    private func probe(_ page: WKWebView, revision: Int) {
+        // An empty document answers readyState too. Wait for a frame with a laid-out
+        // app surface. This checks WebKit layout, not the pixels presented by UIKit.
+        var ready = false
+        page.callAsyncJavaScript("""
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const box = document.querySelector('main')?.getBoundingClientRect();
+            return !!box && box.width > 0 && box.height > 0;
+            """, arguments: [:], in: nil, in: .page) { result in
+                if case .success(let value) = result { ready = value as? Bool == true }
+            }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak page] in
+            // A host switch or settings import can finish a load while this
+            // callback is pending. Never reload that newer document.
+            guard !ready, let page, self.appPage === page, self.pageWake.stillCurrent(revision),
+                  !page.isLoading, self.canProbe(page) else { return }
+            refreshLog.error("No laid-out app frame after resume; reloading")
+            _ = self.reload(page)
+        }
+    }
+
+    private func reload(_ page: WKWebView) -> Bool {
+        if page.url?.scheme == "tauri", page.backForwardList.currentItem != nil,
+           page.reload() != nil { return true }
+        return page.load(URLRequest(url: URL(string: "tauri://localhost")!)) != nil
+    }
+
+    private func deliverDeferredTap() {
+        guard pageWake.canDeliverTap, let tap = deferredTap else { return }
+        deferredTap = nil
+        guard hosts.contains(tap.host) else { return }
+        Array(tap.host.utf8).withUnsafeBufferPointer { host in
+            Array(tap.session.utf8).withUnsafeBufferPointer { session in
+                tapped?(host.baseAddress!, host.count, session.baseAddress!, session.count)
             }
         }
     }
@@ -228,11 +324,10 @@ private func readHost(_ host: String, using readSnapshot: PhoneRead) async -> [P
         let identifier = response.notification.request.identifier
         await MainActor.run {
             PhoneNotice.respond(identifier, opened: opened, saved: hosts) { tap in
-                Array(tap.host.utf8).withUnsafeBufferPointer { host in
-                    Array(tap.session.utf8).withUnsafeBufferPointer { session in
-                        tapped?(host.baseAddress!, host.count, session.baseAddress!, session.count)
-                    }
-                }
+                // The background document must not claim a route that only
+                // the foreground replacement can display.
+                deferredTap = tap
+                deliverDeferredTap()
             }
         }
     }
@@ -259,6 +354,7 @@ private func readHost(_ host: String, using readSnapshot: PhoneRead) async -> [P
     }
 
     private func run(_ task: BGTask, read: @escaping PhoneRead) {
+        pageWake.backgroundRefreshDelivered()
         refreshLog.notice("Background refresh delivered; saved computer count: \(self.hosts.count, privacy: .public)")
         schedule()
         let completion = RefreshCompletion(task)
@@ -359,6 +455,11 @@ private struct PhoneHostSync: Decodable {
 @_cdecl("moomux_register_phone_refresh")
 @MainActor func registerPhoneRefresh(_ read: @escaping PhoneRead, _ tapped: @escaping PhoneTap) {
     PhoneRefresh.shared.register(read, tapped: tapped)
+}
+
+@_cdecl("moomux_register_phone_page")
+@MainActor func registerPhonePage(_ pointer: UnsafeRawPointer) {
+    PhoneRefresh.shared.registerPage(Unmanaged<WKWebView>.fromOpaque(pointer).takeUnretainedValue())
 }
 
 @_cdecl("moomux_phone_visible")

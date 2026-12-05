@@ -104,6 +104,7 @@ export function installPaneFiles(anchor, terminal, { capturePane, save, trigger,
   }
   return {
     pick,
+    restoreFocus,
     reset() { reset(); clearFeedback(); },
     dispose() { reset(); feedback?.remove(); },
   };

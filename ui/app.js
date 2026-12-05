@@ -53,6 +53,7 @@ import { installAndroidSelectSheets } from "./android-select-sheet.js";
 import { installAndroidScanner } from "./android-scanner.js";
 import { installAndroidPairingLinks } from "./android-links.js";
 import { installPhoneSelection } from "./phone-selection.js";
+import { installPhoneTerminalCursor } from "./phone-terminal-cursor.js";
 import { installMacXtermSwipe } from "./mac-xterm-swipe.js";
 import { installDesktopToolbar } from "./mac-toolbar.js";
 import { installParkedAttach } from "./parked-attach.js";
@@ -530,18 +531,27 @@ if ((ios || android) && window.visualViewport) {
   const viewport = window.visualViewport;
   const root = document.documentElement;
   const fitKeyboard = () => {
-    root.style.setProperty("--viewport-height", `${viewport.height}px`);
+    const { height, offsetTop, scale } = viewport;
+    // A webview starting in the background can initially have no viewport.
+    if (!(height > 0)) {
+      root.style.removeProperty("--viewport-height");
+      root.style.removeProperty("--viewport-top");
+      root.classList.remove("docked-keyboard");
+      return;
+    }
+    root.style.setProperty("--viewport-height", `${height}px`);
     if (phoneClient) {
-      root.style.setProperty("--viewport-top", `${viewport.offsetTop}px`);
+      root.style.setProperty("--viewport-top", `${offsetTop}px`);
       // The layout viewport keeps its home-indicator inset even when the
       // docked software keyboard covers it. Ignore small browser chrome changes.
-      root.classList.toggle("docked-keyboard", viewport.scale === 1 && root.clientHeight - viewport.height > 80);
+      root.classList.toggle("docked-keyboard", scale === 1 && root.clientHeight - height > 80);
     }
   };
   viewport.addEventListener("resize", fitKeyboard);
   if (phoneClient) {
     viewport.addEventListener("scroll", fitKeyboard);
     window.addEventListener("resize", fitKeyboard);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) fitKeyboard(); });
   }
   fitKeyboard();
 }
@@ -1570,6 +1580,8 @@ function openPane(explicit = false, justLaunched = false) {
   const disposeSize = phoneClient && installPhoneTerminalSize(terminal, fit, surface);
   const disposeScroll = phoneClient && installPhoneTerminalScroll(surface, terminal);
   const phoneSelection = iosClient && installPhoneSelection(surface, terminal, capturePane, cancelLinks, showNotice);
+  const disposeCursor = nativePhone && installPhoneTerminalCursor(terminal, instance, capturePane,
+    (text, current) => send("keys", { data: Array.from(new TextEncoder().encode(text)) }, current));
   const androidKeys = android && installAndroidInput(terminal, surface);
   // xterm.js sends a plain Return for Shift+Return. Send Esc Return, the newline
   // that Claude Code and Codex read, as their terminal setup does for VS Code.
@@ -1629,6 +1641,7 @@ function openPane(explicit = false, justLaunched = false) {
     if (disposeSize) disposeSize();
     if (disposeScroll) disposeScroll();
     if (phoneSelection) phoneSelection.dispose();
+    if (disposeCursor) disposeCursor();
     keybar.dispose();
     glyphEvents.abort();
     observer.disconnect();
