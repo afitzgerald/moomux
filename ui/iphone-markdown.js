@@ -70,7 +70,7 @@ export async function readBaseText(call, id, path, commit) {
   return revisionText(reply);
 }
 
-export function previewMarkdown(file, commit, readBase, readWorktree) {
+export function previewMarkdown(file, { base, revision, readBefore, readAfter, current = () => true }) {
   const dialog = document.createElement("dialog");
   dialog.className = "markdown-revisions";
   dialog.setAttribute("aria-label", file.path);
@@ -82,10 +82,10 @@ export function previewMarkdown(file, commit, readBase, readWorktree) {
   const disposers = [];
   dialog.onclose = () => { disposers.forEach(dispose => dispose()); dialog.remove(); };
   const comparison = document.createElement("div");
-  const pinned = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(commit || "");
+  const pinned = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(base || "");
   const options = { path: file.path, kind: "markdown", renderMarkdown: renderSafeMarkdown,
-    before: { ref: pinned ? commit.slice(0, 12) : "", missing: "Loading…" },
-    after: { ref: "Working tree", missing: "Loading…" } };
+    before: { ref: pinned ? base.slice(0, 12) : "", missing: "Loading…" },
+    after: { ref: revision ? revision.slice(0, 12) : "Working tree", missing: "Loading…" } };
   comparison.innerHTML = renderComparison(options);
   dialog.append(title, back, comparison);
   document.body.append(dialog);
@@ -102,7 +102,7 @@ export function previewMarkdown(file, commit, readBase, readWorktree) {
     } catch (error) {
       side.missing = `Revision unavailable: ${error.message || error}`;
     }
-    if (!dialog.open) return;
+    if (!dialog.open || !current()) return;
     // Refresh just this pane; a late reply must not restart the other's diagrams.
     const template = document.createElement("template");
     template.innerHTML = renderComparison({ ...options, [key === "before" ? "after" : "before"]: null });
@@ -114,7 +114,8 @@ export function previewMarkdown(file, commit, readBase, readWorktree) {
   const old = file.previousPath || file.path;
   side("before",
     file.addedFile ? "Added file" : !pinned ? "Base commit unavailable" : !safeCurrentPath(old) ? "Invalid base path" : "",
-    () => readBase(old, commit));
-  side("after", !file.currentPath ? "Deleted file" : !readWorktree || !safeCurrentPath(file.currentPath) ? "Worktree unavailable" : "",
-    () => readWorktree(file.currentPath));
+    () => readBefore(old, base));
+  side("after", !file.currentPath ? "Deleted file" :
+    !readAfter || !safeCurrentPath(file.currentPath) ? (revision ? "Revision unavailable" : "Worktree unavailable") : "",
+    () => readAfter(file.currentPath));
 }

@@ -1,7 +1,7 @@
 import { installWhitespaceFilter, showPhoneDiff } from "./iphone-diff.js";
 import { installDiffFind } from "./iphone-diff-find.js";
-import { installPhoneDiffNavigation, reviewTop } from "./iphone-diff-navigation.js";
 import { readBaseText, readWorktreeText } from "./iphone-markdown.js";
+import { installPhoneChanges } from "./phone-changes.js";
 import { installCreateFields } from "./create-fields.js";
 import { installPromptSnippets } from "./snippets.js";
 import { attachmentPayload } from "./prepare-attachment.js";
@@ -67,24 +67,19 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       if (!document.querySelector("dialog[open]")) hideSurface(false);
     });
   }
-  let restoreChangesFocus;
-  for (const dialog of phoneGit ? [manage, $("diff-sheet")] : []) {
+  if (phoneGit) {
     // WKWebView can restore DOM focus from the queued close event, but
     // reopening the software keyboard needs the user's dismissal gesture.
     const dismiss = () => {
-      dialog.close();
+      manage.close();
       if (!document.querySelector("dialog[open]")) hideSurface(false);
-      if (dialog === $("diff-sheet")) {
-        restoreChangesFocus?.();
-        restoreChangesFocus = null;
-      }
     };
-    dialog.querySelector("[data-close]").onclick = dismiss;
-    dialog.oncancel = event => {
+    manage.querySelector("[data-close]").onclick = dismiss;
+    manage.oncancel = event => {
       event.preventDefault();
       dismiss();
     };
-    if (dialog === manage) installTerminalActions(manage);
+    installTerminalActions(manage);
   }
   $("new").onclick = () => openCreate();
   $("pane-new").onclick = () => openCreate(managed.id);
@@ -443,47 +438,42 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     $("file-content").scrollTop = $("file-content").scrollLeft = 0;
     return request;
   }
-  async function openFile(id, path, title, back, reply) {
+  async function openFile(id, path, title, back, reply, current = () => true) {
     const request = showFile(title, back, "", "Loading…");
     try {
       const result = reply ?? await call("ReadFile", { id, path });
-      if (request !== fileRequest || !$("file-sheet").open) return;
+      if (request !== fileRequest || !$("file-sheet").open || !current()) return;
       if (!result.path) throw Error("No file path in the reply.");
       const bytes = Uint8Array.from(atob(result.data ?? ""), char => char.charCodeAt(0));
       $("file-content").textContent = new TextDecoder().decode(bytes);
       $("file-status").textContent = bytes.length ? "" : "Empty file";
     } catch (e) {
-      if (request === fileRequest && $("file-sheet").open) $("file-status").textContent = String(e);
+      if (request === fileRequest && $("file-sheet").open && current()) $("file-status").textContent = String(e);
     }
   }
-  // Each installation belongs to one connected host; a switch/relaunch starts
-  // a new webview document. Session IDs are only unique within that host.
+  const phoneChanges = phoneGit ? installPhoneChanges($, {
+    call, openFile, show, hideSurface, connection: phoneGit.connection,
+    opened: phoneGit.changesOpened, closed: phoneGit.changesClosed,
+  }) : null;
   function renderChanges(session, result) {
     $("diff-summary").textContent = !result.ok ? "No Git worktree" : `Against ${result.base || "HEAD"}${result.truncated ? " · truncated" : ""}`;
     $("patch").textContent = result.patch || "No changes";
     $("patch").hidden = false;
     const files = $("changed-files");
     files.replaceChildren();
-    if ((inspectFiles || desktop) && result.ok) {
+    if (desktop && result.ok) {
       const root = session.worktree_path?.startsWith("/") ? session.worktree_path.replace(/\/+$/, "") : null;
       return showPhoneDiff(files, $("patch"), $("diff-summary"), result,
         root !== null ? path => openFile(session.id, `${root}/${path}`, path, "‹ Changes") : null,
         root !== null ? path => readWorktreeText(call, session.id, `${root}/${path}`) : null,
-        (path, commit) => readBaseText(call, session.id, path, commit), inspectFiles);
-    } else if (inspectFiles || desktop) $("patch").hidden = true;
+        (path, commit) => readBaseText(call, session.id, path, commit));
+    } else if (desktop) $("patch").hidden = true;
   }
-  async function showChanges(session, current = () => true, restoreFocus) {
+  async function showChanges(session) {
     const result = await call("Diff", { id: session.id });
-    if (!current()) return;
     const dialog = $("diff-sheet");
-    let updateFilters;
-    const navigate = inspectFiles ? installPhoneDiffNavigation(dialog, session.name, () => updateFilters?.()) : null;
-    const render = response => {
-      const groups = renderChanges(session, response);
-      navigate?.(groups);
-    };
-    render(result);
-    updateFilters = inspectFiles || desktop ? installWhitespaceFilter(dialog, installDiffFind(dialog)) : null;
+    renderChanges(session, result);
+    const updateFilters = desktop ? installWhitespaceFilter(dialog, installDiffFind(dialog)) : null;
     const refresh = $("diff-refresh");
     refresh.hidden = !updateFilters;
     refresh.disabled = false;
@@ -492,25 +482,22 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       try {
         const updated = await call("Diff", { id: session.id });
         if (!dialog.open || refresh.onclick !== reload) return;
-        const top = reviewTop(dialog);
-        const attribute = dialog.dataset.diffRoute === "list" ? "data-list-path" : "data-review-path";
-        const anchor = Array.from(dialog.querySelectorAll(`[${attribute}]`))
+        const top = dialog.getBoundingClientRect().top;
+        const anchor = [...dialog.querySelectorAll("[data-review-path]")]
           .find(row => row.getBoundingClientRect().bottom > top);
         const offset = anchor?.getBoundingClientRect().top;
         const scroll = dialog.scrollTop;
-        render(updated);
+        renderChanges(session, updated);
         updateFilters?.();
-        if (anchor) {
-          const same = dialog.querySelector(`[${attribute}="${CSS.escape(anchor.getAttribute(attribute))}"]`);
-          if (same?.getClientRects().length) dialog.scrollTop += same.getBoundingClientRect().top - offset;
-        } else dialog.scrollTop = scroll;
+        const same = anchor && dialog.querySelector(`[data-review-path="${CSS.escape(anchor.dataset.reviewPath)}"]`);
+        if (same?.getClientRects().length) dialog.scrollTop += same.getBoundingClientRect().top - offset;
+        else dialog.scrollTop = scroll;
       } catch (error) {
         if (dialog.open && refresh.onclick === reload) notice(`Could not refresh changes: ${error}`);
       } finally {
         if (refresh.onclick === reload) refresh.disabled = false;
       }
     };
-    restoreChangesFocus = restoreFocus;
     show(dialog);
   }
   $("changes").onclick = () => runGit("Diff", () => showChanges(managed));
@@ -610,7 +597,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       mutating = false;
     }
   };
-  return { showChanges, askDelete: session => askAction("DeleteSession", session),
+  return { phoneChanges, askDelete: session => askAction("DeleteSession", session),
     openTerminalFile: (id, path, reply) => openFile(id, path, path, "‹ Terminal", reply),
     showTerminalFile: (name, content) => showFile(name, "‹ Terminal", content, content === "" ? "Empty file" : "") };
 }

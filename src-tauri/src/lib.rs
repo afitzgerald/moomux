@@ -94,8 +94,8 @@ fn endpoint(host: &str) -> Result<Endpoint, String> {
 
 #[cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))]
 mod desktop_changes;
-#[cfg(any(target_os = "linux", windows))]
-mod desktop_open;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", windows))]
+mod open_url;
 
 /// The bundled page's origin: `tauri://localhost` on macOS, iOS and Linux, and
 /// `http(s)://tauri.localhost` on Windows and Android, where the webview cannot serve a custom scheme.
@@ -861,8 +861,6 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             phone_browser::sweep_phone_browsers,
             #[cfg(target_os = "ios")]
-            phone_browser::open_external_url,
-            #[cfg(target_os = "ios")]
             phone_terminal_link::phone_merge_target,
             take_pairing_links,
             watch,
@@ -876,8 +874,8 @@ pub fn run() {
             resize,
             #[cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))]
             desktop_changes::local_changes,
-            #[cfg(any(target_os = "linux", windows))]
-            desktop_open::open_external_url,
+            #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", windows))]
+            open_url::open_external_url,
             session_action
         ])
         .build(tauri::generate_context!())

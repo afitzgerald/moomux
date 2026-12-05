@@ -1,4 +1,5 @@
 import "./mac-inspector.css";
+import { copyText } from "./clipboard.js";
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const relativeFormats = {};
@@ -69,19 +70,6 @@ function labelAction(button, label, path) {
   button.replaceChildren(svg, label);
 }
 
-export function copyText(value) {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(value);
-  const copy = event => {
-    event.clipboardData.setData("text/plain", value);
-    event.preventDefault();
-  };
-  document.addEventListener("copy", copy, { once: true });
-  try {
-    if (!document.execCommand("copy")) throw Error("Clipboard unavailable");
-  } finally {
-    document.removeEventListener("copy", copy);
-  }
-}
 
 function installLinkCopyMenu(fields, onError) {
   const menu = document.createElement("div");

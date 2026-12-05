@@ -29,6 +29,7 @@ for (const width of [320, 402]) for (const colorScheme of ["light", "dark"]) {
         if (method === "session_action") {
           const {method: action, args: params} = args.action;
           if (action === "Config") return {cfg:{projects:{Moomux:{}}}};
+          if (action === "Changes") throw 'unknown method "Changes"';
           if (action === "SetSessionProtected") {
             sessions.find(s => s.id === params.id).protected = params.on;
             window.publish();

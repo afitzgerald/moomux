@@ -109,7 +109,7 @@ test("iPhone: inspect a waiting session, answer in its terminal, then confirm pa
   assert.deepEqual(await table.locator(".diff-columns span").allTextContents(), ["Old", "New", "", "Line"]);
   assert.deepEqual(await table.locator(".diff-number,.diff-mark,.diff-code").allTextContents(),
     ["1", "", "−", 'renderer = "canvas"', "", "1", "+", 'renderer = "webgl"']);
-  assert.ok(await page.getByRole("region", { name: "Changes in bench/render.toml" }).isVisible());
+  assert.equal(await page.locator(".diff-lines").count(), 1, "only the selected patch is mounted");
   await button("terminal.toml").tap();
   await page.getByRole("dialog", { name: "terminal.toml" }).waitFor();
   assert.equal(await page.locator("#file-content").textContent(), 'renderer = "webgl"\n');
@@ -145,8 +145,9 @@ test("iPhone: inspect a waiting session, answer in its terminal, then confirm pa
   const checks = calls.filter(c => ["WorktreeStatus", "ChangeSummary"].includes(c.method));
   assert.ok(checks.length >= 2 && checks.every(c => c.args.id === id));
   const task = actions(calls).slice(startup.length).filter(c => !checks.includes(c));
-  assert.deepEqual(task.map(c => c.method), ["Diff", "ReadFile", "attach", "GhosttyConfig", "keys", "keys", "keys", "keys", "detach", "KillTmux"]);
-  const [diff, file, attach] = task;
+  assert.deepEqual(task.map(c => c.method), ["Changes", "Diff", "ReadFile", "attach", "GhosttyConfig", "keys", "keys", "keys", "keys", "detach", "KillTmux"]);
+  const [probe, diff, file, attach] = task;
+  assert.deepEqual(probe.args, { id, request: { kind: "working" } });
   assert.deepEqual(diff.args, { id });
   assert.deepEqual(file.args, { id, path: `${session.worktree_path}/terminal.toml` });
   assert.equal(attach.request.id, id);
