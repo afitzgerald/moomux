@@ -950,7 +950,7 @@ function draw() {
     const heading = document.createElement("h2");
     heading.textContent = groupName;
     if (supportsLenses && kind === "project") {
-      heading.draggable = macDesktop && online;
+      heading.draggable = desktop && online;
       heading.dataset.dragProject = groupName;
     }
     if (kind === "project") addProjectEmoji(heading, groupName);

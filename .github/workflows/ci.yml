@@ -39,8 +39,13 @@ jobs:
           RUSTFLAGS: -D warnings
         run: cargo check --workspace --all-targets
 
+      # The app crate's tests include the phones' notification rules and the local tmux attach,
+      # which needs tmux; the runner image has none.
+      - name: Install tmux
+        run: brew install tmux
+
       - name: Rust tests
-        run: cargo test -p moomux-client
+        run: cargo test --workspace
 
   ui:
     runs-on: macos-latest

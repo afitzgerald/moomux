@@ -58,6 +58,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Drag a file into the terminal | Local path, or upload to a remote | Gap | Gap | Upload: S. Local path: M |
 | MergeRight | Detects it, opens PRs in it | Gap | Gap | M: detect the `mergeright:` handler |
 | Trackpad swipe between tmux windows | Yes | Gap | Gap | L for the gesture. S alternative: next and previous window shortcuts |
+| Dev-server links on a remote computer | Gap: opens the Mac's own localhost; the phones use an in-app browser through the core's proxy | Same as Mac | Same as Mac | M: an in-app browser window through the core's proxy, as on the phones |
 | Window size and position | Restored | Gap: always 1040×680 | Same | S |
 | App update notice | Yes | Same, links the `desktop-v` release (#27) | Same (#27) | |
 | Settings: sidebar font list | Core Text fonts | Gap | Gap | S |
