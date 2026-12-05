@@ -635,7 +635,7 @@ function updateInspector(forceSummary = false) {
     for (const id of ["pane-details", "pane-new", "pane-computer", "pane-detach"]) {
       $(id).hidden = !terminalVisible;
     }
-    $("pane-browser").hidden = !terminalVisible || !iosClient;
+    $("pane-browser").hidden = !terminalVisible || !(iosClient || androidPreview);
     $("pane-attach-files").hidden = !terminalVisible || !pane.pickFiles;
     const label = terminalVisible ? "More" : "Actions…";
     $("manage").setAttribute("aria-label", label);
@@ -1378,6 +1378,10 @@ function openPane(explicit = false, justLaunched = false) {
     async present(destination) {
       if (android) {
         // The terminal honors "Open PRs in MergeRight" too, as on the iPhone.
+        // A dev server opens in the in-app browser, through the computer, as on the iPhone.
+        if (destination.web && isDevServer(destination.web.url)) {
+          return androidPreview({ browser: { host, session: id, url: destination.web.url } });
+        }
         const merge = destination.web && mergeRightLinks() && mergeRightURL(destination.web.url);
         if (merge && await androidPreview.mergeRightInstalled()) return androidPreview({ web: { url: merge } });
         return androidPreview(destination, showTerminalFile);
@@ -1821,7 +1825,9 @@ if (phoneClient) {
     if (!pane || !$("manage-sheet").open) return;
     const { instance } = pane;
     $("manage-sheet").close();
-    invoke("phone_browser", { instance }).catch(error => showNotice(String(error)));
+    const open = androidPreview ? androidPreview({ browser: { host, session: selected } })
+      : invoke("phone_browser", { instance });
+    open.catch(error => showNotice(String(error)));
   };
   $("pane-attach-files").onclick = () => {
     if (!pane?.pickFiles || !$("manage-sheet").open) return;
