@@ -1,6 +1,6 @@
 //! Which sessions on which computers newly need input, and which stopped needing it.
-//! A port of the iPhone's `PhoneRefreshLedger` (PhoneRefresh.swift); Android uses it today,
-//! and the iPhone can move onto it so both phones notify by the same rules.
+//! Both phones notify by these rules: Android through phone_refresh.rs's JNI functions, the
+//! iPhone through its C functions (PhoneRefresh.swift).
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -31,9 +31,18 @@ pub struct Change {
 }
 
 impl Ledger {
-    /// Forget computers that are no longer saved.
-    pub fn keep(&mut self, hosts: &HashSet<String>) {
-        self.previous.retain(|host, _| hosts.contains(host));
+    /// Forget computers that are no longer saved. Returns the tags of their notifications.
+    pub fn keep(&mut self, hosts: &HashSet<String>) -> Vec<String> {
+        let mut gone = Vec::new();
+        self.previous.retain(|host, rows| {
+            let keep = hosts.contains(host);
+            if !keep {
+                gone.extend(rows.values().filter(|row| row.waiting && !row.archived).map(|row| tag(host, &row.id)));
+            }
+            keep
+        });
+        gone.sort();
+        gone
     }
 
     /// Record a computer's rows. A session notifies only after it was seen not waiting, so
@@ -72,6 +81,13 @@ pub struct Store {
     pub names: HashMap<String, String>,
     #[serde(default)]
     pub ledger: Ledger,
+    /// Bumped when a computer is added and by each foreground snapshot. A background read
+    /// begun before the bump is stale: it must not overwrite a newer foreground snapshot or
+    /// bring back a forgotten computer.
+    #[serde(default)]
+    revisions: HashMap<String, u64>,
+    #[serde(default)]
+    serial: u64,
 }
 
 /// One notification to post, keyed by `tag` so a later poll can cancel it.
@@ -98,27 +114,52 @@ pub fn tag(host: &str, id: &str) -> String {
 }
 
 impl Store {
-    pub fn save_hosts(&mut self, hosts: Vec<String>, names: HashMap<String, String>) {
-        self.ledger.keep(&hosts.iter().cloned().collect());
+    /// Save the computers. Returns the forgotten computers' notifications to cancel.
+    pub fn save_hosts(&mut self, hosts: Vec<String>, names: HashMap<String, String>) -> Poll {
+        let cancel = self.ledger.keep(&hosts.iter().cloned().collect());
+        self.revisions.retain(|host, _| hosts.contains(host));
+        for host in &hosts {
+            if !self.revisions.contains_key(host) {
+                self.serial += 1;
+                self.revisions.insert(host.clone(), self.serial);
+            }
+        }
         self.hosts = hosts;
         self.names = names;
+        Poll { post: Vec::new(), cancel, waiting: self.ledger.waiting() }
+    }
+
+    /// The saved computers and their revisions, taken as a background poll begins.
+    pub fn begin(&self) -> Vec<(String, u64)> {
+        self.hosts.iter().map(|host| (host.clone(), self.revisions.get(host).copied().unwrap_or(0))).collect()
+    }
+
+    /// Whether a background read of `host` begun at `revision` may still be recorded.
+    pub fn current(&self, host: &str, revision: u64) -> bool {
+        self.hosts.iter().any(|saved| saved == host) && self.revisions.get(host).copied().unwrap_or(0) == revision
     }
 
     /// A foreground snapshot while the app is on screen: record it, so a later poll does not
-    /// notify what was seen, and notify sessions that start waiting, except the one on screen
-    /// (the iPhone's foreground banners).
+    /// notify what was seen, and notify sessions that start waiting, except the one on screen.
     pub fn foreground(&mut self, host: &str, rows: Vec<Row>, visible: Option<&str>) -> Poll {
-        let mut poll = self.apply_reads(vec![(host.to_owned(), Some(rows))]);
+        let mut revision = 0;
+        if self.hosts.iter().any(|saved| saved == host) {
+            self.serial += 1;
+            self.revisions.insert(host.to_owned(), self.serial);
+            revision = self.serial;
+        }
+        let mut poll = self.apply_reads(vec![(host.to_owned(), revision, Some(rows))]);
         poll.post.retain(|post| post.host != host || Some(post.id.as_str()) != visible);
         poll
     }
 
-    /// A background poll's reads, one per saved computer (None: it did not answer).
-    pub fn apply_reads(&mut self, reads: Vec<(String, Option<Vec<Row>>)>) -> Poll {
+    /// A background poll's reads: each saved computer with the revision `begin` gave it,
+    /// and its rows (None: it did not answer).
+    pub fn apply_reads(&mut self, reads: Vec<(String, u64, Option<Vec<Row>>)>) -> Poll {
         let mut poll = Poll::default();
-        for (host, rows) in reads {
-            // A computer removed while the poll ran, or one that did not answer.
-            let Some(rows) = rows.filter(|_| self.hosts.contains(&host)) else { continue };
+        for (host, revision, rows) in reads {
+            // Did not answer, removed while the poll ran, or seen in the foreground since.
+            let Some(rows) = rows.filter(|_| self.current(&host, revision)) else { continue };
             let change = self.ledger.apply(&host, rows);
             let computer = self.names.get(&host).cloned().unwrap_or_else(|| host.clone());
             poll.cancel.extend(change.ended.iter().map(|id| tag(&host, id)));
@@ -136,7 +177,7 @@ impl Store {
 }
 
 /// The notification subtitle: the project, plus the computer's name once more than one
-/// computer is saved (`phoneNoticeSubtitle` in PhoneRefresh.swift).
+/// computer is saved.
 pub fn subtitle(project: &str, computer: &str, computers: usize) -> String {
     match (computers > 1, project.is_empty()) {
         (false, _) => project.to_owned(),
@@ -193,10 +234,12 @@ mod tests {
         store.foreground("studio", vec![row("a", false), row("b", true)], None);
         store.foreground("laptop", vec![row("c", false)], None);
         store.foreground("forgotten", vec![row("z", false)], None);
+        let begun = store.begin();
+        assert_eq!(begun.iter().map(|(host, _)| host.as_str()).collect::<Vec<_>>(), ["studio", "laptop"]);
         let poll = store.apply_reads(vec![
-            ("studio".into(), Some(vec![row("a", true), row("b", false)])),
-            ("laptop".into(), None), // did not answer
-            ("forgotten".into(), Some(vec![row("z", true)])),
+            ("studio".into(), begun[0].1, Some(vec![row("a", true), row("b", false)])),
+            ("laptop".into(), begun[1].1, None), // did not answer
+            ("forgotten".into(), 0, Some(vec![row("z", true)])),
         ]);
         assert_eq!(poll.post, vec![Post {
             tag: tag("studio", "a"), host: "studio".into(), id: "a".into(),
@@ -204,10 +247,49 @@ mod tests {
         }]);
         assert_eq!(poll.cancel, vec![tag("studio", "b")]);
         assert_eq!(poll.waiting, 1);
-        // Store round-trips through JSON, as Android keeps it in a file.
-        let saved: Store = serde_json::from_str(&serde_json::to_string(&store).unwrap()).unwrap();
+        // Store round-trips through JSON, as both phones keep it in a file.
+        let mut saved: Store = serde_json::from_str(&serde_json::to_string(&store).unwrap()).unwrap();
         assert_eq!(saved.hosts, store.hosts);
         assert_eq!(saved.ledger.waiting(), 1);
+        // The rows survive a cold start: a session that starts waiting while the app was not
+        // running notifies on the first poll after it (the iPhone used to forget them).
+        let begun = saved.begin();
+        let poll = saved.apply_reads(vec![("laptop".into(), begun[1].1, Some(vec![row("c", true)]))]);
+        assert_eq!(poll.post.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["c"]);
+    }
+
+    #[test]
+    fn a_stale_background_read_is_dropped() {
+        let mut store = Store::default();
+        store.save_hosts(vec!["studio".into()], HashMap::new());
+        store.foreground("studio", vec![row("a", false)], None);
+        let begun = store.begin();
+        // The app came back and saw a waiting while the poll ran.
+        store.foreground("studio", vec![row("a", true)], None);
+        let late = store.apply_reads(vec![("studio".into(), begun[0].1, Some(vec![row("a", false)]))]);
+        assert!(late.post.is_empty() && late.cancel.is_empty());
+        assert_eq!(late.waiting, 1);
+        // Forgotten and saved again while the poll ran: still stale.
+        let begun = store.begin();
+        store.save_hosts(Vec::new(), HashMap::new());
+        store.save_hosts(vec!["studio".into()], HashMap::new());
+        assert!(!store.current("studio", begun[0].1));
+        let fresh = store.begin();
+        assert!(store.current("studio", fresh[0].1));
+    }
+
+    #[test]
+    fn forgetting_a_computer_cancels_its_notifications() {
+        let mut store = Store::default();
+        store.save_hosts(vec!["studio".into(), "laptop".into()], HashMap::new());
+        let mut archived = row("c", true);
+        archived.archived = true;
+        store.foreground("studio", vec![row("a", true), row("b", false), archived], None);
+        store.foreground("laptop", vec![row("d", true)], None);
+        let poll = store.save_hosts(vec!["laptop".into()], HashMap::new());
+        assert_eq!(poll.cancel, vec![tag("studio", "a")]);
+        assert!(poll.post.is_empty());
+        assert_eq!(poll.waiting, 1);
     }
 
     #[test]
@@ -218,7 +300,8 @@ mod tests {
         let poll = store.foreground("studio", vec![row("a", true), row("b", true)], Some("b"));
         assert_eq!(poll.post.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["a"]);
         // b is recorded as waiting all the same: a later poll does not notify it either.
-        assert!(store.apply_reads(vec![("studio".into(), Some(vec![row("a", true), row("b", true)]))]).post.is_empty());
+        let begun = store.begin();
+        assert!(store.apply_reads(vec![("studio".into(), begun[0].1, Some(vec![row("a", true), row("b", true)]))]).post.is_empty());
         // An unsaved computer is not recorded and posts nothing.
         let other = store.foreground("other", vec![row("x", true)], None);
         assert!(other.post.is_empty() && other.cancel.is_empty());
