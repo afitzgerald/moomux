@@ -41,7 +41,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 |---|---|---|---|---|
 | Connect to the local core | Unix socket, "This Mac" | Native: the core needs tmux; run it in WSL or on another machine | Same | |
 | Inspector Tags and Edit buttons | Work | Same (#27) | Same (#27) | |
-| Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Ctrl-click: web links (#27) and file paths in the core's file preview. Images and PDFs: a private temporary copy with a safe name and a known extension opens in the default app (`desktop_copy.rs`, same command as the Mac) | Same. A file that cannot be previewed opens its folder (`xdg-open`) | Unverified on Windows and Ubuntu: first compiled by the CI job. Copies stay in the temp folder (the opener does not wait, so nothing removes them) |
+| Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Ctrl-click: web links (#27) and file paths in the core's file preview. Images and PDFs: a private temporary copy with a safe name and a known extension opens in the default app (`desktop_copy.rs`, same command as the Mac). Every platform names copies by the same rules (`safe_name.rs`) | Same. A file that cannot be previewed opens its folder (`xdg-open`) | Unverified on Windows and Ubuntu: first compiled by the CI job. Copies stay in the temp folder (the opener does not wait, so nothing removes them) |
 | Links in chat, ticket and PR fields | Open | Same (#27) | Same (#27) | |
 | Keyboard shortcuts and menus | AppKit menu bar, about 30 commands | Ctrl shortcuts for the commands that have keys, outside the terminal and text fields (shared web code, `ctrlCommands` in `ui/app.js`). Same letters as the ⌘ keys, except Move Up and Down (Ctrl+Shift+↑↓) and Session Actions (none). Ctrl+Alt+↑↓ is GNOME's workspace switch and Ctrl+Alt+Shift+A is AltGr. No native menu bar; commands without a key stay in the row menu | Same | |
 | Session row menu | Right-click or Shift+F10 | Same (#28, links #27) | Same (#28, links #27) | |
@@ -79,7 +79,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Ticket and PR links (Details, More) | Yes | Same, in the system browser (#26) | |
 | "New to Tailscale?" link when pairing | Yes | Same (#26) | |
 | MergeRight links | Opens PRs in MergeRight when installed | Same once MergeRight's Android app registers `mergeright://open`: the setting, Details link and terminal links check for it and open it | MergeRight side in progress in its own repo |
-| Dev-server links | In-app browser through the computer's proxy, with its own cookies and storage per session, removed when the session ends or the computer is forgotten | Same: in-app browser in its own process, through the core's proxy, one WebView profile per session. Plain http needs core v0.6.126 or later. A WebView without multi-profile support shares one profile across sessions. A forgotten session's profile is removed on a later browser open, once Android has restarted the browser process | |
+| Dev-server links | In-app browser through the computer's proxy, with its own cookies and storage per session, removed when the session ends or the computer is forgotten | Same: in-app browser in its own process, through the core's proxy, one WebView profile per session. Plain http needs core v0.6.126 or later. A WebView without multi-profile support shares one profile across sessions. A forgotten session's profile is removed on a later browser open, once Android has restarted the browser process. Links and browser addresses are checked by the iPhone's Rust rules (`web_url.rs`) | |
 | Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it; banners while the app is open, except for the session on screen | Same: 15-minute poll, banners while open (not for the session on screen), tap opens the session | The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Android Ghostty build | |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
@@ -200,5 +200,5 @@ Pull requests that close rows above. Remove a row's **In #N** note and mark it S
 Next, in the order agreed:
 
 1. Android background refresh and notifications (L): done in #33.
-2. A consolidation pass: move per-platform copies of shared logic into one place, as its own pull request.
+2. A consolidation pass: move per-platform copies of shared logic into one place, as its own pull request. Done: the session browser setup, project folder command, file size limit, theme picker, model list, platform detection, Hunkwork patch shape, preview file names and web link checks now have one implementation each.
 3. The remaining gaps above, using official Tauri plugins where one is the standard way.
