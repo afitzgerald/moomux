@@ -1,44 +1,29 @@
 import Foundation
 
+// The iPhone's background refresh glue, on the Mac:
+// swiftc -parse-as-library tests/iphone-refresh.swift src-tauri/gen/apple/Sources/moomux-tauri/PhoneRefresh.swift \
+//   -o .build/iphone-refresh-test && .build/iphone-refresh-test
+// tests/iphone_refresh.py covers the call into the Rust rules on the Simulator.
 @main struct RefreshChecks {
     @MainActor static func main() async {
         checkPageWake()
+        // The notification rules are Rust's (refresh_ledger.rs, cargo test). The banner only
+        // carries its session back to the tap.
         let a = "alpha.invalid", b = "beta.invalid"
-        let waiting = PhoneRefreshRow(id: "same|id", name: "Trial", waiting: true, archived: false)
-        var working = waiting
-        working.waiting = false
-        var archived = waiting
-        archived.archived = true
-        var ledger = PhoneRefreshLedger(shares: [a: 2, b: 4])
-        precondition(ledger.total == 6)
-        precondition(phoneNoticeSubtitle(project: "web", computer: "Studio", computerCount: 1) == "web")
-        precondition(phoneNoticeSubtitle(project: "web", computer: "Studio", computerCount: 2) == "web · Studio")
-        precondition(phoneNoticeSubtitle(project: nil, computer: "Studio", computerCount: 2) == "Studio")
-        precondition(ledger.apply(a, [waiting]).started.isEmpty && ledger.total == 5)
-        precondition(ledger.apply(b, [working]).started.isEmpty && ledger.total == 1)
-        let idB = PhoneRefreshLedger.identifier(b, waiting.id)
-        let idA = PhoneRefreshLedger.identifier(a, waiting.id)
-        precondition(idA != idB)
         let saved: Set<String> = [a, b]
-        let splitID = PhoneRefreshLedger.identifier(b, "x:one|two")
-        precondition(PhoneNotice(splitID, saved: saved)?.session == "x:one|two")
-        precondition(PhoneNotice(idB, saved: saved)?.host == b)
-        precondition(PhoneNotice(idB, saved: [a]) == nil && PhoneNotice("unrelated", saved: saved) == nil)
-        precondition(!PhoneNotice.present(idA, saved: saved, visible: idA))
-        precondition(PhoneNotice.present(idB, saved: saved, visible: idA))
-        precondition(PhoneNotice.present(idA, saved: saved, visible: nil))
+        let info: [AnyHashable: Any] = ["host": b, "id": "x:one|two"]
+        precondition(PhoneNotice(info, saved: saved) == PhoneNotice(info, saved: [b]))
+        precondition(PhoneNotice(info, saved: saved)?.session == "x:one|two")
+        precondition(PhoneNotice(info, saved: saved)?.host == b)
+        precondition(PhoneNotice(info, saved: [a]) == nil && PhoneNotice([:], saved: saved) == nil)
+        precondition(PhoneNotice(["host": a, "id": ""], saved: saved) == nil)
         var delivered = [PhoneNotice]()
-        for (identifier, opened) in [(idA, false), ("unrelated", true), (idB, true)] {
-            PhoneNotice.respond(identifier, opened: opened, saved: saved) { delivered.append($0) }
+        for (notice, opened) in [(["host": a, "id": "s"], false), ([:], true), (info, true)] as [([AnyHashable: Any], Bool)] {
+            PhoneNotice.respond(notice, opened: opened, saved: saved) { delivered.append($0) }
         }
-        precondition(delivered.count == 1 && delivered[0].host == b && delivered[0].session == waiting.id)
-        precondition(ledger.apply(b, [waiting]).started.map(\.id) == [waiting.id])
-        precondition(ledger.apply(b, [waiting]).started.isEmpty && ledger.total == 2)
-        precondition(ledger.apply(a, [archived]).ended == [idA] && ledger.total == 1)
-        precondition(ledger.apply(a, [waiting]).started.isEmpty && ledger.total == 2)
-        precondition(ledger.apply(b, []).ended == [idB] && ledger.total == 1)
-        ledger.keep([b])
-        precondition(ledger.total == 0 && ledger.apply(a, [waiting]).started.isEmpty)
+        precondition(delivered.count == 1 && delivered[0].host == b && delivered[0].session == "x:one|two")
+        let poll = try! JSONDecoder().decode(PhonePoll.self, from: Data(#"{"post":[{"tag":"t","host":"h","id":"i","title":"T","subtitle":""}],"cancel":["c"],"waiting":2}"#.utf8))
+        precondition(poll.post.map(\.tag) == ["t"] && poll.cancel == ["c"] && poll.waiting == 2)
 
         let fixture = PollFixture()
         var successes = [String]()
@@ -60,7 +45,7 @@ import Foundation
         let expired = await run.value
         let readCount = await expiring.readCount
         precondition(!expired && readCount == 1)
-        print("PASS: cold seeds, independent host/session transitions, badge shares, archive/forget, bounded concurrent timeout and partial success")
+        print("PASS: tapped banner routes, Rust poll decoding, bounded concurrent timeout and partial success")
     }
 
     static func checkPageWake() {
@@ -109,7 +94,7 @@ actor PollFixture {
     func waitForFirstRead() async {
         if readCount == 0 { await withCheckedContinuation { firstRead = $0 } }
     }
-    func read(_ host: String) async -> [PhoneRefreshRow]? {
+    func read(_ host: String) async -> Data? {
         live += 1; peak = max(live, peak)
         readCount += 1
         firstRead?.resume()
@@ -117,7 +102,7 @@ actor PollFixture {
         defer { live -= 1 }
         do { try await Task.sleep(for: host == "slow.invalid" ? .seconds(30) : .milliseconds(2)) }
         catch { return nil }
-        return host == "offline.invalid" ? nil : []
+        return host == "offline.invalid" ? nil : Data("{}".utf8)
     }
     func stats() -> (Int, Int) { (peak, live) }
 }

@@ -72,8 +72,8 @@ fn main() {
         // Cargo also emits a cdylib (used on Android); only this unused iOS
         // intermediate needs to defer the host-provided symbol to load time.
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_scan_pairing_qr");
-        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_refresh_update");
-        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_phone_visible");
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_refresh_hosts");
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_refresh_post");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_register_phone_page");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_ghostty_install");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_ghostty_receive");
