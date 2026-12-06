@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import test from "node:test";
 import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { sendTouches } from "./ui-phone-row-details.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
   test(`${platform} trailing swipe reveals row actions; only explicit selection or a full swipe acts`, async t => {
@@ -50,12 +51,8 @@ for (const [platform, userAgent] of phoneUserAgents) {
         r = next;
       }
       const x = dx < -180 ? r.x + r.width - 4 : r.x + r.width / 2, y = r.y + r.height / 2;
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-      for (const step of [0.25, 0.5, 0.75, 1]) {
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove",
-          touchPoints: [{ x: x + dx * step, y: y + dy * step }] });
-      }
-      await cdp.send("Input.dispatchTouchEvent", { type: finish, touchPoints: [] });
+      await sendTouches(cdp, [["touchStart", [{ x, y }]],
+        ...[0.25, 0.5, 0.75, 1].map(step => ["touchMove", [{ x: x + dx * step, y: y + dy * step }]]), [finish]]);
     }
     const calls = () => page.evaluate(() => window.calls);
     const tray = page.getByRole("group", { name: "Actions for Row 0", exact: true });
@@ -76,7 +73,8 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await gesture(live, -25, 0);
     assert.ok(await live.isVisible());
     await gesture(button("Row 5: working"), -13, -112);
-    assert.ok(await page.locator("#sessions").evaluate(el => el.scrollTop > 0));
+    // The browser scrolls after it acknowledges the touches.
+    await page.waitForFunction(() => document.querySelector("#sessions").scrollTop > 0);
     assert.deepEqual(await calls(), []);
     await live.focus();
     await page.keyboard.press("Tab");

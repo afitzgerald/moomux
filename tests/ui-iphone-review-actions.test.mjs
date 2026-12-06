@@ -1,4 +1,4 @@
-import { openPhoneRowDetails, swipePhoneRow } from "./ui-phone-row-details.mjs";
+import { openPhoneRowDetails, sendTouches, swipePhoneRow } from "./ui-phone-row-details.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
@@ -57,11 +57,8 @@ test("iPhone Git actions: inspect without attaching; review opens only the inten
   async function cancelSwipe(row, distance) {
     const box = await row.boundingBox();
     const point = d => [{ x: box.x + 12 + d, y: box.y + box.height / 2 }];
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(0) });
-    for (const f of [.25, .5, .75, 1]) {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(distance * f) });
-    }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await sendTouches(cdp, [["touchStart", point(0)],
+      ...[.25, .5, .75, 1].map(f => ["touchMove", point(distance * f)]), ["touchCancel"]]);
   }
   const shot = async name => {
     if (process.env.PHONE_REVIEW_EVIDENCE) {

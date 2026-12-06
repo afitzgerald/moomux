@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appUrl, dismissRefusal, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { sendTouches } from "./ui-phone-row-details.mjs";
 
 // A refused action reads the same everywhere: a modal alert with the core's reason, and the
 // Base branch field outlined when the core blames it. REFUSAL_SHOT saves the iPhone alert.
@@ -50,11 +51,8 @@ for (const [platform, userAgent] of platforms) {
       const box = await row.boundingBox();
       const cdp = await page.context().newCDPSession(page);
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-      for (const step of [0.25, 0.5, 0.75, 1]) {
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 84 * step, y }] });
-      }
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sendTouches(cdp, [["touchStart", [{ x, y }]],
+        ...[0.25, 0.5, 0.75, 1].map(step => ["touchMove", [{ x: x - 84 * step, y }]]), ["touchEnd"]]);
       await page.getByRole("group", { name: "Actions for Row A", exact: true }).getByRole("button", { name: "Pin", exact: true }).tap();
     } else {
       // Windows and Ubuntu have no native menu: the shared project fold is their refused write.

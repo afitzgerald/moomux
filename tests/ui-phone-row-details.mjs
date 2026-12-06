@@ -16,6 +16,13 @@ export async function swipePhoneRow(row, distance) {
   }
 }
 
+// Send a gesture's touch events in one burst, as Playwright's own tap does. Awaiting each one
+// lets a busy runner stretch the gesture past the list's 375 ms hold, which lifts the row to reorder.
+export function sendTouches(cdp, events) {
+  return Promise.all(events.map(([type, touchPoints = []]) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints })));
+}
+
 // Use the same short trailing swipe as the phone list. A full swipe archives.
 export async function revealPhoneRowActions(page, name) {
   const row = page.locator("#sessions .row").filter({ has: page.getByText(name, { exact: true }) });
