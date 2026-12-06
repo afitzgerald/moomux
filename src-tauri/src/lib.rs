@@ -268,7 +268,7 @@ async fn switch_computer(
     };
     let closed = {
         let mut connections = active.connections.lock().unwrap();
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         {
             let changed = connections.host.as_ref() != Some(&host);
             connections.dock.switch(changed);
@@ -334,7 +334,7 @@ async fn watch(
     let (refresh, mut refresh_requests) = mpsc::channel::<oneshot::Sender<Result<(), String>>>(1);
     // Reloading the webview or choosing a computer must release the old socket,
     // even when the old host has stopped sending snapshots.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     let generation;
     {
         let mut connections = active.connections.lock().unwrap();
