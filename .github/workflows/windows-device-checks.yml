@@ -4,8 +4,6 @@ name: windows-device-checks
 
 on:
   workflow_dispatch:
-  push:
-    branches: [windows-checked]
 
 permissions:
   contents: read

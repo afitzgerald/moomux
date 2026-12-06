@@ -38,7 +38,8 @@ cleanup() {
   done
 }
 trap cleanup EXIT
-dunst >"$out/dunst.log" 2>&1 &
+# -print logs each notification, which check B reads.
+dunst -print >"$out/dunst.log" 2>&1 &
 started+=("$!")
 # snixembed hosts StatusNotifierItems as XEmbed icons in stalonetray. The geometry puts the
 # first icon's centre at (1716, 16), where checks.py right-clicks it.

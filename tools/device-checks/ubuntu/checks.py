@@ -28,6 +28,8 @@ OUT = out_dir("ubuntu")
 HERE = Path(__file__).resolve().parent
 # run.sh places stalonetray's first icon here.
 TRAY_ICON = (1716, 16)
+# run.sh writes dunst's -print output here.
+DUNST_LOG = OUT / "dunst.log"
 
 
 def run(*args):
@@ -84,20 +86,38 @@ def run_a():
 def tray_menu():
     """The tray item's menu labels, read over D-Bus as a StatusNotifierItem host reads them."""
 
-    def get(service, path, interface, prop):
-        return run("gdbus", "call", "--session", "--dest", service, "--object-path", path,
-                   "--method", "org.freedesktop.DBus.Properties.Get", interface, prop)
+    def call(service, path, method, *args):
+        return run("gdbus", "call", "--session", "--dest", service, "--object-path", path, "--method", method, *args)
 
-    items = get("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
-                "RegisteredStatusNotifierItems")
-    print(f"C: registered items: {items}", flush=True)
-    labels = []
-    for item in re.findall(r"'([^']+)'", items):
+    def get(service, path, interface, prop):
+        return call(service, path, "org.freedesktop.DBus.Properties.Get", interface, prop)
+
+    registered = get("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
+                     "RegisteredStatusNotifierItems")
+    print(f"C: registered items: {registered}", flush=True)
+    items = []
+    for item in re.findall(r"'([^']+)'", registered):
         service, _, path = item.partition("/")
-        menu = get(service, "/" + path if path else "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Menu")
+        items.append((service, "/" + path if path else "/StatusNotifierItem"))
+    if not items:
+        # snixembed hosts the item but always reports an empty RegisteredStatusNotifierItems,
+        # so look for the item where libayatana-appindicator exports it.
+        names = call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames")
+        for name in re.findall(r"'(:[^']+)'", names):
+            tree = run("gdbus", "introspect", "--session", "--dest", name, "--object-path",
+                       "/org/ayatana/NotificationItem", "--recurse")
+            node = None
+            for line in tree.splitlines():
+                if found := re.match(r"\s*node (\S+) \{", line):
+                    node = found[1]
+                elif "interface org.kde.StatusNotifierItem {" in line and node:
+                    items.append((name, node))
+        print(f"C: items found on the bus: {items}", flush=True)
+    labels = []
+    for service, path in items:
+        menu = get(service, path, "org.kde.StatusNotifierItem", "Menu")
         if found := re.search(r"objectpath '([^']+)'", menu):
-            layout = run("gdbus", "call", "--session", "--dest", service, "--object-path", found[1],
-                         "--method", "com.canonical.dbusmenu.GetLayout", "--", "0", "-1", "[]")
+            layout = call(service, found[1], "com.canonical.dbusmenu.GetLayout", "--", "0", "-1", "[]")
             labels += re.findall(r"'label': <'([^']*)'>", layout)
     print(f"C: tray menu labels: {labels}", flush=True)
     return labels
@@ -105,7 +125,6 @@ def tray_menu():
 
 def check_bc(page, trigger, results):
     shot("b-before")
-    run("dunstctl", "history-clear")
     trigger.write_text("needs-input")
     shown = False
     try:
@@ -125,9 +144,10 @@ def check_bc(page, trigger, results):
     time.sleep(2)
     after = page.selected()
     print(f"B: selected after the action: {after}", flush=True)
-    # dunst moves a notification to its history once it closes.
-    history = run("dunstctl", "history")
-    results["B notification shown"] = shown and "Preserve scrollback" in history
+    # run.sh starts dunst with -print, which logs each notification it receives. dunst keeps
+    # no history of a notification closed by its action.
+    received = "summary: 'Preserve scrollback on switch'" in DUNST_LOG.read_text(errors="replace")
+    results["B notification shown"] = shown and received
     results["B action selects session 1"] = after == "1"
     shot("b-after-action")
 

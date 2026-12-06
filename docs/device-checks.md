@@ -101,7 +101,8 @@ matches the runner's WebView2 Runtime, and sets a WebView2 policy. Then it runs
 |---|---|
 | On a Mac, `tar` needs `COPYFILE_DISABLE=1`. | Without it, macOS `tar` adds `._` files, and they break the build in the VM. `lima.sh` sets it. |
 | snixembed is built from source. | Ubuntu 24.04 has no package for it. Without a StatusNotifierItem host, the app's tray item has no menu to read. |
-| Check B on Ubuntu needs dunst. | Xvfb has no notification server. dunst reports the default action, and the app needs that for the click. |
+| Ubuntu check C looks for the tray item on the bus, not only in the watcher's list. | snixembed hosts the item, but its `RegisteredStatusNotifierItems` is always empty. The check then finds the item where libayatana-appindicator exports it (`/org/ayatana/NotificationItem/...`) and reads its menu. |
+| Check B on Ubuntu needs dunst, started with `-print`. | Xvfb has no notification server. dunst reports the default action, and the app needs that for the click. dunst keeps no history of a notification closed by its action, so the check reads the `-print` log in `dunst.log`. |
 | The Windows workflow sets a WebView2 policy (`AdditionalBrowserArguments`, `--remote-debugging-port=0`) for `moomux-tauri.exe` only. | wry always sets its own browser arguments, and they win over `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which msedgedriver uses. Without the policy, the DevTools port never opens, and msedgedriver cannot attach. |
 | Windows check A starts the app normally and attaches msedgedriver to it. | Under tauri-driver, msedgedriver sets `WEBVIEW2_USER_DATA_FOLDER`, which puts every webview in one data folder. The session browser needs its own folder, so it cannot open. Checks B to D use tauri-driver. |
 | Windows check B turns Do not disturb off first. | The runner starts with Do not disturb on, which holds back every toast. |
