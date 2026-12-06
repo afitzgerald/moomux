@@ -159,7 +159,9 @@ class Page:
         self.js("document.querySelectorAll('dialog[open]').forEach(d => d.close())")
 
     def select(self, session):
-        """Clicks the session's row. Returns the visible pane's instance once it is attached."""
+        """Closes open dialogs, such as an alert, which make the pane inert, then clicks the
+        session's row. Returns the visible pane's instance once it is attached."""
+        self.js("document.querySelectorAll('dialog[open]').forEach(d => d.close())")
         self.js(f"document.querySelector('#sessions .row[data-session-id={json.dumps(session)}]').click()")
         return wait(f"session {session} attached", lambda: self.js(
             "const pane = document.querySelector('.terminal-surface:not([inert])');"

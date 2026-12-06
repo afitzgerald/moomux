@@ -361,8 +361,9 @@ def pick_folder(page):
     print(f"I: picker window {window}: {run('xdotool', 'getwindowname', window)!r}", flush=True)
     run("xdotool", "windowfocus", "--sync", window, "key", "ctrl+l")
     time.sleep(0.5)
-    run("xdotool", "type", "--delay", "20", str(folder) + "/")
-    time.sleep(0.5)
+    # Without a trailing "/", Return picks the folder instead of opening it.
+    run("xdotool", "type", "--delay", "20", str(folder))
+    time.sleep(1)
     shot("i-picker-typed")
     run("xdotool", "key", "Return")
     repo = "return document.querySelector('#project-form').elements.namedItem('repo').value"
