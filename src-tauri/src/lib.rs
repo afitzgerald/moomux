@@ -35,6 +35,8 @@ mod phone_refresh;
 mod refresh_ledger;
 #[cfg(target_os = "ios")]
 mod phone_terminal_link;
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
+mod session_browser;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod phone_browser;
 #[cfg(any(target_os = "linux", windows))]
