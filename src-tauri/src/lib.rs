@@ -439,7 +439,7 @@ enum Input {
 }
 
 struct PaneHandle {
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows", target_os = "linux"))]
     session: String,
     input: mpsc::Sender<Input>,
     stream: StreamHandle,
@@ -484,7 +484,7 @@ async fn attach(
         connections
             .panes
             .insert(instance.clone(), PaneHandle {
-                #[cfg(any(target_os = "ios", target_os = "macos"))]
+                #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows", target_os = "linux"))]
                 session: id.clone(),
                 input: tx,
                 stream,
