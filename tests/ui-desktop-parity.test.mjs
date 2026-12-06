@@ -41,6 +41,10 @@ async function open(t, { ua, local }, { installed = true } = {}) {
         calls.push([method, args]);
         if (method === "mergeright_link") return true;
         if (method === "mergeright_installed") return installed;
+        if (method === "read_dropped_file") {
+          if (args.path.endsWith("missing.txt")) throw "No such file or directory";
+          return new TextEncoder().encode(`bytes of ${args.path}`).buffer;
+        }
         const action = args?.action;
         if (action?.method === "SaveFile") return { path: `/remote/${action.args.name}` };
         if (action?.method === "ReadFile") {
@@ -133,13 +137,16 @@ for (const desktop of desktops) {
   });
 }
 
-// Ubuntu with a local core types the dropped paths from the window's drag-drop event; Windows uploads.
-for (const desktop of desktops.filter(d => d.name !== "Mac")) {
+// Windows uploads from the page's drop. Ubuntu gets only the window's drag-drop event: it types a
+// local core's paths and uploads the files to a remote one.
+const ubuntu = desktops.find(d => d.name === "Ubuntu");
+for (const desktop of [...desktops.filter(d => d.name !== "Mac"), { ...ubuntu, local: false }]) {
   test(`${desktop.name}: dropping files ${desktop.local ? "types their local paths" : "uploads them to the remote computer"}`, async t => {
     const page = await open(t, desktop);
     await page.locator(".xterm-rows").getByText("Ready", { exact: true }).waitFor();
     const typed = index => page.evaluate(index => new TextDecoder().decode(new Uint8Array(keys[index])), index);
-    if (!desktop.local) {
+    const saves = () => page.evaluate(() => calls.filter(c => c[1]?.action?.method === "SaveFile").map(c => c[1].action.args));
+    if (desktop.name === "Windows") {
       assert.deepEqual(await page.evaluate(() => Object.keys(listeners)), []);
       await page.locator(".terminal-surface").evaluate(el => {
         const dataTransfer = new DataTransfer();
@@ -158,12 +165,20 @@ for (const desktop of desktops.filter(d => d.name !== "Mac")) {
     }, [paths, x, y]);
     // Outside the terminal nothing is typed; a control character is refused.
     await drop(["/a"], 1, 1);
+    if (!desktop.local) {
+      await drop(["/home/u/one.txt", "/home/u/missing.txt"]);
+      await page.getByRole("alertdialog").getByText("missing.txt: No such file or directory").waitFor();
+      assert.equal(await typed(0), "\x1b[200~/remote/one.txt \x1b[201~");
+      assert.deepEqual(await saves(), [{ name: "one.txt", data: btoa("bytes of /home/u/one.txt") }]);
+      assert.deepEqual((await calls(page, "read_dropped_file")).map(a => a.path), ["/home/u/one.txt", "/home/u/missing.txt"]);
+      return;
+    }
     await drop(["/home/u/one file.txt", "/tmp/it's $(x).txt"]);
     await page.waitForFunction(() => keys.length === 1);
     assert.equal(await typed(0), "\x1b[200~'/home/u/one file.txt' '/tmp/it'\\''s $(x).txt'\x1b[201~");
     await drop(["/tmp/bad\rpath"]);
     await page.getByRole("alertdialog").getByText(/not usable/).waitFor();
     assert.equal(await page.evaluate(() => keys.length), 1);
-    assert.equal(await page.evaluate(() => calls.filter(c => c[1]?.action?.method === "SaveFile").length), 0);
+    assert.equal((await saves()).length, 0);
   });
 }
