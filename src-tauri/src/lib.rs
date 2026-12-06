@@ -31,7 +31,7 @@ mod pairing_scanner;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 mod phone_refresh;
 // Notification rules for both phones; compiled for tests everywhere.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "ios", target_os = "android", test))]
 mod refresh_ledger;
 #[cfg(target_os = "ios")]
 mod phone_terminal_link;

@@ -8,6 +8,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import signal
 import statistics
 import time
 import uuid
@@ -258,6 +259,11 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
 async def main(socket, measure, tmux_socket, keybar=False, host="127.0.0.1", port=45876, legacy_attach=False,
                omit_watch_view=None):
     sizes = {}
+    # SIGUSR1 turns "Preserve scrollback on switch" to needs-input (tests/iphone_refresh.py).
+    def needs_input():
+        VIEWS["1"]["state"] = "needs-input"
+        print("state:1:needs-input", flush=True)
+    asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, needs_input)
     async def connection(reader, writer):
         await serve(reader, writer, measure, tmux_socket, sizes, keybar, legacy_attach, omit_watch_view)
     if socket is None:
