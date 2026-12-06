@@ -12,6 +12,9 @@ footer #status { flex: 1; overflow-wrap: anywhere }
 #settings-sheet h3 { margin: 0 }
 button, input { font: inherit }
 button { cursor: pointer }
+button:disabled { cursor: default }
+:where(button:focus-visible) { outline: 2px solid Highlight; outline-offset: 2px }
+:where(button:enabled:active) { opacity: .8 }
 .filters { display: grid; gap: 8px; padding: 12px }
 .phone-list {
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
@@ -210,6 +213,13 @@ dialog input:not([type=checkbox]), dialog textarea, dialog select { display: blo
 dialog textarea { resize: vertical }
 dialog details, dialog fieldset { border: 1px solid var(--edge); border-radius: 5px; padding: 8px }
 dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin: 8px 0 }
+#action-confirmation { overflow-wrap: anywhere }
+#action-confirmation #hazards { font-weight: 600 }
+#action-confirmation #hazards:empty { display: none }
+:where(#action-confirmation, .mac-batch-confirm) .buttons button { min-height: 32px }
+:where(#action-confirmation, .mac-batch-confirm[data-action="Delete"], .mac-batch-confirm[data-action="Park"]) .buttons button:last-child:enabled {
+  color: light-dark(#b62329, #ff8085);
+}
 .wrap { flex-wrap: wrap }
 .error:not(:empty) { color: #bc5638 }
 .error:empty { display: none }

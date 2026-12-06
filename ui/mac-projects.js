@@ -1,5 +1,6 @@
 import "./mac-projects.css";
 import { orderedProjectNames } from "./mac-project-drag.js";
+import { installProjectScripts } from "./project-scripts.js";
 
 export function installProjectSettings(call, refresh, chooseFolder) {
   const $ = id => document.getElementById(id);
@@ -14,7 +15,8 @@ export function installProjectSettings(call, refresh, chooseFolder) {
   const movers = [[ $("project-up"), -1 ], [ $("project-down"), 1 ]];
   choose.hidden = !chooseFolder;
   let opening, picking = false;
-  let projects, names = [], mode, target, original, pending, busy = false;
+  let projects, names = [], mode, target, original, pending, busy = false, reselect;
+  const scripts = installProjectScripts(call, form);
   const selectedName = () => picker.querySelector("input:checked")?.value;
 
   function buttons() {
@@ -75,6 +77,14 @@ export function installProjectSettings(call, refresh, chooseFolder) {
     fields.querySelectorAll("[data-git-project]").forEach(element => {
       element.hidden = original.kind === "plain";
     });
+    scripts.close();
+    // Renaming and setup scripts need a core with the userscript methods; older cores hide both.
+    if (modeName === "edit") {
+      const current = opening;
+      scripts.open(target, original.kind !== "plain").then(supported => {
+        if (supported && current === opening && dialog.open && mode === "edit" && !busy) field("name").disabled = false;
+      });
+    }
     show(modeName, modeName === "remove" ? `Remove “${target}” (${original.repo}) from the core configuration? Files stay on disk. Projects with sessions cannot be removed.` : "");
     dialog.showModal();
     if (modeName === "remove") $("project-cancel").focus();
@@ -83,7 +93,8 @@ export function installProjectSettings(call, refresh, chooseFolder) {
   $("project-edit").onclick = () => open("edit");
   $("project-remove").onclick = () => open("remove");
   $("project-cancel").onclick = () => { if (!busy) dialog.close(); };
-  dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  dialog.addEventListener("cancel", event => { if (busy || scripts.busy) event.preventDefault(); });
+  dialog.addEventListener("close", () => scripts.close());
   choose.onclick = async () => {
     if (!chooseFolder || picking || busy || !dialog.open) return;
     const current = opening;
@@ -102,7 +113,7 @@ export function installProjectSettings(call, refresh, chooseFolder) {
     }
   };
 
-  async function mutate(method, args) {
+  async function mutate(method, args, renameFrom) {
     if (busy || !dialog.open || !projects) return;
     busy = true;
     buttons();
@@ -117,6 +128,11 @@ export function installProjectSettings(call, refresh, chooseFolder) {
       const latest = cfg?.projects || {};
       if (!cfg || (target ? JSON.stringify(latest[target]) !== JSON.stringify(original) :
           Object.hasOwn(latest, args.name))) throw Error("Project configuration changed. Reopen the project to review it.");
+      if (renameFrom) {
+        if (Object.hasOwn(latest, args.name)) throw Error("That project name already exists.");
+        await call("RenameProject", { name: renameFrom, new_name: args.name });
+        reselect = args.name;
+      }
       const reply = await call(method, args);
       if (!dialog.open) return;
       if (method === "AddProject" && reply?.code === "not_git_repo") {
@@ -147,12 +163,14 @@ export function installProjectSettings(call, refresh, chooseFolder) {
     if (busy || picking || !dialog.open || !["add", "edit"].includes(mode)) return;
     const repo = field("repo").value.trim();
     const folder = repo.replace(/\/+$/, "").split("/").at(-1);
-    const name = target || field("name").value.trim() || ([".", "..", "~"].includes(folder) ? "" : folder.replace(/\s+/g, "-"));
+    const typed = field("name").value.trim();
+    const name = target ? (field("name").disabled ? target : typed)
+      : typed || ([".", "..", "~"].includes(folder) ? "" : folder.replace(/\s+/g, "-"));
     if (!repo || !name || /[\s/\\]/.test(name)) {
       message.textContent = "Enter a repo path and a project name without whitespace or slashes.";
       return;
     }
-    if (!target && Object.hasOwn(projects, name)) {
+    if (name !== target && Object.hasOwn(projects, name)) {
       message.textContent = "That project name already exists.";
       return;
     }
@@ -163,7 +181,7 @@ export function installProjectSettings(call, refresh, chooseFolder) {
       else delete proj[key];
     }
     for (const key of ["dangerous", "no_worktree"]) proj[key] = field(key).checked;
-    mutate(target ? "UpdateProject" : "AddProject", { name, proj });
+    mutate(target ? "UpdateProject" : "AddProject", { name, proj }, target && name !== target ? target : undefined);
   };
   $("project-confirm-remove").onclick = () => { if (mode === "remove") mutate("RemoveProject", { name: target }); };
   $("project-init").onclick = () => { if (mode === "choose") mutate("InitProjectAndAdd", pending); };
@@ -172,7 +190,8 @@ export function installProjectSettings(call, refresh, chooseFolder) {
     projects = cfg ? cfg.projects || {} : null;
     $("project-settings").hidden = !projects;
     if (!projects && dialog.open) dialog.close();
-    const previous = selectedName();
+    const previous = reselect ?? selectedName();
+    reselect = undefined;
     names = orderedProjectNames(cfg);
     picker.replaceChildren(...names.map(name => {
       const project = projects[name];

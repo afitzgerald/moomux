@@ -66,7 +66,7 @@ test("Session menu targets the selected Watch row and rejects stale commands", a
   const beforeDelete = await page.evaluate(() => requests.length);
   assert.equal(await run("delete"), true);
   const confirmation = page.locator("#action-confirmation");
-  assert.equal(await confirmation.locator("#action-title").textContent(), "Delete B?");
+  assert.equal(await confirmation.locator("#action-title").textContent(), "Delete “B”?");
   const checks = await page.evaluate(start =>
     requests.slice(start).filter(r => ["WorktreeStatus", "ChangeSummary"].includes(r.method)), beforeDelete);
   assert.deepEqual(checks.map(r => r.args.id), ["B","B"]);

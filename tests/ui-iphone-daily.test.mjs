@@ -134,9 +134,9 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await button("Cancel").tap();
     assert.ok(!(await trace()).some(c => c.method === "KillTmux"));
     await kill.tap();
-    await page.getByRole("heading", { name: `Stop ${name}'s agent?` }).waitFor();
+    await page.getByRole("heading", { name: `Kill tmux for ${name}?` }).waitFor();
     await shot("confirm");
-    await button("Stop agent").tap();
+    await page.locator("#confirm-action").tap();
     await button("‹ Sessions").tap();
     await button(`${name}: parked`).waitFor();
     await shot("parked");

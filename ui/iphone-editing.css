@@ -90,7 +90,7 @@
   text-align: start;
 }
 .ios #folder-commands button + button { border-top: 1px solid var(--edge) }
-.ios #folder-commands #folder-delete { color: var(--phone-destructive) }
+.ios #folder-controls :is(#folder-delete, #folder-confirm-delete):enabled { color: var(--phone-destructive) }
 .ios :is(#folder-close, #organize-file, #organize-close) { margin-top: 8px }
 .ios :is(#edit-session-sheet, #organize-sheet, #folder-controls) .error:empty { display: none }
 .ios #edit-session-sheet {

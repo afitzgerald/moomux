@@ -104,7 +104,14 @@ for (const platform of Object.keys(userAgents)) test(`${platform}: confirms and 
   assert.equal(await dialog.getByRole("listitem").count(), 2);
   assert.deepEqual(await trace("DeleteSession"), []);
 
+  await page.evaluate(() => {
+    window.pendingTwoCheck = new Promise(resolve => { window.finishTwoCheck = resolve; });
+  });
   await activate(dialog.getByRole("button", {name:"Delete 2 Sessions", exact:true}));
+  assert.ok(await dialog.getByRole("button", {name:"Deleting…", exact:true}).isDisabled());
+  assert.ok(await dialog.getByRole("button", {name:"Cancel", exact:true}).isDisabled());
+  assert.deepEqual(await trace("DeleteSession"), []);
+  await page.evaluate(() => window.finishTwoCheck());
   await dialog.waitFor({state:"hidden"});
   assert.deepEqual((await trace("DeleteSession")).map(call => call[1]), ["one", "two"]);
   assert.ok(await row("pane").isVisible());
@@ -185,7 +192,7 @@ for (const theme of ["light","dark"]) test(`iPhone ${theme}: selection replaces 
   assert.ok(await action("Delete (0)").isDisabled());
   await row("one").click();
   await action("Delete (1)").click();
-  await dialog.getByRole("button", {name:"Delete 1 Sessions",exact:true}).click();
+  await dialog.getByRole("button", {name:"Delete Session",exact:true}).click();
   await page.getByRole("searchbox").waitFor();
   assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one"]);
   assert.deepEqual(await trace("attach"), []);
@@ -235,7 +242,7 @@ test("Mac: batch delete reviews every target and refuses replacement IDs and pro
   assert.deepEqual((await trace("KillTmux")).map(r => r[1]), ["one","two"]);
   assert.equal(await dialog.evaluate(d => d.open), false);
   const cancel = () => dialog.getByRole("button", {name:"Cancel"}).click();
-  const deleteButton = count => dialog.getByRole("button", {name:`Delete ${count} Sessions`, exact:true});
+  const deleteButton = count => dialog.getByRole("button", {name:count === 1 ? "Delete Session" : `Delete ${count} Sessions`, exact:true});
   await markBoth();
   await page.evaluate(() => {
     window.unknown = "two";
@@ -247,7 +254,7 @@ test("Mac: batch delete reviews every target and refuses replacement IDs and pro
   await items.nth(0).getByText("⚠︎ 2 changed files").waitFor();
   await items.nth(1).getByText("Checking…", {exact:true}).waitFor();
   await items.nth(1).getByText("Example", {exact:true}).waitFor();
-  await dialog.getByText("Checking 2 worktrees for uncommitted or unpushed work…").waitFor();
+  await dialog.getByText("Checking for changed files and unpushed commits in 2 worktrees…").waitFor();
   assert.ok(await deleteButton(2).isDisabled());
   await page.evaluate(() => window.finishTwoCheck());
   await items.nth(1).getByText("⚠︎ couldn't check").waitFor();

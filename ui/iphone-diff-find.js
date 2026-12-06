@@ -79,7 +79,12 @@ export function installDiffFind(dialog, navigation) {
   };
   previous.onclick = () => step(-1);
   next.onclick = () => step(1);
-  return () => {
+  return mountedRow => {
+    if (mountedRow) {
+      const region = mountedRow.querySelector(".diff-lines");
+      if (region && search.query) search.paint(region, region.diffFile.path);
+      return;
+    }
     const available = navigation ? navigation.files().length > 0 :
       [...dialog.querySelectorAll(".diff-lines")].some(region => region.diffFile.patch);
     menuFind.disabled = !available;
@@ -87,10 +92,7 @@ export function installDiffFind(dialog, navigation) {
     open.hidden = !available || !panel.hidden;
     const restoreMatch = hadMatch;
     update();
-    if (restoreMatch && / matches?$/.test(search.summary())) {
-      const match = search.step(anchorPath, 1);
-      if (match) navigation?.findFile(match.path);
-    }
+    if (restoreMatch && / matches?$/.test(search.summary())) search.step(anchorPath, 1);
     paint();
   };
 }

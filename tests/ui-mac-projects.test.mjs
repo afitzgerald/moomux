@@ -32,6 +32,8 @@ test("Mac Projects: deliberate adds, edits, init choices and protected removal",
       return result;
     }
     if (method === "Config") return { cfg: { projects, order } };
+    // An older core: no rename and no setup scripts (tests/ui-project-scripts.test.mjs has the new one).
+    if (method === "ListUserscripts") throw Error('unknown method "ListUserscripts"');
     if (method === "AgentOptions" || method === "Themes") return {};
     if (method === "MoveProject") {
       const names = [...new Set([...order, ...Object.keys(projects).sort()])];

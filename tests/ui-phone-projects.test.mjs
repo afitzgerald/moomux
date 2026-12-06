@@ -29,6 +29,8 @@ for (const [name, userAgent] of [["iPhone", "iPhone"], ["Android", android]]) {
         const { method, args: input } = args.action;
         if (method === "Config") return { cfg: structuredClone({ projects, order }) };
         if (method === "AgentOptions") return { agents: [] };
+        // An older core keeps the name locked; tests/ui-project-scripts.test.mjs covers renaming.
+        if (method === "ListUserscripts") throw Error('unknown method "ListUserscripts"');
         if (method === "UpdateProject") { writes.push([method, input]); projects[input.name] = input.proj; }
         if (method === "MoveProject") {
           writes.push([method, input]);

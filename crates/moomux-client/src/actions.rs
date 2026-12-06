@@ -87,6 +87,32 @@ pub enum Action {
         name: String,
         delta: i8,
     },
+    RenameProject {
+        name: String,
+        new_name: String,
+    },
+    /// Setup scripts under the core's userscripts folder. An empty project
+    /// is the scope that runs for every project.
+    ListUserscripts {
+        project: String,
+    },
+    ReadUserscript {
+        project: String,
+        event: String,
+        name: String,
+    },
+    /// `data` is base64, like SaveFile's.
+    WriteUserscript {
+        project: String,
+        event: String,
+        name: String,
+        data: String,
+    },
+    DeleteUserscript {
+        project: String,
+        event: String,
+        name: String,
+    },
     Themes,
     SetTheme {
         theme: String,
@@ -334,6 +360,28 @@ mod chat_tests {
             json!({"method":"SendPrompt","args":{"id":"p:a","prompt":"fix it"}}),
             json!({"method":"SendKeys","args":{"id":"p:a","keys":["2","Tab"]}}),
             json!({"method":"Capture","args":{"ids":["p:a"]}}),
+        ] {
+            let action: Action = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(json!(action), wire);
+        }
+    }
+}
+
+#[cfg(test)]
+mod project_admin_tests {
+    use super::*;
+
+    #[test]
+    fn project_admin_actions_keep_their_wire_shape() {
+        let script = json!({"project":"p","event":"worktree-create","name":"seed.sh"});
+        let mut write = script.clone();
+        write["data"] = json!("IyEvYmluL3NoCg==");
+        for wire in [
+            json!({"method":"RenameProject","args":{"name":"p","new_name":"q"}}),
+            json!({"method":"ListUserscripts","args":{"project":""}}),
+            json!({"method":"ReadUserscript","args":script}),
+            json!({"method":"WriteUserscript","args":write}),
+            json!({"method":"DeleteUserscript","args":script}),
         ] {
             let action: Action = serde_json::from_value(wire.clone()).unwrap();
             assert_eq!(json!(action), wire);

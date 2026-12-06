@@ -55,15 +55,15 @@ async function actions(t, { desktop = false, parked = false } = {}) {
   return { page, button, calls: () => page.evaluate(() => window.calls) };
 }
 
-test("iPhone: Park asks before stopping; Cancel sends nothing and confirmation sends once", async t => {
-  const { page, button, calls } = await actions(t);
+for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: Kill tmux asks first, and confirmation sends once`, async t => {
+  const { page, button, calls } = await actions(t, { desktop });
   await button("Kill tmux").click();
   assert.deepEqual(await calls(), []);
   await button("Cancel").click();
   assert.deepEqual(await calls(), []);
   await button("Kill tmux").click();
   await page.evaluate(() => window.publish(["other", "original"]));
-  const confirm = button("Stop agent");
+  const confirm = page.locator("#action-confirmation").getByRole("button", { name: "Kill tmux", exact: true });
   await confirm.click();
   await page.keyboard.press("Escape");
   assert.ok(await confirm.isDisabled());
@@ -83,7 +83,7 @@ test("iPhone: Delete warns, cancels, and never removes a same-name replacement",
   await button("Delete Session…").click();
   await page.getByText(/2 changed files.*3 unpushed commits/).waitFor();
   await page.evaluate(() => window.publish(["other"]));
-  await button("Delete worktree and session").click();
+  await button("Delete Session").click();
   await page.getByText("This session is no longer available for that action.").waitFor();
   assert.deepEqual(await calls(), [...preflight, ...preflight]);
 });
@@ -92,7 +92,7 @@ test("a cancelled status reply cannot replace a new warning; double confirmation
   const { page, button, calls } = await actions(t);
   await page.evaluate(() => { window.pauseStatus = true; });
   await button("Delete Session…").click();
-  const confirm = button("Delete worktree and session");
+  const confirm = button("Delete Session");
   assert.ok(await confirm.isDisabled());
   await button("Cancel").click();
   await page.evaluate(() => { window.pauseStatus = false; });
@@ -111,14 +111,9 @@ test("a cancelled status reply cannot replace a new warning; double confirmation
   await page.locator("#manage-sheet").waitFor({ state: "hidden" });
 });
 
-for (const [label, options, method] of [
-  ["Mac park", { desktop: true }, "KillTmux"],
-  ["iPhone start", { parked: true }, "EnsureTmux"],
-]) {
-  test(`${label} remains a direct action`, async t => {
-    const { page, button, calls } = await actions(t, options);
-    await button(options.parked ? "Start Session" : "Kill tmux").click();
-    assert.deepEqual(await calls(), [[method, "original"]]);
-    await page.evaluate(() => window.complete());
-  });
-}
+test("iPhone: Start Session remains a direct action", async t => {
+  const { page, button, calls } = await actions(t, { parked: true });
+  await button("Start Session").click();
+  assert.deepEqual(await calls(), [["EnsureTmux", "original"]]);
+  await page.evaluate(() => window.complete());
+});
