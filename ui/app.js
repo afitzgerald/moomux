@@ -53,6 +53,7 @@ import { installPhoneWindowSwipe } from "./phone-window-swipe.js";
 import { installPhoneTerminalScroll } from "./phone-terminal-scroll.js";
 import { installPhoneDrawers } from "./phone-drawer.js";
 import { installAndroidSelectSheets } from "./android-select-sheet.js";
+import { installAndroidBack } from "./android-back.js";
 import { installAndroidScanner } from "./android-scanner.js";
 import { installAndroidPairingLinks } from "./android-links.js";
 import { installPhoneSelection } from "./phone-selection.js";
@@ -562,7 +563,7 @@ if (androidPreview) document.addEventListener("click", event => {
 const canScanQR = iosClient || !!androidScan;
 if (android) installAndroidAppearance();
 applyAppearance();
-if (android) installAndroidSelectSheets();
+if (android) { installAndroidSelectSheets(); installAndroidBack(); }
 // A touch should not leave a focus ring behind (Android draws one on a tapped
 // picker or button); Tab on a hardware keyboard brings the rings back.
 if (ios || android) {
