@@ -3,6 +3,45 @@ import UIKit
 import WebKit
 
 @MainActor
+private final class PhoneTerminalNotice: UIView {
+    var dismiss: (() -> Void)?
+
+    init(frame: CGRect, message: String, fontSize: CGFloat) {
+        super.init(frame: frame)
+        autoresizingMask = [.flexibleLeftMargin, .flexibleTopMargin]
+        backgroundColor = .systemBackground
+        layer.cornerRadius = 8
+        layer.borderWidth = 1
+        layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
+        accessibilityElementsHidden = true // The web status region announces the same text.
+        let label = UILabel(frame: bounds.insetBy(dx: 13, dy: 9))
+        label.text = message
+        label.textColor = .label
+        label.font = .systemFont(ofSize: fontSize)
+        label.numberOfLines = 0
+        label.lineBreakMode = .byWordWrapping
+        addSubview(label)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(swiped(_:)))
+        pan.maximumNumberOfTouches = 1
+        addGestureRecognizer(pan)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func swiped(_ pan: UIPanGestureRecognizer) {
+        let delta = pan.translation(in: superview)
+        let sideways = abs(delta.x) > abs(delta.y)
+        if pan.state == .changed {
+            transform = sideways ? CGAffineTransform(translationX: delta.x, y: 0) : .identity
+        } else if pan.state == .ended, sideways, abs(delta.x) >= 44 {
+            dismiss?()
+        } else {
+            transform = .identity
+        }
+    }
+}
+
+@MainActor
 private final class PhoneGhosttyTerminalView: UITerminalView {
     private let emptyKeyboard = UIView(frame: .zero)
     lazy var keyBar = PhoneGhosttyKeyBar(terminal: self)
@@ -180,6 +219,8 @@ private final class PhoneGhosttyPane: NSObject, TerminalSurfaceOpenURLDelegate,
     private weak var web: WKWebView?
     private let instance: String
     var hoverLink: String?
+    private(set) weak var notice: UIView?
+    private var noticeBottomInset: CGFloat = 0
 
     init(web: WKWebView, instance: String, webFrame: CGRect, frame: CGRect, fontSize: Float, controller: TerminalController) {
         self.web = web
@@ -236,6 +277,31 @@ private final class PhoneGhosttyPane: NSObject, TerminalSurfaceOpenURLDelegate,
         if view.isHidden || !safe || !view.paste(text: text) {
             Self.emit(["pasteFailed": id], web: web, instance: instance)
         }
+    }
+
+    func displayNotice(_ message: String, id: Int, rect: CGRect = .zero, fontSize: CGFloat = 16) {
+        notice?.removeFromSuperview()
+        guard !message.isEmpty, !rect.isEmpty, let web, let parent = view.superview else { return }
+        let frame = web.convert(rect, to: parent)
+        let toast = PhoneTerminalNotice(frame: frame, message: message, fontSize: fontSize)
+        toast.dismiss = { [weak self, weak toast] in
+            guard let self else { return }
+            toast?.removeFromSuperview()
+            Self.emit(["noticeDismissed": id], web: self.web, instance: self.instance)
+        }
+        toast.isHidden = view.isHidden
+        parent.insertSubview(toast, aboveSubview: view)
+        notice = toast
+        noticeBottomInset = parent.bounds.maxY - frame.maxY
+        layoutNotice()
+    }
+
+    func layoutNotice() {
+        guard let notice, let parent = notice.superview else { return }
+        // UIKit can host the keyboard and its accessory above both WebKit and Ghostty.
+        let bottom = min(parent.bounds.maxY - noticeBottomInset, view.frame.maxY - 8)
+        let halfHeight = notice.bounds.height / 2
+        notice.center.y = max(view.frame.minY + halfHeight, bottom - halfHeight)
     }
 
     private static func emit(_ data: [String: Any], web: WKWebView?, instance: String) {
@@ -300,6 +366,7 @@ private final class PhoneGhosttyBridge: NSObject, WKScriptMessageHandler {
         guard !pane.view.isHidden, let parent = pane.view.superview else { return }
         let frame = terminalFrame(pane.webFrame, in: parent, view: pane.view)
         if pane.view.frame != frame { pane.view.frame = frame }
+        pane.layoutNotice()
     }
 
     private func terminalFrame(_ frame: CGRect, in parent: UIView, view: UITerminalView? = nil) -> CGRect {
@@ -329,7 +396,9 @@ private final class PhoneGhosttyBridge: NSObject, WKScriptMessageHandler {
               let body = message.body as? [String: Any], let instance = body["instance"] as? String,
               let operation = body["op"] as? String else { return }
         if operation == "close" {
-            panes.removeValue(forKey: instance)?.view.removeFromSuperview()
+            let pane = panes.removeValue(forKey: instance)
+            pane?.notice?.removeFromSuperview()
+            pane?.view.removeFromSuperview()
             return
         }
         if operation == "theme", panes[instance] != nil, let config = body["config"] as? String {
@@ -356,10 +425,21 @@ private final class PhoneGhosttyBridge: NSObject, WKScriptMessageHandler {
             panes[instance]?.paste(id: id, text: text)
             return
         }
+        if operation == "notice", let pane = panes[instance],
+           let id = body["noticeID"] as? Int, let text = body["message"] as? String {
+            if text.isEmpty { pane.displayNotice(text, id: id); return }
+            if let rect = body["rect"] as? [String: CGFloat], let x = rect["x"], let y = rect["y"],
+               let width = rect["width"], let height = rect["height"], let fontSize = body["fontSize"] as? CGFloat,
+               [x, y, width, height, fontSize].allSatisfy(\.isFinite), fontSize > 0 {
+                pane.displayNotice(text, id: id, rect: CGRect(x: x, y: y, width: width, height: height), fontSize: fontSize)
+            }
+            return
+        }
         guard let hidden = body["hidden"] as? Bool else { return }
-        if hidden, let view = panes[instance]?.view {
-            view.resignFirstResponder()
-            view.isHidden = true
+        if hidden, let pane = panes[instance] {
+            pane.view.resignFirstResponder()
+            pane.view.isHidden = true
+            pane.notice?.isHidden = true
             return
         }
         guard let x = body["x"] as? CGFloat, let y = body["y"] as? CGFloat,
@@ -385,7 +465,9 @@ private final class PhoneGhosttyBridge: NSObject, WKScriptMessageHandler {
             let wasHidden = pane.view.isHidden
             pane.webFrame = frame
             pane.view.frame = terminalFrame(frame, in: parent, view: pane.view)
+            pane.layoutNotice()
             pane.view.isHidden = false
+            pane.notice?.isHidden = false
             if wasHidden { pane.view.restoreFocus() }
         }
     }
