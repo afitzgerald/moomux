@@ -43,7 +43,7 @@ mod phone_browser;
 mod desktop_browser;
 #[cfg(target_os = "linux")]
 mod linux_drop;
-#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
+#[cfg(any(target_os = "ios", target_os = "android", target_os = "macos", target_os = "linux", windows))]
 mod web_url;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod swift_defaults;
