@@ -1,4 +1,4 @@
-# Run the native checks and browser suite in parallel. Both exercise macOS frameworks.
+# Run the native checks and browser shards in parallel on macOS.
 name: CI
 
 on:
@@ -32,28 +32,27 @@ jobs:
       - name: Build and test Ghostty
         run: swift test --package-path native/ghostty --configuration release
 
-      # The zero-warnings rule as an exit code. `cargo check` reports every warning without the
-      # cost of linking.
-      - name: Warnings are errors
-        env:
-          RUSTFLAGS: -D warnings
-        run: cargo check --workspace --all-targets
-
       # The app crate's tests include the phones' notification rules and the local tmux attach,
       # which needs tmux; the runner image has none.
       - name: Install tmux
         run: brew install tmux
 
-      # Its own target folder: a second build into the check's folder fails with "Permission
-      # denied" while tauri-build copies the bundle resources again.
+      # Compile with warnings denied during the test build itself. `--all-targets` keeps the
+      # example/benchmark coverage of the old check, but excludes doctests.
       - name: Rust tests
         env:
-          CARGO_TARGET_DIR: target/test
-        run: cargo test --workspace
+          RUSTFLAGS: -D warnings
+        run: |
+          cargo test --workspace --all-targets
+          cargo test --workspace --doc
 
-  ui:
+  ui-shard:
     runs-on: macos-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -65,7 +64,20 @@ jobs:
 
       - name: Build and test the UI
         timeout-minutes: 15
+        env:
+          MOOMUX_TEST_SHARD: ${{ matrix.shard }}/3
         run: npm run test:ui
+
+  # Keep the single UI check for branch protection and require every shard.
+  ui:
+    if: ${{ always() }}
+    needs: ui-shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          SHARDS_RESULT: ${{ needs.ui-shard.result }}
+        run: test "$SHARDS_RESULT" = success
 
   # Windows and Ubuntu code sits behind cfg, so the macOS jobs never compile it. Check both
   # here, warnings as errors, so a desktop change can't break the release builds unseen.

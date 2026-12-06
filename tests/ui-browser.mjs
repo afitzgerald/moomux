@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 
 export const appUrl = process.env.MOOMUX_DIST ? new URL(`file://${process.env.MOOMUX_DIST}/index.html`).href : new URL("../dist/index.html", import.meta.url).href;
+const appConfig = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
+export const appCsp = appConfig.app.security.csp;
 export const chromeLaunchOptions = process.env.CHROME_BIN
   ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" };
 
@@ -25,12 +27,16 @@ export async function dismissRefusal(page, text) {
 // tests an ordinary origin while fulfilling the real bundle entirely locally.
 // `csp` serves the page under the app's real Content-Security-Policy from tauri.conf.json.
 export async function gotoStoredApp(page, { csp = false } = {}) {
+  if (process.env.MOOMUX_TEST_ORIGIN) {
+    await page.goto(`${process.env.MOOMUX_TEST_ORIGIN}/index.html${csp ? "?csp" : ""}`);
+    return;
+  }
+  // Focused `node --test` runs have no shared asset server.
   const origin = "https://moomux.test";
-  const policy = csp && JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url))).app.security.csp;
   // Serve every built file (bundle, fonts, About page) from the dist folder.
   await page.route(`${origin}/**`, route => {
     const name = new URL(route.request().url()).pathname.slice(1) || "index.html";
-    const headers = policy && name === "index.html" ? { "content-security-policy": policy } : {};
+    const headers = csp && name === "index.html" ? { "content-security-policy": appCsp } : {};
     return route.fulfill({ path: fileURLToPath(new URL(name, appUrl)), headers });
   });
   await page.goto(`${origin}/index.html`);
@@ -46,7 +52,6 @@ export async function launchBrowser({ firstLaunch = false, swiftImport = false, 
       ...chromeLaunchOptions,
       ...(showScrollbars ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
     });
-  const { version } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
   return {
     close: () => browser.close(),
     contexts: () => browser.contexts(),
@@ -68,7 +73,7 @@ export async function launchBrowser({ firstLaunch = false, swiftImport = false, 
       if (!firstLaunch) await page.addInitScript(version => {
         if (window !== window.top || !["http:", "https:", "file:"].includes(location.protocol)) return;
         if (!localStorage.getItem("WhatsNew.lastSeenVersion")) localStorage.setItem("WhatsNew.lastSeenVersion", version);
-      }, version);
+      }, appConfig.version);
       return page;
     },
   };

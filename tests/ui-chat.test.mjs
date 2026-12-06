@@ -573,10 +573,12 @@ test("while Claude works, the chat says so and counts the time", async t => {
   const busy = page.locator("#chat .chat-busy");
   await page.evaluate(() => window.publish("done"));
   await busy.waitFor({ state: "hidden" });
+  await page.clock.install();
   await page.evaluate(() => window.publish("working"));
   await busy.waitFor();
   assert.match(await busy.textContent(), /^Working · \ds$/);
-  await page.waitForFunction(() => /· [1-9]s$/.test(document.querySelector("#chat .chat-busy").textContent));
+  await page.clock.runFor(1000);
+  assert.match(await busy.textContent(), /· [1-9]s$/);
   await page.evaluate(() => window.publish("done"));
   await busy.waitFor({ state: "hidden" });
 });

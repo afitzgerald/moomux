@@ -698,7 +698,9 @@ test("an older core gets one Changes request per connection and serves Diff on e
   await page.getByRole("button", { name: "Changes", exact: true }).click();
   await comparison.waitFor();
   assert.equal((await reads()).filter(name => name === "Changes").length, 1);
+  await page.clock.install();
   await page.evaluate(() => remoteCore.disconnect());
+  await page.clock.runFor(2000);
   await page.waitForFunction(() => remoteCore.watches === 2);
   await page.evaluate(() => { remoteCore.reads.length = 0; });
   await dialog.getByRole("button", { name: "Refresh" }).click();
@@ -714,10 +716,12 @@ test("an in-flight Changes probe from an older core cannot select Diff after rec
   await page.evaluate(() => { remoteCore.holdNextChanges = true; });
   await page.getByRole("button", { name: "Changes", exact: true }).click();
   await page.waitForFunction(() => Boolean(remoteCore.rejectPendingChanges));
+  await page.clock.install();
   await page.evaluate(() => {
     remoteCore.disconnect();
     remoteCore.legacy = false;
   });
+  await page.clock.runFor(2000);
   await page.waitForFunction(() => remoteCore.watches === 2);
   await page.evaluate(() => remoteCore.rejectPendingChanges('unknown method "Changes"'));
   const dialog = page.getByRole("dialog", { name: "Changes", exact: true });

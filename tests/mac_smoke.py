@@ -217,6 +217,9 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
             key = Path(".build/mac-key")
             subprocess.run(["swiftc", "tests/mac_key.swift", "-o", key], check=True)
             image = Path(".build/ghost-retain.png")
+        else:
+            # The web retention check reads rendered text; WebGL draws it on a canvas.
+            js("localStorage.setItem('xtermWebgl', 'false')")
         def position():
             return tmux(server, "display-message", "-p", "-t", "trial", "#{scroll_position}", capture_output=True, text=True).stdout.strip()
         def screen(target):
@@ -233,19 +236,24 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
             js(f"[...document.querySelectorAll('.row')].find(row => row.textContent === '{name}').click()")
         def clients():
             return dict(line.split() for line in tmux(server, "list-clients", "-F", "#{session_name} #{client_pid}", capture_output=True, text=True).stdout.splitlines())
-        def visible(text):
+        def contents():
             if native:
                 subprocess.run([key, str(pid), image, "--capture-only"], check=True)
                 ocr = subprocess.run(["tesseract", image, "stdout"], capture_output=True, text=True, check=True)
-                return text in ocr.stdout
-            return js(f"return document.querySelector('.terminal-surface:not([inert])')?.textContent.includes('{text}')")
+                return ocr.stdout
+            return js("return document.querySelector('.terminal-surface:not([inert])')?.textContent ?? ''")
+        def visible(text):
+            return text in contents()
+        def scrolled_past_greeting():
+            text = contents()
+            return "line 64" in text and "Disposable echo" not in text
         choose("Terminal trial")
         wait("attached A", lambda: visible("Disposable echo"))
         original = clients()["trial"]
         # Move the greeting into tmux history, then leave A looking at it.
-        for i in range(65):
-            tmux(server, "send-keys", "-t", "trial", f"history line {i}", "Enter")
-        wait("scrolled past greeting", lambda: visible("line 64") and not visible("Disposable echo"))
+        keys = [key for i in range(65) for key in (f"history line {i}", "Enter")]
+        tmux(server, "send-keys", "-t", "trial", *keys)
+        wait("scrolled past greeting", scrolled_past_greeting)
         tmux(server, "copy-mode", "-t", "trial")
         tmux(server, "send-keys", "-t", "trial", "-X", "history-top")
         wait("A shows scrollback", lambda: visible("Disposable echo"))
