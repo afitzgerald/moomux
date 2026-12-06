@@ -77,6 +77,18 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
     clearTimeout(timer);
     firstTapPane = null;
   }
+  function show(current) {
+    if (hidden) {
+      hidden = false;
+      if (originalMode === null) textarea.removeAttribute("inputmode");
+      else textarea.setAttribute("inputmode", originalMode);
+      reopen(current);
+    } else if (isDismissed()) {
+      reopen(current);
+    } else {
+      terminal.focus();
+    }
+  }
   function sendReturn() {
     cancel();
     modifiers.reset();
@@ -89,6 +101,11 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
     if (!event.repeat && capturePane()()) sendReturn();
   };
   return {
+    show() {
+      cancel();
+      const current = capturePane();
+      if (current()) show(current);
+    },
     tap() {
       if (firstTapPane?.()) { sendReturn(); return; }
       cancel();
@@ -106,14 +123,12 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
           else reopen(current);
           return;
         }
-        hidden = !hidden;
-        if (hidden) { closePad(); textarea.setAttribute("inputmode", "none"); }
-        else if (originalMode === null) textarea.removeAttribute("inputmode");
-        else textarea.setAttribute("inputmode", originalMode);
+        if (hidden) { show(current); return; }
+        hidden = true;
+        closePad();
+        textarea.setAttribute("inputmode", "none");
         label();
-        // Android keeps its keyboard closed for a textarea that is already focused.
-        if (!hidden) reopen(current);
-        else terminal.focus();
+        terminal.focus();
       }, 300);
     },
     cancel,

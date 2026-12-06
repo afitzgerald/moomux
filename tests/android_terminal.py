@@ -2,9 +2,12 @@
 
     python3 tests/android_terminal.py --serial emulator-5584
     python3 tests/android_terminal.py --serial emulator-5584 --lifecycle
+    python3 tests/android_terminal.py --serial emulator-5584 --sticky-keyboard
 
-Requires adb, Tesseract, and an emulator with fresh app data. No real core
-is needed: 10.0.2.2 reaches the disposable listener on the host's loopback.
+Requires adb, Tesseract, and an emulator with no saved computers. Dismiss
+What's New before running. Enable the on-screen keyboard for the lifecycle
+and sticky-keyboard checks. No real core is needed: 10.0.2.2 reaches the
+disposable listener on the host's loopback.
 """
 import argparse
 import json
@@ -80,16 +83,12 @@ def lifecycle(emulator, core, scratch):
         match = re.search(r"topResumedActivity=ActivityRecord\{[^}]+}", activities)
         return match[0] if match else ""
 
-    def ime(shown):
-        state = f"mInputShown={str(shown).lower()}".encode()
-        wait_state(state, lambda: emulator.run("shell", "dumpsys", "input_method"), lambda dump: state in dump)
-
     def grids():
         messages = [json.loads(line[4:]) for line in core.log.read_text().splitlines() if line.startswith("rpc:")]
         return [(m["args"]["cols"], m["args"]["rows"]) for m in messages
                 if m["method"] in ("Attach", "AttachExisting", "ResizeAttach")]
 
-    ime(True)
+    wait_for_keyboard(emulator, True)
     before = secrets.choice(WORDS)
     after = secrets.choice([word for word in WORDS if word != before])
     emulator.run("shell", "input", "text", before)
@@ -97,7 +96,7 @@ def lifecycle(emulator, core, scratch):
     emulator.verify_echo(before, scratch / "keyboard-shown.png")
     shown = grids()[-1]
     emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
-    ime(False)
+    wait_for_keyboard(emulator, False)
     # A keyboard may change the visual viewport without generating any resize
     # at all. Record that failure *after* checking the independent lifecycle path.
     emulator.verify_echo(before, scratch / "keyboard-hidden.png")
@@ -123,11 +122,31 @@ def lifecycle(emulator, core, scratch):
     assert shown[0] == hidden[0] and shown[1] < hidden[1], f"Expected fewer rows with keyboard shown: {evidence}"
 
 
+def wait_for_keyboard(emulator, shown):
+    state = f"mInputShown={str(shown).lower()}".encode()
+    wait_state(state, lambda: emulator.run("shell", "dumpsys", "input_method"), lambda dump: state in dump)
+
+
+def sticky_keyboard(emulator, core, scratch):
+    if b"mInputShown=true" not in emulator.run("shell", "dumpsys", "input_method"):
+        emulator.tap("Show Keyboard")
+    wait_for_keyboard(emulator, True)
+    emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for_keyboard(emulator, False)
+    emulator.tap("Ctrl")
+    wait_for_keyboard(emulator, True)
+    (scratch / "sticky-keyboard.png").write_bytes(emulator.run("exec-out", "screencap", "-p"))
+    emulator.run("shell", "input", "keyevent", "KEYCODE_C")
+    core.input("\x03")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--adb", default="adb")
-    parser.add_argument("--lifecycle", action="store_true", help="Verify Home/resume and Gboard viewport sizing")
+    check = parser.add_mutually_exclusive_group()
+    check.add_argument("--lifecycle", action="store_true", help="Verify Home/resume and Gboard viewport sizing")
+    check.add_argument("--sticky-keyboard", action="store_true", help="Verify sticky Ctrl reopens the software keyboard")
     args = parser.parse_args()
     if not re.fullmatch(r"emulator-\d+", args.serial):
         parser.error("Use a disposable emulator serial")
@@ -146,6 +165,10 @@ def main():
         if args.lifecycle:
             lifecycle(emulator, core, scratch)
             print(f"PASS: Android lifecycle and keyboard sizing; see {scratch}/lifecycle.json")
+            return
+        if args.sticky_keyboard:
+            sticky_keyboard(emulator, core, scratch)
+            print(f"PASS: Sticky Ctrl reopened the keyboard and sent Ctrl+C; see {scratch}/sticky-keyboard.png")
             return
         (scratch / "attached.png").write_bytes(emulator.run("exec-out", "screencap", "-p"))
         marker = "".join(secrets.choice(WORDS) for _ in range(3))

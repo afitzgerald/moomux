@@ -95,7 +95,7 @@ export function installKeybarModifiers(bar, terminal, capturePane, options) {
   feedback.hidden = true;
   bar.before(feedback);
   return {
-    press(key) {
+    press(key, showKeyboard) {
       feedback.hidden = true;
       const mod = modifiers.get(key);
       if (mod) {
@@ -104,12 +104,15 @@ export function installKeybarModifiers(bar, terminal, capturePane, options) {
         else if (mod.state === "armed" && now - mod.lastTap < 300) set(mod, "locked");
         else set(mod, "inactive");
         mod.lastTap = now;
-        terminal.focus();
+        if (mod.state === "inactive") terminal.focus();
+        else showKeyboard();
         return true;
       }
       if (key === "Paste") { void paste(); return true; }
       if (key === "Snippets" || key === "Attach") { reset(); return false; }
-      return send(key);
+      if (!send(key)) return false;
+      terminal.focus();
+      return true;
     },
     reset() { feedback.hidden = true; reset(); },
     dispose() { reset(); feedback.remove(); },
