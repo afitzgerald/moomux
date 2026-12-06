@@ -365,6 +365,29 @@
         <label data-git-project><input type="checkbox" name="no_worktree"> One folder, no worktrees</label>
         <label><span>Emoji</span><input name="emoji" aria-label="Project emoji" placeholder="None"></label>
       </details>
+      <section class="project-field-group" id="project-scripts" aria-labelledby="project-scripts-title" data-git-project hidden>
+        <h3 id="project-scripts-title">Setup scripts</h3>
+        <p class="project-scripts-note">Run on the computer after a worktree is created or before one is removed.</p>
+        <ul id="project-script-list" aria-labelledby="project-scripts-title"></ul>
+        <div id="project-script-editor" role="group" aria-label="Script editor" hidden>
+          <label><span>Name</span><input name="script_name" aria-label="Script name" placeholder="10-setup.sh" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+          <label><span>Runs</span><select name="script_event" aria-label="When the script runs">
+            <option value="worktree-create">After a worktree is created</option>
+            <option value="worktree-delete">Before a worktree is removed</option>
+          </select></label>
+          <label><span>For</span><select name="script_scope" aria-label="Projects the script runs for">
+            <option value="project">This project</option>
+            <option value="">All projects</option>
+          </select></label>
+          <textarea name="script_body" aria-label="Script contents" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+          <div class="project-script-actions">
+            <button type="button" id="project-script-cancel">Cancel</button>
+            <button type="button" id="project-script-save">Save Script</button>
+          </div>
+        </div>
+        <button type="button" id="project-script-add">Add Script…</button>
+        <p id="project-script-status" role="status"></p>
+      </section>
     </fieldset>
     <p id="project-message" role="status"></p>
     <div class="buttons wrap">
