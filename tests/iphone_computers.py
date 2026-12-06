@@ -45,11 +45,13 @@ class Core:
 
 
 @contextmanager
-def fixture(host, name, scratch=SCRATCH, port=45876, *, legacy_attach=False, omit_watch_view=None):
+def fixture(host, name, scratch=SCRATCH, port=45876, *, legacy_attach=False, omit_watch_view=None, reject_resize=False):
     log = scratch / f"{name}.log"
     options = ["--legacy-attach"] if legacy_attach else []
     if omit_watch_view is not None:
         options.extend(["--omit-watch-view", omit_watch_view])
+    if reject_resize:
+        options.append("--reject-resize")
     with log.open("w") as output, subprocess.Popen(
         [sys.executable, "-u", Path(__file__).with_name("demo_core.py"),
          "--loopback", "--host", host, "--port", str(port), *options],

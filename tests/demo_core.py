@@ -136,7 +136,7 @@ async def benchmark(reader, writer):
 
 
 async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, keybar=False, legacy_attach=False,
-                omit_watch_view=None):
+                omit_watch_view=None, reject_resize=False):
     method = None
     try:
         first_line = await reader.readline()
@@ -157,6 +157,10 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
                 except asyncio.TimeoutError:
                     continue
         elif method in ("Attach", "AttachExisting"):
+            if reject_resize and method == "AttachExisting":
+                writer.write(line({"err": "Fixture declined the replacement attachment"}))
+                await writer.drain()
+                return
             if legacy_attach and method == "AttachExisting":
                 writer.write(line({"err": 'unknown method "AttachExisting"'}))
                 await writer.drain()
@@ -238,7 +242,7 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
             screens = {s["id"]: s["name"] + "\n> " for s in SESSIONS
                        if s["id"] in ids and VIEWS[s["id"]]["state"] != "parked"}
             writer.write(line({"result": {"screens": screens}}))
-        elif method == "ResizeAttach":
+        elif method == "ResizeAttach" and not reject_resize:
             if tmux_socket:
                 from tmux_fixture import resize
                 args = request["args"]
@@ -256,10 +260,10 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
 
 
 async def main(socket, measure, tmux_socket, keybar=False, host="127.0.0.1", port=45876, legacy_attach=False,
-               omit_watch_view=None):
+               omit_watch_view=None, reject_resize=False):
     sizes = {}
     async def connection(reader, writer):
-        await serve(reader, writer, measure, tmux_socket, sizes, keybar, legacy_attach, omit_watch_view)
+        await serve(reader, writer, measure, tmux_socket, sizes, keybar, legacy_attach, omit_watch_view, reject_resize)
     if socket is None:
         server = await asyncio.start_server(connection, host, port)
         print(f"port:{server.sockets[0].getsockname()[1]}", flush=True)
@@ -285,6 +289,7 @@ if __name__ == "__main__":
     parser.add_argument("--tmux-socket")
     parser.add_argument("--keybar", action="store_true")
     parser.add_argument("--legacy-attach", action="store_true", help="reject AttachExisting like core 0.6.106")
+    parser.add_argument("--reject-resize", action="store_true", help="reject ResizeAttach and replacement attachments")
     parser.add_argument("--omit-watch-view", choices=VIEWS, help="send the session without its Watch view")
     parser.add_argument("--host", choices=("127.0.0.1", "::1"), default="127.0.0.1")
     parser.add_argument("--port", type=int, default=45876, help="TCP port; 0 assigns a free port")
@@ -293,4 +298,4 @@ if __name__ == "__main__":
         parser.error("--listen cannot attach to tmux")
     host = str(args.listen) if args.listen else args.host
     asyncio.run(main(args.socket, args.benchmark, args.tmux_socket, args.keybar, host, args.port,
-                     args.legacy_attach, args.omit_watch_view))
+                     args.legacy_attach, args.omit_watch_view, args.reject_resize))
