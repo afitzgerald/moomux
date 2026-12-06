@@ -1,5 +1,5 @@
 import { changeGroups, createDiffSearch, fileOrder, fileTreeRows, patchLines, walkChange } from "@afitzgerald/hunkwork-web";
-import { patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
+import { hunkworkFile, patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
 import { loadBookmarks } from "./diff-bookmarks.js";
 import { installDesktopDiffStream } from "./desktop-diff-stream.js";
 import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "./desktop-diff-preferences.js";
@@ -25,13 +25,7 @@ function patchFiles(result) {
   if (result.hunkwork_files?.length) return fileOrder(result.hunkwork_files);
   const patch = result.patch || "";
   const unified = unifiedFiles(patch, { truncated: Boolean(result.truncated) });
-  if (unified) return fileOrder(unified.map(file => ({
-    ...file,
-    status: file.status || (file.addedFile ? "added" : file.currentPath ? "modified" : "removed"),
-    additions: file.added,
-    deletions: file.removed,
-    patch: file.hunks.length ? file.patch.slice(file.patch.search(/^@@ /m)) : "",
-  })));
+  if (unified) return fileOrder(unified.map(hunkworkFile));
   return fileOrder(patchPaths(patch).map(file => {
     const lines = patchLines(file.patch);
     return {

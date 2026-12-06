@@ -87,6 +87,14 @@ function emptyGitBlob(id) {
     "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813".startsWith(id));
 }
 
+// Older hosts return only Git's raw patch. One `unifiedFiles` entry in the Hunkwork
+// renderer's shape: its status, its counts and a hunks-only patch (Mac, phones and desktops).
+export function hunkworkFile(file) {
+  const start = file.patch.search(/^@@ /m);
+  return { ...file, status: file.status || (file.addedFile ? "added" : file.currentPath ? "modified" : "removed"),
+    additions: file.added, deletions: file.removed, patch: start < 0 ? "" : file.patch.slice(start) };
+}
+
 // The core's truncated replies contain a prefix of whole Git file sections.
 // Validate the entire prefix before hiding any of the original bytes.
 export function unifiedFiles(patch, { truncated = false } = {}) {

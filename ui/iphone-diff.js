@@ -1,6 +1,6 @@
 import { fileOrder, patchLines, renderPatch } from "@afitzgerald/hunkwork-web";
 import "@afitzgerald/hunkwork-web/patch.css";
-import { patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
+import { hunkworkFile, patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
 import "./iphone-diff.css";
 import { installHunkContext } from "./iphone-diff-context.js";
 import { isMarkdownPath, previewMarkdown } from "./iphone-markdown.js";
@@ -11,14 +11,10 @@ function element(tag, text) {
   return el;
 }
 
-// Older hosts return only Git's raw patch. Validate it before hiding the raw
-// text, then hand the same hunks-only contract to the Hunkwork renderer.
+// Validate an older host's raw patch before hiding its text. The phone keeps that text, not the hunks.
 function legacyFile(file) {
-  const start = file.patch.search(/^@@ /m);
-  const { hunks, ...metadata } = file;
-  return { ...metadata, status: file.status ?? (file.addedFile ? "added" : !file.currentPath ? "removed" : "modified"),
-    additions: file.added, deletions: file.removed, patch: start < 0 ? "" : file.patch.slice(start),
-    rawPatch: file.patch };
+  const { hunks, ...metadata } = hunkworkFile(file);
+  return { ...metadata, rawPatch: file.patch };
 }
 
 // The patch's code size, written by a pinch. Swift keeps it as diffCodeSize (default 12).
