@@ -691,11 +691,22 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     refresh.disabled = true;
     unavailableSources = "";
     showSource(null, { empty: "Loading changes…" });
-    const token = request;
+    let token = request;
     const generation = connection();
     const kinds = sources.map(button => button.dataset.source);
-    const results = await Promise.allSettled(kinds.map(kind => readChanges(session.id,
-      kind === "working" ? { kind } : { kind, offset: 0 })));
+    let showedWorking = false;
+    const results = await Promise.allSettled(kinds.map(async kind => {
+      const data = await readChanges(session.id, kind === "working" ? { kind } : { kind, offset: 0 });
+      if (kind === "working" && (!previous || previous === kind) && dialog.open && token === request &&
+          (readLocal || generation === connection()) && hasChangesContent(kind, data)) {
+        sourceData.set(kind, data);
+        if (!keepSelection) filter.value = "";
+        showSource(kind, { preferFile });
+        token = request;
+        showedWorking = true;
+      }
+      return data;
+    }));
     if (!dialog.open || token !== request) return;
     sourceData = new Map();
     const failures = [];
@@ -738,9 +749,16 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     for (const button of sources) button.hidden = !sourceData.has(button.dataset.source);
     dialog.querySelector("nav").hidden = !sources.some(button => !button.hidden);
     const next = sourceData.has(previous) ? previous : sourceData.keys().next().value;
-    if (!keepSelection || previous !== next) filter.value = "";
-    const empty = failures.length ? "No changes available to show." : "No working-tree edits or commits.";
-    showSource(next, previous === next ? { preferFile, preferCommit, empty } : { empty });
+    if (showedWorking && next === "working") {
+      if (unavailableSources) {
+        const status = part("status");
+        status.textContent = `${unavailableSources} ${status.textContent}`.trim();
+      }
+    } else {
+      if (!keepSelection || previous !== next) filter.value = "";
+      const empty = failures.length ? "No changes available to show." : "No working-tree edits or commits.";
+      showSource(next, previous === next ? { preferFile, preferCommit, empty } : { empty });
+    }
     refresh.disabled = false;
   }
 

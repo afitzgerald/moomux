@@ -103,6 +103,8 @@
 }
 #diff-sheet #diff-back { min-height: 44px; border: 0; background: transparent; color: LinkText }
 #diff-sheet[data-diff-route="list"] #diff-heading h2 { font-size: 17px }
+/* Upcoming patches can grow as they enter the viewport. Keep the reader's scroll offset. */
+#diff-sheet[data-diff-route="page"] { overflow-anchor: none }
 #diff-sheet[data-diff-route="page"] #diff-heading { position: sticky; top: 0; z-index: 2; gap: 12px }
 #diff-sheet[data-diff-route="page"] #diff-heading h2 { font-size: 16px }
 #diff-sheet[data-diff-route="page"] #diff-summary,

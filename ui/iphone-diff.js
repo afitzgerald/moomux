@@ -236,12 +236,12 @@ export function showPhoneDiff(container, raw, summary, result, openFile, readTex
 export function installWhitespaceFilter(dialog, refreshFind) {
   const toggle = dialog.querySelector("#diff-whitespace");
   toggle.checked = localStorage.getItem("hidesWhitespaceChanges") === "true";
-  function apply() {
+  function apply(scope = dialog) {
     toggle.disabled = !dialog.querySelector(".diff-lines .diff-code");
     toggle.parentElement.hidden = toggle.disabled && !toggle.closest("[popover]");
-    for (const el of dialog.querySelectorAll("[data-whitespace-only]")) el.hidden = toggle.checked;
-    for (const el of dialog.querySelectorAll("[data-whitespace-placeholder]")) el.hidden = !toggle.checked;
-    refreshFind();
+    for (const el of scope.querySelectorAll("[data-whitespace-only]")) el.hidden = toggle.checked;
+    for (const el of scope.querySelectorAll("[data-whitespace-placeholder]")) el.hidden = !toggle.checked;
+    refreshFind(scope === dialog ? undefined : scope);
   }
   toggle.onchange = () => {
     localStorage.setItem("hidesWhitespaceChanges", String(toggle.checked));
