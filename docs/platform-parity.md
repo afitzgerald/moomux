@@ -55,7 +55,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Notifications when a session needs input | Yes, click selects it | Same (`attention.rs`, notification plugin). A click selects only while the toast is on screen, not once it is in the Action Center. Checked on a Windows Server 2025 runner | Same (click needs a notification server that reports the default action). Checked in an Ubuntu 24.04 VM with dunst | Posted banners are not withdrawn when a session stops waiting (the plugin cannot remove them on desktop) |
 | Waiting count and menu | Dock badge, menu bar item | Same: tray icon, menu of waiting sessions, count in the tooltip, and a taskbar overlay icon with the count ("9+" above nine; drawn in `waiting_menu.rs`, cleared at zero). Checked on a Windows Server 2025 runner | Same: tray icon and menu, count beside the icon (no tooltip on Ubuntu), launcher badge on Unity only. Checked in an Ubuntu 24.04 VM | |
 | Changes dialog | Working tree, Unpushed and History on local and remote computers; older remote cores show a single comparison | Same (#35, core v0.6.125) | Same | |
-| Terminal renderer | xterm.js; Ghostty opt-in | Native: no Ghostty build | xterm.js | Ubuntu Ghostty: L, low value |
+| Terminal renderer | xterm.js; Ghostty opt-in | xterm.js | xterm.js | Decision: Ghostty stays on the Mac and iPhone, opt-in |
 | Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | Ubuntu checked in an Ubuntu 24.04 VM (check I) |
 | Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool, pairing and folder picker (dialog plugin): Same | Ubuntu folder picker checked in an Ubuntu 24.04 VM (check I) |
 | Drag a file into the terminal | Local path, or upload to a remote | Upload to a remote: Same, checked on a Windows Server 2025 runner with a real drag. Local path: N/A, no local core | Same, both from Tauri's drag-drop event: WebKitGTK then sends the page no drop, so a remote drop reads each file (`linux_drop.rs`) and uploads it. Checked in an Ubuntu 24.04 VM | Ubuntu local path checked (check I) |
@@ -81,7 +81,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | MergeRight links | Opens PRs in MergeRight when installed | Same once MergeRight's Android app registers `mergeright://open`: the setting, Details link and terminal links check for it and open it | MergeRight side in progress in its own repo |
 | Dev-server links | In-app browser through the computer's proxy, with its own cookies and storage per session, removed when the session ends or the computer is forgotten | Same: in-app browser in its own process, through the core's proxy, one WebView profile per session. Plain http needs core v0.6.126 or later. A WebView without multi-profile support shares one profile across sessions. A forgotten session's profile is removed on a later browser open, once Android has restarted the browser process | |
 | Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it; banners while the app is open, except for the session on screen | Same: 15-minute poll, banners while open (not for the session on screen), tap opens the session | The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
-| Terminal renderer | xterm.js; Ghostty opt-in | Native: no Android Ghostty build | |
+| Terminal renderer | xterm.js; Ghostty opt-in | xterm.js | Decision: Ghostty stays on the Mac and iPhone, opt-in |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
 | File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
 | Keyboard, key bar, Paste | Yes | Same | |
@@ -133,7 +133,7 @@ platform branch, and add the platform to the test's user-agent loop.
 | Feature | Mac | Phones | Why |
 |---|---|---|---|
 | Notifications | When a session needs input, while running | The same rule, from a 15-minute background poll | Real-time delivery needs a push server and a certificate, out of scope by decision |
-| Ghostty renderer | Opt-in | iPhone: opt-in. Android: none | No Android Ghostty build |
+| Ghostty renderer | Opt-in | iPhone: opt-in. Android: none | Decision: Ghostty stays on the Mac and iPhone, opt-in |
 | App updates | Update notice | Android: update notice (#54). iPhone: TestFlight | iPhone apps update through TestFlight, never the App Store |
 
 ### Decisions
@@ -149,6 +149,8 @@ Owner decisions that changed the Swift apps' behaviour (old `docs/macos-vs-ios.m
 - **Each session has its own browser** for dev servers (#45, #46, #53): through
   the computer's proxy, with its own cookies, removed when the session ends or the
   computer is forgotten.
+- **Ghostty stays on the Mac and iPhone, and opt-in.** xterm.js is the default
+  everywhere. Android, Windows and Ubuntu get no Ghostty build.
 - **No notification actions.** An Approve button would send keys into an agent's
   pane, with no safe write path.
 
@@ -196,6 +198,18 @@ Pull requests that close rows above. Remove a row's **In #N** note and mark it S
 | #60 | All | Tailscale-only connections | Merged |
 | #61 | iPhone, Android | Select mode Actions menu | Merged |
 | #62 | Android | The phone UI tests run on Android too | Merged |
+| #63 | Mac, iPhone, Android | In sync: shared pairing, refusal alerts, bookmarks; the parity doc lists only intended differences | Merged |
+| #64 | Windows, Ubuntu | CI builds both with warnings as errors | Merged |
+| #65 | iPhone, Android | The computer chooser and first-run scan wait for What's New | Merged |
+| #66 | Windows, Ubuntu | The Mac's commands as Ctrl shortcuts | Merged |
+| #67, #70 | Windows, Ubuntu | Notifications, tray menu of waiting sessions; build fix | Merged |
+| #68 | Windows, Ubuntu | Session browser for remote dev servers | Merged |
+| #69 | Windows, Ubuntu | Open file paths, drop local paths, MergeRight | Merged |
+| #71 | Windows, Ubuntu | Open terminal images and PDFs; Windows taskbar badge | Merged |
+| #72 | iPhone | Build fix: the Swift appearance hook | Merged |
+| #73 | Android | Back closes the top sheet | Merged |
+| #74 | Ubuntu, Windows | Session browser sweep, Ubuntu remote file drops (found by the device checks) | Merged |
+| #75 | Windows, Ubuntu | Device checks and their doc (`docs/device-checks.md`) | Merged |
 
 Next, in the order agreed:
 
