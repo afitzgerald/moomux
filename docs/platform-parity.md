@@ -6,6 +6,8 @@ only **Native** rows may differ between them. The Mac app is the UI baseline for
 Windows and Ubuntu, and the iPhone app is the UI baseline for Android. See
 [CONTRIBUTING.md](../CONTRIBUTING.md#mac-iphone-and-android-parity) for the rules
 and verification guidance. This page tracks differences and how to close them.
+Rows "checked in an Ubuntu 24.04 VM" or "on a Windows Server 2025 runner" use the
+[device checks](device-checks.md).
 
 Update a row in the same pull request that changes it. "In #N" marks a gap that pull request #N closes once it merges.
 

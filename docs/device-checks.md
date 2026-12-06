@@ -1,0 +1,138 @@
+# Device checks on Ubuntu and Windows
+
+These checks run the real desktop app on Ubuntu and Windows. They drive the app's page over
+WebDriver and the desktop around it with real input. The scripts are in
+[tools/device-checks/](../tools/device-checks/). The Mac's check A is
+[tests/mac_browser.py](../tests/mac_browser.py).
+
+## Why they exist
+
+The browser tests (`npm run test:ui`) run the shared UI in headless Chrome. They cannot reach
+these parts:
+
+- The real webview: WebKitGTK on Ubuntu, WebView2 on Windows. Each has its own proxy, cookie
+  and data-folder rules.
+- Notifications from the desktop's notification server.
+- The tray icon and its menu.
+- Drag and drop from another program.
+
+The checks exercise these parts on a real desktop. They found three bugs that the browser
+tests missed (see [What the checks found](#what-the-checks-found)).
+
+## The checks
+
+Each check prints its results, then `PASS <name>` or `FAIL <name>: [failed keys]`. The script
+exits with 1 when a check fails. A demo core (`tools/device-checks/waiting_core.py`, built on
+`tests/demo_core.py`) stands in for a remote computer on `127.0.0.1`. Session 0 waits for input
+from the start. The script writes to a trigger file to set session 1 to needs-input or working.
+
+| Check | What it verifies | Pass rule |
+|---|---|---|
+| A: session browser | The session browser goes through the computer's dev-server proxy, keeps each session's cookies apart and drops an ended session's data. The script stands in for the proxy on `127.0.0.1:45877`. A test page sets a cookie and reports the cookie it sees. | The first visit goes through the proxy. Session 0 sets cookie A. Session 1 sees no cookie. Session 0 still sees A. After a sweep that ends session 0, a new session 0 sees no cookie, and session 1 still sees none. |
+| B: notification | Session 1 starts to wait. A notification shows, and a click on it selects session 1. | Ubuntu: dunst shows a notification for "Preserve scrollback on switch", and dunst's default action selects session 1. Windows: a toast shows and is in the notification database, and a click on a second toast selects session 1. |
+| C: tray | The tray shows the waiting sessions. | Ubuntu: the tray menu, read over D-Bus, has the row "2 waiting" and a row for session 1. Windows: the tray tooltip says "2 waiting", the menu opens, its session 1 row selects session 1, and the taskbar shows the red overlay badge. |
+| D: file drop | A file dragged from another program onto a remote session's terminal is uploaded to the remote computer. | The demo core receives a `SaveFile` request. Windows also requires a `drop` event on the page. |
+
+Screenshots and logs go to the folder given as the first argument. Without an argument, they go
+to `$DEVICE_CHECKS_OUT`, else to `.build/device-checks/<platform>/`. Set `MOOMUX_APP` to test
+another build than `target/debug/moomux-tauri`.
+
+Some results are evidence only, not pass rules. Examples: the Ubuntu tray menu screenshot
+(`c-tray-menu.png`), the page's drag events on Ubuntu, and the Windows menu labels, which only
+the screenshot shows.
+
+## Ubuntu: a Lima VM
+
+The Ubuntu checks run in an Ubuntu 24.04 VM under [Lima](https://lima-vm.io) on a Mac. Run:
+
+```sh
+tools/device-checks/ubuntu/lima.sh            # results in .build/device-checks/ubuntu/
+```
+
+`lima.sh` does these steps:
+
+1. It creates the VM `moomux-ubuntu` on first use (8 CPUs, 12 GB memory, 60 GB disk), or
+   starts it when it is stopped. Set `LIMA_VM` to use another name.
+2. It copies the working tree into `~/src` in the VM with `tar`. It copies tracked and
+   untracked files, not ignored ones.
+3. It runs `provision.sh` in the VM. This script installs the build dependencies, Node 24,
+   Rust, tauri-driver, WebKitWebDriver (`webkit2gtk-driver`), Xvfb, dunst, stalonetray,
+   xdotool and ImageMagick. It builds snixembed from source. It runs again only when the
+   script changes.
+4. It builds: `npm ci` (only when `package-lock.json` changes), `npm run build` and
+   `cargo build -p moomux-tauri`.
+5. It runs `run.sh` and copies the results back.
+
+A re-run is cheap. The VM, `target/` and `node_modules/` stay in the VM. The copied files
+keep their times, so cargo rebuilds only what changed.
+
+`run.sh` also runs on any Ubuntu 24.04 machine with the tools installed:
+
+```sh
+tools/device-checks/ubuntu/run.sh [out-dir]
+```
+
+It starts Xvfb on display `:99` and a private D-Bus session (`dbus-run-session`). In that
+session it starts dunst, stalonetray and snixembed. Then it runs `checks.py`, which runs A,
+then B to D. It stops everything it started. Each check starts the app under tauri-driver
+with a scratch `HOME`, so it never touches real Moomux data.
+
+## Windows: a GitHub runner
+
+The Windows checks run on a GitHub `windows-2025` runner. The workflow
+[windows-device-checks.yml](../.github/workflows/windows-device-checks.yml) runs only when
+you start it. It never runs on pull requests or pushes. Start it on a branch:
+
+```sh
+gh workflow run windows-device-checks.yml --ref <branch>
+gh run list --workflow windows-device-checks.yml --limit 1     # find the run ID
+gh run watch <run-id>
+gh run download <run-id> --name windows-device-checks --dir .build/device-checks/windows
+```
+
+The workflow builds the app in debug mode, installs tauri-driver and the msedgedriver that
+matches the runner's WebView2 Runtime, and sets a WebView2 policy. Then it runs
+`tools/device-checks/windows/checks.py`. It uploads the screenshots and logs as the artifact
+`windows-device-checks`, also when a check fails.
+
+## Setup pitfalls
+
+| Pitfall | Reason |
+|---|---|
+| On a Mac, `tar` needs `COPYFILE_DISABLE=1`. | Without it, macOS `tar` adds `._` files, and they break the build in the VM. `lima.sh` sets it. |
+| snixembed is built from source. | Ubuntu 24.04 has no package for it. Without a StatusNotifierItem host, the app's tray item has no menu to read. |
+| Check B on Ubuntu needs dunst. | Xvfb has no notification server. dunst reports the default action, and the app needs that for the click. |
+| The Windows workflow sets a WebView2 policy (`AdditionalBrowserArguments`, `--remote-debugging-port=0`) for `moomux-tauri.exe` only. | wry always sets its own browser arguments, and they win over `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which msedgedriver uses. Without the policy, the DevTools port never opens, and msedgedriver cannot attach. |
+| Windows check A starts the app normally and attaches msedgedriver to it. | Under tauri-driver, msedgedriver sets `WEBVIEW2_USER_DATA_FOLDER`, which puts every webview in one data folder. The session browser needs its own folder, so it cannot open. Checks B to D use tauri-driver. |
+| Windows check B turns Do not disturb off first. | The runner starts with Do not disturb on, which holds back every toast. |
+| Windows check C reads the tray menu rows from screenshots. | UI Automation shows no names for the rows of this Win32 menu. The check clicks the session 1 row by its position. |
+| Windows check D uses a real OLE drag from a WinForms window, driven by `SendInput` mouse events. | A drop must come from another program through OLE, as from Explorer. Script events in the page do not exercise WebView2's drop path. |
+| The Windows toast and Do not disturb clicks use fixed coordinates. | The toast host shows no usable window rectangle. The coordinates fit the runner's 1024x768 screen. |
+
+## What the checks found
+
+PR 74 fixed these bugs:
+
+- Ubuntu cookies after a sweep. wry keeps a data folder's browser context, cookies included,
+  until the app quits ([tauri issue 14626](https://github.com/tauri-apps/tauri/issues/14626)).
+  A session that came back with a swept session's ID got the old cookies. A swept session's
+  next window now uses a new subfolder.
+- Windows folder lock. WebView2 can keep a swept session's folder locked, so the folder is not
+  removed at once. The new subfolder covers this on Windows too.
+- Ubuntu remote drop. With Tauri's drag-drop event on, WebKitGTK sends the page no drop, so a
+  drop onto a remote session did nothing. The page now reads each dropped path through
+  `read_dropped_file` and uploads it.
+
+## Limits
+
+- The Windows build is `target\debug`, which has no app ID. Windows labels its toasts
+  "Windows PowerShell". An installed build shows "Moomux".
+- Check D drags from a test drag source (a GTK window on Ubuntu, a WinForms window on
+  Windows), not from a file manager.
+- The demo core has no `SaveFile` handler. After the drop, the app shows an
+  `unknown method "SaveFile"` alert. This alert is expected. The request at the core is the
+  pass rule.
+- Ubuntu check B uses dunst, and check C uses snixembed with stalonetray. The GNOME Shell
+  notification and tray code is not exercised.
+- Neither platform runs these checks in CI. Run them when a change touches the session
+  browser, notifications, the tray or drag and drop on Ubuntu or Windows.

@@ -44,7 +44,9 @@ Each of the three needs its own regression test for the change:
   request, and say in the description that it passed.
 
 Windows and Ubuntu follow the Mac. Cover them in the same browser tests when the
-change reaches them. Otherwise, record the gap on the parity page with a plan.
+change reaches them. Otherwise, record the gap on the parity page with a plan. For the
+session browser, notifications, the tray and drag and drop, run the
+[device checks](docs/device-checks.md) in an Ubuntu VM and on a Windows runner.
 
 ## Build and test
 
