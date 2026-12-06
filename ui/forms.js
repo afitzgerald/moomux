@@ -433,10 +433,11 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     const request = ++fileRequest;
     $("file-back").textContent = back;
     $("file-title").textContent = title;
+    $("file-title").title = title;
     $("file-status").textContent = status;
     $("file-content").replaceChildren(content);
     show($("file-sheet"));
-    $("file-content").scrollTop = $("file-content").scrollLeft = 0;
+    $("file-reader-body").scrollTo(0, 0);
     return request;
   }
   async function openFile(id, path, title, back, reply, current = () => true) {
@@ -465,7 +466,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     if (desktop && result.ok) {
       const root = session.worktree_path?.startsWith("/") ? session.worktree_path.replace(/\/+$/, "") : null;
       return showPhoneDiff(files, $("patch"), $("diff-summary"), result,
-        root !== null ? path => openFile(session.id, `${root}/${path}`, path, "‹ Changes") : null,
+        root !== null ? path => openFile(session.id, `${root}/${path}`, path, "Back to diff") : null,
         root !== null ? path => readWorktreeText(call, session.id, `${root}/${path}`) : null,
         (path, commit) => readBaseText(call, session.id, path, commit));
     } else if (desktop) $("patch").hidden = true;
@@ -603,6 +604,6 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   };
   return { phoneChanges, openFile, askDelete: session => askAction("DeleteSession", session),
     askKill: session => askAction("KillTmux", session),
-    openTerminalFile: (id, path, reply) => openFile(id, path, path, "‹ Terminal", reply),
-    showTerminalFile: (name, content) => showFile(name, "‹ Terminal", content, content === "" ? "Empty file" : "") };
+    openTerminalFile: (id, path, reply) => openFile(id, path, path, "Back to terminal", reply),
+    showTerminalFile: (name, content) => showFile(name, "Back to terminal", content, content === "" ? "Empty file" : "") };
 }

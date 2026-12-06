@@ -310,7 +310,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   part("open-file").onclick = () => {
     const file = menuFile;
     fileMenu.hidePopover();
-    openFile(session.id, `${worktreeRoot()}/${file.path}`, file.path, "‹ Changes", undefined, () => dialog.open);
+    openFile(session.id, `${worktreeRoot()}/${file.path}`, file.path, "Back to diff", undefined, () => dialog.open);
   };
   // Same sides as the phones' Changes: pinned commits for a commit, the working file otherwise.
   function previewFile(source) {

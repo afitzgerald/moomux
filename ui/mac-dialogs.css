@@ -111,8 +111,7 @@
 .mac-settings #manage-sheet > [data-close] { justify-self: end }
 .mac-settings #manage-sheet :is(.buttons, .pane-actions):not(:has(> :not([hidden]))) { display: none }
 .mac-settings #diff-sheet { width: 960px }
-.mac-settings #file-sheet { width: 720px }
-.mac-settings :is(#diff-sheet, #file-sheet) p { margin-block: var(--mac-dialog-gap) }
+.mac-settings #diff-sheet p { margin-block: var(--mac-dialog-gap) }
 .mac-settings :is(#diff-summary, #file-status, #patch):empty { display: none }
 .mac-settings #diff-heading { background: transparent }
 .mac-settings #file-back { margin-bottom: var(--mac-dialog-gap) }

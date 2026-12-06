@@ -32,7 +32,7 @@ def exercise(phone, core):
         phone.tap("View Changes")
         phone.tap("Show diff for reconnect.txt")
         phone.tap("reconnect.txt")
-        phone.wait_for("‹ Changes")
+        phone.wait_for("Back to diff")
         screenshot = SCRATCH / "file.png"
         simctl("io", phone.udid, "screenshot", str(screenshot))
         visible = subprocess.check_output(["tesseract", screenshot, "stdout"],
@@ -41,7 +41,7 @@ def exercise(phone, core):
         # casing, punctuation and line order in the actual document.
         lines = [line.strip() for line in visible.splitlines() if line.strip()]
         assert RECONNECT_TEXT in "\n".join(lines), visible
-        phone.tap("‹ Changes")
+        phone.tap("Back to diff")
         phone.wait_for("reconnect.txt")
         phone.tap("Back to changed files")
         phone.tap("Back from changes")

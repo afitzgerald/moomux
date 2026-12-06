@@ -83,7 +83,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it; banners while the app is open, except for the session on screen | Same: 15-minute poll, banners while open (not for the session on screen), tap opens the session | The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
 | Terminal renderer | xterm.js; Ghostty opt-in | Native: no Android Ghostty build | |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
-| File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
+| File previews | Full-screen reader for plain files; Quick Look for native document previews | Same reader for plain files and terminal images; PDFs open in a viewer | |
 | Keyboard, key bar, Paste | Yes | Same | |
 | Changes | Working tree, Unpushed and History with core v0.6.125 or newer. Compare branch shows the single comparison available on older cores. | Same | |
 | Pinch zoom, pairing, sessions, drawers, appearance, release notes, back navigation | Yes | Same | |
