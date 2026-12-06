@@ -1,5 +1,5 @@
-"""Windows device checks A to D (docs/device-checks.md). The windows-device-checks workflow
-runs this on a GitHub windows-2025 runner after it builds the app.
+"""Windows device checks A to H and J (docs/device-checks.md). The windows-device-checks
+workflow runs this on a GitHub windows-2025 runner after it builds the app.
 
     python -u tools/device-checks/windows/checks.py [out-dir]
 
@@ -9,10 +9,19 @@ B: a needs-input toast shows, and a click on it selects the session.
 C: the tray tooltip and menu show the waiting sessions, a menu row selects its session, and
    the taskbar shows the overlay badge.
 D: a real OLE file drag onto a remote session's terminal uploads the file.
+E: Ctrl-click opens a text file in the preview, and a web link and an image copy in their
+   default apps.
+F: an OSC 52 copy reaches the Windows clipboard.
+G: the font list has Consolas.
+H: a registered mergeright: handler shows MergeRight, and its link reaches the handler.
+J: Ctrl shortcuts as real key presses.
 
-A demo core on 127.0.0.1 stands in for the remote computer. Coordinates for the toast and the
-Do not disturb toggle fit the runner's 1024x768 screen. Exits 1 if any check fails.
+A demo core on 127.0.0.1 stands in for the remote computer. For E and H, handler.ps1 points
+the user's https, http, .png and mergeright: classes at a logging stub (opener.py). Coordinates
+for the toast and the Do not disturb toggle fit the runner's 1024x768 screen. Exits 1 if any
+check fails.
 """
+import contextlib
 import ctypes
 from ctypes import wintypes
 import os
@@ -24,10 +33,12 @@ import subprocess
 import sys
 import time
 from urllib.request import urlopen
+import winreg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from devcheck import (PROXY_VARIABLES, Page, app_binary, check_a, free_port, out_dir, report,  # noqa: E402
-                      save_requests, start_waiting_core, wait)
+from devcheck import (OPENER, PROXY_VARIABLES, Page, app_binary, check_a, check_e, check_f,  # noqa: E402
+                      check_g, check_h, check_j, free_port, out_dir, report, save_requests, start_waiting_core,
+                      wait)
 
 OUT = out_dir("windows")
 HERE = Path(__file__).resolve().parent
@@ -36,6 +47,7 @@ DATA = Path(os.environ["LOCALAPPDATA"]) / "app.moomux.Moomux"
 user32 = ctypes.windll.user32
 user32.SetProcessDPIAware()
 LEFTDOWN, LEFTUP, RIGHTDOWN, RIGHTUP = 0x2, 0x4, 0x8, 0x10
+IFEO = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\rundll32.exe"
 
 
 def ps_file(name, *args):
@@ -308,12 +320,7 @@ def check_d(page, core_log, results):
     page.select("0")
     time.sleep(1)
     page.watch_drops()
-    x, y, ratio = page.pane_centre()
-    hwnd = user32.FindWindowW(None, "Moomux")
-    origin = wintypes.POINT(0, 0)
-    if hwnd:
-        user32.ClientToScreen(hwnd, ctypes.byref(origin))
-    target = (origin.x + int(x * ratio), origin.y + int(y * ratio))
+    target = to_screen(*page.pane_centre())
     width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
     dropped = OUT / "moomux-drop.txt"
     dropped.write_text("dropped onto a remote session\n")
@@ -373,22 +380,118 @@ def run_a():
         core.terminate()
 
 
+def to_screen(x, y, ratio):
+    """A CSS point of the app's page on the screen."""
+    hwnd = user32.FindWindowW(None, "Moomux")
+    origin = wintypes.POINT(0, 0)
+    if hwnd:
+        user32.ClientToScreen(hwnd, ctypes.byref(origin))
+    return origin.x + int(x * ratio), origin.y + int(y * ratio)
+
+
+def page_click(x, y, ratio, ctrl=False):
+    """A real click, after a short hover so xterm can find a link under the pointer."""
+    sx, sy = to_screen(x, y, ratio)
+    move(sx - 1, sy)
+    user32.mouse_event(0x1, 0, 0, 0, 0)
+    time.sleep(0.3)
+    move(sx, sy)
+    user32.mouse_event(0x1, 0, 0, 0, 0)
+    time.sleep(0.5)
+    if ctrl:
+        user32.keybd_event(VK["ctrl"], 0, 0, 0)
+    click(sx, sy)
+    if ctrl:
+        user32.keybd_event(VK["ctrl"], 0, 2, 0)
+    time.sleep(0.5)
+
+
+VK = {"ctrl": 0x11, "shift": 0x10, "equal": 0xBB, "comma": 0xBC, "r": 0x52, "v": 0x56, "0": 0x30, "pagedown": 0x22}
+
+
+def press(keys):
+    """Real key presses, such as ctrl+equal, into the foreground window."""
+    title = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(user32.GetForegroundWindow(), title, 256)
+    print(f"{keys} into the foreground window {title.value!r}", flush=True)
+    codes = [VK[key] for key in keys.split("+")]
+    # PageDown is an extended key; without the flag it is the keypad's 3.
+    extended = lambda code: 1 if code == VK["pagedown"] else 0  # noqa: E731
+    for code in codes:
+        user32.keybd_event(code, 0, extended(code), 0)
+    for code in reversed(codes):
+        user32.keybd_event(code, 0, 2 | extended(code), 0)
+    time.sleep(0.5)
+
+
+def powershell(command):
+    result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+                            capture_output=True, text=True, timeout=30)
+    return result.stdout.rstrip("\r\n")
+
+
+def paste_with(page, keys):
+    """Check F's evidence: puts text on the clipboard, then presses `keys` in the terminal."""
+    def paste(text):
+        powershell(f"Set-Clipboard -Value '{text}'")
+        page_click(*page.pane_centre())
+        press(keys)
+    paste.__doc__ = keys
+    return paste
+
+
+def run_e(page, log):
+    stub = f'"{Path(sys.executable).with_name("pythonw.exe")}" "{OPENER}" "{log}"'
+
+    @contextlib.contextmanager
+    def image_opener():
+        """The runner has no app for images, and its .png class cannot be pointed elsewhere for
+        one user (the hashed user choice names a class without an open verb). So the stub stands
+        in for rundll32 itself, as its debugger (Image File Execution Options), and logs the
+        path the app hands the opener."""
+        with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, IFEO) as key:
+            winreg.SetValueEx(key, "Debugger", 0, winreg.REG_SZ, stub)
+        try:
+            yield
+        finally:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, IFEO, 0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, "Debugger")
+
+    return check_e(page, lambda *point: page_click(*point, ctrl=True), log, shot, image_opener)
+
+
 def run_bcd():
+    """B to H and J in one app on a remote computer. Returns {check: results}."""
+    log = OUT / "bcd-opened.log"
+    log.unlink(missing_ok=True)
+    # pythonw: no console window takes the focus from the app.
+    for line in ps_file("handler.ps1", Path(sys.executable).with_name("pythonw.exe"), OPENER, log).splitlines():
+        print(f"E: {line}", flush=True)
     core, core_log, trigger, computer = start_waiting_core(OUT, "bcd-core")
-    results = {}
+    results = {"BCD": {}}
     try:
         app = App("bcd")
+        page = app.page
         try:
-            app.page.connect(computer)
-            app.page.select("0")
+            page.connect(computer)
+            page.select("0")
             time.sleep(2)
-            for name, check in (("BC", lambda: check_bc(app.page, core_log, trigger, results)),
-                                ("D", lambda: check_d(app.page, core_log, results))):
+            pastes = [paste_with(page, keys) for keys in ("ctrl+shift+v", "ctrl+v")]
+            for name, check in (
+                    ("BC", lambda: check_bc(page, core_log, trigger, results["BCD"])),
+                    ("D", lambda: check_d(page, core_log, results["BCD"])),
+                    ("E", lambda: run_e(page, log)),
+                    ("F", lambda: check_f(page, core_log, lambda: powershell("Get-Clipboard -Raw"), pastes)),
+                    ("G", lambda: check_g(page, "Consolas")),
+                    ("J", lambda: check_j(page, core_log, page_click, press)),
+                    # H last: it leaves the terminal for the inspector.
+                    ("H", lambda: check_h(page, log))):
                 try:
-                    check()
+                    if found := check():
+                        results[name] = found
                 except Exception as error:  # noqa: BLE001 - one check's failure must not hide the next
                     print(f"{name}: error {error!r}", flush=True)
-                    results[f"{name} error"] = repr(error)
+                    results.setdefault(name if name in "EFGHJ" else "BCD", {})[f"{name} error"] = repr(error)
         finally:
             app.close()
     finally:
@@ -398,13 +501,13 @@ def run_bcd():
 
 def main():
     codes = []
-    for name, check in (("A", run_a), ("BCD", run_bcd)):
+    for name, check in (("A", lambda: {"A": run_a()}), ("BCD", run_bcd)):
         try:
-            results = check()
+            found = check()
         except Exception as error:  # noqa: BLE001 - a failed launch fails this check, not the next
             print(f"{name}: error {error!r}", flush=True)
-            results = {f"{name} error": repr(error)}
-        codes.append(report(name, results))
+            found = {name: {f"{name} error": repr(error)}}
+        codes += [report(key, value) for key, value in found.items()]
     sys.exit(max(codes))
 
 
