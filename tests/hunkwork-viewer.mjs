@@ -44,7 +44,16 @@ try {
   await button("Show diff for copy.swift").tap();
   // The legacy unified-file fallback cannot represent a copy or render this binary.
   await sheet.locator("#changed-files").getByText("Copied from main.swift", { exact: true }).waitFor();
-  assert.equal(await sheet.locator(".diff-lines").count(), 1, "only the selected patch is mounted");
+  const deferred = await sheet.locator("[data-review-path]").evaluateAll(rows => {
+    const dialog = rows[0].closest("dialog");
+    const top = dialog.querySelector("#diff-heading").getBoundingClientRect().bottom;
+    const bottom = dialog.getBoundingClientRect().bottom;
+    return rows.filter(row => !row.querySelector(".diff-lines")).map(row => {
+      const rect = row.getBoundingClientRect();
+      return rect.bottom <= top || rect.top >= bottom;
+    });
+  });
+  assert.ok(deferred.length && deferred.every(Boolean), "visible patches are mounted and distant patches are deferred");
   const copiedRows = sheet.getByRole("region", { name: "Changes in copy.swift" });
   assert.equal(await copiedRows.locator(".diff-row.added .diff-code").innerText(), "extra");
   assert.equal(await sheet.locator("[data-review-path]").count(), 12);
