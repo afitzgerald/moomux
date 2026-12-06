@@ -17,6 +17,8 @@ mod mac_terminal_link;
 // Test-compiled on the Mac too: only the pure name and format rules run there.
 #[cfg(any(target_os = "linux", windows, test))]
 mod desktop_copy;
+// Every platform's preview copies take their file name from here.
+mod safe_name;
 #[cfg(any(target_os = "linux", windows, test))]
 mod desktop_mergeright;
 #[cfg(target_os = "macos")]
