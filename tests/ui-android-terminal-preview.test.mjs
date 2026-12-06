@@ -47,7 +47,8 @@ test("Android terminal previews remote files and opens web links through the hos
         if (path === "report.pdf") return { path: "/remote/report.pdf", data: btoa("%PDF-fixture") };
         if (path === "binary.bin") return { path, data: btoa("\0binary") };
         if (path === "cut.txt") return { path, data: btoa("partial"), truncated: true };
-        return { path: "/remote/resolved.txt", data: btoa("<b>plain text</b>\nSecond line") };
+        const text = Array.from({ length: 80 }, (_, i) => `waypoint ${i + 1}: follow the marked trail`).join("\n");
+        return { path: "/remote/resolved.txt", data: btoa("<b>plain text</b>\n" + text) };
       }
     } } };
   });
@@ -55,11 +56,19 @@ test("Android terminal previews remote files and opens web links through the hos
   await page.getByRole("button", { name: "Links: working" }).tap();
   const row = label => page.locator(".xterm-rows > div").filter({ hasText: label });
   const tap = label => row(label).tap({ position: { x: 9, y: 5 } });
-  const back = page.getByRole("button", { name: "‹ Terminal" });
+  const back = page.getByRole("button", { name: "Back to terminal" });
+  const reader = page.getByRole("dialog", { name: "resolved.txt" });
+  const body = reader.getByRole("region", { name: "File contents" });
   await tap("src/report");
   await page.getByRole("heading", { name: "resolved.txt" }).waitFor();
-  assert.equal(await page.locator("#file-content").textContent(), "<b>plain text</b>\nSecond line");
+  assert.deepEqual(await reader.boundingBox(), { x: 0, y: 0, width: 393, height: 852 });
+  assert.match(await page.locator("#file-content").textContent(), /^<b>plain text<\/b>\nwaypoint 1:/);
   assert.equal(await page.locator("#file-content b").count(), 0);
+  if (process.env.FILE_READER_SHOTS) await page.screenshot({ path: `${process.env.FILE_READER_SHOTS}/file-android.png` });
+  assert.ok(await body.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop > 0;
+  }));
   await back.tap();
   await tap("raster image");
   const image = page.getByRole("img", { name: "resolved image" });
@@ -68,7 +77,9 @@ test("Android terminal previews remote files and opens web links through the hos
   await back.tap();
   await tap("see.txt).");
   await page.getByRole("heading", { name: "resolved.txt" }).waitFor();
-  await back.tap();
+  assert.equal(await body.evaluate(el => el.scrollTop), 0);
+  assert.equal(await page.evaluate(() => window.moomuxAndroidBack()), true);
+  await reader.waitFor({ state: "hidden" });
 
   await tap("www.example.invalid");
   await page.waitForFunction(() => opens.length === 1);

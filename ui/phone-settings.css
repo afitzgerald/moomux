@@ -178,3 +178,24 @@
 .ios #project-sheet .buttons button { flex: 1; min-height: 44px; border: 0; border-radius: 22px; background: var(--phone-cell); color: var(--phone-tint); font: inherit }
 .ios #project-sheet .buttons #project-submit { background: var(--phone-tint); color: white; font-weight: 600 }
 .ios #project-sheet [hidden] { display: none }
+.ios #project-sheet #project-scripts { padding: 10px 16px }
+.ios #project-sheet #project-scripts h3 { margin: 0; font-size: 1em }
+.ios #project-sheet :is(.project-scripts-note, #project-script-status) { margin: 4px 0 8px; color: var(--muted); font-size: .8em }
+.ios #project-sheet #project-script-status:empty { display: none }
+.ios #project-sheet #project-script-list { margin: 0; padding: 0; list-style: none }
+.ios #project-sheet #project-script-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding-bottom: 8px;
+  border-top: 1px solid color-mix(in srgb, CanvasText 9%, transparent);
+}
+.ios #project-sheet #project-script-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.ios #project-sheet #project-script-list li > small { order: 3; flex-basis: 100%; margin-top: -8px; color: var(--muted); font-size: .8em }
+.ios #project-sheet #project-scripts button {
+  min-height: 44px; border: 0; background: transparent; color: var(--phone-tint); font: inherit;
+}
+.ios #project-sheet #project-script-editor label { padding-inline: 0 }
+.ios #project-sheet #project-script-editor select { max-width: 75%; border: 0; background: transparent; color: inherit; font: inherit; text-align: end }
+.ios #project-sheet #project-script-editor textarea {
+  box-sizing: border-box; width: 100%; margin: 8px 0; padding: 8px; border: 0; border-radius: 12px;
+  background: var(--phone-grouped); color: inherit; font: 14px/1.4 ui-monospace, monospace;
+}
+.ios #project-sheet .project-script-actions { display: flex; justify-content: flex-end; gap: 12px }

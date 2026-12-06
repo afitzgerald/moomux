@@ -267,8 +267,10 @@ test("iPhone Markdown preview reads the renamed file at the pinned commit and re
   const diagrams = ["graph TD; A-->B", invalid, interactive, html].map(source => `\`\`\`mermaid\n${source}\n\`\`\``).join("\n\n");
   await reply(page, 1, "new.md", "# New\n\n<img src='https://fixture.invalid/raw'>\n\n![Diagram](https://fixture.invalid/image) [click](https://fixture.invalid/)\n\n" + diagrams);
   const preview = page.getByRole("dialog", { name: "new.md" });
+  await preview.getByRole("button", { name: "Before" }).tap();
   await preview.getByRole("heading", { name: "Original" }).waitFor();
   assert.equal(await preview.locator(".file-preview-markdown strong").textContent(), "bold");
+  await preview.getByRole("button", { name: "After" }).tap();
   const diagram = preview.getByRole("img", { name: "Mermaid diagram" });
   await diagram.waitFor({ timeout: 10000 });
   await preview.locator("iframe").waitFor({ state: "detached" });
@@ -280,7 +282,7 @@ test("iPhone Markdown preview reads the renamed file at the pinned commit and re
   assert.deepEqual(network, []);
   assert.equal(sandboxLoads.length, 1, "one local renderer for all fences in this revision");
   if (process.env.IPHONE_MARKDOWN_EVIDENCE) await page.screenshot({path: `${process.env.IPHONE_MARKDOWN_EVIDENCE}/preview.png`});
-  await button("‹ Changes").tap();
+  await button("Back to diff").tap();
   assert.ok(await button("Preview Markdown").isVisible());
   assert.ok(await button("More").evaluate(el => el === document.activeElement));
 });
@@ -299,6 +301,12 @@ test("iPhone Markdown handles absent sides, omitted empty bytes and an unverifie
       [method === "ReadBaseFile", `${root}/a.md`, pinned]);
     const preview = page.getByRole("dialog", { name: "a.md" });
     await preview.getByText("Empty file", { exact: true }).waitFor();
+    if (absent === "Base commit unavailable") {
+      await preview.getByRole("button", { name: "Before" }).tap();
+    } else {
+      assert.equal(await preview.getByRole("group", { name: "Markdown revision" }).count(), 0);
+      assert.equal(await preview.locator(".file-preview-pane:visible").count(), 1);
+    }
     assert.ok(await preview.getByText(absent, { exact: true }).isVisible());
   }
 });
@@ -310,13 +318,15 @@ test("iPhone Markdown rejects an unconfirmed revision and keeps the patch access
   const preview = page.getByRole("dialog", { name: "a.md" });
   await page.evaluate(() => reads[0].resolve({ ok: true, commit: "f".repeat(40), data: btoa("wrong tip") }));
   await reply(page, 1, "a.md", "Current text");
+  await preview.getByRole("button", { name: "Before" }).tap();
   await preview.getByText(/did not confirm the requested commit/).waitFor();
   assert.doesNotMatch(await preview.innerText(), /wrong tip/);
-  await button("‹ Changes").tap();
+  await button("Back to diff").tap();
   await button("Preview Markdown").tap();
   await page.evaluate(() => reads[2].reject("unknown method: ReadBaseFile"));
+  await preview.getByRole("button", { name: "Before" }).tap();
   await preview.getByText(/unknown method/).waitFor();
-  await button("‹ Changes").tap();
+  await button("Back to diff").tap();
   await reply(page, 3, "a.md", "# late revision");
   assert.equal(await preview.count(), 0);
   assert.ok(await page.getByRole("region", { name: "Changes in a.md" }).isVisible());
@@ -343,7 +353,7 @@ test("iPhone groups local paths under either side of a rename and keeps navigati
     if (patch === edited) assert.equal(await sections.first().locator('[data-review-path="new.go"] .added .diff-code').textContent(), "\treturn 42");
     await button("new.go").tap();
     await verifyCalls(page, ["new.go"]);
-    await button("‹ Changes").tap();
+    await button("Back to diff").tap();
     assert.ok(await sections.first().getByRole("region", { name: "Changes in bench/render.toml" }).isVisible());
   }
 });
@@ -393,7 +403,7 @@ test("iPhone refresh and file Back preserve the visible patch position when earl
   assert.ok(await sheet.evaluate(el => el.scrollTop) > scroll, "offset accounts for the inserted file");
   await row.getByRole("button", { name: path, exact: true }).tap();
   await reply(page, 0, path, "file contents");
-  await button("‹ Changes").tap();
+  await button("Back to diff").tap();
   assert.ok(Math.abs(await position() - before) <= 2, "Back returns to the reviewed file");
   await button("Done").dispatchEvent("click"); // hidden on touch
   assert.equal(await page.locator("#heading").innerText(), "Offline work");
@@ -700,7 +710,7 @@ for (const stale of ["success", "error"]) {
     const { page, button } = await openChanges(t);
     await button("first.txt").tap();
     assert.equal(await page.locator("#file-status").innerText(), "Loading…");
-    await button("‹ Changes").tap();
+    await button("Back to diff").tap();
     await button("second.txt").tap();
     const text = "Second file\ncafé ☕\n";
     await reply(page, 1, "second.txt", text);
@@ -709,7 +719,7 @@ for (const stale of ["success", "error"]) {
     assert.ok(await page.getByRole("dialog", { name: "second.txt" }).isVisible());
     assert.equal(await page.locator("#file-content").textContent(), text);
     assert.equal(await page.locator("#file-status").textContent(), "");
-    await button("‹ Changes").tap();
+    await button("Back to diff").tap();
     await button("Close").dispatchEvent("click"); // hidden on touch
     await button("‹ Sessions").tap();
     assert.ok(await button("Offline work: parked").isVisible());
@@ -720,14 +730,14 @@ for (const stale of ["success", "error"]) {
 test("iPhone: backing out ignores a late read; a current error can be retried", async t => {
   const { page, button } = await openChanges(t);
   await button("first.txt").tap();
-  await button("‹ Changes").tap();
+  await button("Back to diff").tap();
   await reply(page, 0, "first.txt", "Discard this reply");
   assert.ok(await page.locator("#file-sheet").isHidden());
   assert.equal(await page.locator("#file-content").textContent(), "");
   await button("first.txt").tap();
   await page.evaluate(() => window.reads[1].reject("File unavailable"));
   assert.equal(await page.locator("#file-status").innerText(), "File unavailable");
-  await button("‹ Changes").tap();
+  await button("Back to diff").tap();
   await button("first.txt").tap();
   assert.equal(await page.locator("#file-status").innerText(), "Loading…");
   await reply(page, 2, "first.txt", "");

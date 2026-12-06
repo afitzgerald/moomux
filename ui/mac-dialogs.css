@@ -44,7 +44,8 @@
   border-color: transparent; background: var(--mac-accent); color: AccentColorText;
 }
 .mac-settings .mac-compact-dialog :is(#confirm-action, #folder-delete, #folder-confirm-delete, #computer-action-save[data-action=forget]):enabled,
-.mac-settings .mac-batch-confirm[data-action="Delete"] .buttons button:last-child:enabled {
+.mac-settings .mac-batch-confirm:is([data-action="Delete"], [data-action="Park"]) .buttons button:last-child:enabled,
+.mac-settings #manage-sheet :is(#park[data-destructive], #delete):enabled {
   color: light-dark(#b62329, #ff8085);
 }
 
@@ -111,8 +112,7 @@
 .mac-settings #manage-sheet > [data-close] { justify-self: end }
 .mac-settings #manage-sheet :is(.buttons, .pane-actions):not(:has(> :not([hidden]))) { display: none }
 .mac-settings #diff-sheet { width: 960px }
-.mac-settings #file-sheet { width: 720px }
-.mac-settings :is(#diff-sheet, #file-sheet) p { margin-block: var(--mac-dialog-gap) }
+.mac-settings #diff-sheet p { margin-block: var(--mac-dialog-gap) }
 .mac-settings :is(#diff-summary, #file-status, #patch):empty { display: none }
 .mac-settings #diff-heading { background: transparent }
 .mac-settings #file-back { margin-bottom: var(--mac-dialog-gap) }

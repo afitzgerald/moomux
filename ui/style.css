@@ -12,6 +12,9 @@ footer #status { flex: 1; overflow-wrap: anywhere }
 #settings-sheet h3 { margin: 0 }
 button, input { font: inherit }
 button { cursor: pointer }
+button:disabled { cursor: default }
+:where(button:focus-visible) { outline: 2px solid Highlight; outline-offset: 2px }
+:where(button:enabled:active) { opacity: .8 }
 .filters { display: grid; gap: 8px; padding: 12px }
 .phone-list {
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
@@ -210,14 +213,21 @@ dialog input:not([type=checkbox]), dialog textarea, dialog select { display: blo
 dialog textarea { resize: vertical }
 dialog details, dialog fieldset { border: 1px solid var(--edge); border-radius: 5px; padding: 8px }
 dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin: 8px 0 }
+#action-confirmation { overflow-wrap: anywhere }
+#action-confirmation #hazards { font-weight: 600 }
+#action-confirmation #hazards:empty { display: none }
+:where(#action-confirmation, .mac-batch-confirm) .buttons button { min-height: 32px }
+:where(#action-confirmation, .mac-batch-confirm[data-action="Delete"], .mac-batch-confirm[data-action="Park"]) .buttons button:last-child:enabled {
+  color: light-dark(#b62329, #ff8085);
+}
 .wrap { flex-wrap: wrap }
 .error:not(:empty) { color: #bc5638 }
 .error:empty { display: none }
 #patch { overflow: auto; max-height: 60dvh; font: 12px ui-monospace, monospace }
 #changed-files button { display: block; width: 100%; min-height: 44px; text-align: start; overflow-wrap: anywhere }
-#file-back { min-height: 44px; margin-bottom: 12px }
-#file-title { overflow-wrap: anywhere }
-#file-content { max-height: 58dvh; overflow: auto; font: 13px ui-monospace, monospace }
+#file-status, #file-content { margin: 0; padding: 12px 16px }
+#file-status:empty, #file-content:empty { display: none }
+#file-content { font: 13px/1.5 ui-monospace, monospace }
 #file-content img { display: block; max-width: 100%; height: auto }
 #notice { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); right: 12px; padding: 8px 12px; border: 1px solid var(--edge); background: Canvas; border-radius: 8px; max-width: 65vw }
 #notice { touch-action: none; user-select: none; -webkit-user-select: none; overflow-wrap: anywhere; white-space: pre-line }

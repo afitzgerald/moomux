@@ -41,13 +41,13 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 |---|---|---|---|---|
 | Connect to the local core | Unix socket, "This Mac" | Native: the core needs tmux; run it in WSL or on another machine | Same | |
 | Inspector Tags and Edit buttons | Work | Same (#27) | Same (#27) | |
-| Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Ctrl-click: web links (#27) and file paths in the core's file preview. Images and PDFs: a private temporary copy with a safe name and a known extension opens in the default app (`desktop_copy.rs`, same command as the Mac). Every platform names copies by the same rules (`safe_name.rs`) | Same. A file that cannot be previewed opens its folder (`xdg-open`) | Unverified on Windows and Ubuntu: first compiled by the CI job. Copies stay in the temp folder (the opener does not wait, so nothing removes them) |
+| Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Ctrl-click: web links (#27) and file paths in the core's file preview. Images and PDFs: a private temporary copy with a safe name and a known extension opens in the default app (`desktop_copy.rs`, same command as the Mac). Every platform names copies by the same rules (`safe_name.rs`) | Same. A file that cannot be previewed opens its folder (`xdg-open`) | Checked on a Windows Server 2025 runner and in an Ubuntu 24.04 VM (check E; Ubuntu's folder reveal in check I). Copies stay in the temp folder (the opener does not wait, so nothing removes them) |
 | Links in chat, ticket and PR fields | Open | Same (#27) | Same (#27) | |
-| Keyboard shortcuts and menus | AppKit menu bar, about 30 commands | Ctrl shortcuts for the commands that have keys, outside the terminal and text fields (shared web code, `ctrlCommands` in `ui/app.js`). Same letters as the ⌘ keys, except Move Up and Down (Ctrl+Shift+↑↓) and Session Actions (none). Ctrl+Alt+↑↓ is GNOME's workspace switch and Ctrl+Alt+Shift+A is AltGr. No native menu bar; commands without a key stay in the row menu | Same | |
+| Keyboard shortcuts and menus | AppKit menu bar, about 30 commands | Ctrl shortcuts for the commands that have keys, outside the terminal and text fields (shared web code, `ctrlCommands` in `ui/app.js`). Same letters as the ⌘ keys, except Move Up and Down (Ctrl+Shift+↑↓) and Session Actions (none). Ctrl+Alt+↑↓ is GNOME's workspace switch and Ctrl+Alt+Shift+A is AltGr. No native menu bar; commands without a key stay in the row menu | Same | Checked on both (check J) |
 | Session row menu | Right-click or Shift+F10 | Same (#28, links #27) | Same (#28, links #27) | |
 | Select several sessions | ⌘- or ⇧-click | Same: Ctrl- or ⇧-click (#28) | Same (#28) | |
 | Refused-action alert | Modal, highlights the field | Same (#28) | Same (#28) | |
-| Terminal text zoom | ⌘+, ⌘−, ⌘0 | Same: Ctrl +, −, 0 (#28) | Same (#28) | |
+| Terminal text zoom | ⌘+, ⌘−, ⌘0 | Same: Ctrl +, −, 0 (#28) | Same (#28) | Checked on both (check J) |
 | Terminal font | Menlo | Same: Cascadia Mono or Consolas (#28) | Same: DejaVu Sans Mono (#28) | |
 | Double-click a row, drag a project | Yes | Same (#28) | Same (#28) | |
 | Busy indicator | "Saving", "Creating session" | Same (#28) | Same (#28) | |
@@ -56,18 +56,19 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Waiting count and menu | Dock badge, menu bar item | Same: tray icon, menu of waiting sessions, count in the tooltip, and a taskbar overlay icon with the count ("9+" above nine; drawn in `waiting_menu.rs`, cleared at zero). Checked on a Windows Server 2025 runner | Same: tray icon and menu, count beside the icon (no tooltip on Ubuntu), launcher badge on Unity only. Checked in an Ubuntu 24.04 VM | |
 | Changes dialog | Working tree, Unpushed and History on local and remote computers; older remote cores show a single comparison | Same (#35, core v0.6.125) | Same | |
 | Terminal renderer | xterm.js; Ghostty opt-in | xterm.js | xterm.js | Decision: Ghostty stays on the Mac and iPhone, opt-in |
-| Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | |
-| Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool, pairing and folder picker (dialog plugin): Same | |
-| Drag a file into the terminal | Local path, or upload to a remote | Upload to a remote: Same, checked on a Windows Server 2025 runner with a real drag. Local path: N/A, no local core | Same, both from Tauri's drag-drop event: WebKitGTK then sends the page no drop, so a remote drop reads each file (`linux_drop.rs`) and uploads it. Checked in an Ubuntu 24.04 VM | |
-| MergeRight | Detects it, opens PRs in it | Same: the registered `mergeright:` handler (`HKEY_CLASSES_ROOT\mergeright`), same setting and links | Same: `xdg-mime query default x-scheme-handler/mergeright` | |
-| Trackpad swipe between tmux windows | Yes; ⌘PageDown and ⌘PageUp too | Ctrl+PageDown and Ctrl+PageUp, also inside the terminal (same `SelectWindow` as the swipe). No gesture | Same | Gesture: L, low value |
+| Local terminal attach | Own tmux client, core stream as fallback (#24) | N/A | Same (#31) | Ubuntu checked in an Ubuntu 24.04 VM (check I) |
+| Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool, pairing and folder picker (dialog plugin): Same | Ubuntu folder picker checked in an Ubuntu 24.04 VM (check I) |
+| Drag a file into the terminal | Local path, or upload to a remote | Upload to a remote: Same, checked on a Windows Server 2025 runner with a real drag. Local path: N/A, no local core | Same, both from Tauri's drag-drop event: WebKitGTK then sends the page no drop, so a remote drop reads each file (`linux_drop.rs`) and uploads it. Checked in an Ubuntu 24.04 VM | Ubuntu local path checked (check I) |
+| MergeRight | Detects it, opens PRs in it | Same: the registered `mergeright:` handler (`HKEY_CLASSES_ROOT\mergeright`), same setting and links | Same: `xdg-mime query default x-scheme-handler/mergeright` | Checked on both (check H). Windows' opener sends `mergeright://open/?url=…` |
+| Trackpad swipe between tmux windows | Yes; ⌘PageDown and ⌘PageUp too | Ctrl+PageDown and Ctrl+PageUp, also inside the terminal (same `SelectWindow` as the swipe). No gesture | Same | Gesture: L, low value. Ctrl+PageDown checked on both (check J) |
 | Dev-server links on a remote computer | Session browser window, as on the phones: through the core's proxy, one data store per session (`mac_browser.m`). Command-click a link, or Open Browser in the row menu | Same, with Ctrl-click: a webview window (`desktop_browser.rs`) through the core's proxy, with its own data folder per computer and session, removed when the session ends or the computer is forgotten. WebView2 gets `--proxy-server` and `--proxy-bypass-list=<-loopback>` so localhost goes through the proxy. Plain http needs core v0.6.126 or later. Checked on a Windows Server 2025 runner. WebView2 can still lock a swept session's folder, so its next window uses a new subfolder | Same (WebKitGTK proxy set per data folder). Checked in an Ubuntu 24.04 VM: localhost goes through the proxy. wry keeps a folder's context until the app quits, so a swept session's next window uses a new subfolder | Address bar only on the first page (a form when no link is given); the last page is not remembered. The window has no Tauri bridge: its label matches no capability |
 | Window size and position | Restored | Same (window-state plugin) | Same (window-state plugin) | |
 | App update notice | Yes | Same, links the `desktop-v` release (#27) | Same (#27) | |
-| Settings: sidebar font list | Core Text fonts | Same (font-kit, DirectWrite) | Same (font-kit, fontconfig) | |
+| Settings > Projects: rename a project, view, edit, add and remove setup scripts | Edit form, with core v0.6.130. Older cores hide both | Same | Same | |
+| Settings: sidebar font list | Core Text fonts | Same (font-kit, DirectWrite) | Same (font-kit, fontconfig) | Checked on both (check G) |
 | Settings: keyboard, menu bar, tools | Yes | Native (keyboard access) / follows the rows above | Same | |
 | Settings import from the Swift app | Once | Native: the Swift app was Mac and iPhone only | Same | |
-| Clipboard | Native | Same | Same | |
+| Clipboard | Native | Same | Same | OSC 52 copy checked on both (check F). Paste is Ctrl+Shift+V |
 | Distribution | Signed, notarized, Homebrew, TestFlight | Future: test-signed installers, no update channel | Future: `.deb` only, no update channel | Later, by choice: a code-signing certificate (paid) and an update channel |
 
 ## Phone: Android against iPhone
@@ -83,8 +84,9 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it; banners while the app is open, except for the session on screen | Same: 15-minute poll, banners while open (not for the session on screen), tap opens the session | The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
 | Terminal renderer | xterm.js; Ghostty opt-in | xterm.js | Decision: Ghostty stays on the Mac and iPhone, opt-in |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
-| File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
+| File previews | Full-screen reader for plain files; Quick Look for native document previews | Same reader for plain files and terminal images; PDFs open in a viewer | |
 | Keyboard, key bar, Paste | Yes | Same | |
+| Settings > Projects: rename and setup scripts | Edit form, with core v0.6.130. Older cores hide both | Same | |
 | Changes | Working tree, Unpushed and History with core v0.6.125 or newer. Compare branch shows the single comparison available on older cores. | Same | |
 | Pinch zoom, pairing, sessions, drawers, appearance, release notes, back navigation | Yes | Same | |
 | Pairing: QR scan, moomux:// links, first-run scan | Yes | Same: one shared `listenForPairing`, with only the scanner and link bridges native | |
@@ -119,7 +121,7 @@ platform branch, and add the platform to the test's user-agent loop.
 
 | Feature | Mac | Phones | Why |
 |---|---|---|---|
-| Create or remove a project | Settings > Projects | Edit only: name, emoji, order, skip-permissions (#59) | A new project needs a repository path on the computer. Removing one is a decision made at the computer |
+| Create or remove a project | Settings > Projects: add, edit, remove. Rename and setup scripts need core v0.6.130 | Edit only: emoji, order, skip-permissions (#59); rename and setup scripts with core v0.6.130 | A new project needs a repository path on the computer. Removing one is a decision made at the computer |
 | Menu bar, Dock, keyboard shortcuts | Yes | None | A hardware keyboard reaches the pane, but the phones define no commands |
 | Row actions | Right-click menu, multi-selection | Swipe, Details, Select mode with Actions and Delete (#61) | Actions follow the input device. The same session calls run underneath |
 | Selecting text | Pointer | Long-press, grips, Copy | Touch input |

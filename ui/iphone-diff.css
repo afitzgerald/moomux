@@ -20,8 +20,77 @@
 .diff-find output { flex: 1; order: -1; font-variant-numeric: tabular-nums }
 .diff-find button { min-width: 44px; min-height: 44px }
 .diff-lines .current-match { color: HighlightText; background: Highlight }
-.markdown-revisions { overflow-wrap: anywhere }
-.markdown-revisions article { padding: 0 10px; border-left: 2px solid var(--edge) }
+.file-reader[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  box-sizing: border-box;
+  width: min(760px, 90vw);
+  height: min(740px, 85dvh);
+  overflow: hidden;
+  padding: 0;
+  background: Canvas;
+  color: CanvasText;
+  overflow-wrap: anywhere;
+}
+.ios .file-reader[open] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.file-reader > header {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  padding: 6px 16px 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.file-reader > header h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+.file-reader button { min-height: 44px }
+.file-reader > header > button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: LinkText;
+  font: inherit;
+  white-space: nowrap;
+}
+.markdown-revision-controls {
+  display: flex;
+  justify-self: end;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, CanvasText 8%, Canvas);
+}
+.markdown-revision-controls button {
+  min-width: 84px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.markdown-revision-controls [aria-pressed="true"] { border-color: var(--edge); background: Canvas; font-weight: 600 }
+.markdown-revision-status { justify-self: end; margin: 0; color: var(--muted) }
+.file-reader-body { overflow: auto; overscroll-behavior: contain }
+.markdown-revisions .file-preview-viewport { max-height: none; overflow: visible; --preview-surface: Canvas }
+.markdown-revisions .file-preview-panes { display: block }
+.markdown-revisions[data-revision="after"] .file-preview-pane.before,
+.markdown-revisions[data-revision="before"] .file-preview-pane.after { display: none }
 .markdown-revisions pre { overflow-x: auto }
 #diff-heading { border: 0; padding: 0; background: Canvas; min-height: 0 }
 #diff-heading h2 { overflow-wrap: anywhere }
@@ -34,6 +103,8 @@
 }
 #diff-sheet #diff-back { min-height: 44px; border: 0; background: transparent; color: LinkText }
 #diff-sheet[data-diff-route="list"] #diff-heading h2 { font-size: 17px }
+/* Upcoming patches can grow as they enter the viewport. Keep the reader's scroll offset. */
+#diff-sheet[data-diff-route="page"] { overflow-anchor: none }
 #diff-sheet[data-diff-route="page"] #diff-heading { position: sticky; top: 0; z-index: 2; gap: 12px }
 #diff-sheet[data-diff-route="page"] #diff-heading h2 { font-size: 16px }
 #diff-sheet[data-diff-route="page"] #diff-summary,

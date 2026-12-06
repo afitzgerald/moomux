@@ -365,6 +365,29 @@
         <label data-git-project><input type="checkbox" name="no_worktree"> One folder, no worktrees</label>
         <label><span>Emoji</span><input name="emoji" aria-label="Project emoji" placeholder="None"></label>
       </details>
+      <section class="project-field-group" id="project-scripts" aria-labelledby="project-scripts-title" data-git-project hidden>
+        <h3 id="project-scripts-title">Setup scripts</h3>
+        <p class="project-scripts-note">Run on the computer after a worktree is created or before one is removed.</p>
+        <ul id="project-script-list" aria-labelledby="project-scripts-title"></ul>
+        <div id="project-script-editor" role="group" aria-label="Script editor" hidden>
+          <label><span>Name</span><input name="script_name" aria-label="Script name" placeholder="10-setup.sh" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+          <label><span>Runs</span><select name="script_event" aria-label="When the script runs">
+            <option value="worktree-create">After a worktree is created</option>
+            <option value="worktree-delete">Before a worktree is removed</option>
+          </select></label>
+          <label><span>For</span><select name="script_scope" aria-label="Projects the script runs for">
+            <option value="project">This project</option>
+            <option value="">All projects</option>
+          </select></label>
+          <textarea name="script_body" aria-label="Script contents" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+          <div class="project-script-actions">
+            <button type="button" id="project-script-cancel">Cancel</button>
+            <button type="button" id="project-script-save">Save Script</button>
+          </div>
+        </div>
+        <button type="button" id="project-script-add">Add Script…</button>
+        <p id="project-script-status" role="status"></p>
+      </section>
     </fieldset>
     <p id="project-message" role="status"></p>
     <div class="buttons wrap">
@@ -565,8 +588,10 @@
   <p id="folder-error" class="error" role="alert"></p><button id="folder-close">Close</button>
   <button id="folder-confirm-delete" hidden>Delete</button>
 </dialog>
-<dialog id="action-confirmation" class="mac-compact-dialog" aria-labelledby="action-title" aria-describedby="hazards">
-  <h2 id="action-title"></h2><p id="hazards"></p>
+<dialog id="action-confirmation" class="mac-compact-dialog" aria-labelledby="action-title" aria-describedby="action-description">
+  <h2 id="action-title"></h2>
+  <p id="action-description"></p>
+  <p id="hazards" role="status"></p>
   <p class="error" role="alert"></p>
   <div class="buttons"><button id="cancel-action" autofocus>Cancel</button><button id="confirm-action"></button></div>
 </dialog>
@@ -699,6 +724,15 @@
     <button data-menu-preview-markdown type="button">Preview Markdown</button>
   </div>
 </dialog>
-<dialog id="file-sheet" class="mac-compact-dialog" aria-labelledby="file-title"><button id="file-back" data-close>‹ Changes</button><h2 id="file-title"></h2><p id="file-status" role="status"></p><pre id="file-content"></pre></dialog>
+<dialog id="file-sheet" class="file-reader" aria-labelledby="file-title">
+  <header>
+    <button id="file-back" data-close autofocus>Back to diff</button>
+    <h2 id="file-title"></h2>
+  </header>
+  <div id="file-reader-body" class="file-reader-body" tabindex="0" role="region" aria-label="File contents">
+    <p id="file-status" role="status"></p>
+    <pre id="file-content"></pre>
+  </div>
+</dialog>
 <script src="app.js"></script>
 </html>

@@ -43,7 +43,7 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
   const readChanges = remoteChangeReader(call, connection);
   const sourceData = new Map();
   let target, source, preferred, commit, listPosition, restoreFocus, legacyComparison;
-  let legacyConnection, generation, request = 0, pending, updateFilters;
+  let legacyConnection, generation, request = 0, pending, finishingSources, updateFilters;
   let rawVisible = false, filesVisible = false, bookmarks;
   const wrap = $("diff-wrap");
   wrap.onchange = () => {
@@ -98,15 +98,16 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
 
   const navigation = installPhoneDiffNavigation(dialog, {
     title: chooseTitle, onBack: leave, onReaderBack: () => {
+      if (finishingSources) return;
       if (pending) setStatus("");
       invalidate();
     },
-    onRoute: paintRoute, onMount: () => updateFilters(), bookmarks: () => bookmarks,
+    onRoute: paintRoute, onMount: row => updateFilters(row), bookmarks: () => bookmarks,
   });
 
   function invalidate() {
     request++;
-    pending = false;
+    pending = finishingSources = false;
     refresh.disabled = connection() === null;
     older.disabled = refresh.disabled;
   }
@@ -162,16 +163,17 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     const token = ++request, link = connection();
     const current = () => dialog.open && request === token && connection() === link;
     pending = true;
+    finishingSources = false;
     refresh.disabled = older.disabled = true;
     try {
       if (link === null) throw Error("The computer is disconnected.");
-      const result = await operation();
+      const result = await operation(current);
       if (current()) receive(result);
     } catch (error) {
       if (current()) setStatus(errorMessage(error), { error: true });
     } finally {
       if (current()) {
-        pending = false;
+        pending = finishingSources = false;
         refresh.disabled = older.disabled = link === null;
       }
     }
@@ -265,7 +267,7 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     const openedOn = connection();
     const openWorkingFile = root === null ? null : path => {
       if (openedOn !== connection()) return;
-      openFile(id, `${root}/${path}`, path, "‹ Changes", undefined, () => dialog.open && openedOn === connection());
+      openFile(id, `${root}/${path}`, path, "Back to diff", undefined, () => dialog.open && openedOn === connection());
     };
     const guard = file => {
       const sameFile = navigation.guard(file), token = request;
@@ -333,8 +335,15 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     const id = target.id;
     // Check the preferred source first so it doubles as the protocol probe.
     const read = kind => readChanges(id, isCommitList(kind) ? { kind, offset: 0 } : { kind });
-    run(() => {
-      const first = read(wanted);
+    run(current => {
+      const first = read(wanted).then(data => {
+        if (current() && hasChangesContent(wanted, data)) {
+          sourceData.set(wanted, data);
+          chooseSource(wanted);
+          finishingSources = true;
+        }
+        return data;
+      });
       return Promise.allSettled(kinds.map(kind => kind === wanted ? first : read(kind)));
     }, results => {
       sourceData.clear();
@@ -350,8 +359,10 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
         if (result.status === "rejected") failures.push(`${buttons[index].textContent}: ${errorMessage(result.reason)}`);
         else if (hasChangesContent(kind, result.value)) sourceData.set(kind, result.value);
       }
-      chooseSource(sourceData.has(wanted) ? wanted : sourceData.keys().next().value);
-      if (failures.length) setStatus(failures.join(" · "), { error: true });
+      if (finishingSources) {
+        paintSources(dialog.dataset.diffRoute !== "page" && !commit);
+      } else chooseSource(sourceData.keys().next().value);
+      if (failures.length) setStatus(failures.join(" · "), { error: !finishingSources });
       else if (!sourceData.size) {
         const working = results[kinds.indexOf("working")].value;
         setStatus(working?.ok === false ? "No Git worktree" : "No working-tree edits or commits.");

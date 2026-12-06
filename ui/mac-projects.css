@@ -42,3 +42,21 @@
   background: var(--mac-accent); color: AccentColorText; border-color: transparent;
 }
 .mac-settings #project-sheet #project-confirm-remove:enabled { color: light-dark(#b62329, #ff8085) }
+.mac-settings #project-scripts { padding-block: 8px }
+.mac-settings #project-scripts h3 { margin: 2px 0 0; font-size: 12px }
+.mac-settings #project-scripts .project-scripts-note,
+.mac-settings #project-script-status { margin: 2px 0 6px; color: var(--muted); font-size: 11px }
+.mac-settings #project-script-status:empty { display: none }
+.mac-settings #project-script-list { margin: 0 0 6px; padding: 0; list-style: none; max-height: 160px; overflow: auto }
+.mac-settings #project-script-list li {
+  display: flex; align-items: center; gap: 6px; min-height: 30px; border-top: 1px solid var(--mac-hairline);
+}
+.mac-settings #project-script-list li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mac-settings #project-script-list li > small { flex: 1; color: var(--muted); white-space: nowrap }
+.mac-settings #project-script-list .project-scripts-empty { color: var(--muted) }
+.mac-settings #project-script-editor select { margin-inline-start: auto; max-width: 66% }
+.mac-settings #project-script-editor textarea {
+  box-sizing: border-box; width: 100%; margin: 6px 0; resize: vertical;
+  font: 11px/1.4 ui-monospace, Menlo, monospace; background: var(--mac-compact-field);
+}
+.mac-settings .project-script-actions { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 6px }

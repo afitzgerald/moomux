@@ -92,6 +92,9 @@ def git_reply(method, args):
         result = {"ok": True, "files": len(git.local), "commits": git.commits}
     elif method == "Diff":
         result = git.diff(sid)
+    elif method == "ResolveFile":
+        session = next(s for s in SESSIONS if s["id"] == sid)
+        result = {"path": session["worktree_path"] + "/" + args["path"].lstrip("/")}
     else:
         session = next(s for s in SESSIONS if s["id"] == sid)
         root = session["worktree_path"] + "/"
@@ -178,7 +181,11 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
             if measure:
                 await benchmark(reader, writer)
             writer.write(b"\x1b[32mMoomux terminal trial\x1b[0m\r\n")
-            writer.write(b"Disposable echo pane. Type to check input and rendering.\r\n\r\n> ")
+            writer.write(b"Disposable echo pane. Type to check input and rendering.\r\n\r\n")
+            # Extra lines for a test to click, such as links (tools/device-checks check E).
+            if extra := os.environ.get("MOOMUX_DEMO_LINES"):
+                writer.write(extra.encode() + b"\r\n\r\n")
+            writer.write(b"> ")
             await writer.drain()
             clipboard = os.environ.get("MOOMUX_DEMO_CLIPBOARD")
             while data := await reader.read(16384):
@@ -196,7 +203,7 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
             print(f"attach-eof:{session['id']}", flush=True)
         elif method == "Sessions":
             writer.write(line({"result": {"sessions": SESSIONS}}))
-        elif method in ("WorktreeStatus", "ChangeSummary", "Diff", "ReadFile", "ReadBaseFile"):
+        elif method in ("WorktreeStatus", "ChangeSummary", "Diff", "ReadFile", "ReadBaseFile", "ResolveFile"):
             writer.write(line(git_reply(method, request["args"])))
         elif method == "Config":
             writer.write(line({"result": {"cfg": {"projects": {

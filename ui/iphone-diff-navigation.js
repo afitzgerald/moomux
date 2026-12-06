@@ -172,17 +172,29 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
     } : null;
   }
   function mount(entry) {
-    if (!entry?.mount) return;
+    if (!entry.mount) return;
     entry.mount();
     delete entry.mount;
     delete entry.renderPatch;
-    onMount();
+    onMount(entry.row);
+  }
+  function mountViewport() {
+    const top = reviewTop(dialog);
+    const bottom = dialog.getBoundingClientRect().bottom;
+    // Read each position after mounting the previous patch: its height
+    // determines whether the next patch is still visible.
+    for (const entry of entries) {
+      if (!entry.mount) continue;
+      const rect = entry.row.getBoundingClientRect();
+      if (rect.top >= bottom) break;
+      if (rect.bottom > top) mount(entry);
+    }
   }
   function position(entry, offset = reviewTop(dialog)) {
     dialog.scrollTop += entry.row.getBoundingClientRect().top - offset;
     landingTop = dialog.scrollTop;
   }
-  function jump(entry, focus = true) {
+  function jump(entry, focus = true, offset) {
     if (dialog.dataset.diffRoute === "list") {
       listTop = dialog.scrollTop;
       origin = entry.file.path;
@@ -191,7 +203,8 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
     mount(entry);
     select(entry);
     if (focus) back.focus({preventScroll:true});
-    position(entry);
+    position(entry, offset);
+    mountViewport();
   }
   function showList() {
     route("list");
@@ -203,16 +216,11 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
     return entries.find(e => e.row.getBoundingClientRect().bottom > top + 1);
   };
   dialog.onscroll = () => {
-    if (dialog.dataset.diffRoute !== "page" || dialog.scrollTop === landingTop) return;
+    if (dialog.dataset.diffRoute !== "page") return;
+    mountViewport();
+    if (dialog.scrollTop === landingTop) return;
     const entry = firstVisible();
     if (!entry) return;
-    // Keep a lightweight file header in the continuous stream. Build its
-    // patch when it becomes the current file, or when a Find match jumps to it.
-    const offset = entry.row.getBoundingClientRect().top;
-    if (entry.mount) {
-      mount(entry);
-      position(entry, offset);
-    }
     if (entry.file.path !== selected) select(entry);
   };
   function goBack() {
@@ -298,8 +306,7 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
     paintBookmarks();
     if (reading) {
       const entry = entries.find(e => e.file.path === (anchor?.path ?? selected)) ?? entries[0];
-      jump(entry, false);
-      if (entry.file.path === anchor?.path) position(entry, anchor.offset);
+      jump(entry, false, entry.file.path === anchor?.path ? anchor.offset : undefined);
     }
     else route("list");
   }

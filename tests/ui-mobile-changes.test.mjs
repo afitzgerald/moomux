@@ -14,7 +14,8 @@ const revision = "91dcfb2cc7195ca264aa823f06fcb3797fc7ef1e";
 const base = "c".repeat(40);
 const older = "d".repeat(40);
 const fileBefore = "# A walk by the river\n\nPack a light jacket.\nMeet at the footbridge.\n";
-const fileAfter = "# A walk through the woods\n\nPack a light jacket.\nMeet at the trailhead.\n";
+const fileAfter = "# A walk through the woods\n\nPack a light jacket.\nMeet at the trailhead.\n\n" +
+  Array.from({ length: 32 }, (_, i) => `## Waypoint ${i + 1}\n\nFollow the marked trail through the woods.`).join("\n\n");
 const workingBytes = "# Unpublished notes from today\n\nBring a map instead.\n";
 const commitMessage = "Move the weekend walk off the flooded river path.";
 const wideLine = Array.from({ length: 30 }, (_, i) => `waypoint${i + 1}`).join(" ");
@@ -121,6 +122,9 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
         core.holdNext = false;
         await new Promise(resolve => { core.release = resolve; });
       }
+      if (request.kind === core.holdSource) {
+        await new Promise(resolve => { core.releaseSource = resolve; });
+      }
       if (unsupported) throw 'unknown method "Changes"';
       if (request.kind === core.fail) throw readError;
       if (core.empty.includes(request.kind)) return request.kind === "working"
@@ -199,6 +203,21 @@ function scrollPosition(row) {
 }
 
 for (const platform of Object.keys(phones)) {
+  test(`${platform}: the first patch opens while History is still loading`, async t => {
+    const { page, sheet, button, open } = await openPhone(t, platform);
+    await page.evaluate(() => { changesCore.holdSource = "history"; });
+    await open();
+    await button(fileRow(workingFile)).tap();
+    const patch = sheet.getByRole("region", { name: `Changes in ${workingFile}`, exact: true });
+    await patch.waitFor();
+    const original = await patch.elementHandle();
+    await page.evaluate(() => changesCore.releaseSource());
+    await page.waitForFunction(() => !document.querySelector("#diff-refresh").disabled);
+    assert.ok(await original.evaluate(el => el.isConnected), "late history does not rebuild the open patch");
+    await button("Back to changed files").tap();
+    await button("History").waitFor();
+  });
+
   test(`${platform}: parked Changes opens immediately and only offers sources with content`, async t => {
     const { page, sheet, button, actions, open, reads } = await openPhone(t, platform);
     const sources = sheet.getByRole("navigation", { name: "Review source" });
@@ -262,11 +281,25 @@ for (const platform of Object.keys(phones)) {
     assert.deepEqual(await reads(), withContext);
 
     const more = button("More");
+    await sheet.evaluate(dialog => { dialog.scrollTop += 40; });
+    const patchScroll = await scrollPosition(patchRegion);
+    assert.ok(patchScroll > 0);
     await more.tap();
     await button("Show Rendered, Before and After").tap();
     const preview = page.getByRole("dialog", { name: guide, exact: true });
-    await preview.getByRole("heading", { name: "A walk by the river", exact: true }).waitFor();
     await preview.getByRole("heading", { name: "A walk through the woods", exact: true }).waitFor();
+    assert.ok(await preview.getByRole("button", { name: "After", pressed: true }).isVisible());
+    assert.equal(await preview.getByRole("heading", { name: "A walk by the river" }).count(), 0);
+    assert.deepEqual(await preview.boundingBox(), { x: 0, y: 0, ...viewports[platform === "ios" ? "iPhone" : "Android"] });
+    if (process.env.MARKDOWN_SHOTS) await page.screenshot({ path: `${process.env.MARKDOWN_SHOTS}/md-${platform}.png` });
+    await preview.getByRole("heading", { name: "Waypoint 32" }).scrollIntoViewIfNeeded();
+    assert.ok(await preview.locator(".file-reader-body").evaluate(body => body.scrollTop > 0));
+    await preview.getByRole("button", { name: "Before" }).tap();
+    await preview.getByRole("heading", { name: "A walk by the river", exact: true }).waitFor();
+    assert.ok(await preview.getByRole("button", { name: "Before", pressed: true }).isVisible());
+    assert.equal(await preview.getByRole("heading", { name: "A walk through the woods" }).count(), 0);
+    await preview.getByRole("button", { name: "After" }).tap();
+    await preview.getByRole("heading", { name: "Waypoint 32" }).scrollIntoViewIfNeeded();
     assert.doesNotMatch(await preview.innerText(), /Unpublished notes/);
     const markdownReads = await reads();
     for (const read of markdownReads.slice(withContext.length)) {
@@ -277,8 +310,20 @@ for (const platform of Object.keys(phones)) {
         assert.deepEqual(read, { method: "ReadBaseFile", args: { id: "7", path: guide, commit: read.args.commit } });
       }
     }
-    await preview.getByRole("button", { name: "‹ Changes", exact: true }).tap();
+    if (platform === "android") await systemBack(page);
+    else await preview.getByRole("button", { name: "Back to diff", exact: true }).tap();
+    await patchRegion.waitFor();
+    assert.ok(Math.abs(await scrollPosition(patchRegion) - patchScroll) <= 2);
     assert.ok(await focused(more));
+    await more.tap();
+    await button("Open working-tree file").tap();
+    const file = page.getByRole("dialog", { name: guide, exact: true });
+    await file.getByText("Unpublished notes from today", { exact: false }).waitFor();
+    assert.deepEqual(await file.boundingBox(), { x: 0, y: 0, ...viewports[platform === "ios" ? "iPhone" : "Android"] });
+    await file.getByRole("button", { name: "Back to diff" }).tap();
+    assert.ok(Math.abs(await scrollPosition(patchRegion) - patchScroll) <= 2);
+    assert.ok(await focused(more));
+    const fileReads = [...markdownReads, { method: "ReadFile", args: { id: "7", path: `${root}/${guide}` } }];
 
     if (platform === "android") await systemBack(page);
     else await button("Back to changed files").tap();
@@ -296,7 +341,7 @@ for (const platform of Object.keys(phones)) {
     else await button("Back from changes").tap();
     await sheet.waitFor({ state: "hidden" });
     assert.ok(await focused(actions));
-    assert.deepEqual(await reads(), markdownReads);
+    assert.deepEqual(await reads(), fileReads);
   });
 }
 
@@ -372,37 +417,45 @@ for (const platform of Object.keys(phones)) {
     await button(fileRow(workingFile)).waitFor();
     assert.deepEqual(await reads(), [working, diff, diff, diff, ...firstPageReads]);
   });
+
+  test(`${platform}: visible patches load without moving the reader or mounting the full list`, async t => {
+    const { page, sheet, button, open, reads } = await openPhone(t, platform, { manyFiles: true });
+    await open();
+    const first = busyPaths[0], second = busyPaths[1], middle = busyPaths[12], last = busyPaths.at(-1);
+    await button(fileRow(last)).waitFor();
+    const patches = sheet.locator(".diff-lines");
+    assert.equal(await patches.count(), 0);
+    const region = path => sheet.getByRole("region", { name: `Changes in ${path}`, exact: true });
+    await button(fileRow(first)).tap();
+    await region(first).waitFor();
+    assert.equal(await region(middle).count(), 0);
+    assert.equal(await region(last).count(), 0);
+    assert.ok(await patches.count() <= 5);
+    await button("More").tap();
+    await sheet.getByRole("group", { name: "File review options" }).getByRole("button", { name: "Find", exact: true }).tap();
+    const search = sheet.getByRole("searchbox", { name: "Find in changes" });
+    await search.fill("trail marker");
+    await sheet.getByText("1 of 2", { exact: true }).waitFor();
+    assert.equal(await region(last).count(), 0, "indexing does not mount the distant match");
+    const position = await sheet.evaluate((dialog, path) => {
+      const upcoming = dialog.querySelector(`[data-review-path="${path}"]`);
+      const offset = dialog.querySelector("#diff-heading").getBoundingClientRect().bottom + 240;
+      dialog.scrollTop += upcoming.getBoundingClientRect().top - offset;
+      return dialog.scrollTop;
+    }, second);
+    await region(second).waitFor();
+    assert.equal(await sheet.evaluate(dialog => dialog.scrollTop), position);
+    assert.equal(await sheet.locator(".reader-current").getAttribute("data-review-path"), first);
+    await search.blur();
+    await capture(page, `${platform}-diff`);
+    await button("Next Match").tap();
+    await sheet.getByText("2 of 2", { exact: true }).waitFor();
+    await region(last).locator("mark.current-match").waitFor();
+    assert.equal(await region(middle).count(), 0);
+    assert.ok(await patches.count() < busyPaths.length / 2);
+    assert.deepEqual(await reads(), firstPageReads);
+  });
 }
-
-test("iPhone mounts the selected patch lazily and Find jumps to a distant file without mounting the full list", async t => {
-  const { sheet, button, open, reads } = await openPhone(t, "ios", { manyFiles: true });
-  await open();
-  const first = busyPaths[0], middle = busyPaths[12], last = busyPaths.at(-1);
-  await button(fileRow(last)).waitFor();
-  const patches = sheet.locator(".diff-lines");
-  assert.equal(await patches.count(), 0);
-  const region = path => sheet.getByRole("region", { name: `Changes in ${path}`, exact: true });
-  await button(fileRow(first)).tap();
-  await region(first).waitFor();
-  assert.equal(await region(middle).count(), 0);
-  assert.equal(await region(last).count(), 0);
-  assert.ok(await patches.count() <= 5);
-  await button("Next file").tap();
-  await region(busyPaths[1]).waitFor();
-  await button("Previous file").tap();
-
-  await button("More").tap();
-  await sheet.getByRole("group", { name: "File review options" }).getByRole("button", { name: "Find", exact: true }).tap();
-  await sheet.getByRole("searchbox", { name: "Find in changes" }).fill("trail marker");
-  await sheet.getByText("1 of 2", { exact: true }).waitFor();
-  assert.equal(await region(last).count(), 0, "indexing does not mount the distant match");
-  await button("Next Match").tap();
-  await sheet.getByText("2 of 2", { exact: true }).waitFor();
-  await region(last).locator("mark.current-match").waitFor();
-  assert.equal(await region(middle).count(), 0);
-  assert.ok(await patches.count() < busyPaths.length / 2);
-  assert.deepEqual(await reads(), firstPageReads);
-});
 
 // Bookmarks and wrapping share the desktop Changes storage keys.
 for (const [name] of phoneUserAgents) {

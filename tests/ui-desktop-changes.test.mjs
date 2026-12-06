@@ -62,6 +62,44 @@ after.splice(12, 2, "  const exponential = baseDelay * 2 ** attempt;", "  const 
   updatedDelay, "  return Math.round(delay);");
 const context = { before: before.join("\n") + "\n", after: after.join("\n") + "\n" };
 
+test("desktop shows the working patch before History and keeps the open review", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const fixture = demoBrowserFixture({ desktop: true });
+  for (const [platform, userAgent] of [["mac", "Macintosh"], ["windows", "Windows NT 10.0"], ["ubuntu", "X11; Linux x86_64"]]) {
+    await t.test(platform, async t => {
+      const page = await browser.newPage({ userAgent, colorScheme: "dark", viewport: { width: 1260, height: 800 } });
+      t.after(() => page.close());
+      await page.addInitScript(({ fixture, notesPatch, firstPage }) => {
+        window.moomuxDesktop = window.moomuxLocalSocket = window.moomuxSandboxed = true;
+        window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+          if (method === "watch") args.snapshots.onmessage(fixture);
+          if (method === "watch" || method === "attach") return new Promise(() => {});
+          if (method === "take_pairing_links") return [];
+          if (method !== "local_changes") return {};
+          if (args.request.kind === "working") return { ok: true, patch: notesPatch };
+          if (args.request.kind === "history") await new Promise(resolve => { window.releaseHistory = resolve; });
+          return { commits: firstPage, basis: "Branch history", more: false };
+        } } };
+      }, { fixture, notesPatch, firstPage });
+      await gotoStoredApp(page, { csp: true });
+      page.setDefaultTimeout(5000);
+      await page.locator('#sessions .row[data-session-id="0"]').click();
+      await page.getByRole("button", { name: "Changes", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+      const row = dialog.locator('.changes-file[title="docs/retries.md"]');
+      await dialog.locator("[data-diff]").getByText("Transient connection failures are retried.").waitFor();
+      const original = await row.elementHandle();
+      if (process.env.DESKTOP_CHANGES_CAPTURE) {
+        await page.screenshot({ path: `.build/${platform}-diff.png` });
+      }
+      await page.evaluate(() => window.releaseHistory());
+      await dialog.getByRole("button", { name: "History", exact: true }).waitFor();
+      assert.ok(await original.evaluate(el => el.isConnected), "late history does not rebuild Changes");
+    });
+  }
+});
+
 test("desktop review streams file diffs and reveals verified working-tree and commit context", async t => {
   const browser = await launchBrowser({ showScrollbars: Boolean(process.env.DESKTOP_CHANGES_CAPTURE) });
   t.after(() => browser.close());

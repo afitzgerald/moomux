@@ -325,7 +325,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       refreshReviewActions();
       refreshTerminalActions();
     }
-    if (desktop && manage.open && !mutating) {
+    if (manage.open && !terminalActions() && !mutating) {
       const target = reviewTarget(managed.id);
       $("delete").disabled = !target || !!target.protected;
     }
@@ -374,14 +374,14 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     $("organize").querySelector(".action-label").textContent = inTerminal ? "Folder" : "Organize…";
     $("organize").querySelector(".manage-folder").hidden = !inTerminal;
     if (!inTerminal) $("organize").removeAttribute("aria-description");
-    if (desktop) $("delete").disabled = !!managed.protected;
-    else $("delete").disabled = false;
+    $("delete").disabled = !!managed.protected;
     $("park").disabled = false;
     for (const name of ["name", "folder", "ticket", "pr"]) field(edit, name).value = managed[name] || "";
     $("pin").querySelector(".action-label").textContent = managed.pinned ? "Unpin" : "Pin to Top";
     $("archive").querySelector(".action-label").textContent = managed.archived ? "Unarchive" : "Archive";
     $("park").querySelector(".action-label").textContent = inTerminal ? "Kill tmux" :
       managed.state === "parked" ? "Start Session" : "Kill tmux";
+    $("park").toggleAttribute("data-destructive", inTerminal || managed.state !== "parked");
     $("delete").querySelector(".action-label").textContent = "Delete Session…";
     refreshReviewActions();
     $("changes").disabled = phoneGit && !phoneGit.available(managed).changes;
@@ -417,8 +417,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       return;
     }
     if (managed.state === "parked") return mutate(() => act("EnsureTmux"));
-    if (document.documentElement.classList.contains("ios") && !window.moomuxDesktop) return askAction("KillTmux");
-    return mutate(() => act("KillTmux"));
+    return askAction("KillTmux", managed);
   };
   function runGit(method, fallback) {
     if (!phoneGit) return mutate(fallback);
@@ -433,10 +432,11 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     const request = ++fileRequest;
     $("file-back").textContent = back;
     $("file-title").textContent = title;
+    $("file-title").title = title;
     $("file-status").textContent = status;
     $("file-content").replaceChildren(content);
     show($("file-sheet"));
-    $("file-content").scrollTop = $("file-content").scrollLeft = 0;
+    $("file-reader-body").scrollTo(0, 0);
     return request;
   }
   async function openFile(id, path, title, back, reply, current = () => true) {
@@ -465,7 +465,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     if (desktop && result.ok) {
       const root = session.worktree_path?.startsWith("/") ? session.worktree_path.replace(/\/+$/, "") : null;
       return showPhoneDiff(files, $("patch"), $("diff-summary"), result,
-        root !== null ? path => openFile(session.id, `${root}/${path}`, path, "‹ Changes") : null,
+        root !== null ? path => openFile(session.id, `${root}/${path}`, path, "Back to diff") : null,
         root !== null ? path => readWorktreeText(call, session.id, `${root}/${path}`) : null,
         (path, commit) => readBaseText(call, session.id, path, commit));
     } else if (desktop) $("patch").hidden = true;
@@ -505,46 +505,45 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   const confirmation = $("action-confirmation");
   const confirm = $("confirm-action");
   const cancel = $("cancel-action");
+  const hazards = $("hazards");
   let requested;
-  async function askAction(method, session = managed) {
-    if (confirmation.open || mutating) return;
-    if ((desktop || phoneGit) && method === "DeleteSession" && sessionById(session.id)?.protected) {
+  async function askAction(method, session) {
+    if (!session || confirmation.open || mutating) return;
+    const remove = method === "DeleteSession";
+    if (remove && sessionById(session.id)?.protected) {
       alert(`${session.name} is protected from deletion.`);
       return;
     }
     const request = { method, id: session.id, name: session.name };
     requested = request;
-    const remove = method === "DeleteSession";
-    // The desktop row menu and shortcut have no sheet; they word it like the phone's terminal actions.
-    const fromTerminalActions = desktop || (manage.open && terminalActions());
-    $("action-title").textContent = remove ? `Delete ${request.name}?` :
-      desktop ? `Kill tmux for ${request.name}?` : `Stop ${request.name}'s agent?`;
-    confirm.textContent = remove ? (fromTerminalActions ? "Delete" : "Delete worktree and session") :
-      (fromTerminalActions ? "Kill tmux" : "Stop agent");
+    $("action-title").textContent = remove ? `Delete “${request.name}”?` : `Kill tmux for ${request.name}?`;
+    $("action-description").textContent = remove
+      ? "This permanently removes the session, stops its tmux, and deletes its worktree and any branch Moomux created for it."
+      : "Its tmux session ends. The worktree and branch stay. Attach starts it again.";
+    confirm.textContent = remove ? "Delete Session" : "Kill tmux";
     confirm.disabled = remove;
     cancel.disabled = false;
     error(confirmation, "");
-    $("hazards").textContent = remove ? "Checking worktree status…" :
-      "Its tmux session ends. The worktree and branch stay." + (fromTerminalActions ? " Attach starts it again." : "");
-    confirmation.showModal();
+    hazards.textContent = remove ? "Checking for changed files and unpushed commits…" : "";
+    show(confirmation);
     if (!remove) return;
+    const unchecked = "Couldn’t check for changed files or unpushed commits. Uncommitted or unpushed work may be lost.";
+    let warning;
     try {
       const [status, summary] = await Promise.all(["WorktreeStatus", "ChangeSummary"].map(m => call(m, { id: request.id })));
-      if (requested !== request || !confirmation.open) return;
-      const hazards = [];
-      if (!status.ok) hazards.push("Worktree status is unknown.");
-      if (status.dirty) hazards.push(`${summary.files || "Some"} changed file${summary.files === 1 ? "" : "s"}.`);
-      if (status.unpushed) hazards.push(`${summary.commits || "Some"} unpushed commit${summary.commits === 1 ? "" : "s"}.`);
-      hazards.push(`This deletes ${request.name}, its worktree and branch.`);
-      $("hazards").textContent = hazards.join(" ");
-      confirm.disabled = false;
-    } catch (e) {
-      if (requested === request && confirmation.open) {
-        // Swift keeps Delete enabled and warns instead of blocking.
-        $("hazards").textContent = `Couldn't check ${request.name}'s worktree for uncommitted or unpushed work. Anything not pushed is lost. This deletes ${request.name}, its worktree and branch.`;
-        confirm.disabled = false;
-      }
+      const risks = [];
+      if (status?.dirty || summary?.files > 0) risks.push(`${summary?.files || "Some"} changed file${summary?.files === 1 ? "" : "s"}`);
+      if (status?.unpushed || summary?.commits > 0) risks.push(`${summary?.commits || "Some"} unpushed commit${summary?.commits === 1 ? "" : "s"}`);
+      warning = [
+        risks.length ? `Work that will be lost: ${risks.join(" and ")}.` : "",
+        !status?.ok || !summary || summary.ok === false ? unchecked : "",
+      ].filter(Boolean).join(" ") || "No changed files or unpushed commits found.";
+    } catch {
+      warning = unchecked;
     }
+    if (requested !== request || !confirmation.open) return;
+    hazards.textContent = warning;
+    confirm.disabled = false;
   }
   $("delete").onclick = () => {
     const current = terminalActions() ? reviewTarget(managed.id) : managed;
@@ -566,35 +565,41 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   }
   cancel.onclick = () => confirmation.close();
   confirmation.addEventListener("cancel", event => { if (mutating) event.preventDefault(); });
+  confirmation.addEventListener("close", () => {
+    if (!document.querySelector("dialog[open]")) hideSurface(false);
+  });
   confirm.onclick = async () => {
     if (!confirmation.open || confirm.disabled || mutating) return;
     const { method, id, name } = requested;
-    const current = selection();
-    // Delete, and any desktop action, acts on the session that was asked about,
-    // which a Mac row menu may not have selected. The phone follows the selection.
     const del = method === "DeleteSession";
-    const byId = del || desktop;
-    if ((desktop || phoneGit) && del && sessionById(id)?.protected) {
+    // The desktop row menu can act on an unselected session.
+    const target = del || desktop ? sessionById(id) : reviewTarget(id);
+    if (del && target?.protected) {
       confirm.disabled = true;
       error(confirmation, "This session is protected from deletion.");
       return;
     }
-    if (!(byId ? sessionById(id) : reviewTarget(id)) || (!byId && current?.id !== id) ||
-        (method === "KillTmux" && (byId ? sessionById(id) : current).state === "parked")) {
+    if (!target || (!del && !reviewLive(id))) {
       confirm.disabled = true;
       error(confirmation, "This session is no longer available for that action.");
       return;
     }
     mutating = true;
     cancel.disabled = confirm.disabled = true;
+    const warning = hazards.textContent;
+    hazards.textContent = del ? "Deleting session…" : "Killing tmux…";
+    error(confirmation, "");
     try {
       const result = await call(method, { id });
-      if (method === "DeleteSession") notice(result.hint || `Deleted ${name}`);
       confirmation.close();
       manage.close();
-      if (method === "DeleteSession") onDeleted?.(id);
+      if (del) {
+        onDeleted?.(id);
+        notice(result?.hint || `Deleted ${name}`);
+      }
     } catch (e) {
-      error(confirmation, String(e));
+      hazards.textContent = warning;
+      error(confirmation, `${del ? "Couldn’t delete the session" : "Couldn’t kill tmux"}: ${e.message || e}`);
       confirm.disabled = false;
     } finally {
       cancel.disabled = false;
@@ -603,6 +608,6 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   };
   return { phoneChanges, openFile, askDelete: session => askAction("DeleteSession", session),
     askKill: session => askAction("KillTmux", session),
-    openTerminalFile: (id, path, reply) => openFile(id, path, path, "‹ Terminal", reply),
-    showTerminalFile: (name, content) => showFile(name, "‹ Terminal", content, content === "" ? "Empty file" : "") };
+    openTerminalFile: (id, path, reply) => openFile(id, path, path, "Back to terminal", reply),
+    showTerminalFile: (name, content) => showFile(name, "Back to terminal", content, content === "" ? "Empty file" : "") };
 }

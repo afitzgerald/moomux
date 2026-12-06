@@ -74,22 +74,58 @@ export async function readBaseText(call, id, path, commit) {
 
 export function previewMarkdown(file, { base, revision, readBefore, readAfter, current = () => true }) {
   const dialog = document.createElement("dialog");
-  dialog.className = "markdown-revisions";
+  dialog.className = "file-reader markdown-revisions";
   dialog.setAttribute("aria-label", file.path);
+  const header = document.createElement("header");
   const title = document.createElement("h2");
   title.textContent = file.path;
+  title.title = file.path;
   const back = document.createElement("button");
-  back.textContent = "‹ Changes";
+  back.textContent = "Back to diff";
+  back.autofocus = true;
   back.onclick = () => dialog.close();
+  header.append(back);
   const disposers = [];
   dialog.onclose = () => { disposers.forEach(dispose => dispose()); dialog.remove(); };
   const comparison = document.createElement("div");
+  comparison.className = "file-reader-body";
+  comparison.tabIndex = 0;
+  comparison.setAttribute("role", "region");
+  comparison.setAttribute("aria-label", "Rendered Markdown");
+  const deleted = !file.currentPath;
+  dialog.dataset.revision = deleted ? "before" : "after";
+  if (file.addedFile || deleted) {
+    const status = document.createElement("p");
+    status.className = "markdown-revision-status";
+    status.textContent = file.addedFile ? "Added file" : "Deleted file";
+    header.append(status);
+  } else {
+    const controls = document.createElement("div");
+    controls.className = "markdown-revision-controls";
+    controls.setAttribute("role", "group");
+    controls.setAttribute("aria-label", "Markdown revision");
+    for (const [key, label] of [["before", "Before"], ["after", "After"]]) {
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.setAttribute("aria-pressed", String(key === dialog.dataset.revision));
+      button.onclick = () => {
+        if (key === dialog.dataset.revision) return;
+        controls.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", "true");
+        dialog.dataset.revision = key;
+        comparison.scrollTop = 0;
+      };
+      controls.append(button);
+    }
+    header.append(controls);
+  }
+  header.append(title);
   const pinned = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(base || "");
   const options = { path: file.path, kind: "markdown", renderMarkdown: renderSafeMarkdown,
     before: { ref: pinned ? base.slice(0, 12) : "", missing: "Loading…" },
     after: { ref: revision ? revision.slice(0, 12) : "Working tree", missing: "Loading…" } };
   comparison.innerHTML = renderComparison(options);
-  dialog.append(title, back, comparison);
+  dialog.append(header, comparison);
   document.body.append(dialog);
   dialog.showModal();
   async function side(key, unavailable, read) {
@@ -114,10 +150,10 @@ export function previewMarkdown(file, { base, revision, readBefore, readAfter, c
     disposers.push(mountMarkdownDiagrams(pane));
   }
   const old = file.previousPath || file.path;
-  side("before",
-    file.addedFile ? "Added file" : !pinned ? "Base commit unavailable" : !safeCurrentPath(old) ? "Invalid base path" : "",
+  if (!file.addedFile) side("before",
+    !pinned ? "Base commit unavailable" : !safeCurrentPath(old) ? "Invalid base path" : "",
     () => readBefore(old, base));
-  side("after", !file.currentPath ? "Deleted file" :
+  if (!deleted) side("after",
     !readAfter || !safeCurrentPath(file.currentPath) ? (revision ? "Revision unavailable" : "Worktree unavailable") : "",
     () => readAfter(file.currentPath));
 }
