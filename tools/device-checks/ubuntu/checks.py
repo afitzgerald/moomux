@@ -187,34 +187,39 @@ def check_d(page, core_log, results):
     page.select("0")
     time.sleep(1)
     page.watch_drops()
-    target = to_screen(*page.pane_centre())
     dropped = OUT / "moomux-drop.txt"
     dropped.write_text("dropped onto a remote session\n")
-    source = subprocess.Popen([sys.executable, str(HERE / "drag_source.py"), dropped.as_uri()],
+    before = len(save_requests(core_log))
+    drag_file(page, dropped, "d-dragging")
+    # WebKitGTK sends the page no DOM drop while Tauri's drag-drop event is on, so the
+    # page events are evidence only. The upload reaching the core is the pass rule.
+    print(f"D: page events: {page.js('return window.__dropSeen')}", flush=True)
+    saves = save_requests(core_log)[before:]
+    print(f"D: SaveFile requests at the core: {[line[:160] for line in saves]}", flush=True)
+    # The demo core has no SaveFile handler, so an "unknown method" alert is expected.
+    print(f"D: alert text: {page.alert_text()!r}", flush=True)
+    shot("d-after-drop")
+    results["D SaveFile reaches the core"] = bool(saves)
+
+
+def drag_file(page, path, screenshot):
+    """A real X11 drag of `path` from a GTK source onto the visible terminal pane."""
+    target = to_screen(*page.pane_centre())
+    source = subprocess.Popen([sys.executable, str(HERE / "drag_source.py"), path.as_uri()],
                               stdout=subprocess.PIPE, text=True)
     try:
         sx, sy = (int(v) for v in source.stdout.readline().split())
-        print(f"D: drag from {sx},{sy} to {target}", flush=True)
+        print(f"drag from {sx},{sy} to {target}", flush=True)
         time.sleep(1)
-        before = len(save_requests(core_log))
         run("xdotool", "mousemove", str(sx), str(sy))
         run("xdotool", "mousedown", "1")
         for step in range(1, 31):
             run("xdotool", "mousemove", str(sx + (target[0] - sx) * step // 30), str(sy + (target[1] - sy) * step // 30))
             time.sleep(0.05)
         time.sleep(0.5)
-        shot("d-dragging")
+        shot(screenshot)
         run("xdotool", "mouseup", "1")
         time.sleep(3)
-        # WebKitGTK sends the page no DOM drop while Tauri's drag-drop event is on, so the
-        # page events are evidence only. The upload reaching the core is the pass rule.
-        print(f"D: page events: {page.js('return window.__dropSeen')}", flush=True)
-        saves = save_requests(core_log)[before:]
-        print(f"D: SaveFile requests at the core: {[line[:160] for line in saves]}", flush=True)
-        # The demo core has no SaveFile handler, so an "unknown method" alert is expected.
-        print(f"D: alert text: {page.alert_text()!r}", flush=True)
-        shot("d-after-drop")
-        results["D SaveFile reaches the core"] = bool(saves)
     finally:
         source.terminate()
 
@@ -240,6 +245,7 @@ def click(x, y, ratio, ctrl=False):
 
 def press(keys):
     """Real key presses (xdotool names, such as ctrl+equal) into the focused app window."""
+    keys = keys.replace("pagedown", "Page_Down")
     run("xdotool", "search", "--name", "^Moomux$", "windowfocus", "--sync", "key", keys)
     time.sleep(0.5)
 
@@ -278,7 +284,7 @@ def run_bcd():
                     ("E", lambda: check_e(page, lambda *p: click(*p, ctrl=True), app.opened, shot)),
                     ("F", lambda: check_f(page, core_log, read_clipboard, pastes)),
                     ("G", lambda: check_g(page, "DejaVu Sans Mono")),
-                    ("J", lambda: check_j(page, click, press)),
+                    ("J", lambda: check_j(page, core_log, click, press)),
                     # H last: it leaves the terminal for the inspector.
                     ("H", lambda: check_h(page, app.opened))):
                 try:
@@ -330,6 +336,12 @@ def run_i():
             results["I3 large file reveals its folder"] = bool(within(
                 "the folder at the opener", lambda: str(OUT) in opened(app.opened)))
             print(f"I: opener received: {opened(app.opened)}", flush=True)
+            # A drop onto a local session types the file's path, as in a terminal app.
+            dropped = OUT / "i-dropped.txt"
+            dropped.write_text("dropped onto a local session\n")
+            drag_file(page, dropped, "i-dragging")
+            results["I5 local drop types the path"] = bool(within(
+                "the dropped path in tmux", lambda: str(dropped) in tmux("capture-pane", "-p", "-J", "-t", "check-i")))
             results["I4 folder picker fills the repository"] = pick_folder(page)
         finally:
             app.close()

@@ -41,17 +41,20 @@ terminal for the inspector.
 | F: clipboard | An OSC 52 copy from the terminal reaches the system clipboard. The core sends it when the terminal sends Enter. | `xclip` (Ubuntu) or `Get-Clipboard` (Windows) reads the copied text. Evidence only: what Ctrl+Shift+V and Ctrl+V send to the core after the script puts text on the clipboard. |
 | G: font list | The native font list (`desktop_fonts.rs`, font-kit) reads the system's fonts. | The list has DejaVu Sans Mono (Ubuntu) or Consolas (Windows). |
 | H: MergeRight | A `mergeright:` handler is registered before the app starts. The inspector shows the MergeRight button, and the button opens the link. | The button shows. The opener stub receives `mergeright://open?url=<the PR>`. Windows' opener adds a `/` before the `?`, so the rule compares the parts. |
-| I: local core (Ubuntu only) | The demo core serves a Unix socket as the local core. Session 0 names a real tmux session. | The app attaches its own tmux client (`tmux list-clients`), typed keys reach the tmux pane, a Ctrl-click on a path too large to preview sends its folder to the opener stub, and Settings > Projects > Add > Choose opens the GTK folder picker, which fills the repository field with the folder typed into it. |
-| J: shortcuts | Real key presses in the real webview. | Ctrl+= in the terminal zooms it. With the session list focused, Ctrl+, opens Settings, and Ctrl+R does not reload the page. |
+| I: local core (Ubuntu only) | The demo core serves a Unix socket as the local core. Session 0 names a real tmux session. | The app attaches its own tmux client (`tmux list-clients`), typed keys reach the tmux pane, a Ctrl-click on a path too large to preview sends its folder to the opener stub, a real drag of a file onto the terminal types its path into the tmux pane, and Settings > Projects > Add > Choose opens the GTK folder picker, which fills the repository field with the folder typed into it. |
+| J: shortcuts | Real key presses in the real webview. | Ctrl+= in the terminal zooms it. With the session list focused, Ctrl+, opens Settings, and Ctrl+R does not reload the page. Ctrl+PageDown in the terminal sends `SelectWindow` with delta 1 to the core (the demo core then shows an "unknown method" alert). |
 
 The opener stub ([opener.py](../tools/device-checks/opener.py)) stands in for the browser and
 the default apps. It appends each target to a log. On Ubuntu it is `xdg-open`, first in the app's
 `PATH`. On Windows, [handler.ps1](../tools/device-checks/windows/handler.ps1) changes the classes
-for this user only: the open command of the class that the user's choice names for `https`,
-`http` and `.png`, and a new `mergeright:` URL class. The app's `rundll32
+for this user only: the open command of the class that the user's choice names for `https` and
+`http` (`MSEdgeHTM` on the runner), and a new `mergeright:` URL class. The app's `rundll32
 url.dll,FileProtocolHandler` then reaches the stub through `ShellExecute`, as it would reach a
-real browser. The runner has no app for `.png`, so the script tests the class first. When the
-test fails, it removes the user's choice for `.png` and gives the extension its own class.
+real browser. Images take another way: the runner has no image app, and its `.png` user choice
+names `PBrush`, a class with no open verb, so Windows shows "How do you want to open this
+file?". The user choice is hashed, so a script cannot change it, and a per-user `PBrush` class
+does not help. For the image click only, the stub is the debugger for `rundll32.exe` (Image File
+Execution Options), so it logs the path that the app gives the opener.
 
 Screenshots and logs go to the folder given as the first argument. Without an argument, they go
 to `$DEVICE_CHECKS_OUT`, else to `.build/device-checks/<platform>/`. Set `MOOMUX_APP` to test
@@ -129,6 +132,10 @@ matches the runner's WebView2 Runtime, and sets a WebView2 policy. Then it runs
 | Windows check C reads the tray menu rows from screenshots. | UI Automation shows no names for the rows of this Win32 menu. The check clicks the session 1 row by its position. |
 | Windows check D uses a real OLE drag from a WinForms window, driven by `SendInput` mouse events. | A drop must come from another program through OLE, as from Explorer. Script events in the page do not exercise WebView2's drop path. |
 | The Windows toast and Do not disturb clicks use fixed coordinates. | The toast host shows no usable window rectangle. The coordinates fit the runner's 1024x768 screen. |
+| `Page.select` closes open dialogs first. | Check D leaves the `SaveFile` alert open, and an open dialog makes the terminal pane inert, so the next check's session never attaches. |
+| Check J focuses the session row from the script before Ctrl+, and Ctrl+R. | A click on a row moves the focus to the terminal, where these keys belong to the terminal by design. Check J closes Settings with Done, not `close()`, which would leave the pane hidden. |
+| Ubuntu check I clicks Home in the folder picker before Ctrl+L. | The GTK picker opens on Recent, where typing searches. After the path and Return, Open picks the open folder. |
+| The Windows image open needs no app on the runner. | See the opener stub above: the stub is `rundll32.exe`'s debugger during the image click. |
 
 ## What the checks found
 
@@ -144,6 +151,13 @@ PR 74 fixed these bugs:
   drop onto a remote session did nothing. The page now reads each dropped path through
   `read_dropped_file` and uploads it.
 
+Checks E to J found no app bug. They found these facts:
+
+- Windows' opener rewrites `mergeright://open?url=…` to `mergeright://open/?url=…` before the
+  handler gets it. MergeRight's Windows handler must accept the `/`.
+- Paste is Ctrl+Shift+V on both platforms. Ctrl+V sends `^V` to the terminal, as in other
+  terminals.
+
 ## Limits
 
 - The Windows build is `target\debug`, which has no app ID. Windows labels its toasts
@@ -155,5 +169,9 @@ PR 74 fixed these bugs:
   pass rule.
 - Ubuntu check B uses dunst, and check C uses snixembed with stalonetray. The GNOME Shell
   notification and tray code is not exercised.
+- Windows check E proves that the image's temporary copy reaches `rundll32`, not that an image
+  app opens it. The web link goes the whole way, through `ShellExecute` to the stub.
+- Check I runs on Ubuntu only. Windows has no local core.
 - Neither platform runs these checks in CI. Run them when a change touches the session
-  browser, notifications, the tray or drag and drop on Ubuntu or Windows.
+  browser, notifications, the tray, drag and drop, terminal links, the clipboard, fonts,
+  MergeRight, shortcuts or the local core on Ubuntu or Windows.

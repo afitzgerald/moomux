@@ -406,7 +406,7 @@ def page_click(x, y, ratio, ctrl=False):
     time.sleep(0.5)
 
 
-VK = {"ctrl": 0x11, "shift": 0x10, "equal": 0xBB, "comma": 0xBC, "r": 0x52, "v": 0x56, "0": 0x30}
+VK = {"ctrl": 0x11, "shift": 0x10, "equal": 0xBB, "comma": 0xBC, "r": 0x52, "v": 0x56, "0": 0x30, "pagedown": 0x22}
 
 
 def press(keys):
@@ -415,10 +415,12 @@ def press(keys):
     user32.GetWindowTextW(user32.GetForegroundWindow(), title, 256)
     print(f"{keys} into the foreground window {title.value!r}", flush=True)
     codes = [VK[key] for key in keys.split("+")]
+    # PageDown is an extended key; without the flag it is the keypad's 3.
+    extended = lambda code: 1 if code == VK["pagedown"] else 0  # noqa: E731
     for code in codes:
-        user32.keybd_event(code, 0, 0, 0)
+        user32.keybd_event(code, 0, extended(code), 0)
     for code in reversed(codes):
-        user32.keybd_event(code, 0, 2, 0)
+        user32.keybd_event(code, 0, 2 | extended(code), 0)
     time.sleep(0.5)
 
 
@@ -481,7 +483,7 @@ def run_bcd():
                     ("E", lambda: run_e(page, log)),
                     ("F", lambda: check_f(page, core_log, lambda: powershell("Get-Clipboard -Raw"), pastes)),
                     ("G", lambda: check_g(page, "Consolas")),
-                    ("J", lambda: check_j(page, page_click, press)),
+                    ("J", lambda: check_j(page, core_log, page_click, press)),
                     # H last: it leaves the terminal for the inspector.
                     ("H", lambda: check_h(page, log))):
                 try:

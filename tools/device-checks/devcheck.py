@@ -349,9 +349,10 @@ def check_h(page, log):
     return {"H MergeRight detected": bool(shown), "H MergeRight link reaches the opener": bool(reached)}
 
 
-def check_j(page, click, press):
+def check_j(page, core_log, click, press):
     """Check J: Ctrl shortcuts as real key presses in the real webview. click(x, y, ratio) clicks
-    a CSS point; press(name) presses ctrl+equal, ctrl+0, ctrl+r or ctrl+comma. Returns the results."""
+    a CSS point; press(name) presses ctrl+equal, ctrl+0, ctrl+comma, ctrl+r or ctrl+pagedown.
+    Returns the results."""
     results = {}
     page.select("0")
     size = "return localStorage.getItem('desktopTerminalFontSize')"
@@ -376,4 +377,11 @@ def check_j(page, click, press):
     press("ctrl+r")
     time.sleep(2)
     results["J Ctrl+R keeps the page"] = page.js("return window.__checkJ === true") is True
+    # Ctrl+PageDown, also inside the terminal: the next tmux window. The demo core has no
+    # SelectWindow, so the app shows an "unknown method" alert; the request is the rule.
+    click(*page.pane_centre())
+    before = len(core_log.read_text())
+    press("ctrl+pagedown")
+    results["J Ctrl+PageDown asks for the next tmux window"] = bool(within("SelectWindow at the core", lambda: re.search(
+        r'"method": "SelectWindow".*"delta": 1|"delta": 1.*"method": "SelectWindow"', core_log.read_text()[before:]), 5))
     return results
