@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Base64
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -116,6 +117,18 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    // Added after WryActivity's history callback, so it runs first. The page
+    // closes its top sheet (ui/android-back.js); otherwise the old Back runs.
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        webView.evaluateJavascript("window.moomuxAndroidBack?.() === true") { handled ->
+          if (handled == "true") return@evaluateJavascript
+          isEnabled = false
+          onBackPressedDispatcher.onBackPressed()
+          isEnabled = true
+        }
+      }
+    })
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
 
     val app = setOf("http://tauri.localhost", "https://tauri.localhost")
