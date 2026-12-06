@@ -6,6 +6,7 @@ output folder: the script's first argument, else $DEVICE_CHECKS_OUT, else
 .build/device-checks/<platform>/.
 """
 import base64
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -271,10 +272,11 @@ def check_a(page, computer, shot):
     return results
 
 
-def check_e(page, ctrl_click, log, shot):
+def check_e(page, ctrl_click, log, shot, image_opener=contextlib.nullcontext):
     """Check E: Ctrl-click, with real input, on a text file path, a web link and an image path
     in session 0's terminal (a remote computer). ctrl_click(x, y, ratio) clicks a CSS point of the
-    page. `log` is the opener stub's log. Returns the results."""
+    page. `log` is the opener stub's log. image_opener() is a context around the image click that
+    routes the image to the stub. Returns the results."""
     results = {}
     page.select("0")
     wait("check E's lines in session 0", lambda: page.text_point(E_IMAGE), timeout=20)
@@ -287,9 +289,10 @@ def check_e(page, ctrl_click, log, shot):
     time.sleep(1)
     ctrl_click(*page.text_point(E_URL))
     results["E2 web link reaches the opener"] = bool(within("the URL at the opener", lambda: E_URL in opened(log)))
-    ctrl_click(*page.text_point(E_IMAGE))
-    copy = within("the image copy at the opener", lambda: next(
-        (Path(line) for line in opened(log) if line.endswith(E_COPY_NAME)), None))
+    with image_opener():
+        ctrl_click(*page.text_point(E_IMAGE))
+        copy = within("the image copy at the opener", lambda: next(
+            (Path(line) for line in opened(log) if line.endswith(E_COPY_NAME)), None))
     print(f"E: opener received: {opened(log)}", flush=True)
     print(f"E: alert text: {page.alert_text()!r}", flush=True)
     shot("e-after")

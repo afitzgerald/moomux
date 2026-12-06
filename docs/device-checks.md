@@ -15,6 +15,9 @@ these parts:
 - Notifications from the desktop's notification server.
 - The tray icon and its menu.
 - Drag and drop from another program.
+- The system's openers (`xdg-open`, `ShellExecute`), clipboard, fonts and URL handlers.
+- Ubuntu's local core: the app's own tmux client and the GTK folder picker.
+- Key presses that the webview may keep for itself.
 
 The checks exercise these parts on a real desktop. They found three bugs that the browser
 tests missed (see [What the checks found](#what-the-checks-found)).
@@ -25,6 +28,8 @@ Each check prints its results, then `PASS <name>` or `FAIL <name>: [failed keys]
 exits with 1 when a check fails. A demo core (`tools/device-checks/waiting_core.py`, built on
 `tests/demo_core.py`) stands in for a remote computer on `127.0.0.1`. Session 0 waits for input
 from the start. The script writes to a trigger file to set session 1 to needs-input or working.
+Checks B to H and J run in one app. Check H runs last, because it leaves the
+terminal for the inspector.
 
 | Check | What it verifies | Pass rule |
 |---|---|---|
@@ -32,6 +37,21 @@ from the start. The script writes to a trigger file to set session 1 to needs-in
 | B: notification | Session 1 starts to wait. A notification shows, and a click on it selects session 1. | Ubuntu: dunst shows a notification for "Preserve scrollback on switch", and dunst's default action selects session 1. Windows: a toast shows and is in the notification database, and a click on a second toast selects session 1. |
 | C: tray | The tray shows the waiting sessions. | Ubuntu: the tray menu, read over D-Bus, has the row "2 waiting" and a row for session 1. Windows: the tray tooltip says "2 waiting", the menu opens, its session 1 row selects session 1, and the taskbar shows the red overlay badge. |
 | D: file drop | A file dragged from another program onto a remote session's terminal is uploaded to the remote computer. | The demo core receives a `SaveFile` request. Windows also requires a `drop` event on the page. |
+| E: terminal links | Session 0's terminal shows a text file path, a web link and an image path. A real Ctrl-click opens each one. | The text file's content shows in the file preview. The opener stub receives the URL. The opener stub receives a path named `check_e.png` (the core's name was `check+e.png`) in a `moomux-copy-*` folder in the temp folder, and the file has the image's bytes. |
+| F: clipboard | An OSC 52 copy from the terminal reaches the system clipboard. The core sends it when the terminal sends Enter. | `xclip` (Ubuntu) or `Get-Clipboard` (Windows) reads the copied text. Evidence only: what Ctrl+Shift+V and Ctrl+V send to the core after the script puts text on the clipboard. |
+| G: font list | The native font list (`desktop_fonts.rs`, font-kit) reads the system's fonts. | The list has DejaVu Sans Mono (Ubuntu) or Consolas (Windows). |
+| H: MergeRight | A `mergeright:` handler is registered before the app starts. The inspector shows the MergeRight button, and the button opens the link. | The button shows. The opener stub receives `mergeright://open?url=<the PR>`. Windows' opener adds a `/` before the `?`, so the rule compares the parts. |
+| I: local core (Ubuntu only) | The demo core serves a Unix socket as the local core. Session 0 names a real tmux session. | The app attaches its own tmux client (`tmux list-clients`), typed keys reach the tmux pane, a Ctrl-click on a path too large to preview sends its folder to the opener stub, and Settings > Projects > Add > Choose opens the GTK folder picker, which fills the repository field with the folder typed into it. |
+| J: shortcuts | Real key presses in the real webview. | Ctrl+= in the terminal zooms it. With the session list focused, Ctrl+, opens Settings, and Ctrl+R does not reload the page. |
+
+The opener stub ([opener.py](../tools/device-checks/opener.py)) stands in for the browser and
+the default apps. It appends each target to a log. On Ubuntu it is `xdg-open`, first in the app's
+`PATH`. On Windows, [handler.ps1](../tools/device-checks/windows/handler.ps1) changes the classes
+for this user only: the open command of the class that the user's choice names for `https`,
+`http` and `.png`, and a new `mergeright:` URL class. The app's `rundll32
+url.dll,FileProtocolHandler` then reaches the stub through `ShellExecute`, as it would reach a
+real browser. The runner has no app for `.png`, so the script tests the class first. When the
+test fails, it removes the user's choice for `.png` and gives the extension its own class.
 
 Screenshots and logs go to the folder given as the first argument. Without an argument, they go
 to `$DEVICE_CHECKS_OUT`, else to `.build/device-checks/<platform>/`. Set `MOOMUX_APP` to test
@@ -57,7 +77,7 @@ tools/device-checks/ubuntu/lima.sh            # results in .build/device-checks/
    untracked files, not ignored ones.
 3. It runs `provision.sh` in the VM. This script installs the build dependencies, Node 24,
    Rust, tauri-driver, WebKitWebDriver (`webkit2gtk-driver`), Xvfb, dunst, stalonetray,
-   xdotool and ImageMagick. It builds snixembed from source. It runs again only when the
+   xdotool, ImageMagick, tmux, xclip and xdg-utils. It builds snixembed from source. It runs again only when the
    script changes.
 4. It builds: `npm ci` (only when `package-lock.json` changes), `npm run build` and
    `cargo build -p moomux-tauri`.
@@ -74,7 +94,7 @@ tools/device-checks/ubuntu/run.sh [out-dir]
 
 It starts Xvfb on display `:99` and a private D-Bus session (`dbus-run-session`). In that
 session it starts dunst, stalonetray and snixembed. Then it runs `checks.py`, which runs A,
-then B to D. It stops everything it started. Each check starts the app under tauri-driver
+then B to H and J in one app, then I. It stops everything it started. Each check starts the app under tauri-driver
 with a scratch `HOME`, so it never touches real Moomux data.
 
 ## Windows: a GitHub runner
@@ -104,7 +124,7 @@ matches the runner's WebView2 Runtime, and sets a WebView2 policy. Then it runs
 | Ubuntu check C looks for the tray item on the bus, not only in the watcher's list. | snixembed hosts the item, but its `RegisteredStatusNotifierItems` is always empty. The check then finds the item where libayatana-appindicator exports it (`/org/ayatana/NotificationItem/...`) and reads its menu. |
 | Check B on Ubuntu needs dunst, started with `-print`. | Xvfb has no notification server. dunst reports the default action, and the app needs that for the click. dunst keeps no history of a notification closed by its action, so the check reads the `-print` log in `dunst.log`. |
 | The Windows workflow sets a WebView2 policy (`AdditionalBrowserArguments`, `--remote-debugging-port=0`) for `moomux-tauri.exe` only. | wry always sets its own browser arguments, and they win over `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which msedgedriver uses. Without the policy, the DevTools port never opens, and msedgedriver cannot attach. |
-| Windows check A starts the app normally and attaches msedgedriver to it. | Under tauri-driver, msedgedriver sets `WEBVIEW2_USER_DATA_FOLDER`, which puts every webview in one data folder. The session browser needs its own folder, so it cannot open. Checks B to D use tauri-driver. |
+| Windows check A starts the app normally and attaches msedgedriver to it. | Under tauri-driver, msedgedriver sets `WEBVIEW2_USER_DATA_FOLDER`, which puts every webview in one data folder. The session browser needs its own folder, so it cannot open. The other checks use tauri-driver. |
 | Windows check B turns Do not disturb off first. | The runner starts with Do not disturb on, which holds back every toast. |
 | Windows check C reads the tray menu rows from screenshots. | UI Automation shows no names for the rows of this Win32 menu. The check clicks the session 1 row by its position. |
 | Windows check D uses a real OLE drag from a WinForms window, driven by `SendInput` mouse events. | A drop must come from another program through OLE, as from Explorer. Script events in the page do not exercise WebView2's drop path. |

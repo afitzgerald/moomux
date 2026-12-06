@@ -21,6 +21,7 @@ the user's https, http, .png and mergeright: classes at a logging stub (opener.p
 for the toast and the Do not disturb toggle fit the runner's 1024x768 screen. Exits 1 if any
 check fails.
 """
+import contextlib
 import ctypes
 from ctypes import wintypes
 import os
@@ -32,6 +33,7 @@ import subprocess
 import sys
 import time
 from urllib.request import urlopen
+import winreg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from devcheck import (OPENER, PROXY_VARIABLES, Page, app_binary, check_a, check_e, check_f,  # noqa: E402
@@ -45,6 +47,7 @@ DATA = Path(os.environ["LOCALAPPDATA"]) / "app.moomux.Moomux"
 user32 = ctypes.windll.user32
 user32.SetProcessDPIAware()
 LEFTDOWN, LEFTUP, RIGHTDOWN, RIGHTUP = 0x2, 0x4, 0x8, 0x10
+IFEO = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\rundll32.exe"
 
 
 def ps_file(name, *args):
@@ -436,12 +439,23 @@ def paste_with(page, keys):
 
 
 def run_e(page, log):
-    try:
-        return check_e(page, lambda *point: page_click(*point, ctrl=True), log, shot)
-    finally:
-        # An open that finds no app leaves "How do you want to open this file?", which takes the keyboard.
-        print(f"E: {subprocess.run(['taskkill', '/F', '/IM', 'OpenWith.exe'], capture_output=True, text=True).stdout.strip()}",
-              flush=True)
+    stub = f'"{Path(sys.executable).with_name("pythonw.exe")}" "{OPENER}" "{log}"'
+
+    @contextlib.contextmanager
+    def image_opener():
+        """The runner has no app for images, and its .png class cannot be pointed elsewhere for
+        one user (the hashed user choice names a class without an open verb). So the stub stands
+        in for rundll32 itself, as its debugger (Image File Execution Options), and logs the
+        path the app hands the opener."""
+        with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, IFEO) as key:
+            winreg.SetValueEx(key, "Debugger", 0, winreg.REG_SZ, stub)
+        try:
+            yield
+        finally:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, IFEO, 0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, "Debugger")
+
+    return check_e(page, lambda *point: page_click(*point, ctrl=True), log, shot, image_opener)
 
 
 def run_bcd():
