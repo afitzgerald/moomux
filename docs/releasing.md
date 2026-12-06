@@ -472,5 +472,7 @@ The cutover is complete:
 
 On first launch the new app imports the Swift app's settings once. See the README.
 
+The [original Swift app artwork](original-icon-artwork.md) is preserved in this repo.
+
 iPhone users need no migration. The TestFlight app record `app.moomux.Moomux` continues. New
 builds replace the Swift build there.
