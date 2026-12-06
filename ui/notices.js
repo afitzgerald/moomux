@@ -1,4 +1,5 @@
-export function installNotices(output, dialog, pane) {
+export function installNotices(output, dialog, pane, terminalContainer) {
+  const home = output.parentElement;
   const list = dialog.querySelector("ol");
   const empty = dialog.querySelector(".notice-history-empty");
   const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
@@ -9,16 +10,68 @@ export function installNotices(output, dialog, pane) {
     if (Array.isArray(saved)) history = saved.filter(entry => entry &&
       typeof entry.message === "string" && Number.isFinite(Date.parse(entry.time))).slice(0, 50);
   } catch { /* History still works for the current page if storage is unavailable. */ }
-  let timeout, currentPane;
+  const swipeDistance = 44;
+  let timeout, currentPane, noticeID = 0;
+  let drag, wheelX = 0, lastWheel = -Infinity;
   function syncPane() {
+    const container = terminalContainer() ?? home;
+    if (output.parentElement !== container) {
+      resetDrag();
+      container.append(output);
+    }
     output.toggleAttribute("data-native-notice", !!currentPane?.showNotice && currentPane === pane());
   }
+  function resetDrag() {
+    const pointer = drag?.id;
+    drag = null;
+    output.style.removeProperty("transform");
+    if (pointer !== undefined && output.hasPointerCapture(pointer)) output.releasePointerCapture(pointer);
+  }
   function hideToast() {
+    clearTimeout(timeout);
+    resetDrag();
+    wheelX = 0;
+    lastWheel = -Infinity;
     output.hidden = true;
     currentPane?.showNotice?.("");
     currentPane = null;
     syncPane();
   }
+  function dismissNative(source, id) {
+    if (!output.hidden && source === currentPane && source === pane() && id === noticeID) hideToast();
+  }
+  output.addEventListener("pointerdown", event => {
+    if (drag || !event.isPrimary || event.button !== 0) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    output.setPointerCapture(event.pointerId);
+  });
+  output.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    output.style.transform = Math.abs(dx) > Math.abs(dy) ? `translateX(${dx}px)` : "";
+  });
+  output.addEventListener("pointerup", event => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = Math.abs(event.clientX - drag.x), dy = Math.abs(event.clientY - drag.y);
+    if (dx >= swipeDistance && dx > dy) hideToast();
+    else resetDrag();
+  });
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    output.addEventListener(type, event => {
+      if (drag?.id === event.pointerId) resetDrag();
+    });
+  }
+  output.addEventListener("wheel", event => {
+    if (event.ctrlKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) {
+      wheelX = 0;
+      return;
+    }
+    event.preventDefault();
+    if (event.timeStamp - lastWheel > 150) wheelX = 0;
+    lastWheel = event.timeStamp;
+    wheelX += event.deltaX;
+    if (Math.abs(wheelX) >= swipeDistance) hideToast();
+  }, { passive: false });
   function render() {
     empty.hidden = history.length !== 0;
     list.replaceChildren(...history.map(({ time, message }) => {
@@ -33,15 +86,15 @@ export function installNotices(output, dialog, pane) {
     }));
   }
   function show(message, { pending = false } = {}) {
-    clearTimeout(timeout);
     hideToast();
     if (!message) return;
     message = String(message);
+    currentPane = pane();
+    syncPane();
     output.textContent = message;
     output.hidden = false;
-    currentPane = pane();
-    currentPane?.showNotice?.(message);
-    syncPane();
+    noticeID++;
+    currentPane?.showNotice?.(message, noticeID, output);
     if (pending) return;
     history.unshift({ time: new Date().toISOString(), message });
     if (history.length > 50) history.pop();
@@ -59,5 +112,5 @@ export function installNotices(output, dialog, pane) {
     pane()?.hide(true);
     dialog.showModal();
   }
-  return { show, open, syncPane };
+  return { show, open, syncPane, dismissNative };
 }

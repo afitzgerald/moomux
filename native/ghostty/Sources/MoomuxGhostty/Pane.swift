@@ -3,8 +3,44 @@ import GhosttyTerminal
 import QuartzCore
 import WebKit
 
-private final class TerminalNoticeBox: NSBox {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+final class TerminalNoticeBox: NSBox {
+    var dismiss: (() -> Void)?
+    private var dragStart: NSPoint?
+    private var swipe = WindowSwipe()
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        dragStart = event.locationInWindow
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = dragStart else { return }
+        let dx = event.locationInWindow.x - start.x
+        let dy = event.locationInWindow.y - start.y
+        layer?.setAffineTransform(abs(dx) > abs(dy) ? CGAffineTransform(translationX: dx, y: 0) : .identity)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let start = dragStart else { return }
+        dragStart = nil
+        layer?.setAffineTransform(.identity)
+        let dx = abs(event.locationInWindow.x - start.x)
+        let dy = abs(event.locationInWindow.y - start.y)
+        if dx >= 44, dx > dy { dismiss?() }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        var dismissed = false
+        _ = swipe.scroll(phase: event.phase, momentum: event.momentumPhase,
+            inverted: event.isDirectionInvertedFromDevice, dx: event.scrollingDeltaX,
+            dy: event.scrollingDeltaY) { _ in dismissed = true }
+        if dismissed { dismiss?() }
+    }
 }
 
 @MainActor
@@ -146,10 +182,13 @@ private final class Pane: NSObject, WKScriptMessageHandler, TerminalSurfaceOpenU
         request.respond(allow: request.kind == .paste)
     }
 
-    private func displayNotice(_ message: String) {
+    private func displayNotice(_ message: String, id: Int) {
         notice?.removeFromSuperview()
         guard let surface, !message.isEmpty else { return }
         let toast = TerminalNoticeBox()
+        let key = instance
+        toast.dismiss = { [weak self] in self?.notify(["noticeDismissed": id], for: key) }
+        toast.wantsLayer = true
         toast.boxType = .custom
         toast.fillColor = .windowBackgroundColor
         toast.borderColor = .separatorColor
@@ -276,7 +315,9 @@ private final class Pane: NSObject, WKScriptMessageHandler, TerminalSurfaceOpenU
             return
         }
         if op == "notice" {
-            if key == instance, let text = body["message"] as? String { displayNotice(text) }
+            if key == instance, let text = body["message"] as? String, let id = body["noticeID"] as? Int {
+                displayNotice(text, id: id)
+            }
             return
         }
         guard let viewportWidth = body["viewportWidth"] as? CGFloat,

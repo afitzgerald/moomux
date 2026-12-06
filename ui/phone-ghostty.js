@@ -9,7 +9,7 @@ const pasteEnd = Array.from(encoder.encode("\x1b[201~"));
 const sameBytes = (keys, expected) => keys.length === expected.length &&
   keys.every((byte, index) => byte === expected[index]);
 
-export function openPhoneGhostty(handler, { instance, surface, visible, send, begin, fontSize, activateLink, fileOptions, colors, getAgent }) {
+export function openPhoneGhostty(handler, { instance, surface, visible, send, begin, fontSize, activateLink, fileOptions, colors, getAgent, dismissNotice }) {
   surface.classList.add("phone-ghostty-surface");
   let attached = false, hidden = false, picking = false, lastLayout;
   let pasteSequence = 0, pendingPaste, late, lateTimer;
@@ -132,6 +132,10 @@ export function openPhoneGhostty(handler, { instance, surface, visible, send, be
   function input({ detail }) {
     if (detail.instance !== instance) return;
     const { cols, rows, keys, terminalLink, pasteFailed, accessory, snippet, fontSize: pinched } = detail.data;
+    if (typeof detail.data.noticeDismissed === "number") {
+      dismissNotice(pane, detail.data.noticeDismissed);
+      return;
+    }
     if (cols > 0 && rows > 0) {
       if (attached) send("resize", { cols, rows });
       else { attached = true; begin(cols, rows); }
@@ -169,6 +173,10 @@ export function openPhoneGhostty(handler, { instance, surface, visible, send, be
       colors.attach(pane, options => handler.postMessage({ op: "theme", instance, config: nativePhoneTheme(options) }));
     },
     pickFiles() { if (ready()) files.pick(); },
+    showNotice(message, noticeID = 0, output) {
+      handler.postMessage({ op: "notice", instance, message, noticeID,
+        ...(output && { rect: output.getBoundingClientRect().toJSON(), fontSize: parseFloat(getComputedStyle(output).fontSize) }) });
+    },
     restoreBrowserFocus: focus,
     restoreChangesFocus() {
       if (ready()) focus();

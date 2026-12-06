@@ -71,7 +71,10 @@ import { android, desktop, ios, macDesktop, ubuntuDesktop } from "./platform-inf
 
 const { invoke, Channel } = window.__TAURI__.core;
 const $ = id => document.getElementById(id);
-const notices = installNotices($("notice"), $("notice-history"), () => pane);
+const notices = installNotices($("notice"), $("notice-history"), () => pane, () => {
+  const terminal = $("terminal");
+  if (phoneClient && pane?.renderer === "web" && !terminal.hidden) return terminal;
+});
 const showAlert = installRefusalAlert(hidden => pane?.hide?.(hidden));
 const updateListState = sessionListState($("list-state"), () => sessionAction("Config"), draw,
   macDesktop ? () => openDesktopSettings() : undefined);
@@ -1450,6 +1453,7 @@ function openPane(explicit = false, justLaunched = false) {
     pane = openPhoneGhostty(phoneGhostty, {
       instance, surface, visible, send, begin, fontSize: savedPhoneTerminalSize(),
       colors: terminalColors,
+      dismissNotice: notices.dismissNative,
       getAgent: () => snapshot.sessions?.find(session => session.id === id)?.agent || "claude",
       activateLink: text => {
         const request = ++latestLink;
@@ -1486,6 +1490,10 @@ function openPane(explicit = false, justLaunched = false) {
     let attached = false;
     const input = ({detail}) => {
       if (detail.instance !== instance) return;
+      if (typeof detail.data.noticeDismissed === "number") {
+        notices.dismissNative(panes.get(id), detail.data.noticeDismissed);
+        return;
+      }
       if (typeof detail.data.terminalLink === "string") {
         if (macDesktop && readMacLink && attached && foreground()) activateMacTerminalLink(detail.data.terminalLink, readMacLink, browseMac);
         return;
@@ -1523,8 +1531,8 @@ function openPane(explicit = false, justLaunched = false) {
         } catch (error) { if (same()) showAlert(`${name}: ${error}`); }
       }
       return currentDrop();
-    }, showNotice(message) {
-      handler.postMessage({op: "notice", instance, message});
+    }, showNotice(message, noticeID = 0) {
+      handler.postMessage({op: "notice", instance, message, noticeID});
     }, setOcclusions(rects) {
       handler.postMessage({ op: "occlusion", instance, rects, viewportWidth: innerWidth, viewportHeight: innerHeight });
     }, hide(hidden, { switchingSession = false } = {}) {
