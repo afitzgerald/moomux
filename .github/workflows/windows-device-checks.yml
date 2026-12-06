@@ -1,4 +1,4 @@
-# Windows device checks A to D on a real desktop (docs/device-checks.md). Manual only:
+# Windows device checks A to J on a real desktop (docs/device-checks.md). Manual only:
 #   gh workflow run windows-device-checks.yml --ref <branch>
 name: windows-device-checks
 
@@ -46,7 +46,7 @@ jobs:
             New-Item -Path $key -Force | Out-Null
             New-ItemProperty -Path $key -Name 'moomux-tauri.exe' -Value '--remote-debugging-port=0' -PropertyType String -Force | Out-Null
           }
-      - name: Checks A to D
+      - name: Checks A to J
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force .build/device-checks/windows | Out-Null

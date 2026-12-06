@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Runs the Ubuntu device checks A to D on a virtual display (docs/device-checks.md).
+# Runs the Ubuntu device checks A to J on a virtual display (docs/device-checks.md).
 #
 #   tools/device-checks/ubuntu/run.sh [out-dir]
 #
 # Build the app first (npm run build, then cargo build -p moomux-tauri). Needs Xvfb, dbus,
-# dunst, stalonetray, snixembed, xdotool, ImageMagick, tauri-driver and WebKitWebDriver;
+# dunst, stalonetray, snixembed, xdotool, ImageMagick, tmux, xclip, tauri-driver and WebKitWebDriver;
 # lima.sh installs them. Screenshots and logs go to out-dir, $DEVICE_CHECKS_OUT or
 # .build/device-checks/ubuntu/. Stops everything it started and exits 1 if a check fails.
 set -euo pipefail
