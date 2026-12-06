@@ -78,6 +78,7 @@ const host = (localStorage.getItem("host") || "").trim();
 const activeComputer = normalizeHost(host) || host;
 const desktop = !!window.moomuxDesktop;
 const macDesktop = desktop && /\bMacintosh\b/.test(navigator.userAgent);
+const ubuntuDesktop = desktop && /\bLinux\b/.test(navigator.userAgent);
 const desktopToolbar = desktop && installDesktopToolbar($, refreshWorkspace, macDesktop);
 let themeCatalogue;
 function readThemes() {
@@ -1660,12 +1661,14 @@ function openPane(explicit = false, justLaunched = false) {
     openCode: snapshot.sessions?.find(session => session.id === id)?.agent === "opencode",
     capture: capturePane, focus: () => terminal.focus(), paste: text => terminal.paste(text), notice: showAlert,
   };
-  if (macDesktop || (desktop && host)) installMacTerminalDrop(surface, {
-    ...dropOptions, remote: !!host, save: payload => sessionAction("SaveFile", payload),
+  const save = payload => sessionAction("SaveFile", payload);
+  if (macDesktop || (desktop && host && !ubuntuDesktop)) installMacTerminalDrop(surface, {
+    ...dropOptions, remote: !!host, save,
   });
   // Without Tauri's event API (an older bridge, or a test stub) there are no drop paths; the pane still opens.
-  else if (desktop && window.moomuxLocalSocket && window.__TAURI__?.event) installLocalPathDrop(surface, {
+  else if (ubuntuDesktop && (host || window.moomuxLocalSocket) && window.__TAURI__?.event) installLocalPathDrop(surface, {
     ...dropOptions, signal, listen: (name, handler) => window.__TAURI__.event.listen(name, handler),
+    upload: host && { save, read: path => invoke("read_dropped_file", { path }) },
   });
   const cancelLinks = phoneLink && installPhoneTerminalLinks(terminal, {
     ...phoneLink,
