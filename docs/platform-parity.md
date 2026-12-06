@@ -64,7 +64,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Dev-server links on a remote computer | Session browser window, as on the phones: through the core's proxy, one data store per session (`mac_browser.m`). Command-click a link, or Open Browser in the row menu | Same, with Ctrl-click: a webview window (`desktop_browser.rs`) through the core's proxy, with its own data folder per computer and session, removed when the session ends or the computer is forgotten. WebView2 gets `--proxy-server` and `--proxy-bypass-list=<-loopback>` so localhost goes through the proxy. Plain http needs core v0.6.126 or later. Checked on a Windows Server 2025 runner. WebView2 can still lock a swept session's folder, so its next window uses a new subfolder | Same (WebKitGTK proxy set per data folder). Checked in an Ubuntu 24.04 VM: localhost goes through the proxy. wry keeps a folder's context until the app quits, so a swept session's next window uses a new subfolder | Address bar only on the first page (a form when no link is given); the last page is not remembered. The window has no Tauri bridge: its label matches no capability |
 | Window size and position | Restored | Same (window-state plugin) | Same (window-state plugin) | |
 | App update notice | Yes | Same, links the `desktop-v` release (#27) | Same (#27) | |
-| Settings > Projects: rename a project, view, edit, add and remove setup scripts | Edit form, with core vNEXT (not released yet). Older cores hide both | Same | Same | |
+| Settings > Projects: rename a project, view, edit, add and remove setup scripts | Edit form, with core v0.6.130. Older cores hide both | Same | Same | |
 | Settings: sidebar font list | Core Text fonts | Same (font-kit, DirectWrite) | Same (font-kit, fontconfig) | |
 | Settings: keyboard, menu bar, tools | Yes | Native (keyboard access) / follows the rows above | Same | |
 | Settings import from the Swift app | Once | Native: the Swift app was Mac and iPhone only | Same | |
@@ -86,7 +86,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
 | File previews | QuickLook | Same (in-app sheet, PDFs in a viewer) | |
 | Keyboard, key bar, Paste | Yes | Same | |
-| Settings > Projects: rename and setup scripts | Edit form, with core vNEXT (not released yet). Older cores hide both | Same | |
+| Settings > Projects: rename and setup scripts | Edit form, with core v0.6.130. Older cores hide both | Same | |
 | Changes | Working tree, Unpushed and History with core v0.6.125 or newer. Compare branch shows the single comparison available on older cores. | Same | |
 | Pinch zoom, pairing, sessions, drawers, appearance, release notes, back navigation | Yes | Same | |
 | Pairing: QR scan, moomux:// links, first-run scan | Yes | Same: one shared `listenForPairing`, with only the scanner and link bridges native | |
@@ -121,7 +121,7 @@ platform branch, and add the platform to the test's user-agent loop.
 
 | Feature | Mac | Phones | Why |
 |---|---|---|---|
-| Create or remove a project | Settings > Projects: add, edit, remove. Rename and setup scripts need core vNEXT | Edit only: emoji, order, skip-permissions (#59); rename and setup scripts with core vNEXT | A new project needs a repository path on the computer. Removing one is a decision made at the computer |
+| Create or remove a project | Settings > Projects: add, edit, remove. Rename and setup scripts need core v0.6.130 | Edit only: emoji, order, skip-permissions (#59); rename and setup scripts with core vNEXT | A new project needs a repository path on the computer. Removing one is a decision made at the computer |
 | Menu bar, Dock, keyboard shortcuts | Yes | None | A hardware keyboard reaches the pane, but the phones define no commands |
 | Row actions | Right-click menu, multi-selection | Swipe, Details, Select mode with Actions and Delete (#61) | Actions follow the input device. The same session calls run underneath |
 | Selecting text | Pointer | Long-press, grips, Copy | Touch input |
