@@ -97,14 +97,14 @@ test("iPhone Session Actions groups live controls and keeps destructive requests
   await action("Tags…").tap();
   await page.locator("#cancel-session-edit").tap();
 
-  const stop = page.getByRole("dialog", { name: /^Stop .* agent\?$/ });
+  const stop = page.getByRole("dialog", { name: /^Kill tmux for / });
   await action("Protect from Deletion").tap();
   await action("Unprotect").waitFor();
   assert.ok(await action("Delete Session…").isDisabled());
   await action("Unprotect").tap();
   assert.ok(await action("Delete Session…").isEnabled());
   await action("Kill tmux").tap();
-  assert.match(await stop.locator("#hazards").innerText(), /Attach starts it again/);
+  await stop.getByText(/Attach starts it again/).waitFor();
   await stop.getByRole("button", { name: "Cancel" }).tap();
   await action("Delete Session…").tap();
   const confirmation = page.locator("#action-confirmation");
@@ -126,7 +126,7 @@ test("iPhone Session Actions groups live controls and keeps destructive requests
   assert.ok(await sheet.getByRole("group", { name: "Links" }).isHidden());
   await action("Delete Session…").tap();
   await confirmation.getByText(/1 unpushed commit\b/).waitFor();
-  await confirmation.getByRole("button", { name: "Delete", exact: true }).tap();
+  await confirmation.getByRole("button", { name: "Delete Session", exact: true }).tap();
   await sheet.waitFor({ state: "hidden" });
   assert.deepEqual((await page.evaluate(() => mutations)).slice(-2), [
     ["KillTmux", { id: "0" }],

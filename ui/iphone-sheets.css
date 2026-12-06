@@ -67,6 +67,9 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
 .ios :is(#chooser, #pairing, #computer-action) .buttons button:last-child:not(:disabled) {
   background: var(--phone-tint); color: light-dark(white, #0a1931);
 }
+.ios #computer-action .buttons #computer-action-save[data-action="forget"]:enabled {
+  background: var(--phone-cell); color: var(--phone-destructive);
+}
 .ios #chooser button:disabled { color: var(--muted); opacity: .65 }
 .ios #manage-sheet .buttons, .ios #manage-sheet .pane-actions {
   display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch;
@@ -79,7 +82,7 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
   background: transparent; color: var(--phone-tint);
 }
 .ios #manage-sheet button:last-child { border-bottom: 0 }
-.ios #manage-sheet #delete { color: var(--phone-destructive) }
+.ios #manage-sheet :is(#park[data-destructive], #delete):enabled { color: var(--phone-destructive) }
 .ios #manage-sheet .buttons button:disabled { color: var(--muted) }
 .ios #manage-sheet :is(#manage-reader, #manage-size) {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
@@ -100,17 +103,17 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
 }
 .ios #action-confirmation::backdrop { background: #0005 }
 .ios #action-title { margin: 0 0 .5em; font: inherit; font-weight: 650 }
-.ios #hazards { color: inherit; font-size: .88em; line-height: 1.4; margin: 0 }
+.ios #action-confirmation p { font-size: .88em; line-height: 1.4; margin: 0 }
+.ios #action-confirmation p + p:not(:empty) { margin-top: .65em }
 .ios #action-confirmation .buttons {
-  margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 6px;
+  margin: 16px 0 0; flex-wrap: wrap; gap: 6px;
 }
 .ios #action-confirmation button {
-  flex: 1 0 auto; max-width: 100%; min-height: 44px; padding: 8px 12px;
+  flex: 1 1 auto; min-height: 44px; padding: 8px 12px;
   border: 0; border-radius: 20px; font: inherit; color: var(--phone-tint); background: var(--phone-cell);
 }
-.ios #action-confirmation .buttons { flex-direction: column-reverse }
-.ios #action-confirmation #confirm-action { color: var(--phone-destructive) }
-.ios #confirm-action:disabled { color: var(--muted) }
+.ios #action-confirmation #confirm-action:enabled { color: var(--phone-destructive); font-weight: 650 }
+.ios #action-confirmation button:disabled { color: var(--muted) }
 .phone-list .filters { position: relative }
 .phone-list .filters::before {
   content: ""; position: absolute; left: 43px; top: calc(50% - 9px);
@@ -214,11 +217,15 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   position: relative; isolation: isolate; min-width: 44px; min-height: 44px;
   padding: 0; border: 0; background: none; color: var(--phone-tint); font: inherit;
 }
-.ios .phone-batch-confirm .buttons button:last-child { padding-inline: 12px; color: white }
+.ios .phone-batch-confirm .buttons button:last-child { padding-inline: 12px; color: light-dark(white, #0a1931) }
 .ios .phone-batch-confirm .buttons button:last-child::before {
   content: ""; position: absolute; z-index: -1; inset: 5px 0;
-  border-radius: 24px; background: light-dark(#df2630, #ff453a);
+  border-radius: 24px; background: var(--phone-tint);
 }
+.ios .phone-batch-confirm:is([data-action="Delete"], [data-action="Park"]) .buttons button:last-child {
+  color: var(--phone-destructive); font-weight: 650;
+}
+.ios .phone-batch-confirm:is([data-action="Delete"], [data-action="Park"]) .buttons button:last-child::before { background: var(--phone-cell) }
 .ios .phone-batch-confirm .buttons button:disabled { opacity: .55 }
 .phone-selection-bar .selection-count {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);

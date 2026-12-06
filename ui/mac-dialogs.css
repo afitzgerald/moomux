@@ -44,7 +44,8 @@
   border-color: transparent; background: var(--mac-accent); color: AccentColorText;
 }
 .mac-settings .mac-compact-dialog :is(#confirm-action, #folder-delete, #folder-confirm-delete, #computer-action-save[data-action=forget]):enabled,
-.mac-settings .mac-batch-confirm[data-action="Delete"] .buttons button:last-child:enabled {
+.mac-settings .mac-batch-confirm:is([data-action="Delete"], [data-action="Park"]) .buttons button:last-child:enabled,
+.mac-settings #manage-sheet :is(#park[data-destructive], #delete):enabled {
   color: light-dark(#b62329, #ff8085);
 }
 
