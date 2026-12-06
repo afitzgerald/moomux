@@ -10,30 +10,23 @@ HTTP CONNECT, so the stand-in relays bytes and records each CONNECT target. The
 test page sets a cookie on ?set=X, then reports the cookie it sees to /report.
 """
 import argparse
+from functools import partial
 import json
 from pathlib import Path
 import plistlib
 import socket
 import subprocess
-import time
 
-from browser_fixture import PROXY_PORT, Proxy, Site, serve
+from browser_fixture import PROXY_PORT, Proxy, Site, serve, wait
 from iphone_computers import Phone, fixture, launch
 from iphone_pairing import BUNDLE, simctl
 
 SCRATCH = Path(".build/iphone-browser")
 COMPUTER = "127.0.0.1"
-OWNER = "[127.0.0.1]:45876"  # computer_key() in phone_browser.rs
+OWNER = "[127.0.0.1]:45876"  # computer_key() in session_browser.rs
 A, B = ("0", "Compare terminal renderers: needs-input"), ("1", "Preserve scrollback on switch: working")
-def wait(description, sample, matches=bool, timeout=20):
-    deadline = time.monotonic() + timeout
-    while True:
-        value = sample()
-        if matches(value):
-            return value
-        if time.monotonic() >= deadline:
-            raise AssertionError(f"Expected {description}; got {value!r}")
-        time.sleep(0.2)
+# The iPhone check gives each wait 20 seconds.
+wait = partial(wait, timeout=20)
 
 
 def defaults(udid):

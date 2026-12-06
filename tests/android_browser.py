@@ -13,10 +13,9 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import time
 import xml.etree.ElementTree as ET
 
-from browser_fixture import PROXY_PORT, Proxy, Site, serve
+from browser_fixture import PROXY_PORT, Proxy, Site, serve, wait
 
 PACKAGE = "app.moomux.Moomux"
 COMPUTER = "10.0.2.2:7777"  # BrowserActivity proxies through 10.0.2.2:45877
@@ -63,17 +62,6 @@ class Emulator:
         values = {node.get("name"): node.text for node in tree.iter("string") if node.get("name")}
         pending = {item.text for group in tree.iter("set") if group.get("name") == "pending" for item in group}
         return values, pending
-
-
-def wait(description, sample, matches=bool, timeout=15):
-    deadline = time.monotonic() + timeout
-    while True:
-        value = sample()
-        if matches(value):
-            return value
-        if time.monotonic() >= deadline:
-            raise AssertionError(f"Expected {description}; got {value!r}")
-        time.sleep(0.2)
 
 
 def main():
