@@ -1,0 +1,59 @@
+# Windows device checks A to D on a real desktop (docs/device-checks.md). Manual only:
+#   gh workflow run windows-device-checks.yml --ref <branch>
+name: windows-device-checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/tauri-driver.exe
+            target
+          key: windows-device-checks-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-device-checks-
+      - name: Build the app
+        shell: bash
+        run: |
+          npm ci
+          npm run build
+          cargo build -p moomux-tauri
+      - name: Install tauri-driver
+        shell: bash
+        run: command -v tauri-driver || cargo install tauri-driver --version 2.2.0 --locked
+      - name: Install msedgedriver
+        shell: pwsh
+        run: tools/device-checks/windows/edgedriver.ps1
+      # wry always sets AdditionalBrowserArguments, which beats msedgedriver's
+      # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so the DevTools port never opens. The WebView2
+      # policy adds it for this exe only.
+      - name: Let WebDriver reach the app's WebView2
+        shell: pwsh
+        run: |
+          foreach ($root in 'HKLM:', 'HKCU:') {
+            $key = "$root\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+            New-Item -Path $key -Force | Out-Null
+            New-ItemProperty -Path $key -Name 'moomux-tauri.exe' -Value '--remote-debugging-port=0' -PropertyType String -Force | Out-Null
+          }
+      - name: Checks A to D
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .build/device-checks/windows | Out-Null
+          python -u tools/device-checks/windows/checks.py .build/device-checks/windows 2>&1 | Tee-Object .build/device-checks/windows/checks.log
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-device-checks
+          path: .build/device-checks/windows
