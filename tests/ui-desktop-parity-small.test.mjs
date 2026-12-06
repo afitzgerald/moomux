@@ -43,15 +43,18 @@ for (const [platform, userAgent, localCore] of platforms) test(`${platform} uplo
   await page.locator('.row[data-session-id="a"]').click();
   await page.locator(".xterm-rows").getByText("Ready", { exact: true }).waitFor();
 
-  await page.locator(".terminal-surface:not([inert])").evaluate(el => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.items.add(new File(["fixture"], "note.txt"));
-    el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
-  });
-  await page.waitForFunction(() => inputs.length === 1);
-  assert.deepEqual(await page.evaluate(() => saves), [{ name: "note.txt", host: "remote.invalid" }]);
-  assert.equal(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(inputs[0].data))),
-    "\x1b[200~/remote/note.txt \x1b[201~");
+  // WebKitGTK sends Ubuntu's page no drop; its upload comes from Tauri's event (ui-desktop-parity.test.mjs).
+  if (platform !== "Ubuntu") {
+    await page.locator(".terminal-surface:not([inert])").evaluate(el => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["fixture"], "note.txt"));
+      el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+    });
+    await page.waitForFunction(() => inputs.length === 1);
+    assert.deepEqual(await page.evaluate(() => saves), [{ name: "note.txt", host: "remote.invalid" }]);
+    assert.equal(await page.evaluate(() => new TextDecoder().decode(new Uint8Array(inputs[0].data))),
+      "\x1b[200~/remote/note.txt \x1b[201~");
+  }
 
   await page.locator("#mac-workspace-options").click();
   await page.getByRole("button", { name: "Settings…", exact: true }).click();
