@@ -60,7 +60,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Diff tool, folder picker, pair a phone | Yes, on the local core | N/A | Diff tool, pairing and folder picker (dialog plugin): Same | Ubuntu folder picker checked in an Ubuntu 24.04 VM (check I) |
 | Drag a file into the terminal | Local path, or upload to a remote | Upload to a remote: Same, checked on a Windows Server 2025 runner with a real drag. Local path: N/A, no local core | Same, both from Tauri's drag-drop event: WebKitGTK then sends the page no drop, so a remote drop reads each file (`linux_drop.rs`) and uploads it. Checked in an Ubuntu 24.04 VM | Ubuntu local path checked (check I) |
 | MergeRight | Detects it, opens PRs in it | Same: the registered `mergeright:` handler (`HKEY_CLASSES_ROOT\mergeright`), same setting and links | Same: `xdg-mime query default x-scheme-handler/mergeright` | Checked on both (check H). Windows' opener sends `mergeright://open/?url=…` |
-| Trackpad swipe between tmux windows | Yes; ⌘PageDown and ⌘PageUp too | Ctrl+PageDown and Ctrl+PageUp, also inside the terminal (same `SelectWindow` as the swipe). No gesture | Same | Gesture: L, low value. Ctrl+PageDown checked on both (check J) |
+| Trackpad swipe between tmux windows | Yes; ⌘PageDown and ⌘PageUp too | Ctrl+PageDown and Ctrl+PageUp, also inside the terminal (same `SelectWindow` as the swipe). No gesture | Same | Decision: no gesture; Ctrl+PageDown and Ctrl+PageUp do the same. Ctrl+PageDown checked on both (check J) |
 | Dev-server links on a remote computer | Session browser window, as on the phones: through the core's proxy, one data store per session (`mac_browser.m`). Command-click a link, or Open Browser in the row menu | Same, with Ctrl-click: a webview window (`desktop_browser.rs`) through the core's proxy, with its own data folder per computer and session, removed when the session ends or the computer is forgotten. WebView2 gets `--proxy-server` and `--proxy-bypass-list=<-loopback>` so localhost goes through the proxy. Plain http needs core v0.6.126 or later. Checked on a Windows Server 2025 runner. WebView2 can still lock a swept session's folder, so its next window uses a new subfolder | Same (WebKitGTK proxy set per data folder). Checked in an Ubuntu 24.04 VM: localhost goes through the proxy. wry keeps a folder's context until the app quits, so a swept session's next window uses a new subfolder | Address bar only on the first page (a form when no link is given); the last page is not remembered. The window has no Tauri bridge: its label matches no capability |
 | Window size and position | Restored | Same (window-state plugin) | Same (window-state plugin) | |
 | App update notice | Yes | Same, links the `desktop-v` release (#27) | Same (#27) | |
@@ -79,7 +79,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Swipe between tmux windows | Horizontal flick | Same (#26) | |
 | Ticket and PR links (Details, More) | Yes | Same, in the system browser (#26) | |
 | "New to Tailscale?" link when pairing | Yes | Same (#26) | |
-| MergeRight links | Opens PRs in MergeRight when installed | Same once MergeRight's Android app registers `mergeright://open`: the setting, Details link and terminal links check for it and open it | MergeRight side in progress in its own repo |
+| MergeRight links | Opens PRs in MergeRight when installed | Same: MergeRight's Android app registers `mergeright://open`; the setting, Details link and terminal links check for it and open it | |
 | Dev-server links | In-app browser through the computer's proxy, with its own cookies and storage per session, removed when the session ends or the computer is forgotten | Same: in-app browser in its own process, through the core's proxy, one WebView profile per session. Plain http needs core v0.6.126 or later. A WebView without multi-profile support shares one profile across sessions. A forgotten session's profile is removed on a later browser open, once Android has restarted the browser process. Links and browser addresses are checked by the iPhone's Rust rules (`web_url.rs`) | |
 | Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it; banners while the app is open, except for the session on screen | Same: 15-minute poll, banners while open (not for the session on screen), tap opens the session | The rules are shared Rust (`refresh_ledger.rs`); the iPhone can move onto them |
 | Terminal renderer | xterm.js; Ghostty opt-in | xterm.js | Decision: Ghostty stays on the Mac and iPhone, opt-in |
@@ -153,6 +153,8 @@ Owner decisions that changed the Swift apps' behaviour (old `docs/macos-vs-ios.m
   computer is forgotten.
 - **Ghostty stays on the Mac and iPhone, and opt-in.** xterm.js is the default
   everywhere. Android, Windows and Ubuntu get no Ghostty build.
+- **No trackpad swipe on Windows and Ubuntu.** Ctrl+PageDown and Ctrl+PageUp
+  switch tmux windows instead.
 - **No notification actions.** An Approve button would send keys into an agent's
   pane, with no safe write path.
 
