@@ -3,7 +3,8 @@ import { autofocusNewSession, mergeRightLinks } from "./mac-settings.js";
 import { agentLabel } from "./labels.js";
 import { installProjectSettings } from "./mac-projects.js";
 import { appearanceSetting, setAppearance } from "./appearance.js";
-import { applyPalette } from "./session-state.js";
+import { showCoreThemes } from "./session-state.js";
+import { openCodeModelIds, readOpenCodeCatalog } from "./model-catalog.js";
 
 const ghosttyPreference = "phoneUseGhostty";
 // xterm.js by default; Ghostty when chosen in Settings.
@@ -73,12 +74,6 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
   const showProjects = installProjectSettings(call, () => load(), null);
 
   let appearance = "";
-  function showThemes(names, selected) {
-    const choices = new Set(names.length ? names : ["default"]);
-    choices.add(selected);
-    theme.replaceChildren(...Array.from(choices, name => new Option(name, name)));
-    theme.value = selected;
-  }
   let page = "root", selectedAgent, generation = 0, write, previousConnection, fromUsage = false;
   function group(title) {
     const section = document.createElement("fieldset");
@@ -149,15 +144,9 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
   async function showModels(agent, hidden, request) {
     let ids = agent?.models || [], advice = "";
     if (selectedAgent === "opencode") {
-      try {
-        const { opencode_catalog: catalog } = await call("OpenCodeModelCatalog");
-        if (!catalog) throw Error("No OpenCode catalog in the reply.");
-        ids = catalog.models || [];
-        if (catalog.status === "partial") advice = "Some OpenCode models couldn’t be discovered.";
-        if (catalog.status === "unavailable") advice = "The computer couldn’t discover OpenCode models.";
-        if (catalog.status === "complete" && !ids.length) advice = "No OpenCode models were found.";
-      } catch (error) { advice = `OpenCode model discovery unavailable: ${error}`; }
-      ids = [...new Set([...ids, ...hidden])].sort();
+      const catalog = await readOpenCodeCatalog(call);
+      ids = openCodeModelIds(catalog.models, hidden);
+      advice = catalog.status;
     }
     if (request !== generation) return;
     agentsPage.replaceChildren();
@@ -195,14 +184,7 @@ export function installPhoneSettings({ $, menu, options, aside, call, connected,
       terminal.checked = !cfg.no_terminal_pane;
       sortRecent.checked = !!cfg.sort_recent_first;
       appearance = cfg.appearance || "";
-      const selected = cfg.theme || "default";
-      // An older core may serve Config but not Themes. Keep its stored value.
-      showThemes([], selected);
-      readThemes().then(themes => {
-        if (request !== generation) return;
-        showThemes(themes.map(t => t.name), selected);
-        applyPalette(themes, selected);
-      });
+      showCoreThemes(theme, readThemes, cfg.theme || "default", () => request === generation);
       for (const input of shared) input.disabled = false;
       if (page === "projects") showProjects(cfg, project_emoji || {});
       const agents = table?.agents || [];

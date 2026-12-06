@@ -32,7 +32,7 @@ pub async fn open_mac_terminal_binary(
     data: String,
 ) -> Result<(), String> {
     crate::require_main_window(&window, REFUSAL)?;
-    if name.len() > 1024 || data.len() > (8 * 1024 * 1024usize).div_ceil(3) * 4 {
+    if crate::terminal_file_too_large(&name, &data) {
         return Err("Terminal file is too large.".into());
     }
     #[cfg(target_os = "macos")]

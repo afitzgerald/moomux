@@ -1,5 +1,5 @@
 import { changeGroups, createDiffSearch, fileOrder, fileTreeRows, patchLines, walkChange } from "@afitzgerald/hunkwork-web";
-import { patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
+import { hunkworkFile, patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
 import { loadBookmarks } from "./diff-bookmarks.js";
 import { installDesktopDiffStream } from "./desktop-diff-stream.js";
 import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "./desktop-diff-preferences.js";
@@ -9,6 +9,7 @@ import { copyText } from "./clipboard.js";
 import { registerDialogCommands } from "./mac-session-commands.js";
 import { isMarkdownPath, previewMarkdown, readBaseText, readWorktreeText } from "./iphone-markdown.js";
 import { hasChangesContent, olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
+import { macDesktop as mac } from "./platform-info.js";
 import "./desktop-changes.css";
 
 const statusMark = { added: "A", modified: "M", removed: "D", renamed: "R", copied: "C", changed: "M" };
@@ -24,13 +25,7 @@ function patchFiles(result) {
   if (result.hunkwork_files?.length) return fileOrder(result.hunkwork_files);
   const patch = result.patch || "";
   const unified = unifiedFiles(patch, { truncated: Boolean(result.truncated) });
-  if (unified) return fileOrder(unified.map(file => ({
-    ...file,
-    status: file.status || (file.addedFile ? "added" : file.currentPath ? "modified" : "removed"),
-    additions: file.added,
-    deletions: file.removed,
-    patch: file.hunks.length ? file.patch.slice(file.patch.search(/^@@ /m)) : "",
-  })));
+  if (unified) return fileOrder(unified.map(hunkworkFile));
   return fileOrder(patchPaths(patch).map(file => {
     const lines = patchLines(file.patch);
     return {
@@ -67,7 +62,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   const groupsByFile = new WeakMap();
   const collapseOverrides = new WeakSet();
   const foldedDirectories = new Set();
-  const mac = /\bMacintosh\b/.test(navigator.userAgent);
   const command = mac ? "Meta" : "Control";
   const commandLabel = mac ? "⌘" : "Ctrl+";
   let session, source, files, commits, selectedFile, selectedCommit, fileButtons, readContext;

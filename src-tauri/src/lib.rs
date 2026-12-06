@@ -1,10 +1,8 @@
 use moomux_client::{Endpoint, Snapshot};
-#[cfg(target_os = "macos")]
-mod mac_project_folder;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod project_folder;
 #[cfg(target_os = "macos")]
 mod mac_fonts;
-#[cfg(target_os = "linux")]
-mod linux_project_folder;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod desktop_fonts;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -19,6 +17,8 @@ mod mac_terminal_link;
 // Test-compiled on the Mac too: only the pure name and format rules run there.
 #[cfg(any(target_os = "linux", windows, test))]
 mod desktop_copy;
+// Every platform's preview copies take their file name from here.
+mod safe_name;
 #[cfg(any(target_os = "linux", windows, test))]
 mod desktop_mergeright;
 #[cfg(target_os = "macos")]
@@ -35,13 +35,15 @@ mod phone_refresh;
 mod refresh_ledger;
 #[cfg(target_os = "ios")]
 mod phone_terminal_link;
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
+mod session_browser;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod phone_browser;
 #[cfg(any(target_os = "linux", windows))]
 mod desktop_browser;
 #[cfg(target_os = "linux")]
 mod linux_drop;
-#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
+#[cfg(any(target_os = "ios", target_os = "android", target_os = "macos", target_os = "linux", windows))]
 mod web_url;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod swift_defaults;
@@ -132,6 +134,12 @@ fn require_main_window(window: &tauri::WebviewWindow, refusal: &str) -> Result<(
         return Ok(());
     }
     Err(refusal.into())
+}
+
+/// A terminal file link sends at most a 1 KiB name and 8 MiB of bytes as base64.
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
+fn terminal_file_too_large(name: &str, data: &str) -> bool {
+    name.len() > 1024 || data.len() > (8 * 1024 * 1024usize).div_ceil(3) * 4
 }
 
 fn tcp_address(address: &str) -> Result<(String, u16), String> {
@@ -845,10 +853,8 @@ pub fn run() {
             mac_fonts::list_font_families,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             desktop_fonts::list_font_families,
-            #[cfg(target_os = "macos")]
-            mac_project_folder::choose_project_folder,
-            #[cfg(target_os = "linux")]
-            linux_project_folder::choose_project_folder,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            project_folder::choose_project_folder,
             #[cfg(target_os = "linux")]
             linux_drop::read_dropped_file,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
