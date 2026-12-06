@@ -52,6 +52,11 @@ export async function launchBrowser({ firstLaunch = false, swiftImport = false, 
     contexts: () => browser.contexts(),
     async newPage(options) {
       const page = await browser.newPage(options);
+      // MOOMUX_CPU_THROTTLE=4 slows the page like a busy CI runner, to reproduce timing races.
+      if (process.env.MOOMUX_CPU_THROTTLE) {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.MOOMUX_CPU_THROTTLE) });
+      }
       // Keep the suite off the network: the Mac update check sees no release.
       // A test's own route for the same URL is registered later, so it wins.
       await page.route("https://api.github.com/**", route => route.fulfill({ status: 404, body: "{}" }));
