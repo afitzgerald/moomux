@@ -97,10 +97,61 @@ impl WaitingMenu {
     }
 }
 
+/// Windows taskbar overlay: a red disc with the waiting count in white ("9+" above nine),
+/// as a plain RGBA buffer of `BADGE_SIZE` square. The glyphs are a 3x5 pixel font.
+#[cfg(any(windows, test))]
+pub const BADGE_SIZE: u32 = 32;
+
+#[cfg(any(windows, test))]
+pub fn badge_rgba(count: usize) -> Vec<u8> {
+    // Rows of three bits each: the digits 0-9, then "+".
+    const FONT: [[u8; 5]; 11] = [
+        [7, 5, 5, 5, 7], [2, 6, 2, 2, 7], [7, 1, 7, 4, 7], [7, 1, 7, 1, 7], [5, 5, 7, 1, 1],
+        [7, 4, 7, 1, 7], [7, 4, 7, 5, 7], [7, 1, 1, 1, 1], [7, 5, 7, 5, 7], [7, 5, 7, 1, 7],
+        [0, 2, 7, 2, 0],
+    ];
+    let size = BADGE_SIZE as usize;
+    let glyphs: &[usize] = if count > 9 { &[9, 10] } else { &[count] };
+    let scale = if glyphs.len() == 1 { 4 } else { 3 };
+    let (width, height) = ((glyphs.len() * 4 - 1) * scale, 5 * scale);
+    let (left, top) = ((size - width) / 2, (size - height) / 2);
+    let mut rgba = vec![0; size * size * 4];
+    let middle = (size as f32 - 1.0) / 2.0;
+    for y in 0..size {
+        for x in 0..size {
+            let (dx, dy) = (x as f32 - middle, y as f32 - middle);
+            if dx * dx + dy * dy > (middle + 0.5) * (middle + 0.5) {
+                continue;
+            }
+            let lit = (left..left + width).contains(&x) && (top..top + height).contains(&y) && {
+                let column = (x - left) / scale;
+                let (glyph, bit) = (column / 4, column % 4);
+                bit < 3 && FONT[glyphs[glyph]][(y - top) / scale] >> (2 - bit) & 1 == 1
+            };
+            let pixel: [u8; 4] = if lit { [255, 255, 255, 255] } else { [0xd9, 0x2d, 0x20, 255] };
+            rgba[(y * size + x) * 4..][..4].copy_from_slice(&pixel);
+        }
+    }
+    rgba
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn badge_is_a_disc_with_white_digits() {
+        let white = |count| badge_rgba(count).chunks(4).filter(|p| p == &[255, 255, 255, 255]).count();
+        let one = badge_rgba(1);
+        assert_eq!(one.len(), (BADGE_SIZE * BADGE_SIZE * 4) as usize);
+        assert_eq!(&one[..4], [0, 0, 0, 0]); // the corner stays transparent
+        let centre = (16 * BADGE_SIZE as usize + 16) * 4;
+        assert_eq!(one[centre + 3], 255);
+        assert!(white(1) > 0 && white(8) > white(1) && white(10) > 0);
+        assert_eq!(badge_rgba(10), badge_rgba(99)); // "9+" for anything above nine
+        assert_ne!(badge_rgba(2), badge_rgba(3));
+    }
 
     #[test]
     fn only_known_nonwaiting_to_waiting_is_announceable() {

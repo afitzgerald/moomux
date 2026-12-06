@@ -1,6 +1,10 @@
 // The Mac's terminal links. Ubuntu shares `reveal_mac_terminal_file`: its local core resolves
-// the path, and the system opener shows the containing folder.
-use crate::{endpoint, ActiveComputer};
+// the path, and the system opener shows the containing folder. Windows and Ubuntu share
+// `open_mac_terminal_binary` too: they save a copy and open it with the default app (desktop_copy.rs).
+use crate::ActiveComputer;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::endpoint;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use moomux_client::Action;
 #[cfg(target_os = "macos")]
 use crate::web_url::web_url;
@@ -17,7 +21,7 @@ extern "C" {
 
 const REFUSAL: &str = "Only the local terminal pane can open files.";
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 #[tauri::command]
 pub async fn open_mac_terminal_binary(
     window: WebviewWindow,
@@ -31,18 +35,24 @@ pub async fn open_mac_terminal_binary(
     if name.len() > 1024 || data.len() > (8 * 1024 * 1024usize).div_ceil(3) * 4 {
         return Err("Terminal file is too large.".into());
     }
-    let name = CString::new(name).map_err(|_| "Invalid file name.")?;
-    let data = CString::new(data).map_err(|_| "Invalid file data.")?;
+    #[cfg(target_os = "macos")]
+    let (name, data) = (
+        CString::new(name).map_err(|_| "Invalid file name.")?,
+        CString::new(data).map_err(|_| "Invalid file data.")?,
+    );
     let _operation = active.operations.read().await;
     let connections = active.connections.lock().unwrap();
     if connections.host.as_deref() != Some(&host) || !connections.panes.contains_key(&instance) {
         return Err("The terminal connection changed.".into());
     }
+    #[cfg(target_os = "macos")]
     if unsafe { moomux_mac_terminal_binary(name.as_ptr(), data.as_ptr()) } {
         Ok(())
     } else {
         Err("Could not open this file type.".into())
     }
+    #[cfg(not(target_os = "macos"))]
+    crate::desktop_copy::open_copy(&name, &data)
 }
 
 /// Command-click on a terminal URL. Opens through the system, via MergeRight
@@ -71,6 +81,7 @@ pub fn open_url(url: &str, merge_right: bool) -> Result<(), String> {
     }
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
 pub async fn reveal_mac_terminal_file(
     window: WebviewWindow,
