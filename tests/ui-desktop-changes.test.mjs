@@ -206,8 +206,10 @@ test("desktop review streams file diffs and reveals verified working-tree and co
     await page.screenshot({ path: ".build/changes-bookmarks.png" });
   }
   await page.keyboard.press("Meta+Shift+b");
-  await diff.getByText("No bookmarked files in this diff.").waitFor();
-  await chooseFileOption("All files");
+  await retries.waitFor();
+  await fileOptions.click();
+  assert.equal(await dialog.getByRole("button", { name: "Only bookmarked files" }).count(), 0);
+  await page.keyboard.press("Escape");
   await retry.click();
   await page.keyboard.press("Meta+Shift+b");
   await page.keyboard.press("Meta+=");
@@ -523,6 +525,7 @@ async function installRemoteChangesCore(page, { platform = "mac", legacy = false
         case "history": {
           if (core.unborn) return { commits: [], more: false, basis: "No commits yet." };
           const history = request.kind === "history";
+          if (!history && core.emptyUnpushed) return { commits: [], more: false };
           return {
             commits: (request.offset ? secondPage : firstPage).slice(),
             head: commits[0].hash,
@@ -551,10 +554,23 @@ test("remote Changes shows raw patches, paged history and context from the sessi
       const page = await browser.newPage({ userAgent, colorScheme: "dark", viewport: { width: 1260, height: 800 } });
       t.after(() => page.close());
       await installRemoteChangesCore(page, { platform });
+      await page.evaluate(() => { remoteCore.emptyUnpushed = true; });
       const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
       await page.getByRole("button", { name: "Changes", exact: true }).click();
       const button = name => dialog.getByRole("button", { name, exact: true });
       await dialog.getByRole("button", { name: "Working tree", pressed: true }).waitFor();
+      assert.equal(await button("Unpushed").count(), 0);
+      await button("File list options").click();
+      await button("Flat list").and(page.locator(":focus")).waitFor();
+      assert.equal(await button("Only bookmarked files").count(), 0);
+      if (process.env.DESKTOP_CHANGES_CAPTURE) {
+        await mkdir(".build", { recursive: true });
+        await page.screenshot({ path: `.build/changes-${platform}.png` });
+      }
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => { remoteCore.emptyUnpushed = false; });
+      await button("Refresh").click();
+      await button("Unpushed").waitFor();
       const diff = dialog.locator("[data-diff]");
       const path = "src/transport/retry.ts";
       const lastRead = () => page.evaluate(() => remoteCore.reads.at(-1));
@@ -605,6 +621,8 @@ test("remote Changes attributes ordinary Git errors and handles an unborn reposi
   await page.evaluate(() => { remoteCore.failures = ["working", "history", "unpushed"]; });
   await button("Refresh").click();
   await dialog.getByText("Couldn’t check: Working tree, Unpushed, History.").waitFor();
+  assert.equal(await button("File list options").count(), 0);
+  assert.equal(await dialog.getByRole("searchbox", { name: "Filter files" }).count(), 0);
   assert.equal(await page.evaluate(() => remoteCore.reads.every(call => call.method === "Changes")), true);
 
   await page.evaluate(() => {
