@@ -61,10 +61,12 @@ swift test --package-path native/ghostty --configuration release   # tests and b
 Run all four before you open a pull request. Tauri embeds `dist/` at compile time, so build
 the UI before `cargo check` or `cargo test` on the app crate. On a Mac, the app crate also
 needs the Ghostty library: run the release-mode Swift test above first. The UI tests need Google
-Chrome, or Chromium through `CHROME_BIN`. CI also runs
-`RUSTFLAGS='-D warnings' cargo check --workspace --all-targets`. The README has the build
-commands for each platform. [docs/releasing.md](docs/releasing.md) covers signing, TestFlight
-and releases.
+Chrome, or Chromium through `CHROME_BIN`. On macOS, CI builds the Rust tests with
+`RUSTFLAGS='-D warnings'` using `cargo test --workspace --all-targets` and
+`cargo test --workspace --doc`. CI runs the UI suite in three shards; `npm run test:ui`
+runs every test locally. Windows and Ubuntu runs check all app targets with warnings denied.
+The README has the build commands for each platform.
+[docs/releasing.md](docs/releasing.md) covers signing, TestFlight and releases.
 
 Put new logic that can fail without anyone noticing under a test: protocol mapping, parsing,
 state that survives a reload. Trivial code needs none. Add a browser case for each new UI
@@ -74,7 +76,8 @@ Browser-test notes:
 
 - A test that reloads the page and expects `localStorage` to survive must open the app with
   `gotoStoredApp` (`tests/ui-browser.mjs`), not `appUrl`. On `file:` URLs storage persistence
-  depends on the browser, and those tests flake when files run in parallel.
+  depends on the browser, and those tests flake when files run in parallel. The suite serves
+  these pages over a shared loopback origin; each test page still has its own browser context.
 - Headless Chrome reports `navigator.webdriver`, so the app skips the WebGL renderer and xterm.js
   draws with the DOM. A test that needs WebGL sets `window.moomuxTestWebgl = true` first.
 

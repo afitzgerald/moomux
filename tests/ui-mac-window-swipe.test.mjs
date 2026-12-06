@@ -6,15 +6,24 @@ import {join} from "node:path";
 import test from "node:test";
 import {appUrl, launchBrowser} from "./ui-browser.mjs";
 
-for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge switches the private tmux window; external detach requires Attach`, {
-  // Compiling the gesture helper counts toward the timeout; a slow CI runner took 52 s.
-  skip: process.platform !== "darwin", timeout: 120000,
-}, async t => {
+let gestureSteps;
+async function loadGestureSteps() {
   const dir = await mkdtemp(join(tmpdir(), "d29-"));
   const binary = join(dir, "gesture");
-  execFileSync("swiftc", ["-I","native/ghostty/Sources/CWindowSwipe/include","native/ghostty/Sources/MoomuxGhostty/WindowSwipe.swift",
-    "tests/mac_window_swipe.swift", "-o", binary]);
-  const steps = JSON.parse(execFileSync(binary, {encoding:"utf8"}));
+  try {
+    execFileSync("swiftc", ["-I","native/ghostty/Sources/CWindowSwipe/include","native/ghostty/Sources/MoomuxGhostty/WindowSwipe.swift",
+      "tests/mac_window_swipe.swift", "-o", binary], {timeout:120000});
+    return JSON.parse(execFileSync(binary, {encoding:"utf8"}));
+  } finally {
+    await rm(dir, {recursive:true, force:true});
+  }
+}
+
+for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge switches the private tmux window; external detach requires Attach`, {
+  skip: process.platform !== "darwin", timeout: 120000,
+}, async t => {
+  const steps = await (gestureSteps ??= loadGestureSteps());
+  const dir = await mkdtemp(join(tmpdir(), "d29-"));
   const socket = join(dir, "s");
   const env = {...process.env, TERM:"xterm-256color"};
   delete env.TMUX;

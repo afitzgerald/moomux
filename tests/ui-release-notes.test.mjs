@@ -42,6 +42,11 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
     await page.getByRole("button", { name: "What’s New" }).click();
     await page.getByRole("dialog", { name: "What’s New" }).waitFor();
   }
+  if (!phone) {
+    // Keep the offline fallback from winning the race to open About on a slow runner.
+    await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+  }
   await gotoStoredApp(page);
   if (phone) {
     await openPhoneNotes();
@@ -58,6 +63,7 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
     await page.locator("#about-sheet button").click();
     await sheet.waitFor();
     assert.deepEqual(await sheet.getByRole("heading", { level: 3 }).allTextContents(), ["Moomux", "Core"]);
+    await page.clock.resume();
   }
   await publish(initial);
   assert.ok(await isOpen(coreNotes));
@@ -128,6 +134,7 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
   await page.reload();
   await openPhoneNotes();
   if (!phone) {
+    await page.clock.runFor(2000);
     await sheet.waitFor(); // No Watch answer: fall back to bundled notes.
     await publish(notes(release("1.0.12", "Late core release")));
     assert.match(await sheet.innerText(), /Moomux[\s\S]*Late core release/);

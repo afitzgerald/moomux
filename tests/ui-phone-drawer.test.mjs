@@ -19,16 +19,20 @@ test("iPhone drawers: a grab handle, drag down to close, refusal respected, back
   const sheet = page.locator("#chooser");
   const open = () => sheet.evaluate(d => d.showModal());
   // Drag from just below the sheet's top edge.
-  const drag = distance => sheet.evaluate(async (d, distance) => {
+  const drag = distance => sheet.evaluate((d, distance) => {
     const top = d.getBoundingClientRect().top + 12, x = 200;
     const touch = y => new Touch({ identifier: 1, target: d, clientX: x, clientY: y });
-    const fire = (type, y) => d.dispatchEvent(new TouchEvent(type, {
-      bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [touch(y)], changedTouches: [touch(y)],
-    }));
-    fire("touchstart", top);
-    // Spread over ~300 ms like a real finger, so a short pull is not a flick.
-    for (let i = 1; i <= 10; i++) { await new Promise(r => setTimeout(r, 30)); fire("touchmove", top + distance * i / 10); }
-    fire("touchend", top + distance);
+    const fire = (type, y, elapsed) => {
+      const event = new TouchEvent(type, {
+        bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [touch(y)], changedTouches: [touch(y)],
+      });
+      Object.defineProperty(event, "timeStamp", { value: elapsed });
+      d.dispatchEvent(event);
+    };
+    // Give the gesture 300 ms of event time, so a short pull is not a flick.
+    fire("touchstart", top, 0);
+    for (let i = 1; i <= 10; i++) fire("touchmove", top + distance * i / 10, i * 30);
+    fire("touchend", top + distance, 300);
   }, distance);
 
   await open();
@@ -51,7 +55,7 @@ test("iPhone drawers: a grab handle, drag down to close, refusal respected, back
     return scrolled;
   }), true, "an upward swipe is not prevented");
   // Content scrolled down: a pull near the top scrolls it back instead of closing the sheet.
-  assert.equal(await sheet.evaluate(async d => {
+  assert.equal(await sheet.evaluate(d => {
     const list = Object.assign(document.createElement("div"), { innerHTML: '<div style="height:600px"></div>' });
     list.style.cssText = "height:60px; overflow:auto";
     d.querySelector(".drawer-grabber").after(list);
@@ -62,7 +66,7 @@ test("iPhone drawers: a grab handle, drag down to close, refusal respected, back
       bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [touch(y)], changedTouches: [touch(y)],
     }));
     fire("touchstart", top);
-    for (let i = 1; i <= 10; i++) { await new Promise(r => setTimeout(r, 30)); fire("touchmove", top + 20 * i); }
+    for (let i = 1; i <= 10; i++) fire("touchmove", top + 20 * i);
     fire("touchend", top + 200);
     list.remove();
     return d.open;

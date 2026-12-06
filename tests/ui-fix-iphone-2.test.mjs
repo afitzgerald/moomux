@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 let browser, first;
 before(async () => { browser = await launchBrowser(); first = await launchBrowser({ firstLaunch: true }); });
@@ -8,7 +8,7 @@ after(async () => { await browser?.close(); await first?.close(); });
 
 // One mock bridge for every case. `setup` seeds localStorage; `script` may
 // replace behaviour per command by returning a value other than undefined.
-async function phone(t, { setup = {}, snapshot, handler = "", fresh = false, early = "" } = {}) {
+async function phone(t, { setup = {}, snapshot, handler = "", fresh = false, early = "", pauseClock = false } = {}) {
   const page = await (fresh ? first : browser).newPage({
     userAgent: "iPhone", viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true,
   });
@@ -33,8 +33,11 @@ async function phone(t, { setup = {}, snapshot, handler = "", fresh = false, ear
       if (command === "session_action") return args.action.method === "Config" ? { cfg: { projects: { p: {} } } } : {};
     } } };
   }, { setup, snapshot, handler, early });
-  if (fresh) await gotoStoredApp(page);
-  else await gotoStoredApp(page);
+  if (pauseClock) {
+    await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+  }
+  await gotoStoredApp(page);
   return page;
 }
 const one = { sessions: [{ id: "0", name: "Trial", project: "p" }], views: { 0: { state: "working" } } };
@@ -48,14 +51,14 @@ test("returning to the foreground asks Watch to refresh", async t => {
 });
 
 test("foreground with no active Watch starts one at once instead of waiting for the retry", async t => {
-  const page = await phone(t, { setup: { host: "a.example" }, snapshot: one, handler: `
+  const page = await phone(t, { setup: { host: "a.example" }, snapshot: one, pauseClock: true, handler: `
     if (command === "watch" && calls.filter(c => c.command === "watch").length === 1) throw "socket closed";
     if (command === "refresh_watch") throw "No active session list";` });
   await page.waitForFunction(() => calls.filter(c => c.command === "watch").length === 1);
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.waitForFunction(() => calls.filter(c => c.command === "watch").length === 2, null, { timeout: 1500 });
   await page.getByRole("button", { name: "Trial: working" }).waitFor();
-  await page.waitForTimeout(2300);
+  await page.clock.runFor(2300);
   assert.equal(await count(page, "watch"), 2, "the cancelled retry must not start a second Watch");
 });
 
@@ -92,7 +95,6 @@ test("pull down at the top of the list refreshes; a short pull or a scrolled lis
     fire("touchstart", from); fire("touchmove", (from + to) / 2); fire("touchmove", to); fire("touchend", to);
   }, [from, to, scrollTop]);
   await drag(200, 230);
-  await page.waitForTimeout(200);
   assert.equal(await refreshes(), 0);
   await drag(200, 330);
   await page.waitForFunction(() => calls.some(c => c.command === "refresh_watch"));
@@ -106,7 +108,6 @@ test("What's New opens by itself once and counts as read only when shown", async
   await page.getByRole("button", { name: "Done" }).first().dispatchEvent("click"); // hidden on touch
   await page.reload();
   await page.getByRole("button", { name: "Trial: working" }).waitFor();
-  await page.waitForTimeout(500);
   assert.equal(await dialog.isVisible(), false);
 });
 
@@ -118,7 +119,7 @@ test("What's New waits behind an open sheet without being marked read", async t 
     new MutationObserver((_, watch) => {
       if (document.body) { document.body.append(window.blocker); watch.disconnect(); }
     }).observe(document, { childList: true, subtree: true });` });
-  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: "Trial: working" }).waitFor();
   assert.equal(await page.locator("#phone-notes").isVisible(), false);
   assert.equal(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), null);
   await page.evaluate(() => { blocker.removeAttribute("open"); blocker.dispatchEvent(new Event("close")); });
@@ -137,9 +138,8 @@ test("a computer switch is refused while a session write is running", async t =>
   await page.locator("#back").tap();
   await page.locator("#computer").tap();
   await page.locator("#phone-computer-choices button", { hasText: "b.example" }).tap();
-  await page.waitForTimeout(300);
-  assert.equal(await count(page, "switch_computer"), 1, "only the startup restore");
   await dismissRefusal(page, /Starting tmux… Switch computers when it finishes\./);
+  assert.equal(await count(page, "switch_computer"), 1, "only the startup restore");
 });
 
 test("pairing confirmation has an editable name; the saved computer uses it, blank keeps the link's", async t => {

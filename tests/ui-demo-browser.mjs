@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 
+let fixtureJSON;
+
 // Shared by the original-UI browser comparison and the phone acceptance.
 // All Git payloads come from the same functions used by the disposable core.
 export function demoBrowserFixture({ desktop = false } = {}) {
-  const fixture = JSON.parse(execFileSync("python3", ["-B", "-c", `
+  fixtureJSON ??= execFileSync("python3", ["-B", "-c", `
 import json, sys
 sys.path.insert(0, "tests")
 import demo_core as d
@@ -15,7 +17,9 @@ for s in d.SESSIONS:
     paths = [s["worktree_path"] + "/" + name for name in d.GIT[sid].files]
     git[sid]["ReadFile"] = {p: d.git_reply("ReadFile", {"id": sid, "path": p})["result"] for p in paths}
 print(json.dumps(dict(sessions=d.SESSIONS, views=d.VIEWS, git=git)))
-`]));
+`]);
+  // Decode a fresh copy for each page; desktop callers and fixtures mutate it.
+  const fixture = JSON.parse(fixtureJSON);
   if (desktop) {
     for (const s of fixture.sessions) {
       s.tmux_session = `original-swift-fixture-${s.id}`;

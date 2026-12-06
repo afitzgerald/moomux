@@ -42,13 +42,18 @@ for (const [platform, userAgent] of phoneUserAgents) {
     async function gesture(row, dx, dy, finish = "touchEnd") {
       // Back and list scrolling animate; touching a moving or offscreen row misses it.
       await row.scrollIntoViewIfNeeded();
-      let r = await row.boundingBox();
-      for (let still = 0; still < 3;) {
-        await page.evaluate(() => new Promise(requestAnimationFrame));
-        const next = await row.boundingBox();
-        still = next.x === r.x && next.y === r.y ? still + 1 : 0;
-        r = next;
-      }
+      const r = await row.evaluate(async el => {
+        let bounds = el.getBoundingClientRect();
+        for (let still = 0; still < 3;) {
+          await new Promise(requestAnimationFrame);
+          const next = el.getBoundingClientRect();
+          still = next.x === bounds.x && next.y === bounds.y ? still + 1 : 0;
+          bounds = next;
+        }
+        const { x, y, width, height } = bounds;
+        return { x, y, width, height };
+      });
+      assert.ok(r.width && r.height, "gesture target has no box");
       const x = dx < -180 ? r.x + r.width - 4 : r.x + r.width / 2, y = r.y + r.height / 2;
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
       for (const step of [0.25, 0.5, 0.75, 1]) {
