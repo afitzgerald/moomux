@@ -77,6 +77,7 @@ fn main() {
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_register_phone_page");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_ghostty_install");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_ghostty_receive");
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_set_appearance");
     }
     if std::env::var_os("CARGO_FEATURE_GHOSTTY_TRIAL").is_some()
         && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
