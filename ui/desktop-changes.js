@@ -1,5 +1,5 @@
 import { changeGroups, createDiffSearch, fileOrder, fileTreeRows, patchLines, walkChange } from "@afitzgerald/hunkwork-web";
-import { patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
+import { hunkworkFile, patchPaths, safeCurrentPath, unifiedFiles } from "./changed-files.js";
 import { loadBookmarks } from "./diff-bookmarks.js";
 import { installDesktopDiffStream } from "./desktop-diff-stream.js";
 import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "./desktop-diff-preferences.js";
@@ -8,7 +8,8 @@ import { installChangesResize } from "./desktop-changes-resize.js";
 import { copyText } from "./clipboard.js";
 import { registerDialogCommands } from "./mac-session-commands.js";
 import { isMarkdownPath, previewMarkdown, readBaseText, readWorktreeText } from "./iphone-markdown.js";
-import { olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
+import { hasChangesContent, olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
+import { macDesktop as mac } from "./platform-info.js";
 import "./desktop-changes.css";
 
 const statusMark = { added: "A", modified: "M", removed: "D", renamed: "R", copied: "C", changed: "M" };
@@ -24,13 +25,7 @@ function patchFiles(result) {
   if (result.hunkwork_files?.length) return fileOrder(result.hunkwork_files);
   const patch = result.patch || "";
   const unified = unifiedFiles(patch, { truncated: Boolean(result.truncated) });
-  if (unified) return fileOrder(unified.map(file => ({
-    ...file,
-    status: file.status || (file.addedFile ? "added" : file.currentPath ? "modified" : "removed"),
-    additions: file.added,
-    deletions: file.removed,
-    patch: file.hunks.length ? file.patch.slice(file.patch.search(/^@@ /m)) : "",
-  })));
+  if (unified) return fileOrder(unified.map(hunkworkFile));
   return fileOrder(patchPaths(patch).map(file => {
     const lines = patchLines(file.patch);
     return {
@@ -67,7 +62,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   const groupsByFile = new WeakMap();
   const collapseOverrides = new WeakSet();
   const foldedDirectories = new Set();
-  const mac = /\bMacintosh\b/.test(navigator.userAgent);
   const command = mac ? "Meta" : "Control";
   const commandLabel = mac ? "⌘" : "Ctrl+";
   let session, source, files, commits, selectedFile, selectedCommit, fileButtons, readContext;
@@ -234,7 +228,10 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
       showFiles(prefer);
       const target = fileButtons.get(selectedFile) ?? fileOptions;
       if (sidebarHadFocus) target.focus({ preventScroll: true });
-    } else updateReview();
+    } else {
+      updateBookmarkScope();
+      updateReview();
+    }
   }
   part("bookmark-current").onclick = () => toggleBookmark(selectedFile.path);
   function positionMenu(menu, x, y, alignRight = false) {
@@ -254,11 +251,11 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     if (event.newState !== "open") return;
     const anchor = fileOptions.getBoundingClientRect();
     positionMenu(optionsMenu, anchor.right, anchor.bottom + 4, true);
-    (bookmarksOnly ? bookmarkFilter : allFiles).focus({ preventScroll: true });
+    (bookmarksOnly ? bookmarkFilter : allFiles.hidden ? flatFiles : allFiles).focus({ preventScroll: true });
   });
   optionsMenu.addEventListener("keydown", event => {
     if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-    const items = [...optionsMenu.querySelectorAll("button:not(:disabled)")];
+    const items = [...optionsMenu.querySelectorAll("button:not(:disabled):not([hidden])")];
     const index = items.indexOf(document.activeElement);
     const step = event.key === "ArrowUp" ? -1 : 1;
     const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
@@ -269,8 +266,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   function chooseFileScope(onlyBookmarked) {
     optionsMenu.hidePopover();
     bookmarksOnly = onlyBookmarked;
-    bookmarkFilter.setAttribute("aria-pressed", String(bookmarksOnly));
-    allFiles.setAttribute("aria-pressed", String(!bookmarksOnly));
     showFiles();
   }
   allFiles.onclick = () => chooseFileScope(false);
@@ -516,18 +511,26 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     }
   }
 
+  function updateBookmarkScope() {
+    const hasBookmarks = files.some(file => bookmarks.has(file.path));
+    if (!hasBookmarks && files.length) bookmarksOnly = false;
+    allFiles.hidden = bookmarkFilter.hidden = !hasBookmarks;
+    part("bookmark-divider").hidden = !hasBookmarks;
+    bookmarkFilter.setAttribute("aria-pressed", String(bookmarksOnly));
+    allFiles.setAttribute("aria-pressed", String(!bookmarksOnly));
+  }
+
   function showFiles(prefer = selectedFile?.path, empty = "No changed files.") {
+    updateBookmarkScope();
     const query = filter.value.trim().toLowerCase();
     const scope = bookmarks.scope(files, bookmarksOnly);
     visible = scope.filter(file => `${file.path} ${file.previousPath || ""}`.toLowerCase().includes(query));
     const list = part("files");
     const totals = visible.reduce((counts, file) => [counts[0] + (file.additions || 0), counts[1] + (file.deletions || 0)], [0, 0]);
     part("files-heading").textContent = `${visible.length}${query ? ` of ${scope.length}` : ""} ${bookmarksOnly ? "bookmarked " : ""}${visible.length === 1 ? "file" : "files"} · +${totals[0]} −${totals[1]}`;
-    filter.disabled = !scope.length;
-    fileOptions.disabled = !files.length && !bookmarksOnly;
+    filter.hidden = fileOptions.hidden = !files.length;
     const file = visible.find(file => file.path === prefer) || visible[0];
-    const message = query && scope.length ? "No files match this filter." :
-      bookmarksOnly && files.length ? "No bookmarked files in this diff." : empty;
+    const message = query && scope.length ? "No files match this filter." : empty;
     selectedFile = undefined;
     activeChange = undefined;
     showFileTree();
@@ -704,9 +707,7 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
         continue;
       }
       const data = reply.value;
-      const hasChanges = kind === "working" ? data?.ok !== false &&
-        Boolean(data?.patch || data?.hunkwork_files?.length || data?.truncated) : Boolean(data?.commits?.length);
-      if (hasChanges) sourceData.set(kind, data);
+      if (hasChangesContent(kind, data)) sourceData.set(kind, data);
     }
     // Preserve the single comparison for older cores and unreadable local worktrees.
     if (failures.length === kinds.length &&
@@ -766,8 +767,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
     foldedDirectories.clear();
     bookmarks = loadBookmarks(computer, target.worktree_path);
     bookmarksOnly = false;
-    bookmarkFilter.setAttribute("aria-pressed", "false");
-    allFiles.setAttribute("aria-pressed", "true");
     const preferences = readDiffPreferences();
     codeSize = preferences.codeSize;
     highlightsSyntax = preferences.highlightsSyntax;

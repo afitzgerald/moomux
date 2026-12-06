@@ -1,3 +1,5 @@
+import { openCodeModelIds, readOpenCodeCatalog } from "./model-catalog.js";
+
 // The core stores exclusions; a checked Settings toggle means visible.
 export function installMacVisibility($, call, save) {
   const sheet = $("hidden-models-sheet");
@@ -21,8 +23,7 @@ export function installMacVisibility($, call, save) {
   }
   function modelIds(agent) {
     const ids = agent.name === "opencode"
-      ? [...new Set([...discovered, ...(config.excluded_models?.opencode || [])])]
-          .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+      ? openCodeModelIds(discovered, config.excluded_models?.opencode || [])
       : agent.models || [];
     return ids.filter(id => id !== "default");
   }
@@ -63,19 +64,11 @@ export function installMacVisibility($, call, save) {
     renderModels();
     sheet.showModal();
     if (!catalogAgent()) return;
-    const request = catalogRequest = call("OpenCodeModelCatalog");
-    try {
-      const { opencode_catalog: catalog } = await request;
-      if (request !== catalogRequest || !sheet.open) return;
-      discovered = catalog.models || [];
-      catalogStatus = catalog.status === "partial" ? "OpenCode model discovery could not read every project."
-        : catalog.status === "unavailable" ? "Could not discover OpenCode models in any project."
-        : discovered.length ? "" : "No OpenCode models were found across projects.";
-    } catch (error) {
-      if (request !== catalogRequest || !sheet.open) return;
-      catalogStatus = /unknown method/i.test(String(error))
-        ? "This core is too old to list OpenCode models across projects." : String(error);
-    }
+    const request = catalogRequest = readOpenCodeCatalog(call);
+    const { models, status } = await request;
+    if (request !== catalogRequest || !sheet.open) return;
+    discovered = models;
+    catalogStatus = status;
     renderModels();
   };
   function render(cfg) {

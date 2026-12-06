@@ -6,7 +6,7 @@ import { installPhoneDiffNavigation } from "./iphone-diff-navigation.js";
 import { installWhitespaceFilter, showPhoneDiff } from "./iphone-diff.js";
 import { readBaseText, readWorktreeText } from "./iphone-markdown.js";
 import { relativeAge } from "./mac-inspector.js";
-import { olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
+import { hasChangesContent, olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
 import "./phone-changes.css";
 
 const validHash = value => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value || "");
@@ -41,7 +41,7 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
   const files = $("changed-files");
   const raw = $("patch");
   const readChanges = remoteChangeReader(call, connection);
-  const pages = new Map();
+  const sourceData = new Map();
   let target, source, preferred, commit, listPosition, restoreFocus, legacyComparison;
   let legacyConnection, generation, request = 0, pending, updateFilters;
   let rawVisible = false, filesVisible = false, bookmarks;
@@ -63,12 +63,21 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     return source === "comparison" ? sourceTitles.comparison : "Changes";
   }
 
+  function paintSources(showSources) {
+    for (const button of buttons) {
+      const kind = button.dataset.phoneSource;
+      button.hidden = !sourceData.has(kind);
+      button.setAttribute("aria-pressed", String(kind === source));
+    }
+    sources.hidden = !showSources || !sourceData.size;
+  }
+
   function paintRoute(view) {
     const reading = view === "page";
     const list = !reading && !commit && isCommitList(source);
     const legacy = legacyConnection === generation && generation !== undefined;
     const showSources = !reading && !commit && !legacy;
-    sources.hidden = !showSources;
+    paintSources(showSources);
     commitList.hidden = !list;
     detail.hidden = reading || !commit;
     status.hidden = (reading && !status.hasAttribute("data-reader-status")) || !status.textContent;
@@ -76,8 +85,8 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     raw.hidden = reading || !rawVisible;
     if (!reading) files.hidden = !filesVisible;
     dialog.toggleAttribute("data-phone-modern", !legacy);
-    compare.hidden = !showSources;
-    more.hidden = !reading && !showSources;
+    compare.hidden = !showSources || source === "comparison";
+    more.hidden = !reading && compare.hidden;
     menu.setAttribute("aria-label", reading ? "File review options" : "Changes options");
     if (commit && !reading) {
       back.textContent = "‹ " + sourceTitles[source];
@@ -156,7 +165,7 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     refresh.disabled = older.disabled = true;
     try {
       if (link === null) throw Error("The computer is disconnected.");
-      const result = await operation(current);
+      const result = await operation();
       if (current()) receive(result);
     } catch (error) {
       if (current()) setStatus(errorMessage(error), { error: true });
@@ -166,20 +175,6 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
         refresh.disabled = older.disabled = link === null;
       }
     }
-  }
-
-  function readSource(current) {
-    const request = isCommitList(source) ? { kind: source, offset: 0 } : { kind: source };
-    const id = target.id;
-    if (source === "comparison") return call("Diff", { id });
-    return readChanges(id, request).catch(error => {
-      if (!unknownChanges(error) || !current()) throw error;
-      legacyConnection = generation;
-      legacyComparison = true;
-      source = "comparison";
-      paintRoute(dialog.dataset.diffRoute);
-      return call("Diff", { id });
-    });
   }
 
   function appendCommitRows(items) {
@@ -217,8 +212,6 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     appendCommitRows(data.commits);
     older.hidden = !data.more;
     navigation.update(null, { view: "list" });
-    if (!data.commits.length) setStatus(data.basis === "No commits yet." ? "" :
-      source === "unpushed" ? "No unpushed commits." : "No commits to show.");
   }
 
   function comparisonOptions(session, result, opening, guard) {
@@ -301,41 +294,68 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     }
   }
 
-  function chooseSource(next, { force = false } = {}) {
+  function chooseSource(next) {
     const changed = source !== next || commit;
     source = next;
-    if (next !== "comparison") {
+    if (next && next !== "comparison") {
       preferred = next;
       legacyComparison = false;
     }
     commit = undefined;
+    setStatus("");
     if (changed) {
       resetFiles();
-      setStatus("");
       navigation.update(null, { view: "list" });
       dialog.scrollTop = 0;
       updateFilters();
     }
-    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.phoneSource === source));
-    const cached = pages.get(source);
-    if (!force && cached?.generation === generation) {
-      invalidate();
+    if (isCommitList(next)) showCommits(sourceData.get(next));
+    else if (next === "working") showPatch(sourceData.get(next));
+  }
+
+  function loadComparison() {
+    chooseSource("comparison");
+    setStatus("Loading…");
+    run(() => call("Diff", { id: target.id }), data => {
       setStatus("");
-      showCommits(cached.data);
+      showPatch(data);
+    });
+  }
+
+  function loadSources(wanted) {
+    if (legacyConnection === generation) {
+      legacyComparison = true;
+      loadComparison();
       return;
     }
-    if (changed) {
-      commits.replaceChildren();
-      $("phone-diff-basis").textContent = "";
-      older.hidden = true;
-    }
     setStatus("Loading…");
-    run(readSource, data => {
-      setStatus("");
-      if (isCommitList(source)) {
-        showCommits(data);
-        pages.set(source, { generation, data });
-      } else showPatch(data);
+    const kinds = buttons.map(button => button.dataset.phoneSource);
+    const id = target.id;
+    // Check the preferred source first so it doubles as the protocol probe.
+    const read = kind => readChanges(id, isCommitList(kind) ? { kind, offset: 0 } : { kind });
+    run(() => {
+      const first = read(wanted);
+      return Promise.allSettled(kinds.map(kind => kind === wanted ? first : read(kind)));
+    }, results => {
+      sourceData.clear();
+      if (results.every(result => result.status === "rejected" && unknownChanges(result.reason))) {
+        legacyConnection = generation;
+        legacyComparison = true;
+        loadComparison();
+        return;
+      }
+      const failures = [];
+      for (const [index, kind] of kinds.entries()) {
+        const result = results[index];
+        if (result.status === "rejected") failures.push(`${buttons[index].textContent}: ${errorMessage(result.reason)}`);
+        else if (hasChangesContent(kind, result.value)) sourceData.set(kind, result.value);
+      }
+      chooseSource(sourceData.has(wanted) ? wanted : sourceData.keys().next().value);
+      if (failures.length) setStatus(failures.join(" · "), { error: true });
+      else if (!sourceData.size) {
+        const working = results[kinds.indexOf("working")].value;
+        setStatus(working?.ok === false ? "No Git worktree" : "No working-tree edits or commits.");
+      }
     });
   }
 
@@ -363,10 +383,9 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
   }
 
   older.onclick = () => {
-    const stored = pages.get(source);
-    const data = stored?.data;
+    const data = sourceData.get(source);
     if (pending || !data?.more) return;
-    if (stored.generation !== generation || !validHash(data.head)) {
+    if (!validHash(data.head)) {
       setStatus("Refresh Changes before loading older commits.", { error: true });
       return;
     }
@@ -384,18 +403,24 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     });
   };
   for (const button of buttons) button.onclick = () => {
-    if (source !== button.dataset.phoneSource) chooseSource(button.dataset.phoneSource);
+    if (source !== button.dataset.phoneSource && sourceData.has(button.dataset.phoneSource)) {
+      invalidate();
+      chooseSource(button.dataset.phoneSource);
+    }
   };
   compare.onclick = () => {
     menu.hidePopover();
-    if (source !== "comparison") chooseSource("comparison");
-    more.focus({ preventScroll: true });
+    if (source !== "comparison" && !pending) {
+      legacyComparison = false;
+      loadComparison();
+      back.focus({ preventScroll: true });
+    } else more.focus({ preventScroll: true });
   };
   refresh.hidden = false;
   refresh.onclick = () => {
     if (commit) loadCommit();
-    else chooseSource(legacyComparison && legacyConnection !== generation
-      ? preferred : source, { force: true });
+    else if (source === "comparison" && !legacyComparison) loadComparison();
+    else loadSources(preferred);
   };
 
   return {
@@ -406,8 +431,9 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
       wrap.checked = readDiffPreferences().wrap;
       dialog.toggleAttribute("data-wrap", wrap.checked);
       source = commit = listPosition = undefined;
+      legacyComparison = false;
       generation = connection();
-      pages.clear();
+      sourceData.clear();
       resetFiles();
       restoreFocus = focus;
       updateFilters = installWhitespaceFilter(dialog, installDiffFind(dialog, navigation));
@@ -415,7 +441,8 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
       show(dialog);
       opened?.();
       // Watch omits false flags. A successful Git check makes omitted dirty mean clean.
-      chooseSource(view?.git_ok === true && !view.dirty && view.unpushed === true ? "unpushed" : "working");
+      preferred = view?.git_ok === true && !view.dirty && view.unpushed === true ? "unpushed" : "working";
+      loadSources(preferred);
       dialog.scrollTop = 0;
       back.focus({ preventScroll: true });
     },
@@ -424,6 +451,9 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
       if (!dialog.open || generation === connection()) return;
       generation = connection();
       invalidate();
+      sourceData.clear();
+      paintSources(false);
+      older.hidden = true;
       document.querySelector("#file-sheet[open], .markdown-revisions[open]")?.close();
       setStatus(generation === null ? "The computer is disconnected." :
         "Connection restored. Refresh Changes to read again.", { error: true });

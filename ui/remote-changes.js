@@ -2,6 +2,12 @@ export function unknownChanges(error) {
   return (error?.message ?? error) === 'unknown method "Changes"';
 }
 
+export function hasChangesContent(kind, data) {
+  if (kind === "working")
+    return data?.ok !== false && Boolean(data?.patch || data?.hunkwork_files?.length || data?.truncated);
+  return Boolean(data?.commits?.length);
+}
+
 export function remoteChangeReader(call, connection) {
   let state;
   return async (id, request) => {

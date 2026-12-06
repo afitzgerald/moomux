@@ -55,7 +55,7 @@ pub async fn phone_terminal_link(
             (url.to_string(), None)
         }
         Destination::File { name, data } => {
-            if name.len() > 1024 || data.len() > (8 * 1024 * 1024usize).div_ceil(3) * 4 {
+            if crate::terminal_file_too_large(&name, &data) {
                 return Err("Preview exceeds the 8 MiB file or filename limit.".into());
             }
             (
