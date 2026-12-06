@@ -64,7 +64,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await claude.waitFor();
     assert.ok(await claude.evaluate(el => document.activeElement === el));
     await sheet.getByRole("button", { name: "OpenCode" }).click();
-    await sheet.getByText(/OpenCode model discovery unavailable/).waitFor();
+    await sheet.getByText("This core is too old to list OpenCode models across projects.").waitFor();
     // Once restored, the unavailable catalog no longer lists this saved exclusion.
     await sheet.getByLabel("old/model").click();
     await sheet.getByLabel("old/model").waitFor({ state: "detached" });
