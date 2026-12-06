@@ -134,6 +134,12 @@ fn require_main_window(window: &tauri::WebviewWindow, refusal: &str) -> Result<(
     Err(refusal.into())
 }
 
+/// A terminal file link sends at most a 1 KiB name and 8 MiB of bytes as base64.
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
+fn terminal_file_too_large(name: &str, data: &str) -> bool {
+    name.len() > 1024 || data.len() > (8 * 1024 * 1024usize).div_ceil(3) * 4
+}
+
 fn tcp_address(address: &str) -> Result<(String, u16), String> {
     use std::net::Ipv6Addr;
     const DEFAULT_PORT: u16 = 45876;
