@@ -1418,13 +1418,12 @@ function openPane(explicit = false, justLaunched = false) {
     invoke("mac_browser", { instance, url }).catch(error => showAlert(String(error)));
     return true;
   });
-  // Windows and Ubuntu preview text files the same way. Images and PDFs open on the Mac only,
-  // so Ubuntu falls back to showing the folder and Windows to a notice.
+  // Windows and Ubuntu preview text files the same way, and open a temporary copy of an image
+  // or PDF with the system's default app (the same command). Ubuntu shows the folder on failure.
   const readMacLink = desktop && macTerminalFileReader({
     capture: capturePane, read: path => sessionAction("ReadFile", { id, path }),
     preview: (path, reply) => openTerminalFile(id, path, reply),
-    openCopy: macDesktop ? (name, data) => invoke("open_mac_terminal_binary", { host, instance, name, data })
-      : async () => { throw Error("This file type opens only on the Mac."); },
+    openCopy: (name, data) => invoke("open_mac_terminal_binary", { host, instance, name, data }),
     reveal: !host && (path => invoke("reveal_mac_terminal_file", { instance, id, path })),
     notice: showAlert,
   });

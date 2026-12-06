@@ -102,3 +102,41 @@ for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote
   await page.evaluate(async () => { releaseRead(); await new Promise(resolve => setTimeout(resolve, 20)); });
   assert.deepEqual(await page.evaluate(() => [copies.length, keys]), [1, []]);
 });
+
+// Windows and Ubuntu follow the Mac: an image path saves and opens a copy through the same command.
+for (const [system, userAgent] of [["Mac", "Macintosh"], ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"],
+  ["Ubuntu", "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)"]]) test(`${system} terminal click on an image path opens a copy`, async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent, viewport: { width: 1060, height: 800 } });
+  await page.addInitScript(() => {
+    window.moomuxDesktop = true;
+    localStorage.setItem("host", "fixture.invalid");
+    window.copies = [];
+    window.png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB8kAAAAASUVORK5CYII=";
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+      if (method === "watch") args.snapshots.onmessage({
+        sessions: [{ id: "7", project: "Test", name: "Links" }], views: { 7: { state: "working" } },
+      });
+      if (method === "take_pairing_links") return [];
+      if (method === "attach") {
+        window.activeInstance = args.request.instance;
+        args.bytes.onmessage(new TextEncoder().encode("probe/image.png").buffer);
+        return new Promise(() => {});
+      }
+      if (method === "open_mac_terminal_binary") copies.push(args);
+      if (args?.action?.method === "ReadFile") return { path: "/synthetic/dir/image.png", data: png };
+    } } };
+  });
+  await page.goto(appUrl);
+  await page.getByRole("button", { name: "Links: working" }).click();
+  const row = page.locator(".xterm-rows > div").filter({ hasText: "probe/image.png" });
+  await row.hover({ position: { x: 10, y: 5 } });
+  await row.click({ position: { x: 10, y: 5 }, modifiers: [userAgent === "Macintosh" ? "Meta" : "Control"] });
+  await page.waitForFunction(() => copies.length === 1);
+  assert.deepEqual(await page.evaluate(() => copies[0]), {
+    host: "fixture.invalid", name: "image.png", data: await page.evaluate(() => png),
+    instance: await page.evaluate(() => activeInstance),
+  });
+  assert.equal(await page.locator("dialog:modal").count(), 0);
+});

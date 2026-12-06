@@ -14,8 +14,11 @@ mod waiting_menu;
 // Unix code: the Mac and Ubuntu launch a diff tool on a session's local worktree.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod mac_diff_tool;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod mac_terminal_link;
+// Test-compiled on the Mac too: only the pure name and format rules run there.
+#[cfg(any(target_os = "linux", windows, test))]
+mod desktop_copy;
 #[cfg(any(target_os = "linux", windows, test))]
 mod desktop_mergeright;
 #[cfg(target_os = "macos")]
@@ -850,7 +853,7 @@ pub fn run() {
             attention::set_waiting_selection,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             mac_diff_tool::open_local_diff_tool,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux", windows))]
             mac_terminal_link::open_mac_terminal_binary,
             #[cfg(target_os = "macos")]
             mac_terminal_link::open_mac_terminal_url,

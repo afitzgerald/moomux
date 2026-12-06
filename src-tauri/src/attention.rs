@@ -336,11 +336,18 @@ mod desktop {
             #[cfg(target_os = "linux")]
             let _ = tray.set_title((count > 0).then(|| count.to_string()));
         }
-        // Unity launchers show this badge; other Linux desktops ignore it. Windows has no
-        // count badge (an overlay icon would need a drawn image), so it keeps the tooltip.
+        // Unity launchers show this badge; other Linux desktops ignore it.
         #[cfg(target_os = "linux")]
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.set_badge_count((count > 0).then_some(count as i64));
+        }
+        // Windows: a drawn taskbar overlay with the count, cleared at zero.
+        #[cfg(windows)]
+        if let Some(window) = app.get_webview_window("main") {
+            use crate::waiting_menu::{badge_rgba, BADGE_SIZE};
+            let icon = (count > 0)
+                .then(|| tauri::image::Image::new_owned(badge_rgba(count), BADGE_SIZE, BADGE_SIZE));
+            let _ = window.set_overlay_icon(icon);
         }
         for row in fresh {
             let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);

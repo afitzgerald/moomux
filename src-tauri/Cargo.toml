@@ -36,6 +36,8 @@ font-kit = "0.14"
 # notifications.
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
+# Decodes the file bytes of a terminal image or PDF link (desktop_copy.rs); already in the lockfile.
+base64 = "0.22"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The folder picker, as the Mac's NSOpenPanel.
