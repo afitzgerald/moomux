@@ -372,7 +372,7 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
       ...(attached ? [{ label: "Detach from tmux", group: "terminal", identity: attached.instance,
         run: () => detachPane(id) }] : []),
       // The iPhone's More > Browser: dev servers on the remote computer.
-      ...(attached && host && macDesktop ? [{ label: "Open Browser", group: "terminal", identity: attached.instance,
+      ...(attached && host && desktop ? [{ label: "Open Browser", group: "terminal", identity: attached.instance,
         run: () => invoke("mac_browser", { instance: attached.instance }).catch(error => showAlert(String(error))) }] : []),
       ...(attached?.pickFiles ? [{ label: "Attach Files…", group: "terminal", identity: attached.instance,
         run: () => attached.pickFiles() }] : []),
@@ -1162,7 +1162,7 @@ async function watch() {
     online = true;
     phoneChanges?.connectionChanged();
     snapshot = next;
-    if ((phoneClient || macDesktop) && host && !next.err) {
+    if ((phoneClient || desktop) && host && !next.err) {
       const sessions = (next.sessions || []).map(s => s.id);
       const signature = JSON.stringify(sessions);
       if (signature !== browserSessions) {
@@ -1396,8 +1396,8 @@ function openPane(explicit = false, justLaunched = false) {
       sessionAction("SelectWindow", {id, delta}).catch(error => showAlert(String(error)));
     }
   }
-  // A remote computer's dev server opens in the session browser, as on the phones.
-  const browseMac = macDesktop && (url => {
+  // A remote computer's dev server opens in the session browser, as on the phones (a window on every desktop).
+  const browseMac = desktop && (url => {
     if (!host || !isDevServer(url)) return false;
     invoke("mac_browser", { instance, url }).catch(error => showAlert(String(error)));
     return true;
@@ -1557,7 +1557,7 @@ function openPane(explicit = false, justLaunched = false) {
       : { background: "#181a1d" },
   });
   if (readMacLink) installMacTerminalLinks(terminal, readMacLink, { browse: browseMac });
-  else if (desktop) installMacTerminalLinks(terminal, null, { open: url => openWeb(url).catch(error => showAlert(String(error))) });
+  else if (desktop) installMacTerminalLinks(terminal, null, { open: url => browseMac(url) || openWeb(url).catch(error => showAlert(String(error))) });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(surface);
@@ -2098,7 +2098,7 @@ function saveComputer(target) {
   syncPhoneRefreshHosts();
 }
 function removeComputer(target) {
-  if (phoneClient || macDesktop) sweepBrowsers(target, []).catch(error => showAlert(String(error)));
+  if (phoneClient || desktop) sweepBrowsers(target, []).catch(error => showAlert(String(error)));
   localStorage.setItem("computers", JSON.stringify([...computers].filter(saved => saved !== target)));
   computers.delete(target);
   syncPhoneRefreshHosts();
