@@ -3,7 +3,7 @@ import test from "node:test";
 import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
-  test(`${platform} keybar: one-shot and locked modifiers, plain and bracketed clipboard text`, async t => {
+  test(`${platform} keybar: sticky modifiers show the keyboard, plain and bracketed clipboard text`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage({ userAgent, viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true });
@@ -36,18 +36,58 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await button("Keys: working").tap();
     const tap = name => button(name).tap();
     assert.equal(await button("Ctrl").count(), 1);
+    const input = page.locator(".xterm-helper-textarea");
+    const keyboard = page.locator('button[data-key="Keyboard"]');
+    const originalMode = await input.getAttribute("inputmode");
+    const keyboardTo = height => page.evaluate(height => {
+      Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, height);
+    await keyboardTo(500);
+    await keyboard.tap();
+    await page.waitForFunction(() => document.querySelector(".xterm-helper-textarea").inputMode === "none");
+    await keyboardTo(852);
+    await page.evaluate(android => {
+      window.keyboardRequests = 0;
+      if (android) {
+        document.querySelector(".xterm-helper-textarea").addEventListener("focus", () => keyboardRequests++);
+      } else {
+        window.webkit = { messageHandlers: { moomuxTerminalAccessory: {
+          postMessage({ restoreAttachmentFocus: token }) {
+            keyboardRequests++;
+            window.dispatchEvent(new CustomEvent("moomux-attachment-focus", { detail: token }));
+          },
+        } } };
+      }
+    }, platform === "Android");
     await tap("Ctrl");
+    assert.equal(await button("Ctrl").getAttribute("data-state"), "armed");
+    assert.equal(await input.getAttribute("inputmode"), originalMode);
+    assert.equal(await page.evaluate(() => keyboardRequests), 1);
+    assert.ok(await input.evaluate(el => el === document.activeElement));
     if (process.env.MODIFIER_SHOT) await page.screenshot({ path: process.env.MODIFIER_SHOT });
     await page.keyboard.type("cx");
+    // A system dismissal leaves the textarea focused with its normal input mode.
+    await keyboardTo(500);
+    await keyboardTo(852);
     await tap("Alt");
+    assert.equal(await page.evaluate(() => keyboardRequests), 2);
     await page.keyboard.insertText("é");
     // A double tap locks. Two Playwright taps can be over 300 ms apart under load, so pause time.
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await tap("Ctrl");
+    await keyboardTo(500);
+    await keyboardTo(852);
+    const beforeLock = await page.evaluate(() => keyboardRequests);
     await tap("Ctrl");
+    assert.equal(await button("Ctrl").getAttribute("data-state"), "locked");
+    assert.equal(await page.evaluate(() => keyboardRequests), beforeLock + 1);
     await page.clock.resume();
     await page.keyboard.type("ad");
+    const beforeUnlock = await page.evaluate(() => keyboardRequests);
     await tap("Ctrl");
+    assert.equal(await button("Ctrl").getAttribute("data-state"), "inactive");
+    assert.equal(await page.evaluate(() => keyboardRequests), beforeUnlock);
     await page.keyboard.type("q");
     await tap("Alt");
     await tap("Ctrl");

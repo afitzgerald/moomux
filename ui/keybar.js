@@ -47,7 +47,7 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
     if (key === "ArrowPad") { snippets?.hide(); pad.toggle(); terminal.focus(); return; }
     if (key === "ClearLine") modifiers?.reset();
     if (key === "Keyboard") { snippets?.hide(); keyboard.tap(); return; }
-    if (modifiers?.press(key)) { snippets?.hide(); terminal.focus(); return; }
+    if (modifiers?.press(key, keyboard.show)) { snippets?.hide(); return; }
     if (key === "Snippets") { snippets.toggle(); return; }
     snippets?.hide();
     if (key === "Attach") { files.pick(); return; }
