@@ -7,6 +7,7 @@ tunnels (Apple's Network framework sends every request, plain http too, as CONNE
 import http.server
 import socket
 import threading
+import time
 import urllib.request
 
 PROXY_PORT = 45877
@@ -24,6 +25,18 @@ if (set) {
   fetch("/report?who=" + who);
 }
 </script>"""
+
+
+def wait(description, sample, matches=bool, timeout=15):
+    """Sample until it matches, then return the value. The phones' browser checks share it."""
+    deadline = time.monotonic() + timeout
+    while True:
+        value = sample()
+        if matches(value):
+            return value
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Expected {description}; got {value!r}")
+        time.sleep(0.2)
 
 
 def serve(port, handler):

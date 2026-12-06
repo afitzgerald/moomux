@@ -1,11 +1,12 @@
 //! The session browser for dev servers on a computer: a sheet on the iPhone (phone_browser.m),
 //! a window on the Mac (mac_browser.m). Stores and the sweep are shared (browser_stores.m).
-use crate::{tcp_address, ActiveComputer};
+use crate::session_browser::{computer_key, REFUSAL};
+use crate::tcp_address;
+#[cfg(target_os = "ios")]
+use crate::ActiveComputer;
 #[cfg(target_os = "ios")]
 use std::ffi::c_void;
 use std::ffi::{c_char, CString};
-
-const REFUSAL: &str = "Only the app window can open the session browser.";
 
 extern "C" {
     #[cfg(target_os = "macos")]
@@ -20,10 +21,6 @@ extern "C" {
         url: *const c_char,
     ) -> bool;
     fn moomux_sweep_browsers(computer: *const c_char, sessions: *const c_char);
-}
-
-fn computer_key(hostname: &str, ipc_port: u16) -> String {
-    format!("[{}]:{}", hostname.to_lowercase(), ipc_port)
 }
 
 #[tauri::command]
@@ -45,8 +42,7 @@ pub async fn sweep_phone_browsers(
 }
 
 fn web_url(url: Option<String>) -> Result<Option<CString>, String> {
-    url.map(|s| crate::web_url::web_url(&s).ok_or("Expected an HTTP or HTTPS URL."))
-        .transpose()?
+    crate::session_browser::web_url(url)?
         .map(|url| CString::new(url.as_str()))
         .transpose()
         .map_err(|e| e.to_string())
@@ -60,21 +56,12 @@ pub async fn mac_browser(
     instance: String,
     url: Option<String>,
 ) -> Result<(), String> {
-    use tauri::Manager;
     crate::require_main_window(&window, REFUSAL)?;
     let url = web_url(url)?;
-    // Look up the opaque instance now; a delayed click must not borrow the next pane's
-    // session or computer.
-    let (hostname, owner) = {
-        let active = window.state::<ActiveComputer>();
-        let connections = active.connections.lock().unwrap();
-        let pane = connections.panes.get(&instance).ok_or("Terminal has closed.")?;
-        let host = connections.host.as_deref().ok_or("Local dev servers open in your browser.")?;
-        let (hostname, ipc_port) = tcp_address(host)?;
-        let owner = serde_json::to_string(&(computer_key(&hostname, ipc_port), &pane.session))
-            .map_err(|e| e.to_string())?;
-        (CString::new(hostname).map_err(|e| e.to_string())?, CString::new(owner).map_err(|e| e.to_string())?)
-    };
+    let (hostname, ipc_port, session) = crate::session_browser::pane_computer(&window, &instance)?;
+    let owner = serde_json::to_string(&(computer_key(&hostname, ipc_port), &session)).map_err(|e| e.to_string())?;
+    let (hostname, owner) =
+        (CString::new(hostname).map_err(|e| e.to_string())?, CString::new(owner).map_err(|e| e.to_string())?);
     let (sent, received) = tokio::sync::oneshot::channel();
     window
         .run_on_main_thread(move || {

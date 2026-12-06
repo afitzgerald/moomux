@@ -1,4 +1,5 @@
-"""Check that the Android in-app browser keeps each session's cookies apart and drops ended sessions.
+"""Check that the Android in-app browser keeps each session's cookies apart and drops ended sessions,
+and that terminal links and PDF copies follow the shared Rust rules (web_url.rs, safe_name.rs).
 
     python3 tests/android_browser.py --serial emulator-5554
 
@@ -9,14 +10,14 @@ the emulator reaches as 10.0.2.2, and sends the page's own preview-bridge
 messages through WebView DevTools.
 """
 import argparse
+import base64
 import json
 from pathlib import Path
 import re
 import subprocess
-import time
 import xml.etree.ElementTree as ET
 
-from browser_fixture import PROXY_PORT, Proxy, Site, serve
+from browser_fixture import PROXY_PORT, Proxy, Site, serve, wait
 
 PACKAGE = "app.moomux.Moomux"
 COMPUTER = "10.0.2.2:7777"  # BrowserActivity proxies through 10.0.2.2:45877
@@ -65,17 +66,6 @@ class Emulator:
         return values, pending
 
 
-def wait(description, sample, matches=bool, timeout=15):
-    deadline = time.monotonic() + timeout
-    while True:
-        value = sample()
-        if matches(value):
-            return value
-        if time.monotonic() >= deadline:
-            raise AssertionError(f"Expected {description}; got {value!r}")
-        time.sleep(0.2)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
@@ -98,10 +88,10 @@ def main():
     wait(socket, lambda: socket in emulator.run("shell", "cat", "/proc/net/unix"))
     devtools = emulator.run("forward", "tcp:0", f"localabstract:{socket}").strip()
 
-    def bridge(message):
+    def bridge(message, refused=False):
         reply = subprocess.check_output(["node", "--input-type=module", "-e", BRIDGE, devtools, json.dumps(message)],
                                         text=True, timeout=30)
-        assert '"error"' not in reply, f"{message}: {reply}"
+        assert ('"error"' in reply) == refused, f"{message}: {reply}"
 
     def browse(session, set_cookie=None):
         """Opens the session's browser and returns the cookie the page saw."""
@@ -133,6 +123,20 @@ def main():
             except (subprocess.CalledProcessError, AssertionError):
                 return False
         wait("the page's preview bridge", ready, timeout=30)
+
+        # web_url.rs refuses what the iPhone refuses, before any app opens.
+        for url in ["https://user@example.test/", "javascript:alert(1)", "https://example.test/a b"]:
+            bridge({"url": url}, refused=True)
+            bridge({"browser": {"host": COMPUTER, "session": "A", "url": url}}, refused=True)
+        # safe_name.rs names the copy: U+202E cannot make "fdp.exe" read as ".exe" reversed.
+        pdf = base64.b64encode(b"%PDF-1.4\n%%EOF\n").decode()
+        try:
+            bridge({"name": "report\u202efdp.exe", "data": pdf})
+            names = emulator.run("shell", f"run-as {PACKAGE} sh -c 'ls cache/terminal-previews/*/'").split()
+            assert names == ["report_fdp.exe.pdf"], names
+        finally:
+            emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
+            wait("the app back in front", emulator.top, lambda top: ".MainActivity" in top)
         live("A", "B")
         assert browse("A", set_cookie="A") == "A"
         assert browse("B") == "none", "Session B saw session A's cookie"
@@ -157,7 +161,7 @@ def main():
         emulator.run("forward", "--remove", f"tcp:{devtools}")
         proxy.shutdown()
         site.shutdown()
-    print(f"PASS: per-session browser profiles and the sweep; screenshots in {SCRATCH}")
+    print(f"PASS: link and file-name rules, per-session browser profiles and the sweep; screenshots in {SCRATCH}")
 
 
 if __name__ == "__main__":

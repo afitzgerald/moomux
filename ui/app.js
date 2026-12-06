@@ -67,18 +67,16 @@ import { installPullRefresh } from "./phone-pull-refresh.js";
 import { normalizeHost } from "./host.js";
 import { checkAppUpdate } from "./app-update.js";
 import { importSwiftSettings } from "./swift-import.js";
+import { android, desktop, ios, macDesktop, ubuntuDesktop } from "./platform-info.js";
 
 const { invoke, Channel } = window.__TAURI__.core;
 const $ = id => document.getElementById(id);
 const notices = installNotices($("notice"), $("notice-history"), () => pane);
 const showAlert = installRefusalAlert(hidden => pane?.hide?.(hidden));
 const updateListState = sessionListState($("list-state"), () => sessionAction("Config"), draw,
-  window.moomuxDesktop && /\bMacintosh\b/.test(navigator.userAgent) ? () => openDesktopSettings() : undefined);
+  macDesktop ? () => openDesktopSettings() : undefined);
 const host = (localStorage.getItem("host") || "").trim();
 const activeComputer = normalizeHost(host) || host;
-const desktop = !!window.moomuxDesktop;
-const macDesktop = desktop && /\bMacintosh\b/.test(navigator.userAgent);
-const ubuntuDesktop = desktop && /\bLinux\b/.test(navigator.userAgent);
 const desktopToolbar = desktop && installDesktopToolbar($, refreshWorkspace, macDesktop);
 let themeCatalogue;
 function readThemes() {
@@ -185,8 +183,6 @@ function addProjectEmoji(heading, project) {
   heading.prepend(icon);
 }
 
-const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const iosClient = ios && !desktop;
 // First launch after replacing the Swift app: adopt its saved settings, then restart the page once.
 // Only the iOS and macOS apps register `swift_defaults`.
@@ -195,7 +191,6 @@ const iosClient = ios && !desktop;
 const swiftImport = macDesktop || iosClient
   ? importSwiftSettings(invoke).then(changed => { if (changed) location.reload(); return changed; }, () => false)
   : Promise.resolve(false);
-const android = !desktop && /\bAndroid\b/i.test(navigator.userAgent);
 const phoneClient = iosClient || android;
 const updateParkedPicker = (desktop || phoneClient) &&
   installParkedAttach($("attach"), sessionAction, launchParked, phoneClient);

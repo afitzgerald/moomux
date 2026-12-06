@@ -190,8 +190,8 @@ class MainActivity : TauriActivity() {
           // A dev-server link, or the More sheet's Browser: the in-app browser (BrowserActivity).
           request.has("browser") -> request.getJSONObject("browser").let {
             require(BrowserActivity.proxyHost(it.getString("host")) != null)
-            BrowserActivity.open(this, it.getString("host"), it.getString("session"),
-              it.optString("url").ifEmpty { null })
+            val url = it.optString("url").ifEmpty { null }?.let { url -> requireNotNull(TerminalPreview.webUrl(url)) }
+            BrowserActivity.open(this, it.getString("host"), it.getString("session"), url)
           }
           // The computer's live sessions: the in-app browser drops the profiles of the others.
           request.has("sweep") -> request.getJSONObject("sweep").let {
@@ -250,9 +250,9 @@ class MainActivity : TauriActivity() {
       startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.toASCIIString())))
       return
     }
-    require(target.scheme in listOf("http", "https") && target.host != null && target.userInfo == null)
-    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.toASCIIString()))
-      .addCategory(Intent.CATEGORY_BROWSABLE))
+    // The same check as the iPhone's links (web_url.rs).
+    val web = requireNotNull(TerminalPreview.webUrl(url))
+    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web)).addCategory(Intent.CATEGORY_BROWSABLE))
   }
 
   private fun openTerminalPdf(name: String, data: String) {
@@ -267,10 +267,7 @@ class MainActivity : TauriActivity() {
     val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
     previews.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
     val dir = File(previews, UUID.randomUUID().toString())
-    val safeName = name.takeIf {
-      it.isNotBlank() && it.toByteArray().size <= 200 && it.none { c -> c == '/' || c == '\\' || c.isISOControl() }
-    } ?: "Preview.pdf"
-    val file = File(dir, if (safeName.endsWith(".pdf", ignoreCase = true)) safeName else "$safeName.pdf")
+    val file = File(dir, TerminalPreview.safeName(name, "pdf"))
     try {
       check(dir.mkdirs())
       file.writeBytes(bytes)
@@ -300,4 +297,13 @@ class MainActivity : TauriActivity() {
 
   private fun appearance(config: Configuration): String =
     if ((config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) "dark" else "light"
+}
+
+// The rules every platform shares: a preview copy's file name (safe_name.rs) and the web
+// links the app opens (web_url.rs).
+object TerminalPreview {
+  init { System.loadLibrary("moomux_app") }
+
+  @JvmStatic external fun safeName(name: String, ext: String): String
+  @JvmStatic external fun webUrl(url: String): String?
 }
