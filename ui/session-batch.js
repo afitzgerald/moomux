@@ -227,7 +227,10 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
   async function execute(plan) {
     if (busy || plan.invalid) return;
     busy = true;
-    confirm.disabled = cancel.disabled = true;
+    if (dialog.open) {
+      confirm.disabled = cancel.disabled = true;
+      confirm.textContent = plan.kind === "Delete" ? "Deleting…" : plan.kind === "Park" ? "Killing tmux…" : "Moving…";
+    }
     refresh();
     let completed = 0;
     try {
@@ -259,7 +262,8 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
       }
       if (plan.kind === "Delete") marked.clear();
       if (failures.length) alert(`Couldn't delete ${failures.length} of ${plan.sessions.length}:\n${failures.join("\n")}`);
-      else notice(`${plan.kind}: ${completed} sessions processed.`);
+      else notice(plan.kind === "Delete" ? `Deleted ${completed} ${completed === 1 ? "session" : "sessions"}.`
+        : `${plan.kind}: ${completed} sessions processed.`);
       if (phone) {
         marked.clear();
         active = false;
@@ -270,7 +274,12 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
       const message = `${plan.kind}: ${completed} of ${plan.sessions.length} processed. ${e.message || e}`;
       if (dialog.open) { error.textContent = message; plan.invalid = true; }
       else alert(message);
-    } finally { busy = false; cancel.disabled = false; refresh(); }
+    } finally {
+      busy = false;
+      cancel.disabled = false;
+      if (dialog.open) confirm.textContent = plan.label;
+      refresh();
+    }
   }
   async function begin(kind) {
     if (busy || dialog.open) return;
@@ -286,11 +295,12 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     review = plan;
     dialog.dataset.action = kind;
     const deleting = kind === "Delete";
+    const sessionCount = `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
     riskSummary.hidden = !deleting;
     folderLabel.hidden = kind !== "File";
     if (deleting) {
-      title.textContent = `Delete ${sessions.length} sessions?`;
-      riskSummary.textContent = `Checking ${sessions.length} worktrees for uncommitted or unpushed work…`;
+      title.textContent = `Delete ${sessionCount}?`;
+      riskSummary.textContent = `Checking for changed files and unpushed commits in ${sessions.length} ${sessions.length === 1 ? "worktree" : "worktrees"}…`;
       description.textContent = "Kills their tmux, removes their worktrees, and deletes the branches moomux made.";
       if (skipped.length) description.textContent += skipped.length === 1
         ? `\n\n“${skipped[0]}” is protected and stays.`
@@ -328,7 +338,9 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
       item.append(name, project, risk);
       return risk;
     });
-    confirm.textContent = deleting ? `Delete ${sessions.length} Sessions` : kind === "Park" ? "Kill tmux" : kind;
+    plan.label = deleting ? sessions.length === 1 ? "Delete Session" : `Delete ${sessions.length} Sessions`
+      : kind === "Park" ? "Kill tmux" : kind;
+    confirm.textContent = plan.label;
     confirm.disabled = true;
     hidePane(true);
     dialog.showModal();

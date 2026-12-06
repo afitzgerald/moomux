@@ -1,20 +1,23 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
 after(async () => { await browser?.close(); });
 
-async function open(t, mac) {
-  const page = await browser.newPage({ userAgent: mac ? "Macintosh" : "iPhone",
-    viewport: { width: mac ? 1100 : 393, height: 820 } });
+async function open(t, desktop, userAgent = desktop ? "Macintosh" : "iPhone") {
+  const page = await browser.newPage({ userAgent, hasTouch: !desktop,
+    viewport: { width: desktop ? 1100 : 393, height: 820 } });
   t.after(() => page.close());
-  await page.addInitScript(mac => {
-    window.moomuxDesktop = mac;
+  await page.addInitScript(desktop => {
+    window.moomuxDesktop = desktop;
     localStorage.setItem("host", "forms.test");
     window.calls = [];
-    const sessions = ["a", "b"].map(id => ({ id, name: id, project: "Demo", ticket: "T" }));
+    const sessions = [
+      { id: "a", name: "Fix navigation", project: "Demo", ticket: "T" },
+      { id: "b", name: "Update dashboard", project: "Demo", ticket: "T" },
+    ];
     window.sessions = sessions;
     const views = { a: { state: "parked" }, b: { state: "parked" } };
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
@@ -31,12 +34,21 @@ async function open(t, mac) {
       if (method === "AgentOptions") return { agents: [{ name: "claude" }] };
       window.calls.push([method, a.id]);
       if (method === "WorktreeStatus" && window.statusFails) throw Error("status refused");
-      if (method === "WorktreeStatus") return { ok: true };
-      if (method === "ChangeSummary") return {};
-      if (method === "DeleteSession") sessions.splice(sessions.findIndex(s => s.id === a.id), 1);
+      if (method === "WorktreeStatus") {
+        if (window.pauseStatus) await new Promise(resolve => { window.finishStatus = resolve; });
+        return { ok: true, dirty: a.id === "b" };
+      }
+      if (method === "ChangeSummary") return a.id === "b" ? { files: 2 } : {};
+      if (method === "DeleteSession") {
+        if (window.pauseDelete) await new Promise((resolve, reject) => {
+          window.finishDelete = fail => fail ? reject(Error("Worktree is busy.")) : resolve();
+        });
+        sessions.splice(sessions.findIndex(s => s.id === a.id), 1);
+        window.publish();
+      }
       return {};
     } } };
-  }, mac);
+  }, desktop);
   await page.goto(appUrl);
   return page;
 }
@@ -49,7 +61,7 @@ test("Mac: row-menu Delete confirms for a row that is not selected, and survives
   await page.evaluate(() => { window.statusFails = true; });
   await row("b").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete Session…" }).click();
-  await page.locator("#hazards").getByText(/Couldn't check.*Anything not pushed is lost/).waitFor();
+  await page.locator("#hazards").getByText(/Couldn’t check.*work may be lost/).waitFor();
   assert.ok(await confirm.isEnabled());
   await confirm.click();
   await page.locator("#action-confirmation").waitFor({ state: "hidden" });
@@ -66,6 +78,61 @@ test("iPhone: a successful delete returns to the session list", async t => {
   await page.locator("#action-confirmation").waitFor({ state: "hidden" });
   await page.waitForFunction(() => !document.body.classList.contains("selected"));
 });
+
+const deletePlatforms = [
+  ["Mac", "Macintosh", true],
+  ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", true],
+  ["Ubuntu", "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)", true],
+  ...phoneUserAgents,
+];
+for (const [platform, userAgent, desktop = false] of deletePlatforms) {
+  test(`${platform}: Delete Session shows the check, progress, and a retryable failure`, async t => {
+    const page = await open(t, desktop, userAgent);
+    const row = id => page.locator(`[data-session-id="${id}"].row`);
+    if (!desktop) await row("b").tap(); // A parked session opens Details.
+    await page.evaluate(() => { window.pauseStatus = window.pauseDelete = true; });
+    if (desktop) {
+      await row("b").click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Delete Session…" }).click();
+    } else {
+      await page.locator("#detail-delete").tap();
+    }
+
+    const dialog = page.getByRole("dialog", { name: "Delete “Update dashboard”?" });
+    const status = dialog.getByRole("status");
+    const confirm = dialog.getByRole("button", { name: "Delete Session", exact: true });
+    const cancel = dialog.getByRole("button", { name: "Cancel" });
+    await dialog.getByText(/permanently removes the session/).waitFor();
+    await status.getByText("Checking for changed files and unpushed commits…").waitFor();
+    assert.ok(await confirm.isDisabled());
+    assert.ok(await cancel.evaluate(el => document.activeElement === el));
+    await page.evaluate(() => window.finishStatus());
+    await status.getByText("Work that will be lost: 2 changed files.").waitFor();
+    if (process.env.DELETE_SESSION_SHOTS)
+      await page.screenshot({ path: `${process.env.DELETE_SESSION_SHOTS}/delete-${platform.toLowerCase()}.png` });
+
+    await confirm.click();
+    await status.getByText("Deleting session…").waitFor();
+    assert.ok(await confirm.isDisabled());
+    assert.ok(await cancel.isDisabled());
+    if (platform === "Android") await page.evaluate(() => window.moomuxAndroidBack());
+    else await page.keyboard.press("Escape");
+    assert.ok(await dialog.isVisible());
+    await page.evaluate(() => window.finishDelete(true));
+    await dialog.getByRole("alert").getByText(/Couldn’t delete the session: Worktree is busy/).waitFor();
+    await status.getByText("Work that will be lost: 2 changed files.").waitFor();
+    assert.ok(await cancel.isEnabled());
+
+    await confirm.click();
+    await status.getByText("Deleting session…").waitFor();
+    await page.evaluate(() => window.finishDelete(false));
+    await dialog.waitFor({ state: "hidden" });
+    await row("b").waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(() => calls.filter(([method]) => method === "DeleteSession")),
+      [["DeleteSession", "b"], ["DeleteSession", "b"]]);
+    await page.locator("#notice").getByText("Deleted Update dashboard", { exact: true }).waitFor();
+  });
+}
 
 test("New Session blocks prompts over 4000 characters and shows the count", async t => {
   const page = await open(t, true);

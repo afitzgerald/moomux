@@ -140,7 +140,7 @@ for (const width of [320, 402]) for (const colorScheme of ["light", "dark"]) {
     assert.equal(traffic[3].instance, traffic[0].request.instance);
     await enter();
     await button("Kill tmux").tap();
-    await button("Stop agent").tap();
+    await page.locator("#confirm-action").tap();
     // The killed session's terminal screen closes back to the list.
     await button("Compare terminal renderers: parked").waitFor();
     assert.deepEqual(await page.evaluate(() => calls.filter(c => ["detach", "attach"].includes(c.method)).map(c => c.method)), ["attach", "detach"]);
