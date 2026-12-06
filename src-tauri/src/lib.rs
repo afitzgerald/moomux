@@ -14,8 +14,10 @@ mod waiting_menu;
 // Unix code: the Mac and Ubuntu launch a diff tool on a session's local worktree.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod mac_diff_tool;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod mac_terminal_link;
+#[cfg(any(target_os = "linux", windows, test))]
+mod desktop_mergeright;
 #[cfg(target_os = "macos")]
 mod inspector_tag;
 // Unix PTY code: the Mac and Ubuntu attach a local session through their own tmux client.
@@ -852,8 +854,10 @@ pub fn run() {
             mac_terminal_link::open_mac_terminal_binary,
             #[cfg(target_os = "macos")]
             mac_terminal_link::open_mac_terminal_url,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             mac_terminal_link::reveal_mac_terminal_file,
+            #[cfg(any(target_os = "linux", windows))]
+            desktop_mergeright::mergeright_installed,
             #[cfg(target_os = "macos")]
             inspector_tag::open_inspector_tag,
             #[cfg(target_os = "macos")]

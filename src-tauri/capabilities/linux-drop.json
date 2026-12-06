@@ -1,0 +1,7 @@
+{
+  "identifier": "linux-drop",
+  "description": "Let the main Ubuntu window listen for the drag-drop event, which carries a dropped file's local path.",
+  "platforms": ["linux"],
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

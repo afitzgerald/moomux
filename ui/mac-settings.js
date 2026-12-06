@@ -62,7 +62,7 @@ function installDiffPreferences() {
   };
 }
 
-export function installDesktopSettings(hideSurface, onClose, readFamilies, updateCoreSettings, updateWaitingMenuEmoji, localDiffTool) {
+export function installDesktopSettings(hideSurface, onClose, readFamilies, updateCoreSettings, updateWaitingMenuEmoji, localDiffTool, mergeRightInstalled) {
   const sheet = $("settings-sheet");
   const categories = [...$("settings-categories").querySelectorAll("button")];
   const updateGhosttyPreferences = installGhosttyPreferences();
@@ -87,9 +87,14 @@ export function installDesktopSettings(hideSurface, onClose, readFamilies, updat
   const menuEmoji = $("menu-bar-emoji");
   font.closest("label").hidden = !readFamilies;
   $("menu-bar-settings").hidden = !updateWaitingMenuEmoji;
-  // Tools: the diff tool wherever it can launch on a local worktree; MergeRight detection is Mac-only.
-  $("desktop-tools-settings").hidden = !updateWaitingMenuEmoji && !localDiffTool;
-  mergeRight.closest("label").hidden = !updateWaitingMenuEmoji;
+  // Tools: the diff tool wherever it can launch on a local worktree; MergeRight where its
+  // handler is installed (the Mac, or the registered mergeright: handler). Set on every open.
+  const showTools = () => {
+    const merge = !!updateWaitingMenuEmoji || !!mergeRightInstalled?.();
+    $("desktop-tools-settings").hidden = !merge && !localDiffTool;
+    mergeRight.closest("label").hidden = !merge;
+    mergeRight.closest("label").nextElementSibling.hidden = !merge;
+  };
   menuEmoji.checked = localStorage.getItem("showMenuBarEmoji") !== "false";
   menuEmoji.onchange = () => {
     localStorage.setItem("showMenuBarEmoji", String(menuEmoji.checked));
@@ -164,6 +169,7 @@ export function installDesktopSettings(hideSurface, onClose, readFamilies, updat
     previousFocus ||= document.activeElement;
     autofocus.checked = autofocusNewSession();
     mergeRight.checked = mergeRightLinks();
+    showTools();
     hideSurface(true);
     showCategory(categories[0]);
     sheet.showModal();

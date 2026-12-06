@@ -1,4 +1,14 @@
 {
+  "app": {
+    "windows": [
+      {
+        "title": "Moomux",
+        "width": 1040,
+        "height": 680,
+        "dragDropEnabled": true
+      }
+    ]
+  },
   "bundle": {
     "icon": ["icons/icon.png"]
   }
