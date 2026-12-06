@@ -15,7 +15,7 @@ const $ = id => document.getElementById(id);
 const field = (form, name) => form.elements.namedItem(name);
 const error = (dialog, message) => { dialog.querySelector(".error").textContent = message; };
 
-export function installForms({ call, host, selection, canCreate, hideSurface, notice, alert, inspectFiles, sessionCreated, phoneGit,
+export function installForms({ call, host, selection, canCreate, hideSurface, notice, alert, inspectFiles, prepareSessionCreated, phoneGit,
   organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, phoneTag, onManageRefresh,
   sessionById = reviewTarget, onDeleted }) {
   const create = $("create-sheet");
@@ -239,6 +239,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     event.preventDefault();
     if (!create.open || pending || uploading || remaining.length || !canCreate() || !get("Project").value || !get("Agent").value || prompt.value.length > promptLimit) return;
     const req = fields.request();
+    const sessionCreated = prepareSessionCreated(createFromPane);
     pending = true;
     create.close();
     if (createFromPane) hideSurface(false);
@@ -250,7 +251,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
         localStorage.removeItem(draftKey);
         if (phoneCreate) localStorage.removeItem(`${draftKey}:project`);
       }
-      if (result.session.id) sessionCreated(result.session.id, result.hint, !createFromPane);
+      if (result.session.id) sessionCreated(result.session.id, result.hint);
       notice(result.hint || `Created ${result.session.name}`);
     } catch (e) {
       error(create, String(e));

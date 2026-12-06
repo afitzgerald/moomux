@@ -66,9 +66,9 @@ test("iPhone Create keeps actions visible and fields reachable at large text siz
   assert.ok(await sheet.isHidden());
 });
 
-async function iphone(t, desktop = false) {
+async function iphone(t, desktop = false, userAgent = desktop ? "Macintosh" : "iPhone") {
   const page = await browser.newPage({
-    userAgent: desktop ? "Macintosh" : "iPhone", viewport: { width: desktop ? 1000 : 393, height: 852 }, hasTouch: true,
+    userAgent, viewport: { width: desktop ? 1000 : 393, height: 852 }, hasTouch: true,
   });
   t.after(() => page.close());
   await page.addInitScript(desktop => {
@@ -214,15 +214,17 @@ test("Mac Create stays in place when delayed OpenCode choices replace the loadin
 for (const [platform, otherPane, autofocus, lateSnapshot] of [
   ["Mac", true, true, true], ["Mac", true, false, false],
   ["iPhone", true, true, false], ["iPhone", false, false, true], ["iPhone", false, true, true],
+  ["Windows", true, true, true], ["Linux", true, true, true],
 ]) test(`${platform}: slow Create (other pane ${otherPane}, autofocus ${autofocus})`, async t => {
-  const page = await iphone(t, platform === "Mac");
+  const desktop = platform !== "iPhone";
+  const page = await iphone(t, desktop, platform === "Mac" ? "Macintosh" : platform);
   const old = { id: "old", name: "In progress", project: "App" };
   const created = { id: "new", name: "New work", project: "App" };
   const publish = sessions => page.evaluate(sessions => window.publish({
     sessions, views: Object.fromEntries(sessions.map(s => [s.id, { state: "working" }])),
   }), sessions);
   const settings = page.getByRole("button", { name: "Settings…" });
-  if (platform === "Mac") {
+  if (desktop) {
     const sheet = page.getByRole("dialog", { name: "Settings" });
     const toggle = sheet.getByRole("checkbox", { name: "Open New Sessions" });
     await page.locator("#mac-workspace-options").click();
@@ -276,7 +278,7 @@ for (const [platform, otherPane, autofocus, lateSnapshot] of [
     await page.getByRole("button", { name: "Settings…", exact: true }).click();
   }
   // A Mac create hint is a toast; it must not open the attached info panel.
-  const hint = platform === "Mac" ? "Created New work" : undefined;
+  const hint = desktop ? "Created New work" : undefined;
   await page.evaluate(([session, hint]) => completeCreate({ session, hint }), [created, hint]);
   await page.getByText("Created New work", { exact: true }).first().waitFor();
   if (lateSnapshot) await publish([old, created]);
@@ -284,7 +286,7 @@ for (const [platform, otherPane, autofocus, lateSnapshot] of [
     assert.deepEqual(await page.evaluate(() => window.attachments || []), []);
     await page.getByRole("dialog", {name:"Settings"}).getByRole("button", {name:"Done"}).click();
   }
-  const expected = autofocus && (platform === "Mac" || !otherPane);
+  const expected = autofocus && (desktop || !otherPane);
   const active = expected ? created : otherPane ? old : null;
   if (expected) await page.waitForFunction(() => window.attachments?.includes("new"));
   if (platform === "Mac" && expected) {
@@ -307,11 +309,17 @@ for (const [platform, otherPane, autofocus, lateSnapshot] of [
   }
 });
 
-test("iPhone Actions creates another session without leaving or reattaching the live pane", async t => {
-  const page = await iphone(t);
+for (const [platform, behavior] of [
+  ["iPhone", "open"], ["iPhone", "disabled"], ["iPhone", "navigated"], ["Android", "open"],
+]) test(`${platform}: Create from terminal Actions (${behavior})`, async t => {
+  const page = await iphone(t, false, platform);
   const old = { id: "old", name: "In progress", project: "Tools" };
   const fresh = { id: "new", name: "New work", project: "Tools" };
-  await page.evaluate(s => publish({ sessions: [s], views: { old: { state: "working" } } }), old);
+  const other = { id: "other", name: "Other work", project: "Tools" };
+  if (behavior === "disabled") await page.evaluate(() => localStorage.setItem("autoFocusNewSession", "false"));
+  await page.evaluate(sessions => publish({
+    sessions, views: { old: { state: "working" }, other: { state: "working" } },
+  }), [old, other]);
   await page.getByRole("button", { name: "In progress: working", exact: true }).tap();
   await page.getByRole("button", { name: "More", exact: true }).tap();
   await page.locator("#manage-sheet").getByRole("button", { name: "New Session", exact: true }).tap();
@@ -319,15 +327,61 @@ test("iPhone Actions creates another session without leaving or reattaching the 
   assert.equal(await form.locator('[name="Project"]').inputValue(), "");
   await form.locator('[name="Project"]').selectOption("Tools");
   await form.locator('[name="Agent"]').selectOption("codex");
+  if (platform === "iPhone" && behavior === "open") {
+    await form.getByRole("textbox", { name: "First prompt" }).fill("Check terminal layout");
+    await page.evaluate(() => {
+      Object.defineProperties(visualViewport, {
+        height: { value: 450, configurable: true },
+        offsetTop: { value: 120, configurable: true },
+      });
+      visualViewport.dispatchEvent(new Event("resize"));
+      visualViewport.dispatchEvent(new Event("scroll"));
+    });
+  }
   await form.getByRole("button", { name: "Create session" }).tap();
-  await page.evaluate(([old, fresh]) => {
-    publish({ sessions: [old, fresh], views: { old: { state: "working" }, new: { state: "working" } } });
-    completeCreate({ session: fresh });
-  }, [old, fresh]);
+  await page.evaluate(session => completeCreate({ session }), fresh);
   await page.getByText("Created New work", { exact: true }).waitFor();
+  if (behavior === "navigated") {
+    await page.getByRole("button", { name: "‹ Sessions" }).tap();
+    await page.getByRole("button", { name: "Other work: working", exact: true }).tap();
+  }
+  for (const state of ["parked", "working"]) {
+    await page.evaluate(({ sessions, state }) => publish({
+      sessions, views: { old: { state: "working" }, other: { state: "working" }, new: { state } },
+    }), { sessions: [old, other, fresh], state });
+    if (state === "parked" && behavior === "open") {
+      assert.equal(await page.locator("#title").textContent(), fresh.name);
+      assert.deepEqual(await page.evaluate(() => attachments), ["old"]);
+    }
+  }
+  const expected = behavior === "open" ? fresh : behavior === "navigated" ? other : old;
+  await page.waitForFunction(id => window.attachments?.includes(id), expected.id);
+  assert.equal(await page.locator("#title").textContent(), expected.name);
+  assert.deepEqual(await page.evaluate(() => [attachments, window.detaches || 0]),
+    expected === old ? [["old"], 0] : [["old", expected.id], 1]);
   await page.keyboard.type("x");
   await page.waitForFunction(() => window.inputs?.some(input => input.data[0] === 120));
-  assert.deepEqual(await page.evaluate(() => [attachments, window.detaches || 0]), [["old"], 0]);
+  if (platform === "iPhone" && behavior === "open") {
+    const checkDockedBar = async offsetTop => {
+      const { headerTop, gap } = await page.evaluate(() => ({
+        headerTop: document.querySelector("#detail > header").getBoundingClientRect().top - visualViewport.offsetTop,
+        gap: visualViewport.offsetTop + visualViewport.height -
+          document.querySelector(".terminal-keybar").getBoundingClientRect().bottom,
+      }));
+      assert.ok(headerTop >= 0, `terminal toolbar clipped at offset ${offsetTop}`);
+      assert.equal(gap, 8, `key bar off the keyboard at offset ${offsetTop}`);
+    };
+    await checkDockedBar(120);
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport, "offsetTop", { value: 0 });
+      visualViewport.dispatchEvent(new Event("scroll"));
+    });
+    await checkDockedBar(0);
+  }
+  if (behavior === "open" && process.env.CREATE_FOCUS_EVIDENCE) {
+    await page.getByText("New work terminal", { exact: true }).waitFor();
+    await page.screenshot({ path: `${process.env.CREATE_FOCUS_EVIDENCE}/${platform}-actions.png` });
+  }
 });
 
 test("Mac New Session submits the current core default or the draft's explicit choice", async t => {

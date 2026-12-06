@@ -16,6 +16,9 @@
   background: light-dark(white, black);
 }
 .ios.docked-keyboard main:has(#terminal:not([hidden])) {
+  /* WebKit can leave the viewport panned after the Create prompt loses focus. */
+  position: relative;
+  inset-block-start: var(--viewport-top, 0px);
   padding-bottom: 8px;
 }
 .ios #terminal {

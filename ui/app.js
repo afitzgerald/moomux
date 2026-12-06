@@ -2508,7 +2508,7 @@ function sessionAction(method, args) {
 function showNotice(message, options) { notices.show(message, options); }
 $("recent-messages").hidden = !desktop && !phoneListToolbar;
 $("recent-messages").onclick = notices.open;
-let pendingCreatedId, attachWhenLive;
+let pendingCreated, attachWhenLive;
 const openDesktopSettings = desktop ? installDesktopSettings(hidden => pane?.hide(hidden), focusCreatedSession,
   () => invoke("list_font_families"), () => {
     updateCoreSettings(online && !switching);
@@ -2523,18 +2523,21 @@ function focusCreatedSession() {
     attachWhenLive = null;
     openPane();
   }
-  if (!pendingCreatedId) return;
+  if (!pendingCreated) return;
+  const { id, origin } = pendingCreated;
+  // A create started in a terminal may replace that terminal, while a
+  // create started from the list should leave a terminal opened meanwhile alone.
   const shouldFocus = autofocusNewSession() &&
-    (phoneClient ? !document.body.classList.contains("selected") : desktop);
-  if (!shouldFocus || switching) {
-    pendingCreatedId = null;
+    (origin ? pane === origin.pane && phoneNavigation === origin.navigation :
+      desktop || (phoneClient && !document.body.classList.contains("selected")));
+  if (!shouldFocus || switching || (origin && document.querySelector("dialog[open]"))) {
+    pendingCreated = null;
     return;
   }
   // The watch can deliver the new row before or after the Create reply.
   if ($("settings-sheet").open || $("phone-settings").open) return;
-  if (!snapshot.views[pendingCreatedId]?.state || !snapshot.sessions?.some(s => s.id === pendingCreatedId)) return;
-  const id = pendingCreatedId;
-  pendingCreatedId = null;
+  if (!snapshot.views[id]?.state || !snapshot.sessions?.some(s => s.id === id)) return;
+  pendingCreated = null;
   selectSession(id);
   if (!pane && snapshot.views[id].state === "parked") attachWhenLive = id;
 }
@@ -2550,11 +2553,14 @@ const { phoneChanges, openFile, openTerminalFile, showTerminalFile, askDelete, a
   sessionEdit, desktop, macDesktop,
   organization,
   host,
-  sessionCreated(id, hint, maySelect) {
-    if (hint) createHints.set(id, hint);
-    pendingCreatedId = maySelect ? id : null;
-    focusCreatedSession();
-    if (selected === id) details();
+  prepareSessionCreated(fromPane) {
+    const origin = fromPane && { pane, navigation: phoneNavigation };
+    return (id, hint) => {
+      if (hint) createHints.set(id, hint);
+      pendingCreated = { id, origin };
+      focusCreatedSession();
+      if (selected === id) details();
+    };
   },
   inspectFiles: phoneClient,
   phoneGit: phoneClient && {
