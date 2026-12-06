@@ -38,6 +38,7 @@ import { drawBadge, sessionBadges } from "./session-badges.js";
 import { installOrganization } from "./file-reorder.js";
 import { installProjectDrag, projectGroupsInOrder } from "./mac-project-drag.js";
 import { checkWords, creationDate, installMacInspector, lastOpened, webTag } from "./mac-inspector.js";
+import { checkTimings } from "./check-timings.js";
 import { copyFromTerminal, copyText } from "./clipboard.js";
 import { installInspectorCommands, installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
 import { installMacRowMenu } from "./mac-row-menu.js";
@@ -884,6 +885,10 @@ function details() {
     line("Checks", checkWords[pr.ci] ? checkWords[pr.ci][0].toUpperCase() + checkWords[pr.ci].slice(1) : word(pr.ci), prFields);
     line("Mergeable", word(pr.mergeable, { MERGEABLE: "Yes", CONFLICTING: "Conflicts" }), prFields);
     if (pr.unresolved > 0) line("Unresolved", pr.unresolved, prFields);
+    if (phoneClient) {
+      const timings = checkTimings(pr.checks);
+      if (timings) prFields.append(timings);
+    }
   }
   const parked = updateParkedPicker && session && online && !pane && view?.state === "parked";
   $("attach").hidden = !session || (!canAttach(view) && !parked);

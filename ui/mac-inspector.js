@@ -1,4 +1,5 @@
 import "./mac-inspector.css";
+import { checkTimings } from "./check-timings.js";
 import { copyText } from "./clipboard.js";
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -215,7 +216,7 @@ export function installMacInspector($, call, openTag, openDiffTool, macDesktop, 
       ["Branch", session.branch || ""], ["Worktree", session.worktree_path || ""],
       ["tmux", tmux],
       ...[
-        ["Changes", summaryText], ["PR status", prStatus(view?.pr)],
+        ["Changes", summaryText], ["PR status", prStatus(view?.pr)], ["Check times", view?.pr?.checks],
         ["Created", creationDate(session.created_at)], ["Last opened", lastOpened(session.last_opened)],
         ["Ticket", session.ticket], ["PR", session.pr], ["Renderer", extras.renderer?.(session.id)],
       ].filter(([, value]) => value),
@@ -226,10 +227,12 @@ export function installMacInspector($, call, openTag, openDiffTool, macDesktop, 
     closeLinkMenu();
     lastRows = signature;
     fields.replaceChildren(...rows.flatMap(([label, value]) => {
+      const content = label === "Check times" ? checkTimings(value) : value;
+      if (content == null) return [];
       const term = document.createElement("dt");
       const detail = document.createElement("dd");
       term.textContent = label;
-      detail.textContent = value;
+      detail.append(content);
       const url = openTag && (label === "Ticket" || label === "PR") && webTag(value);
       if (url) {
         const button = document.createElement("button");

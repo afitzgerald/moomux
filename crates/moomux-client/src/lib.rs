@@ -106,6 +106,22 @@ pub struct PullRequestStatus {
     pub mergeable: Option<String>,
     pub ci: Option<String>,
     pub unresolved: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "optional_metadata",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub checks: Option<Vec<CheckTiming>>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct CheckTiming {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    pub started_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -199,12 +215,21 @@ mod snapshot_metadata_tests {
 
     #[test]
     fn watch_git_metadata_survives_the_webview_round_trip() {
-        let view = json!({"git_ok":true,"dirty":true,"unpushed":true,
-            "pr":{"state":"OPEN","mergeable":"MERGEABLE","ci":"PASSING","unresolved":1}});
+        let view = json!({
+            "git_ok": true, "dirty": true, "unpushed": true,
+            "pr": {
+                "state": "OPEN", "mergeable": "MERGEABLE", "ci": "PENDING", "unresolved": 1,
+                "checks": [
+                    {"name":"build","workflow":"CI","started_at":"2026-12-06T03:21:00Z","completed_at":"2026-12-06T03:22:30Z"},
+                    {"name":"test","started_at":"2026-12-06T03:22:30Z"}
+                ]
+            }
+        });
         let snapshot: Snapshot = serde_json::from_value(json!({
             "sessions":[{"id":"0","name":"Compare terminal renderers","project":"Moomux",
                 "branch":"terminal/render-trial"}],
-            "views":{"0":view,"legacy":{},"partial":{"git_ok":null,"pr":{"state":"OPEN"}}}
+            "views":{"0":view,"legacy":{},"partial":{"git_ok":null,"pr":{"state":"OPEN"}},
+                "malformed":{"pr":{"ci":"PASSING","checks":true}}}
         }))
         .unwrap();
         let wire = serde_json::to_value(snapshot).unwrap();
@@ -214,6 +239,9 @@ mod snapshot_metadata_tests {
         }
         assert!(wire["views"]["legacy"]["git_ok"].is_null());
         assert!(wire["views"]["partial"]["pr"]["ci"].is_null());
+        assert!(wire["views"]["partial"]["pr"].get("checks").is_none());
+        assert_eq!(wire["views"]["malformed"]["pr"]["ci"], "PASSING");
+        assert!(wire["views"]["malformed"]["pr"].get("checks").is_none());
     }
 }
 
