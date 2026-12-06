@@ -9,6 +9,7 @@ import { copyText } from "./clipboard.js";
 import { registerDialogCommands } from "./mac-session-commands.js";
 import { isMarkdownPath, previewMarkdown, readBaseText, readWorktreeText } from "./iphone-markdown.js";
 import { olderChangesRequest, remoteChangeReader, unknownChanges } from "./remote-changes.js";
+import { macDesktop as mac } from "./platform-info.js";
 import "./desktop-changes.css";
 
 const statusMark = { added: "A", modified: "M", removed: "D", renamed: "R", copied: "C", changed: "M" };
@@ -67,7 +68,6 @@ export function installDesktopChanges($, readLocal, call, hideSurface, computer,
   const groupsByFile = new WeakMap();
   const collapseOverrides = new WeakSet();
   const foldedDirectories = new Set();
-  const mac = /\bMacintosh\b/.test(navigator.userAgent);
   const command = mac ? "Meta" : "Control";
   const commandLabel = mac ? "⌘" : "Ctrl+";
   let session, source, files, commits, selectedFile, selectedCommit, fileButtons, readContext;
