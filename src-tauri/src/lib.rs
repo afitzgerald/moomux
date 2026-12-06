@@ -1,10 +1,8 @@
 use moomux_client::{Endpoint, Snapshot};
-#[cfg(target_os = "macos")]
-mod mac_project_folder;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod project_folder;
 #[cfg(target_os = "macos")]
 mod mac_fonts;
-#[cfg(target_os = "linux")]
-mod linux_project_folder;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod desktop_fonts;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -847,10 +845,8 @@ pub fn run() {
             mac_fonts::list_font_families,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             desktop_fonts::list_font_families,
-            #[cfg(target_os = "macos")]
-            mac_project_folder::choose_project_folder,
-            #[cfg(target_os = "linux")]
-            linux_project_folder::choose_project_folder,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            project_folder::choose_project_folder,
             #[cfg(target_os = "linux")]
             linux_drop::read_dropped_file,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
