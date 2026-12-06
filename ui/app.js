@@ -1268,13 +1268,9 @@ function detachPane(id = selected) {
 }
 
 function release(id, retained, streamEnded = true) {
-  let buriedLevel = false;
   if (retained === pane && showingPaneDetails) {
-    // The stream ended under Details. A dead pane then leaves for the list
-    // below, dropping this history level with the terminal's.
     showingPaneDetails = false;
     resetPaneBackButton();
-    buriedLevel = history.state?.paneDetails === retained.instance;
   }
   panes.delete(id);
   const { instance, dispose } = retained;
@@ -1290,10 +1286,7 @@ function release(id, retained, streamEnded = true) {
     details();
     // The far end going away ends the terminal screen, as it does in the
     // native app: tmux exited, the session was killed or the core went down.
-    if (streamEnded && document.body.classList.contains("selected")) {
-      if (history.state?.phoneSession) history.go(buriedLevel ? -2 : -1);
-      else returnToList();
-    }
+    if (streamEnded) leavePhoneSession();
   } else updateInspector();
 }
 
@@ -1893,6 +1886,18 @@ function returnToList() {
   detailStatusKey = null;
 }
 let leavingPhonePane = false;
+function goBackPhone(steps = 1) {
+  if (leavingPhonePane) return;
+  leavingPhonePane = true;
+  history.go(-steps);
+}
+function leavePhoneSession() {
+  if (!document.body.classList.contains("selected")) return;
+  if (!history.state?.phoneSession) return returnToList();
+  // Details adds a history entry above the terminal. Skip both when leaving
+  // the session, even if the terminal stream has already ended.
+  goBackPhone(history.state.paneDetails ? 2 : 1);
+}
 let removingChangesHistory = false;
 // Android's activity delegates system Back to the WebView's history. A guard
 // entry lets Back unwind the review even when it was opened from the session list.
@@ -1928,8 +1933,7 @@ $("back").onclick = () => {
     phoneNavigation++;
     setPaneDetails(false);
   }
-  leavingPhonePane = true;
-  history.back();
+  goBackPhone();
 };
 if (phoneClient) {
   $("detail-folder").onclick = () => organization.open(selected, $("detail-folder"));
@@ -2554,7 +2558,7 @@ const { phoneChanges, openFile, openTerminalFile, showTerminalFile, askDelete, a
   reviewTarget: id => online && !switching && selected === id &&
     snapshot.sessions?.find(s => s.id === id),
   sessionById: id => online && !switching && snapshot.sessions?.find(s => s.id === id),
-  onDeleted: id => { if (phoneClient && selected === id) $("back").click(); },
+  onDeleted: id => { if (phoneClient && selected === id) leavePhoneSession(); },
   reviewLive: id => ["working", "needs-input", "background", "done"].includes(snapshot.views[id]?.state),
   phoneTag,
   onManageRefresh: refresh => { refreshManageActions = refresh; },
