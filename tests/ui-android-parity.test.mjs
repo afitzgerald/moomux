@@ -5,18 +5,22 @@ import { appUrl, launchBrowser } from "./ui-browser.mjs";
 // The iPhone features Android shares (docs/platform-parity.md), driven through Android's bridges.
 const userAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36";
 
-// Two taps' touch events in one task: separate Playwright taps can land past a double-tap
-// window (300 ms on the keyboard button, 500 ms for selection) on a busy CI runner.
+// Two taps' touch events in one task: separate Playwright taps can land past the 300 ms
+// double-tap window on a busy CI runner. Selection times taps by event.timeStamp, which a
+// synthetic event takes when it is created, so create all four before the first tap's
+// handlers run: on a slow runner they take longer than the window.
 function doubleTap(page, x, y) {
   return page.evaluate(([x, y]) => {
-    for (const identifier of [1, 2]) {
-      // Look up the target per tap: a refocus between taps can redraw the row under the finger.
-      const target = document.elementFromPoint(x, y);
-      const touch = new Touch({ identifier, target, clientX: x, clientY: y });
-      const init = { bubbles: true, cancelable: true, composed: true };
-      target.dispatchEvent(new TouchEvent("touchstart", { ...init, touches: [touch], targetTouches: [touch], changedTouches: [touch] }));
-      target.dispatchEvent(new TouchEvent("touchend", { ...init, touches: [], targetTouches: [], changedTouches: [touch] }));
-    }
+    const init = { bubbles: true, cancelable: true, composed: true };
+    const events = [1, 2].flatMap(identifier => {
+      const touch = new Touch({ identifier, target: document.elementFromPoint(x, y), clientX: x, clientY: y });
+      return [
+        new TouchEvent("touchstart", { ...init, touches: [touch], targetTouches: [touch], changedTouches: [touch] }),
+        new TouchEvent("touchend", { ...init, touches: [], targetTouches: [], changedTouches: [touch] }),
+      ];
+    });
+    // Dispatch on what is under the finger now: the first tap can redraw the row.
+    for (const event of events) document.elementFromPoint(x, y).dispatchEvent(event);
   }, [x, y]);
 }
 

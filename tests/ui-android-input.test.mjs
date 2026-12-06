@@ -173,9 +173,16 @@ test("Android keyboard button opens a keyboard that an attach left closed", asyn
 
   // The touch itself can start the keyboard; once it is up, the timer must not blur it away.
   await keyboardTo(page, 915);
-  await page.evaluate(() => { blurs = 0; });
+  // Raise it from the tap's own touchend, after the button read it as closed: a separate call
+  // after the tap can land past the button's 300 ms timer on a busy runner.
+  await page.evaluate(() => {
+    blurs = 0;
+    addEventListener("touchend", () => {
+      visualViewport.height = 500;
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, { once: true });
+  });
   await button.tap();
-  await keyboardTo(page, 500);
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => blurs), 0);
   assert.notEqual(await textarea.getAttribute("inputmode"), "none");
