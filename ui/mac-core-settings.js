@@ -1,6 +1,6 @@
 import { installProjectSettings } from "./mac-projects.js";
 import { installMacVisibility } from "./mac-visibility.js";
-import { applyPalette } from "./session-state.js";
+import { showCoreThemes } from "./session-state.js";
 
 // Core preferences belong to the selected computer, including when it is remote.
 // Re-read Config after a write: a lost reply does not prove the write failed.
@@ -20,12 +20,6 @@ export function installCoreSettings(call, readThemes, chooseProjectFolder) {
   const projects = installProjectSettings(call, load, chooseProjectFolder);
   const visibility = installMacVisibility($, call, save);
   let appearance;
-  function showThemes(names, selected) {
-    const choices = new Set(names.length ? names : ["default"]);
-    choices.add(selected);
-    theme.replaceChildren(...Array.from(choices, name => new Option(name, name)));
-    theme.value = selected;
-  }
 
   function message(text) {
     visibility.busy(controls.disabled, text);
@@ -47,15 +41,7 @@ export function installCoreSettings(call, readThemes, chooseProjectFolder) {
       visibility.update(cfg);
       for (const [input, , checked] of settings) input.checked = checked(cfg);
       appearance = cfg.appearance || "";
-      const selected = cfg.theme || "default";
-      // An older core may serve Config but not Themes. Keep its stored value.
-      showThemes([], selected);
-      readThemes().then(themes => {
-        if (request === generation) {
-          showThemes(themes.map(t => t.name), selected);
-          applyPalette(themes, selected);
-        }
-      });
+      showCoreThemes(theme, readThemes, cfg.theme || "default", () => request === generation);
       controls.hidden = themeControls.hidden = false;
       controls.disabled = themeControls.disabled = false;
       message(warning);
