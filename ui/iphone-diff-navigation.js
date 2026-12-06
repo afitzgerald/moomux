@@ -26,9 +26,7 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
     page.after(footer);
   }
   let entries = [], selected, origin, listTop = 0, landingTop, activity = 0;
-  let bookmarkOwner, bookmarksOnly = false;
-  const noBookmarks = document.createElement("p");
-  noBookmarks.textContent = "No bookmarked files.";
+  let bookmarkOwner, bookmarkFilter, bookmarksOnly = false;
 
   // One star per place a file shows: its list row and its page header.
   function bookmarkButton(entry) {
@@ -44,7 +42,11 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
   }
   function paintBookmarks() {
     const marks = bookmarks?.();
-    if (!marks) return;
+    if (!bookmarkFilter) return;
+    const hasBookmarks = entries.some(entry => marks.has(entry.file.path));
+    if (!hasBookmarks) bookmarksOnly = false;
+    bookmarkFilter.hidden = !hasBookmarks;
+    bookmarkFilter.setAttribute("aria-pressed", String(bookmarksOnly));
     for (const entry of entries) {
       const on = marks.has(entry.file.path);
       for (const star of entry.stars) {
@@ -52,7 +54,6 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
       }
       entry.listRow.hidden = bookmarksOnly && !on;
     }
-    noBookmarks.hidden = !bookmarksOnly || entries.some(entry => !entry.listRow.hidden);
   }
 
   function isolatedPath(text) {
@@ -229,6 +230,7 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
   function update(result, { view, anchor } = {}) {
     const reading = dialog.dataset.diffRoute === "page";
     list.replaceChildren();
+    bookmarkFilter = undefined;
     footer.textContent = result?.truncation ?? "";
     const groups = result?.groups ?? [];
     entries = groups.flatMap(group => group.entries);
@@ -237,16 +239,14 @@ export function installPhoneDiffNavigation(dialog, { title, onBack, onReaderBack
     const marks = bookmarks?.();
     if (marks !== bookmarkOwner) { bookmarkOwner = marks; bookmarksOnly = false; }
     if (marks) {
-      const filter = document.createElement("button");
-      filter.dataset.bookmarkFilter = "";
-      filter.textContent = "Bookmarked files";
-      filter.setAttribute("aria-pressed", String(bookmarksOnly));
-      filter.onclick = () => {
+      bookmarkFilter = document.createElement("button");
+      bookmarkFilter.dataset.bookmarkFilter = "";
+      bookmarkFilter.textContent = "Bookmarked files";
+      bookmarkFilter.onclick = () => {
         bookmarksOnly = !bookmarksOnly;
-        filter.setAttribute("aria-pressed", String(bookmarksOnly));
         paintBookmarks();
       };
-      list.append(filter, noBookmarks);
+      list.append(bookmarkFilter);
     }
     for (const group of groups) {
       const section = document.createElement("section");

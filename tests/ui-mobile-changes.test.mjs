@@ -79,7 +79,7 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
     localStorage.setItem("host", "fixture.invalid");
     const session = { id: "7", name: "Field guide", project: "Weekend walks", branch: "field-guide", worktree_path: root };
     const view = { id: "7", state: "parked", git_ok: true, dirty: !cleanAhead, unpushed: cleanAhead };
-    const core = window.changesCore = { reads: [], watches: 0, legacy };
+    const core = window.changesCore = { reads: [], watches: 0, legacy, empty: cleanAhead ? ["working"] : ["unpushed"] };
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
       switch (method) {
         case "watch":
@@ -123,6 +123,8 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
       }
       if (unsupported) throw 'unknown method "Changes"';
       if (request.kind === core.fail) throw readError;
+      if (core.empty.includes(request.kind)) return request.kind === "working"
+        ? { ok: true, patch: "" } : { commits: [], more: false };
       switch (request.kind) {
         case "working":
           return { ok: true, ...working, truncated: false, base_commit: head, revision: null };
@@ -148,7 +150,7 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
     workingBytes, legacy, cleanAhead, readError,
     working: manyFiles ? { patch: null, hunkwork_files: busyFiles } : wide ? { patch:
       oneLinePatch(workingFile, "Draft outline", wideLine) + oneLinePatch(comparisonFile, "Short outline", "Outline") } :
-      { patch: cleanAhead ? "" : oneLinePatch(workingFile, "Draft outline", "Unpublished notes from today") },
+      { patch: oneLinePatch(workingFile, "Draft outline", "Unpublished notes from today") },
     comparisonPatch: oneLinePatch(comparisonFile, "Short outline", "Outline with landmarks"),
   });
   await gotoStoredApp(page, { csp: true });
@@ -166,6 +168,8 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
 }
 
 const changes = request => ({ method: "Changes", args: { id: "7", request } });
+const firstPageReads = ["working", "unpushed", "history"].map(kind =>
+  changes(kind === "working" ? { kind } : { kind, offset: 0 }));
 const diff = { method: "Diff", args: { id: "7" } };
 const fileRow = path => `Show diff for ${path}`;
 
@@ -195,18 +199,21 @@ function scrollPosition(row) {
 }
 
 for (const platform of Object.keys(phones)) {
-  test(`${platform}: parked Changes opens immediately and reads only the chosen comparison`, async t => {
+  test(`${platform}: parked Changes opens immediately and only offers sources with content`, async t => {
     const { page, sheet, button, actions, open, reads } = await openPhone(t, platform);
     const sources = sheet.getByRole("navigation", { name: "Review source" });
     assert.deepEqual(await reads(), []);
     await page.evaluate(() => { changesCore.holdNext = true; });
     await open();
     await sheet.getByText("Loading…", { exact: true }).waitFor();
-    assert.deepEqual(await reads(), [changes({ kind: "working" })]);
+    assert.deepEqual(await reads(), [firstPageReads[0]]);
     await page.evaluate(() => changesCore.release());
     await button(fileRow(workingFile)).waitFor();
     await sources.getByRole("button", { name: "Working tree", pressed: true }).waitFor();
-    assert.deepEqual(await reads(), [changes({ kind: "working" })]);
+    assert.deepEqual(await reads(), firstPageReads);
+    assert.equal(await sources.getByRole("button", { name: "Unpushed" }).count(), 0);
+    assert.equal(await button("Bookmarked files").count(), 0);
+    await capture(page, `${platform}-sources`);
 
     await sources.getByRole("button", { name: "History", exact: true }).tap();
     const newest = sheet.getByRole("button", { name: /Add a printable route map/ });
@@ -214,13 +221,13 @@ for (const platform of Object.keys(phones)) {
     await sources.getByRole("button", { name: "History", pressed: true }).waitFor();
     await newest.getByText("Morgan Lee · 2 days ago", { exact: true }).waitFor();
     const sourceButtons = sources.getByRole("button");
-    assert.deepEqual(await sourceButtons.allTextContents(), ["Working tree", "Unpushed", "History"]);
+    assert.deepEqual(await sourceButtons.allTextContents(), ["Working tree", "History"]);
     assert.ok(await sourceButtons.evaluateAll(buttons => buttons.every(button => {
       const { x, y, width, height } = button.getBoundingClientRect();
       return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
     })), "each source button must be visible and usable in the History list");
     assert.equal(await sheet.locator(".diff-lines").count(), 0);
-    const initial = [changes({ kind: "working" }), changes({ kind: "history", offset: 0 })];
+    const initial = firstPageReads;
     assert.deepEqual(await reads(), initial);
     if (platform === "ios") await capture(page, platform);
 
@@ -293,30 +300,39 @@ for (const platform of Object.keys(phones)) {
   });
 }
 
-test("iPhone starts on Unpushed only when the session is known to be clean and ahead", async t => {
+test("iPhone starts on Unpushed when clean and ahead and refresh restores a newly available source", async t => {
   const { page, sheet, open, reads } = await openPhone(t, "ios", { cleanAhead: true });
   const sources = sheet.getByRole("navigation", { name: "Review source" });
   await open();
   await sheet.getByRole("button", { name: new RegExp(firstUnpushed.subject) }).waitFor();
   await sources.getByRole("button", { name: "Unpushed", pressed: true }).waitFor();
-  assert.deepEqual(await reads(), [changes({ kind: "unpushed", offset: 0 })]);
-  await sources.getByRole("button", { name: "Working tree", exact: true }).tap();
+  const unpushedFirst = [firstPageReads[1], firstPageReads[0], firstPageReads[2]];
+  assert.deepEqual(await reads(), unpushedFirst);
+  assert.equal(await sources.getByRole("button", { name: "Working tree" }).count(), 0);
+  await page.evaluate(() => { changesCore.empty = ["unpushed"]; });
+  await sheet.getByRole("button", { name: "Refresh Changes" }).tap();
   await sources.getByRole("button", { name: "Working tree", pressed: true }).waitFor();
-  await page.waitForFunction(() => changesCore.reads.length >= 2);
-  assert.deepEqual(await reads(), [changes({ kind: "unpushed", offset: 0 }), changes({ kind: "working" })]);
+  assert.equal(await sources.getByRole("button", { name: "Unpushed" }).count(), 0);
+  assert.deepEqual(await reads(), [...unpushedFirst, ...unpushedFirst]);
+
+  await page.evaluate(() => { changesCore.empty = ["working", "unpushed", "history"]; });
+  await sheet.getByRole("button", { name: "Refresh Changes" }).tap();
+  await sheet.getByText("No working-tree edits or commits.").waitFor();
+  assert.equal(await sources.count(), 0);
 });
 
-test("Android keeps ordinary errors on the selected source and opens Compare branch explicitly", async t => {
+test("Android reports an unavailable source and opens Compare branch explicitly", async t => {
   const { page, sheet, button, open, reads } = await openPhone(t, "android");
   await page.evaluate(() => { changesCore.fail = "working"; });
   await open();
   await sheet.getByText(readError, { exact: false }).waitFor();
-  const working = changes({ kind: "working" });
-  assert.deepEqual(await reads(), [working]);
+  assert.deepEqual(await reads(), firstPageReads);
   await page.evaluate(() => { changesCore.fail = null; });
   await button("Refresh Changes").tap();
+  await button("Working tree").tap();
   await button(fileRow(workingFile)).waitFor();
-  assert.deepEqual(await reads(), [working, working]);
+  const refreshed = [...firstPageReads, firstPageReads[2], firstPageReads[0], firstPageReads[1]];
+  assert.deepEqual(await reads(), refreshed);
 
   await button("More").tap();
   await button("Compare branch").tap();
@@ -325,7 +341,7 @@ test("Android keeps ordinary errors on the selected source and opens Compare bra
   await button(fileRow(comparisonFile)).tap();
   await sheet.getByRole("region", { name: `Changes in ${comparisonFile}` })
     .getByText("Outline with landmarks", { exact: true }).waitFor();
-  assert.deepEqual(await reads(), [working, working, diff]);
+  assert.deepEqual(await reads(), [...refreshed, diff]);
 });
 
 for (const platform of Object.keys(phones)) {
@@ -354,7 +370,7 @@ for (const platform of Object.keys(phones)) {
     await page.waitForFunction(() => changesCore.watches === 2);
     await open();
     await button(fileRow(workingFile)).waitFor();
-    assert.deepEqual(await reads(), [working, diff, diff, diff, working]);
+    assert.deepEqual(await reads(), [working, diff, diff, diff, ...firstPageReads]);
   });
 }
 
@@ -385,7 +401,7 @@ test("iPhone mounts the selected patch lazily and Find jumps to a distant file w
   await region(last).locator("mark.current-match").waitFor();
   assert.equal(await region(middle).count(), 0);
   assert.ok(await patches.count() < busyPaths.length / 2);
-  assert.deepEqual(await reads(), [changes({ kind: "working" })]);
+  assert.deepEqual(await reads(), firstPageReads);
 });
 
 // Bookmarks and wrapping share the desktop Changes storage keys.
@@ -432,5 +448,9 @@ for (const [name] of phoneUserAgents) {
     assert.equal(await star(comparisonFile).count(), 0);
     await list.getByRole("button", { name: "Bookmarked files", exact: true }).tap();
     await star(comparisonFile).waitFor();
+    await list.getByRole("button", { name: "Bookmarked files", exact: true }).tap();
+    await star(workingFile).tap();
+    await star(comparisonFile).waitFor();
+    assert.equal(await list.getByRole("button", { name: "Bookmarked files", exact: true }).count(), 0);
   });
 }
