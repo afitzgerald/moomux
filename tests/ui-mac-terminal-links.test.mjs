@@ -70,7 +70,7 @@ for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote
     assert.equal(await page.locator("#file-content").textContent(), "fixture only\n");
     if (remote && label.startsWith("src/") && process.env.MAC_LINK_SHOT)
       await page.screenshot({ path: process.env.MAC_LINK_SHOT });
-    await page.getByRole("button", { name: "‹ Terminal", exact: true }).click();
+    await page.getByRole("button", { name: "Back to terminal", exact: true }).click();
     assert.deepEqual(await page.evaluate(() => reads.at(-1)), [remote ? "fixture.invalid" : "", { id: "7", path }]);
   }
   await click("web target");

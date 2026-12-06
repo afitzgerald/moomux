@@ -46,7 +46,7 @@ import { installBaseBranchBlame, installRefusalAlert } from "./refusals.js";
 import { installSessionEdit } from "./session-edit.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
 import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
-import { activatePhoneTerminalLink, installPhoneTerminalLinks, isDevServer } from "./phone-terminal-links.js";
+import { activatePhoneTerminalLink, installPhoneTerminalLinks, iphoneTerminalText, isDevServer } from "./phone-terminal-links.js";
 import { mergeRightURL } from "./mergeright-link.js";
 import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
 import { openPhoneGhostty } from "./phone-ghostty.js";
@@ -1431,7 +1431,6 @@ function openPane(explicit = false, justLaunched = false) {
   });
   const phoneLink = (iosClient || android) && {
     read: path => sessionAction("ReadFile", { id, path }),
-    requireComplete: android,
     async present(destination) {
       if (android) {
         // The terminal honors "Open PRs in MergeRight" too, as on the iPhone.
@@ -1442,6 +1441,10 @@ function openPane(explicit = false, justLaunched = false) {
         const merge = destination.web && mergeRightLinks() && mergeRightURL(destination.web.url);
         if (merge && await androidPreview.mergeRightInstalled()) return androidPreview({ web: { url: merge } });
         return androidPreview(destination, showTerminalFile);
+      }
+      if (destination.file) {
+        const text = iphoneTerminalText(destination.file);
+        if (text !== null) return showTerminalFile(destination.file.name, text);
       }
       return destination.web && isDevServer(destination.web.url)
         ? invoke("phone_browser", { instance, url: destination.web.url })

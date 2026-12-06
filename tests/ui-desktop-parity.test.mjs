@@ -73,7 +73,7 @@ for (const desktop of desktops) {
     assert.equal(await reads(), 0);
     await click("/fixture/report.txt");
     assert.equal(await page.locator("#file-content").textContent(), "fixture only\n");
-    await page.getByRole("button", { name: "‹ Terminal", exact: true }).click();
+    await page.getByRole("button", { name: "Back to terminal", exact: true }).click();
     assert.equal(await reads(), 1);
 
     await click("web target");

@@ -1,4 +1,14 @@
 import { installTerminalLinkProviders, terminalLinkTarget } from "./mac-terminal-links.js";
+import { decodeTerminalText, terminalFileBytes, terminalImageMime } from "./terminal-file.js";
+
+export function iphoneTerminalText({ name, data }) {
+  // Quick Look renders these formats even when the underlying bytes are text.
+  if (/\.(?:html?|rtf|svg)$/i.test(name)) return null;
+  const binary = terminalFileBytes(data);
+  if (binary.startsWith("%PDF-") || terminalImageMime(binary)) return null;
+  try { return decodeTerminalText(binary); }
+  catch { return null; }
+}
 
 export function isDevServer(text) {
   try {
@@ -22,7 +32,7 @@ function strippedPath(path) {
   return value && value !== path && terminalLinkTarget(value)?.path;
 }
 
-export async function activatePhoneTerminalLink(text, { current, read, present, notice, requireComplete }) {
+export async function activatePhoneTerminalLink(text, { current, read, present, notice }) {
   const link = terminalLinkTarget(text);
   if (!link || !current()) return;
   try {
@@ -35,7 +45,7 @@ export async function activatePhoneTerminalLink(text, { current, read, present, 
       try { file = await read(alternative); } catch { throw original; }
     }
     if (!current()) return;
-    if (requireComplete && (file?.truncated || (file?.data != null && typeof file.data !== "string"))) {
+    if (file?.truncated || (file?.data != null && typeof file.data !== "string")) {
       throw Error("Incomplete file reply.");
     }
     if (typeof file?.path !== "string" || !file.path) throw Error("Core returned no resolved filename.");

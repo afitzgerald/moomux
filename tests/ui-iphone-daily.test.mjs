@@ -115,7 +115,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.getByRole("dialog", { name: "terminal.toml" }).waitFor();
     assert.equal(await page.locator("#file-content").textContent(), 'renderer = "webgl"\n');
     await shot("file");
-    await button("‹ Changes").tap();
+    await button("Back to diff").tap();
     assert.ok(await table.isVisible());
     await button("terminal.toml").waitFor();
     await button("Done").dispatchEvent("click"); // hidden on touch

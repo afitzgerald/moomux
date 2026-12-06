@@ -265,7 +265,7 @@ export function installPhoneChanges($, { call, computer, connection, openFile, s
     const openedOn = connection();
     const openWorkingFile = root === null ? null : path => {
       if (openedOn !== connection()) return;
-      openFile(id, `${root}/${path}`, path, "‹ Changes", undefined, () => dialog.open && openedOn === connection());
+      openFile(id, `${root}/${path}`, path, "Back to diff", undefined, () => dialog.open && openedOn === connection());
     };
     const guard = file => {
       const sameFile = navigation.guard(file), token = request;

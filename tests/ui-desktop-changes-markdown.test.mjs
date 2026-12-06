@@ -54,22 +54,32 @@ test("desktop Changes previews Markdown before and after and opens the working f
       await dialog.getByRole("button", { name: "Preview Markdown" }).click();
       const preview = page.getByRole("dialog", { name: "docs/guide.md" });
       await preview.locator(".file-preview-pane.after .file-preview-markdown strong").waitFor();
+      assert.ok(await preview.getByRole("button", { name: "After", pressed: true }).isVisible());
+      assert.equal(await preview.locator(".file-preview-pane.before").isVisible(), false);
+      await preview.getByRole("button", { name: "Before" }).click();
+      await preview.locator(".file-preview-pane.before .file-preview-markdown strong").waitFor();
       assert.equal(await preview.locator(".file-preview-pane.before .file-preview-markdown strong").textContent(), "retry");
       assert.ok((await preview.locator(".file-preview-pane.before").innerText()).includes("Old retry text."));
+      assert.equal(await preview.locator(".file-preview-pane.after").isVisible(), false);
+      await preview.getByRole("button", { name: "After" }).click();
       assert.ok((await preview.locator(".file-preview-pane.after").innerText()).includes("New retry text."));
       assert.equal(await preview.locator("script,iframe,a,style,link").count(), 0);
-      if (process.env.MAC_MD_SHOT && userAgent === "Macintosh") {
+      const os = userAgent.includes("Windows") ? "win" : userAgent.includes("Ubuntu") ? "ubuntu" : "mac";
+      const screenshot = process.env.MARKDOWN_SHOTS ? `${process.env.MARKDOWN_SHOTS}/md-${os}.png`
+        : os === "mac" && process.env.MAC_MD_SHOT;
+      if (screenshot) {
         await mkdir(".build", { recursive: true });
-        await page.screenshot({ path: process.env.MAC_MD_SHOT });
+        await page.screenshot({ path: screenshot });
       }
-      await preview.getByRole("button", { name: "‹ Changes" }).click();
+      await preview.getByRole("button", { name: "Back to diff" }).click();
       await guide.click({ button: "right" });
       await dialog.getByRole("button", { name: "Open file" }).click();
       const sheet = page.locator("#file-sheet");
       await sheet.getByText("New **retry** text.", { exact: false }).waitFor();
       assert.deepEqual(await page.evaluate(() => actions.filter(action => action.method === "ReadFile")),
         [{ method: "ReadFile", args: { id: "0", path: `${fixture.sessions[0].worktree_path}/docs/guide.md` } }]);
-      await sheet.getByRole("button", { name: "‹ Changes" }).click();
+      if (process.env.FILE_READER_SHOTS) await page.screenshot({ path: `${process.env.FILE_READER_SHOTS}/file-${os}.png` });
+      await sheet.getByRole("button", { name: "Back to diff" }).click();
       assert.ok(await dialog.isVisible());
     });
   }
