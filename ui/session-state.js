@@ -33,6 +33,22 @@ export function applyPalette(themes, name) {
   palette = chosen?.ansi ? themes[0] : chosen;
   paintPalette();
 }
+// Settings' theme picker on the Mac and the phones. An older core may serve Config but not
+// Themes: the stored name stays. `current` says whether the read that asked is still the latest.
+export function showCoreThemes(select, readThemes, selected, current) {
+  const show = names => {
+    const choices = new Set(names.length ? names : ["default"]);
+    choices.add(selected);
+    select.replaceChildren(...Array.from(choices, name => new Option(name, name)));
+    select.value = selected;
+  };
+  show([]);
+  readThemes().then(themes => {
+    if (!current()) return;
+    show(themes.map(t => t.name));
+    applyPalette(themes, selected);
+  });
+}
 function paintPalette() {
   const dark = isDark();
   for (const key of ["working", "done", "background", "needs_input", "parked", "warn", "danger"]) {

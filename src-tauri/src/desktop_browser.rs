@@ -2,7 +2,8 @@
 //! dev server opens in its own window, every request through the computer's core proxy, with a
 //! data folder per computer and session. The window's label matches no capability, so remote
 //! pages get no Tauri bridge.
-use crate::{tcp_address, ActiveComputer};
+use crate::session_browser::{computer_key, REFUSAL};
+use crate::tcp_address;
 use std::{
     collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
@@ -10,7 +11,6 @@ use std::{
 };
 use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
-const REFUSAL: &str = "Only the app window can open the session browser.";
 const LABEL: &str = "browser-";
 
 fn hex(text: &str) -> String {
@@ -24,7 +24,7 @@ fn unhex(text: &str) -> Option<String> {
 
 /// Folders are `session-browsers/<hex computer>/<hex session>`; the sweep decodes the names.
 fn computer_dir(app: &tauri::AppHandle, hostname: &str, ipc_port: u16) -> Result<(String, PathBuf), String> {
-    let computer = hex(&format!("[{}]:{}", hostname.to_lowercase(), ipc_port));
+    let computer = hex(&computer_key(hostname, ipc_port));
     let root = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     Ok((computer.clone(), root.join("session-browsers").join(computer)))
 }
@@ -72,19 +72,8 @@ pub async fn mac_browser(
     url: Option<String>,
 ) -> Result<(), String> {
     crate::require_main_window(&window, REFUSAL)?;
-    let url = url
-        .map(|s| crate::web_url::web_url(&s).ok_or("Expected an HTTP or HTTPS URL."))
-        .transpose()?;
-    // Look up the opaque instance now; a delayed click must not borrow the next pane's
-    // session or computer.
-    let (hostname, ipc_port, session) = {
-        let active = window.state::<ActiveComputer>();
-        let connections = active.connections.lock().unwrap();
-        let pane = connections.panes.get(&instance).ok_or("Terminal has closed.")?;
-        let host = connections.host.as_deref().ok_or("Local dev servers open in your browser.")?;
-        let (hostname, ipc_port) = tcp_address(host)?;
-        (hostname, ipc_port, pane.session.clone())
-    };
+    let url = crate::session_browser::web_url(url)?;
+    let (hostname, ipc_port, session) = crate::session_browser::pane_computer(&window, &instance)?;
     let app = window.app_handle();
     let (computer, dir) = computer_dir(app, &hostname, ipc_port)?;
     let label = format!("{LABEL}{computer}-{}", hex(&session));

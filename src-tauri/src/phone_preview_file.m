@@ -1,4 +1,8 @@
 #import <Foundation/Foundation.h>
+#include <stdbool.h>
+
+// The file name rules every platform shares (safe_name.rs).
+extern bool moomux_safe_file_name(const char *name, const char *ext, char *out, size_t len);
 
 // A core-supplied name is display metadata only. Never resolve it on iOS.
 // The only binary handlers enabled here are images/PDF with matching magic.
@@ -15,14 +19,9 @@ NSURL *MoomuxPreviewCopy(NSString *name, NSData *data, NSURL *temporary) {
             ![[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]) return nil;
         ext = @"txt"; // Includes HTML/SVG/scripts: never hand them to an active renderer.
     }
-    NSString *base = name.lastPathComponent ?: @"";
-    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:
-        @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_ ."];
-    base = [[base componentsSeparatedByCharactersInSet:allowed.invertedSet] componentsJoinedByString:@"_"];
-    base = [base stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    if (base.length > 96) base = [base substringToIndex:96];
-    if (!base.length || [base isEqual:@"."] || [base isEqual:@".."]) base = @"file";
-    if (![base.pathExtension.lowercaseString isEqual:ext]) base = [base stringByAppendingPathExtension:ext];
+    char safe[128];
+    if (!moomux_safe_file_name(name.UTF8String ?: "", ext.UTF8String, safe, sizeof safe)) return nil;
+    NSString *base = @(safe);
     NSURL *dir = [temporary URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     NSFileManager *fm = NSFileManager.defaultManager;
     if (![fm createDirectoryAtURL:dir withIntermediateDirectories:NO
