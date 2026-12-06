@@ -2,19 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
 
-// The Mac's session browser, as on the phones: a remote computer's dev server opens through
-// the computer (mac_browser.m), and the browser data of ended sessions is swept.
-for (const remote of [true, false]) test(`Mac dev-server links on a ${remote ? "remote" : "local"} computer`, async t => {
+// The desktop session browser, as on the phones: a remote computer's dev server opens through
+// the computer (mac_browser.m, desktop_browser.rs), and the browser data of ended sessions is swept.
+const agents = {
+  Mac: "Macintosh",
+  Windows: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+  Ubuntu: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)",
+};
+for (const [platform, userAgent] of Object.entries(agents)) for (const remote of [true, false]) test(`${platform} dev-server links on a ${remote ? "remote" : "local"} computer`, async t => {
+  // The Mac opens links with Command and its own opener; Windows and Ubuntu use Control.
+  const mac = platform === "Mac", modifier = mac ? "Meta" : "Control";
+  const opener = mac ? "open_mac_terminal_url" : "open_external_url";
   const browser = await launchBrowser();
   t.after(() => browser.close());
-  const page = await browser.newPage({ userAgent: "Macintosh", viewport: { width: 1060, height: 800 } });
-  await page.addInitScript(remote => {
+  const page = await browser.newPage({ userAgent, viewport: { width: 1060, height: 800 } });
+  await page.addInitScript(({ remote, opener }) => {
     window.moomuxDesktop = window.moomuxLocalSocket = true;
     if (remote) localStorage.setItem("host", "fixture.invalid");
     window.calls = [];
     const osc = (uri, label) => `\x1b]8;;${uri}\x07${label}\x1b]8;;\x07`;
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
-      if (["mac_browser", "open_mac_terminal_url", "sweep_phone_browsers"].includes(method)) calls.push([method, args]);
+      if (["mac_browser", opener, "sweep_phone_browsers"].includes(method)) calls.push([method, args]);
       if (method === "watch") {
         window.publish = ids => args.snapshots.onmessage({
           sessions: ids.map(id => ({ id, project: "Test", name: `Session ${id}` })),
@@ -32,13 +40,13 @@ for (const remote of [true, false]) test(`Mac dev-server links on a ${remote ? "
       }
       if (args?.action?.method === "Config") return { cfg: { projects: { Test: {} } } };
     } } };
-  }, remote);
+  }, { remote, opener });
   await page.goto(appUrl);
   await page.getByRole("button", { name: "Session 7: working" }).click();
   async function click(text) {
     const row = page.locator(".xterm-rows > div").filter({ hasText: text });
     await row.hover({ position: { x: 10, y: 5 } });
-    await row.click({ position: { x: 10, y: 5 }, modifiers: ["Meta"] });
+    await row.click({ position: { x: 10, y: 5 }, modifiers: [modifier] });
   }
   const calls = method => page.evaluate(method => calls.filter(([m]) => m === method).map(([, a]) => a), method);
   await click("dev server");
@@ -47,11 +55,11 @@ for (const remote of [true, false]) test(`Mac dev-server links on a ${remote ? "
   const instance = await page.evaluate(() => activeInstance);
   if (remote) {
     assert.deepEqual(await calls("mac_browser"), [{ instance, url: "http://localhost:3000/app" }]);
-    assert.deepEqual(await calls("open_mac_terminal_url"), [{ url: "https://example.invalid/docs", mergeRight: false }]);
+    assert.deepEqual(await calls(opener), [{ url: "https://example.invalid/docs", ...(mac && { mergeRight: false }) }]);
   } else {
-    // A local dev server is on this Mac: the system browser opens it.
+    // A local dev server is on this computer: the system browser opens it.
     assert.deepEqual(await calls("mac_browser"), []);
-    assert.deepEqual((await calls("open_mac_terminal_url")).map(a => a.url),
+    assert.deepEqual((await calls(opener)).map(a => a.url),
       ["http://localhost:3000/app", "https://example.invalid/docs"]);
   }
 

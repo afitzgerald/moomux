@@ -34,6 +34,8 @@ mod refresh_ledger;
 mod phone_terminal_link;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod phone_browser;
+#[cfg(any(target_os = "linux", windows))]
+mod desktop_browser;
 #[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
 mod web_url;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -880,6 +882,10 @@ pub fn run() {
             phone_browser::sweep_phone_browsers,
             #[cfg(target_os = "macos")]
             phone_browser::mac_browser,
+            #[cfg(any(target_os = "linux", windows))]
+            desktop_browser::sweep_phone_browsers,
+            #[cfg(any(target_os = "linux", windows))]
+            desktop_browser::mac_browser,
             #[cfg(target_os = "ios")]
             phone_terminal_link::phone_merge_target,
             take_pairing_links,

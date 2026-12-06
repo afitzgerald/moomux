@@ -68,8 +68,8 @@ for (const [name, userAgent, device] of platforms) {
     assert.deepEqual(await rows.allTextContents(), ["a.example", "c.example"]);
     const switches = () => calls.filter(([command]) => command === "switch_computer");
     assert.deepEqual(switches(), [["switch_computer", "a.example"]], "forgetting an inactive computer must not reconnect");
-    // The Mac's session browser keeps data per computer; forgetting one drops it (mac_browser.m).
-    assert.equal(calls.some(call => call.join() === "sweep_phone_browsers,b.example"), name === "Mac");
+    // The desktop session browser keeps data per computer; forgetting one drops it (mac_browser.m, desktop_browser.rs).
+    assert.ok(calls.some(call => call.join() === "sweep_phone_browsers,b.example"));
 
     await button("Forget a.example").click();
     await button("Forget", page.getByRole("dialog", { name: "Forget a.example?" })).click();
