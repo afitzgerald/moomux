@@ -39,6 +39,8 @@ mod phone_terminal_link;
 mod phone_browser;
 #[cfg(any(target_os = "linux", windows))]
 mod desktop_browser;
+#[cfg(target_os = "linux")]
+mod linux_drop;
 #[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", windows))]
 mod web_url;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -847,6 +849,8 @@ pub fn run() {
             mac_project_folder::choose_project_folder,
             #[cfg(target_os = "linux")]
             linux_project_folder::choose_project_folder,
+            #[cfg(target_os = "linux")]
+            linux_drop::read_dropped_file,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             attention::set_waiting_menu_emoji,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]

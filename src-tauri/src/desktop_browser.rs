@@ -3,7 +3,11 @@
 //! data folder per computer and session. The window's label matches no capability, so remote
 //! pages get no Tauri bridge.
 use crate::{tcp_address, ActiveComputer};
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 const REFUSAL: &str = "Only the app window can open the session browser.";
@@ -23,6 +27,22 @@ fn computer_dir(app: &tauri::AppHandle, hostname: &str, ipc_port: u16) -> Result
     let computer = hex(&format!("[{}]:{}", hostname.to_lowercase(), ipc_port));
     let root = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     Ok((computer.clone(), root.join("session-browsers").join(computer)))
+}
+
+/// How many times each session folder was swept in this run. On Linux, wry keeps a data
+/// folder's browser context, cookies included, until the app quits (tauri issue 14626), so a
+/// session that returns with the same ID gets a new subfolder and so a new context.
+static SWEPT: Mutex<BTreeMap<PathBuf, u32>> = Mutex::new(BTreeMap::new());
+
+fn data_dir(session_dir: &Path) -> PathBuf {
+    match SWEPT.lock().unwrap().get(session_dir) {
+        Some(n) => session_dir.join(n.to_string()),
+        None => session_dir.to_path_buf(),
+    }
+}
+
+fn mark_swept(session_dir: PathBuf) {
+    *SWEPT.lock().unwrap().entry(session_dir).or_default() += 1;
 }
 
 /// What the window shows with no address: a form on a data: page, which has no bridge either.
@@ -82,7 +102,7 @@ pub async fn mac_browser(
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url.unwrap_or_else(|| start.clone())))
         .title("Browser")
         .inner_size(1100.0, 760.0)
-        .data_directory(dir.join(hex(&session)))
+        .data_directory(data_dir(&dir.join(hex(&session))))
         .proxy_url(Url::parse(&format!("http://{authority}")).map_err(|e| e.to_string())?)
         .on_navigation(move |url| is_web(url) || *url == allowed)
         // A target=_blank link loads in this window, as on the Mac.
@@ -123,9 +143,23 @@ pub async fn sweep_phone_browsers(
     // A folder a closing window still holds survives until the next sweep.
     for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
         if entry.file_name().to_str().is_some_and(gone) {
+            mark_swept(entry.path());
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
     let _ = std::fs::remove_dir(&dir);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_swept_session_gets_a_new_folder() {
+        let dir = std::path::Path::new("/data/session-browsers/c/s");
+        assert_eq!(super::data_dir(dir), dir);
+        super::mark_swept(dir.to_path_buf());
+        assert_eq!(super::data_dir(dir), dir.join("1"));
+        super::mark_swept(dir.to_path_buf());
+        assert_eq!(super::data_dir(dir), dir.join("2"));
+    }
 }
