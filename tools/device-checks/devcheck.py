@@ -327,16 +327,21 @@ def check_g(page, family):
 
 def check_h(page, log):
     """Check H: with a mergeright: handler registered before the app started, the inspector shows
-    MergeRight, and its button sends mergeright://open?url=<the PR> to the opener."""
-    from urllib.parse import quote
-    link = "mergeright://open?url=" + quote(H_PR, safe="")
+    MergeRight, and its button sends mergeright://open?url=<the PR> to the opener. Windows'
+    opener adds a "/" before the "?", so the rule compares the parts."""
+    from urllib.parse import parse_qs, urlsplit
+
+    def is_link(line):
+        parts = urlsplit(line)
+        return (parts.scheme, parts.netloc, parts.path) in {("mergeright", "open", ""), ("mergeright", "open", "/")} \
+            and parse_qs(parts.query).get("url") == [H_PR]
     page.select("0")
     page.js("document.querySelector('#detach').click()")
     shown = within("the MergeRight button", lambda: page.js(
         "const b = document.querySelector('#inspector-mergeright'); return !!b && !b.hidden && !!b.offsetParent"))
     if shown:
         page.js("document.querySelector('#inspector-mergeright').click()")
-    reached = within("the MergeRight link at the opener", lambda: link in opened(log))
+    reached = within("the MergeRight link at the opener", lambda: any(map(is_link, opened(log))))
     print(f"H: opener received: {opened(log)}", flush=True)
     return {"H MergeRight detected": bool(shown), "H MergeRight link reaches the opener": bool(reached)}
 
@@ -353,14 +358,19 @@ def check_j(page, click, press):
     results["J Ctrl+= zooms the terminal"] = bool(within("a larger terminal font", lambda: page.js(size) != before, 5))
     print(f"J: terminal font size {before} -> {page.js(size)}", flush=True)
     press("ctrl+0")
-    # Focus in the session list: Ctrl+R is the app's Refresh, never the webview's reload.
-    click(*page.row_point("1"))
+    # These keys work outside the terminal. A click on a row focuses the terminal, so move the
+    # focus to the selected row.
+    focus_row = "document.querySelector('#sessions .row[aria-current=true]').focus()"
+    page.js(focus_row)
+    press("ctrl+comma")
+    results["J Ctrl+, opens Settings"] = bool(within("Settings", lambda: page.js(
+        "return document.querySelector('#settings-sheet').open"), 5))
+    # Done, not close(): Done also shows the terminal pane again.
+    page.js("[...document.querySelectorAll('#settings-sheet button')].find(b => b.textContent.trim() === 'Done')?.click()")
+    # Ctrl+R is the app's Refresh, never the webview's reload.
+    page.js(focus_row)
     page.js("window.__checkJ = true")
     press("ctrl+r")
     time.sleep(2)
     results["J Ctrl+R keeps the page"] = page.js("return window.__checkJ === true") is True
-    press("ctrl+comma")
-    results["J Ctrl+, opens Settings"] = bool(within("Settings", lambda: page.js(
-        "return document.querySelector('#settings-sheet').open"), 5))
-    page.js("document.querySelector('#settings-sheet').close()")
     return results

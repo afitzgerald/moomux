@@ -359,13 +359,21 @@ def pick_folder(page):
         return False
     window = next(iter(picker))
     print(f"I: picker window {window}: {run('xdotool', 'getwindowname', window)!r}", flush=True)
+    # The picker opens on Recent, where typing searches. Home in the sidebar (i-picker.png)
+    # switches to browsing, where Ctrl+L takes a path.
+    run("xdotool", "mousemove", "--window", window, "57", "59", "click", "1")
+    time.sleep(1)
     run("xdotool", "windowfocus", "--sync", window, "key", "ctrl+l")
     time.sleep(0.5)
-    # Without a trailing "/", Return picks the folder instead of opening it.
     run("xdotool", "type", "--delay", "20", str(folder))
     time.sleep(1)
     shot("i-picker-typed")
     run("xdotool", "key", "Return")
+    time.sleep(1)
+    if window in run("xdotool", "search", "--onlyvisible", "--name", ".").split():
+        # Return opened the folder instead: Open, at the bottom right corner, picks it.
+        size = re.search(r"Geometry: (\d+)x(\d+)", run("xdotool", "getwindowgeometry", window))
+        run("xdotool", "mousemove", "--window", window, str(int(size[1]) - 45), str(int(size[2]) - 24), "click", "1")
     repo = "return document.querySelector('#project-form').elements.namedItem('repo').value"
     filled = within("the chosen folder", lambda: page.js(repo).rstrip("/") == str(folder), 10)
     print(f"I: repository field: {page.js(repo)!r}", flush=True)

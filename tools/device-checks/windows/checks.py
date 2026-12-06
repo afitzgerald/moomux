@@ -408,6 +408,9 @@ VK = {"ctrl": 0x11, "shift": 0x10, "equal": 0xBB, "comma": 0xBC, "r": 0x52, "v":
 
 def press(keys):
     """Real key presses, such as ctrl+equal, into the foreground window."""
+    title = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(user32.GetForegroundWindow(), title, 256)
+    print(f"{keys} into the foreground window {title.value!r}", flush=True)
     codes = [VK[key] for key in keys.split("+")]
     for code in codes:
         user32.keybd_event(code, 0, 0, 0)
@@ -432,12 +435,22 @@ def paste_with(page, keys):
     return paste
 
 
+def run_e(page, log):
+    try:
+        return check_e(page, lambda *point: page_click(*point, ctrl=True), log, shot)
+    finally:
+        # An open that finds no app leaves "How do you want to open this file?", which takes the keyboard.
+        print(f"E: {subprocess.run(['taskkill', '/F', '/IM', 'OpenWith.exe'], capture_output=True, text=True).stdout.strip()}",
+              flush=True)
+
+
 def run_bcd():
     """B to H and J in one app on a remote computer. Returns {check: results}."""
     log = OUT / "bcd-opened.log"
     log.unlink(missing_ok=True)
     # pythonw: no console window takes the focus from the app.
-    print(f"E: {ps_file('handler.ps1', Path(sys.executable).with_name('pythonw.exe'), OPENER, log)}", flush=True)
+    for line in ps_file("handler.ps1", Path(sys.executable).with_name("pythonw.exe"), OPENER, log).splitlines():
+        print(f"E: {line}", flush=True)
     core, core_log, trigger, computer = start_waiting_core(OUT, "bcd-core")
     results = {"BCD": {}}
     try:
@@ -451,7 +464,7 @@ def run_bcd():
             for name, check in (
                     ("BC", lambda: check_bc(page, core_log, trigger, results["BCD"])),
                     ("D", lambda: check_d(page, core_log, results["BCD"])),
-                    ("E", lambda: check_e(page, lambda *p: page_click(*p, ctrl=True), log, shot)),
+                    ("E", lambda: run_e(page, log)),
                     ("F", lambda: check_f(page, core_log, lambda: powershell("Get-Clipboard -Raw"), pastes)),
                     ("G", lambda: check_g(page, "Consolas")),
                     ("J", lambda: check_j(page, page_click, press)),
