@@ -137,6 +137,7 @@ platform branch, and add the platform to the test's user-agent loop.
 | Notifications | When a session needs input, while running | The same rule, from a 15-minute background poll | Real-time delivery needs a push server and a certificate, out of scope by decision |
 | Ghostty renderer | Opt-in | iPhone: opt-in. Android: none | Decision: Ghostty stays on the Mac and iPhone, opt-in |
 | App updates | Update notice | Android: update notice (#54). iPhone: TestFlight | iPhone apps update through TestFlight, never the App Store |
+| Tap the status bar to scroll to the top | None | iPhone: scrolls the pane under the screen centre. Android: none | A UIKit gesture. The Mac has no status bar, and Android has no system equivalent |
 
 ### Decisions
 

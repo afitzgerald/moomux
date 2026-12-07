@@ -358,6 +358,38 @@ static void moomux_use_terminal_accessory(WKWebView *web) {
 }
 @end
 
+// The page itself never scrolls; only inner panes do, and WebKit gives their
+// scroll views scrollsToTop = NO. UIKit offers a status-bar tap only to a
+// scroll view under the tap that is not at its top. This one sits above the
+// web view, passes every touch through, and forwards the tap to the page.
+@interface MoomuxStatusBarTap : UIScrollView <UIScrollViewDelegate>
+@property (nonatomic, weak) WKWebView *web;
+@end
+
+@implementation MoomuxStatusBarTap
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    return nil;
+}
+- (BOOL)scrollViewShouldScrollToTop:(UIScrollView *)scrollView {
+    [self.web evaluateJavaScript:@"window.dispatchEvent(new Event('statusbartap'))" completionHandler:nil];
+    return NO;
+}
+@end
+
+static void moomux_install_status_bar_tap(WKWebView *web) {
+    UIView *parent = web.superview;
+    if (!parent) return;
+    web.scrollView.scrollsToTop = NO;
+    MoomuxStatusBarTap *tap = [[MoomuxStatusBarTap alloc] initWithFrame:web.frame];
+    tap.web = web;
+    tap.delegate = tap;
+    tap.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    tap.accessibilityElementsHidden = YES;
+    tap.contentSize = CGSizeMake(1, 100000);
+    tap.contentOffset = CGPointMake(0, 1);
+    [parent insertSubview:tap aboveSubview:web];
+}
+
 extern void moomux_register_phone_page(void *webview);
 
 void moomux_enable_phone_navigation(void *webview) {
@@ -376,6 +408,7 @@ void moomux_enable_phone_navigation(void *webview) {
         }
         [web addGestureRecognizer:back];
     }
+    moomux_install_status_bar_tap(web);
     // Register after the accessory has installed its WKWebView subclass.
     moomux_register_phone_page(webview);
 }
