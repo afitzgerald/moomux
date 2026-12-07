@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "cargo tauri dev --config src-tauri/tauri.dev.conf.json",
-    "test:ui": "npm run build && node tests/run-ui.mjs tests/*.test.mjs",
+    "test:ui": "npm run build && node tests/run-ui.mjs --suite",
     "build": "esbuild ui/app.js ui/platform.js --bundle --loader:.svg=dataurl --loader:.ttf=file --outdir=dist && node -e \"require('node:fs').copyFileSync('ui/index.html','dist/index.html')\" && node tools/build-about.mjs && node tools/build-mermaid.mjs"
   },
   "dependencies": {

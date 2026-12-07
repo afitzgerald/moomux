@@ -58,8 +58,17 @@ jobs:
 
       - run: npm ci
 
+      - name: Check shard dependencies
+        id: ui-dependencies
+        env:
+          MOOMUX_TEST_SHARD: ${{ matrix.shard }}/3
+        run: |
+          needs_tmux=$(node tests/ui-shards.mjs "$MOOMUX_TEST_SHARD")
+          echo "needs-tmux=$needs_tmux" >> "$GITHUB_OUTPUT"
+
       # The window-swipe tests start a private tmux server, and the runner image has no tmux.
       - name: Install tmux
+        if: steps.ui-dependencies.outputs.needs-tmux == 'true'
         run: brew install tmux
 
       - name: Build and test the UI

@@ -183,9 +183,8 @@ for (const [platform, userAgent] of phoneUserAgents) {
     const refused = "Workshop refused this phone. Sign in to Tailscale here with the same account as Workshop.";
     const unreachable = "Can't reach Workshop. Check that Tailscale is on, on this phone and on Workshop, and that it's awake.";
     for (const [error, expected, answered] of [
-      ["status stream ended", refused], ["Connection reset by peer (os error 54)", refused],
-      ["Connection refused (os error 61)", unreachable], ["deadline has elapsed", unreachable],
-      ["failed to lookup address information: nodename nor servname provided, or not known", unreachable],
+      ["status stream ended", refused],
+      ["Connection refused (os error 61)", unreachable],
       ["Tailscale is not connected on this device", "Tailscale is off on this phone. Turn it on, then try Workshop again."],
       ["192.168.1.5 is not a Tailscale address; Moomux only connects through Tailscale",
         `Workshop (${host}) disconnected · 192.168.1.5 is not a Tailscale address; Moomux only connects through Tailscale`],

@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { after, before, test } from "node:test";
 import { gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
 const mac = { userAgent: "Macintosh", viewport: { width: 1060, height: 800 } };
 const phones = phoneUserAgents.map(([platform, userAgent]) =>
   [platform, { userAgent, viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true }]);
 
+let browser;
+before(async () => { browser = await launchBrowser(); });
+after(() => browser?.close());
+
 async function openApp(t, { device = mac, oldCore = false, state = "working", chatOn = false } = {}) {
-  const browser = await launchBrowser();
-  t.after(() => browser.close());
   const page = await browser.newPage(device);
+  t.after(() => page.close());
   await page.addInitScript(([desktop, oldCore, state, chatOn]) => {
     window.moomuxDesktop = desktop;
     if (chatOn) localStorage.setItem("chatSessions", JSON.stringify(["fixture.invalid|7"]));
@@ -57,6 +60,15 @@ async function openChat(page) {
   if (await page.evaluate(() => window.moomuxDesktop)) assert.deepEqual(await button(page, "Terminal").boundingBox(), at);
 }
 
+// Rendering cases start with Chat already chosen. The switch, terminal
+// teardown and per-platform gestures are exercised by the navigation cases.
+async function openSavedChat(t) {
+  const page = await openApp(t, { chatOn: true });
+  await button(page, "Lens: working").click();
+  await page.waitForFunction(() => window.chat);
+  return page;
+}
+
 const item = (id, kind, fields) => ({ id, ts: "2026-12-04T10:00:00Z", role: "assistant", kind, ...fields });
 
 test("chat renders each kind of message, with tool output as text", async t => {
@@ -93,8 +105,7 @@ test("chat renders each kind of message, with tool output as text", async t => {
 });
 
 test("a reset replaces the list and a late result joins its call", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [item("a:0", "tool_call", { tool: "Read", summary: "a.go", tool_id: "t2" })] });
   await push(page, { reset: false, more: false, items: [{ ...item("r:0", "tool_result", { tool_id: "t2", text: "package a" }), role: "user" }] });
   const chat = page.locator("#chat");
@@ -187,8 +198,7 @@ test("a parked session opens its details, not chat", async t => {
 });
 
 test("edits show their diff below the closed call, with unchanged lines as context", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   const edit = { file_path: "a.ts", old_string: "keep\nold <img src=x onerror=window.pwned=1>\nend", new_string: "keep\nnew\nend" };
   await push(page, { reset: true, more: false, items: [
     item("e:0", "tool_call", { tool: "Edit", summary: "a.ts", tool_id: "e1", text: JSON.stringify(edit) }),
@@ -209,8 +219,7 @@ test("edits show their diff below the closed call, with unchanged lines as conte
 });
 
 test("a result's patch shows as a numbered diff below its closed call", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   const edit = { file_path: "/w/a.ts", old_string: "b", new_string: "B" };
   await push(page, { reset: true, more: false, items: [
     item("b:0", "tool_call", { tool: "Bash", summary: "sed -i ...", tool_id: "b1" }),
@@ -235,8 +244,7 @@ test("a result's patch shows as a numbered diff below its closed call", async t 
 });
 
 test("tool calls between messages fold into one closed count", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     { ...item("u:0", "text", { text: "go" }), role: "user" },
     item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "f1" }),
@@ -263,8 +271,7 @@ test("tool calls between messages fold into one closed count", async t => {
 });
 
 test("paths show from the session's folder, and MCP tools by name", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     item("a:0", "tool_call", { tool: "Read", summary: "/w/src/a.ts", tool_id: "p1" }),
     item("a:1", "tool_call", { tool: "Bash", summary: "git diff", tool_id: "p2" }),
@@ -279,8 +286,7 @@ test("paths show from the session's folder, and MCP tools by name", async t => {
 });
 
 test("a question shows its options outside the fold, until it is answered", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   const ask = { questions: [{ question: "Which batch next?", header: "Next", multiSelect: true,
     options: [{ label: "Plan mode", description: "plan-approval card" }, { label: "Artifacts", preview: "● Bash  ls\n● Edit  a.ts" }] }] };
   await push(page, { reset: true, more: false, items: [
@@ -298,8 +304,7 @@ test("a question shows its options outside the fold, until it is answered", asyn
 });
 
 test("a paste shows without its tags, and a long one folds", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   const long = Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n");
   await push(page, { reset: true, more: false, items: [
     { ...item("u:0", "text", { text: '\n\n<pasted_content id="a1">\nshort paste\n</pasted_content id="a1">' }), role: "user" },
@@ -314,8 +319,7 @@ test("a paste shows without its tags, and a long one folds", async t => {
 });
 
 test("calls show as plain text: Bash by its description, output without color codes", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "c1", text: JSON.stringify({ command: "ls\npwd", description: "List files" }) }),
     { ...item("r:0", "tool_result", { tool_id: "c1", error: true, text: "\x1b[31mred\x1b[0m ok" }), role: "user" },
@@ -330,8 +334,7 @@ test("calls show as plain text: Bash by its description, output without color co
 });
 
 test("a diff marks the gap between hunks", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     item("a:0", "tool_call", { tool: "Bash", summary: "sed", tool_id: "h1" }),
     { ...item("r:0", "tool_result", { tool_id: "h1", text: "", patch: [{ file: "/w/a.ts", hunks: [
@@ -341,8 +344,7 @@ test("a diff marks the gap between hunks", async t => {
 });
 
 test("notes show plain labels, and an image shows as one line", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     { ...item("n:0", "note", { summary: "compacted", text: "summary text", cut: true }), role: "user" },
     { ...item("n:1", "note", { summary: "task-notification", text: '<task-notification>\n<status>completed</status>\n<summary>Background command "build" completed (exit code 0)</summary>\n</task-notification>' }), role: "user" },
@@ -354,8 +356,7 @@ test("notes show plain labels, and an image shows as one line", async t => {
 });
 
 test("a plan waiting for approval shows outside the fold", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "p0" }),
     item("a:1", "tool_call", { tool: "ExitPlanMode", tool_id: "p1", text: JSON.stringify({ plan: "# Viewer\n\n- step **one**" }) }),
@@ -367,8 +368,7 @@ test("a plan waiting for approval shows outside the fold", async t => {
 });
 
 test("an artifact or PR a call made shows as a link outside the fold", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     item("a:0", "tool_call", { tool: "mcp__claude-artifacts__publish_files", tool_id: "l1", text: '{"title":"Mockups"}' }),
     { ...item("r:0", "tool_result", { tool_id: "l1", text: '{"title":"Tool card mockups","url":"https://claude.ai/artifact/abc"}' }), role: "user" },
@@ -383,8 +383,7 @@ test("an artifact or PR a call made shows as a link outside the fold", async t =
 });
 
 test("a background shell shows as running until it finishes", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     item("a:0", "tool_call", { tool: "Bash", tool_id: "s1", text: '{"command":"sleep 9","description":"Serve the viewer","run_in_background":true}' }),
     { ...item("r:0", "tool_result", { tool_id: "s1", text: "Command running in background with ID: bx1. Output is being written to: /tmp/x" }), role: "user" },
@@ -397,8 +396,7 @@ test("a background shell shows as running until it finishes", async t => {
 });
 
 test("charts from easel and Datadog draw below their call", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   const easel = { title: "p95", x: "time", y: ["p95_ms"], by: ["service"], unit: "ms", marks: [{ at: "2026-12-01T02:00:00Z", label: "deploy" }],
     data: "time,service,p95_ms\n2026-12-01T00:00:00Z,checkout,120\n2026-12-01T04:00:00Z,checkout,310\n2026-12-01T00:00:00Z,gifts,80\n2026-12-01T04:00:00Z,gifts,90" };
   const top = { title: "Top", visualization_type: "toplist", tabular_data: { headers: ["endpoint", "requests"], rows: [["/a", 10], ["/b", 5]] } };
@@ -414,8 +412,7 @@ test("charts from easel and Datadog draw below their call", async t => {
 });
 
 test("an artifact link shows when the result has text after its JSON", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     item("a:0", "tool_call", { tool: "mcp__claude-artifacts__publish_files", tool_id: "l1", text: '{"title":"Mockups"}' }),
     { ...item("r:0", "tool_result", { tool_id: "l1", text: '{"slug":"x","title":"Tool card mockups","url":"https://claude.ai/artifact/abc-1"}\nOnce this session\'s watch connects, comments wake it.' }), role: "user" },
@@ -425,8 +422,7 @@ test("an artifact link shows when the result has text after its JSON", async t =
 });
 
 test("a plan saved to a file shows for approval, then as approved", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     item("a:0", "tool_call", { tool: "Write", summary: "/h/.claude/plans/p.md", tool_id: "w1", text: JSON.stringify({ file_path: "/h/.claude/plans/p.md", content: "# Viewer\n\n- step **one**" }) }),
     item("a:1", "tool_call", { tool: "ExitPlanMode", tool_id: "p1", text: "{}" }),
@@ -440,8 +436,7 @@ test("a plan saved to a file shows for approval, then as approved", async t => {
 });
 
 test("a question's answers show under each question", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   const ask = { questions: [
     { question: "Which batch next?", options: [{ label: "Plan mode" }, { label: "Artifacts" }] },
     { question: "Which layout?", options: [{ label: "Expanded card", preview: "┌ box" }] }] };
@@ -455,8 +450,7 @@ test("a question's answers show under each question", async t => {
 });
 
 test("a mermaid block in a message draws as a diagram", async t => {
-  const page = await openApp(t);
-  await openChat(page);
+  const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "```mermaid\ngraph LR; A --> B\n```" })] });
   await page.locator('#chat .chat-msg :is(iframe[sandbox], img[alt="Mermaid diagram"])').first().waitFor({ state: "attached", timeout: 5000 });
 });

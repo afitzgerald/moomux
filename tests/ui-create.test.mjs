@@ -577,7 +577,7 @@ for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: projec
   }]);
   assert.equal(await page.locator("#title").textContent(), "topic");
   await page.locator("#placeholder").getByText(hint, { exact: true }).waitFor();
-  await page.clock.runFor(6100);
+  await page.clock.fastForward(6100);
   assert.ok(await page.locator("#notice").isHidden());
   await page.locator("#placeholder").getByText(hint, { exact: true }).waitFor();
   if (desktop) await page.getByRole("button", { name: "Workspace options" }).click();

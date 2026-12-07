@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parsePairingLink } from "../ui/pairing.js";
+import { parsePairingLink, phoneConnectionHint } from "../ui/pairing.js";
 
 const endpoint = "moomux://connect";
+
+test("transport wording variants produce the same phone connection hint", () => {
+  const unreachable = "Can't reach Workshop. Check that Tailscale is on, on this phone and on Workshop, and that it's awake.";
+  for (const error of ["deadline has elapsed", "failed to lookup address information: nodename nor servname provided, or not known"]) {
+    assert.equal(phoneConnectionHint(error, "Workshop", false), unreachable);
+  }
+  const reset = "Connection reset by peer (os error 54)";
+  assert.equal(phoneConnectionHint(reset, "Workshop", false),
+    "Workshop refused this phone. Sign in to Tailscale here with the same account as Workshop.");
+  assert.equal(phoneConnectionHint(reset, "Workshop", true), undefined);
+});
 function link(host, query = "") {
   return `${endpoint}?host=${encodeURIComponent(host)}${query}`;
 }

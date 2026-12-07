@@ -161,14 +161,16 @@ test("desktop review streams file diffs and reveals verified working-tree and co
   const whitespace = dialog.getByRole("checkbox", { name: "Ignore whitespace" });
   const retries = dialog.locator('.changes-file[title="docs/retries.md"]');
   const retry = dialog.locator('.changes-file[title="src/transport/retry.ts"]');
-  await retries.waitFor();
-  await diff.locator(".changes-stream-heading").getByText("docs/retries.md").waitFor();
-  await diff.locator(".changes-stream-heading").getByText("src/transport/retry.ts").waitFor();
-  assert.equal(await layout.inputValue(), "split");
-  assert.equal(await wrap.isChecked(), false);
-  assert.equal(await whitespace.isChecked(), false);
-  assert.equal(await diff.evaluate(el => getComputedStyle(el).getPropertyValue("--diff-font-size")), "12px");
-  await diff.locator(".syntax-keyword").first().waitFor();
+  await Promise.all([
+    retries.waitFor(),
+    diff.locator(".changes-stream-heading").getByText("docs/retries.md").waitFor(),
+    diff.locator(".changes-stream-heading").getByText("src/transport/retry.ts").waitFor(),
+    diff.locator(".syntax-keyword").first().waitFor(),
+  ]);
+  assert.deepEqual(await Promise.all([
+    layout.inputValue(), wrap.isChecked(), whitespace.isChecked(),
+    diff.evaluate(el => getComputedStyle(el).getPropertyValue("--diff-font-size")),
+  ]), ["split", false, false, "12px"]);
   if (process.env.DESKTOP_CHANGES_CAPTURE) {
     await mkdir(".build", { recursive: true });
     await page.screenshot({ path: ".build/changes-defaults.png" });
@@ -184,11 +186,9 @@ test("desktop review streams file diffs and reveals verified working-tree and co
     await dialog.getByRole("button", { name, exact: true }).click();
   };
   await chooseFileOption("Collapse all folders");
-  assert.ok(await retry.isHidden());
-  assert.ok(await retries.isHidden());
+  assert.deepEqual(await Promise.all([retry.isHidden(), retries.isHidden()]), [true, true]);
   await chooseFileOption("Expand all folders");
-  assert.ok(await retry.isVisible());
-  assert.ok(await retries.isVisible());
+  assert.deepEqual(await Promise.all([retry.isVisible(), retries.isVisible()]), [true, true]);
   await chooseFileOption("Flat list");
   assert.ok(await folder.isHidden());
   assert.ok(await retry.getByText("src/transport/retry.ts", { exact: true }).isVisible());
@@ -230,8 +230,7 @@ test("desktop review streams file diffs and reveals verified working-tree and co
   await page.keyboard.press("Meta+Shift+b");
   assert.equal(await dialog.getByRole("button", { name: "Bookmark file" }).getAttribute("aria-pressed"), "true");
   await chooseFileOption("Only bookmarked files");
-  assert.ok(await retries.isHidden());
-  assert.ok(await retry.isVisible());
+  assert.deepEqual(await Promise.all([retries.isHidden(), retry.isVisible()]), [true, true]);
   await chooseFileOption("All files");
   await dialog.getByRole("button", { name: "Bookmark docs/retries.md", exact: true }).click();
   await chooseFileOption("Only bookmarked files");
@@ -277,11 +276,8 @@ test("desktop review streams file diffs and reveals verified working-tree and co
   await page.mouse.wheel(110, 0);
   await page.waitForFunction(() => [...document.querySelectorAll(".diff-code")]
     .some(cell => cell.textContent.includes("bounded retry delay") && cell.scrollLeft === 110));
-  assert.equal(await scrollLeft(rightRail), 110);
-  assert.equal(await scrollLeft(leftCode), 75);
   const shortRightCode = diff.locator('[data-stream-side="RIGHT"] .diff-code').filter({ hasText: "return Math.round(delay);" });
-  assert.equal(await scrollLeft(shortRightCode), 110);
-  assert.equal(await scrollLeft(diff), 0);
+  assert.deepEqual(await Promise.all([rightRail, leftCode, shortRightCode, diff].map(scrollLeft)), [110, 75, 110, 0]);
   await rightRail.evaluate(el => { el.scrollLeft = el.scrollWidth; });
   await page.waitForFunction(() => [...document.querySelectorAll(".diff-code")].some(cell =>
     cell.textContent.includes("重試延遲") && cell.scrollWidth - cell.clientWidth - cell.scrollLeft <= 2));
@@ -291,9 +287,9 @@ test("desktop review streams file diffs and reveals verified working-tree and co
     await page.screenshot({ path: ".build/changes-wide-text.png" });
   }
   await wrap.check();
-  assert.ok(await leftRail.isHidden());
-  assert.ok(await rightRail.isHidden());
-  assert.ok(await diff.evaluate(el => el.scrollWidth === el.clientWidth));
+  assert.deepEqual(await Promise.all([
+    leftRail.isHidden(), rightRail.isHidden(), diff.evaluate(el => el.scrollWidth === el.clientWidth),
+  ]), [true, true, true]);
   const code = () => diff.locator(".diff-row.added .diff-code").allTextContents();
   assert.ok((await code()).includes("  retries:  3,"));
   await whitespace.check();
