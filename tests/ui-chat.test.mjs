@@ -586,12 +586,17 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     await busy.waitFor({ state: "hidden" });
     await push(page, { reset: true, more: false, items: Array.from({ length: 40 }, (_, i) => item(`a:${i}`, "text", { text: `message ${i}` })) });
     await page.locator("#chat").getByText("message 39").waitFor();
+    // A frame is drawn before the line shows, as in the app; the composer's
+    // ResizeObserver compares sizes between drawn frames.
+    const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await frames();
     await page.evaluate(() => window.publish("working"));
     await busy.waitFor();
-    const covered = await page.evaluate(() => new Promise(requestAnimationFrame).then(() => {
+    await frames();
+    const covered = await page.evaluate(() => {
       const last = [...document.querySelectorAll("#chat .chat-msg")].at(-1).getBoundingClientRect();
       return last.bottom - document.querySelector("#chat .chat-foot").getBoundingClientRect().top;
-    }));
+    });
     assert.ok(covered <= 0, `the composer covers ${covered}px of the last message`);
   });
 }
