@@ -14,7 +14,7 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
     window.calls = [];
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
       if (method === "watch") args.snapshots.onmessage({
-        sessions: [{ id: "0", project: "Test", name: "Geometry" }], views: { 0: { state: "working" } },
+        sessions: [{ id: "0", project: "Test", name: "Geometry" }], views: { 0: { state: "needs-input" } },
       });
       if (method === "take_pairing_links") return [];
       if (method === "attach") {
@@ -36,7 +36,7 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
     return asset ? route.fulfill(asset) : route.abort();
   });
   await page.goto("http://phone.invalid/index.html");
-  await page.getByRole("button", { name: "Geometry: working" }).tap();
+  await page.getByRole("button", { name: "Geometry: needs-input" }).tap();
   const touch = await page.context().newCDPSession(page);
   await touch.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } });
   let expected = "";
@@ -221,7 +221,7 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   assert.deepEqual(await readOffset(), savedOffset, "keyboard move saved relative to bottom center");
   await page.reload();
   assert.deepEqual(await readOffset(), savedOffset, "same-origin reload retained the offset");
-  await page.getByRole("button", { name: "Geometry: working" }).tap();
+  await page.getByRole("button", { name: "Geometry: needs-input" }).tap();
   await toggle.tap();
   assert.deepEqual(await placement(), saved);
 });

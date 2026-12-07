@@ -1363,6 +1363,8 @@ function openPane({ justLaunched = false } = {}) {
   let streamGeneration = 0;
   reconnected.onmessage = generation => { streamGeneration = generation; };
   const id = selected;
+  // The phones raise the software keyboard on entry only for a session waiting for input.
+  const waiting = phoneClient && snapshot.views[id]?.state === "needs-input";
   manualAttach.delete(id);
   const surface = document.createElement("div");
   surface.className = "terminal-surface";
@@ -1471,7 +1473,7 @@ function openPane({ justLaunched = false } = {}) {
     panes.set(id, pane);
     pane.awaitingLive = justLaunched && snapshot.views[id]?.state === "parked";
     updateInspector();
-    pane.open();
+    pane.open({ keyboard: waiting });
     return;
   }
   if (native) {
@@ -1776,7 +1778,11 @@ function openPane({ justLaunched = false } = {}) {
   terminal.onData(text => send("keys", { data: Array.from(new TextEncoder().encode(text)) }));
   terminal.onResize(size => send("resize", size));
   observer.observe(surface);
-  terminal.focus();
+  // A focus inside the row tap raises the keyboard. Keep focus, with the keyboard down.
+  if (phoneClient && !waiting) keybar.focusHidden();
+  else terminal.focus();
+  // Without a tap (a notification), Android WebView keeps the keyboard down; MainActivity raises it.
+  if (android && waiting) window.moomuxAndroidKeyboard?.postMessage("show");
 }
 
 if (macDesktop) window.moomuxGhosttyDrop = (instance, op, name, base64, epoch) =>
@@ -2519,6 +2525,13 @@ function sessionAction(method, args) {
     const end = () => phoneBusy.splice(phoneBusy.indexOf(entry), 1);
     work.then(end, end);
   }
+  if (method === "SaveFile") {
+    // A slow connection can take seconds per file; keep a notice up until the reply.
+    const message = `Uploading ${args.name}…`;
+    showNotice(message, { pending: true });
+    const end = () => { if ($("notice").textContent === message && !$("notice").hidden) showNotice(""); };
+    work.then(end, end);
+  }
   return work;
 }
 function showNotice(message, options) { notices.show(message, options); }
@@ -2690,6 +2703,12 @@ function installPhoneNotices() {
   }
   return {visible, cancelPending, resolve: () => resolve().catch(console.error)};
 }
+// iOS status-bar tap (phone_navigation.m): scroll the pane under the screen centre to the top.
+window.addEventListener("statusbartap", () => {
+  let node = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  while (node && !(node.scrollTop > 0)) node = node.parentElement;
+  node?.scrollTo({ top: 0, behavior: "smooth" });
+});
 // A Swift import that wrote settings reloads the page, so start only after it.
 swiftImport.then(changed => { if (!changed) start(); });
 window.addEventListener("pagehide", () => {

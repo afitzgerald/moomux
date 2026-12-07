@@ -147,7 +147,10 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   function updateUploads() {
     const paused = !uploading && remaining.length > 0;
     $("upload-recovery").hidden = !paused;
-    $("upload-remaining").textContent = paused ? `Still to attach: ${remaining.map(file => file.name).join(", ")}` : "";
+    // The sheet is modal and covers the app notice, so it shows its own.
+    $("upload-progress").hidden = !uploading;
+    $("upload-progress").textContent = uploading ? `Uploading ${remaining[0]?.name ?? "files"}…` : "";
+    $("upload-remaining").textContent = paused ?`Still to attach: ${remaining.map(file => file.name).join(", ")}` : "";
     const needsProject = !get("Project").value;
     if (phoneCreate || desktop) get("Name").placeholder = get("Branch").value ? "from the branch"
       : prompt.value.trim() ? "from the prompt" : "assigned";

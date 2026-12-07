@@ -99,6 +99,9 @@ for (const [platform, userAgent] of phoneUserAgents) {
   // refocuses the pane directly, which the else branch asserts.
   if (platform === "iPhone") test(`${platform}: native picker cancellation restores typing only to the same pane`, async t => {
     const { page, button, pick, focused } = await fixture(t);
+    // A session that is not waiting opens with the keyboard down; this case starts with it up.
+    await button("Show Keyboard").tap();
+    await button("Hide Keyboard").waitFor();
     await page.evaluate(() => {
       window.attachmentFocusRequests = [];
       window.webkit = { messageHandlers: { moomuxTerminalAccessory: {
@@ -145,6 +148,17 @@ for (const [platform, userAgent] of phoneUserAgents) {
     assert.equal(await page.locator("input[data-test-picker=open]").count(), 0);
     assert.ok(!await focused());
     assert.deepEqual(await page.evaluate(() => [saves, keys]), [[], []]);
+  });
+
+  test(`${platform}: a slow paperclip upload shows an uploading notice until the core replies`, async t => {
+    const { page, pick, finishUpload } = await fixture(t);
+    await (await pick()).setInputFiles([text("delayed.txt")]);
+    await page.waitForFunction(() => saves.some(s => s.name === "delayed.txt"));
+    const notice = page.locator("#notice");
+    assert.equal(await notice.textContent(), "Uploading delayed.txt…");
+    assert.equal(await notice.isHidden(), false);
+    finishUpload();
+    await notice.waitFor({ state: "hidden" });
   });
 
   for (const change of ["new session", "same session reattached", "stream replaced", "computer chooser", "computer replaced"]) {
