@@ -64,7 +64,11 @@ needs the Ghostty library: run the release-mode Swift test above first. The UI t
 Chrome, or Chromium through `CHROME_BIN`. On macOS, CI builds the Rust tests with
 `RUSTFLAGS='-D warnings'` using `cargo test --workspace --all-targets` and
 `cargo test --workspace --doc`. CI runs the UI suite in three shards; `npm run test:ui`
-runs every test locally. Windows and Ubuntu runs check all app targets with warnings denied.
+runs every test locally. CI assigns files using `tests/ui-shard-seconds.json`. When
+refreshing the estimates, use several successful CI runs and count nested cases only
+in the enclosing case's time. New files are discovered automatically and use a median
+estimate until timings are available.
+Windows and Ubuntu runs check all app targets with warnings denied.
 The README has the build commands for each platform.
 [docs/releasing.md](docs/releasing.md) covers signing, TestFlight and releases.
 

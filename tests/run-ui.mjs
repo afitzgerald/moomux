@@ -5,6 +5,19 @@ import { createServer } from "node:http";
 import { extname } from "node:path";
 import { chromium } from "playwright-core";
 import { appCsp, appUrl, chromeLaunchOptions } from "./ui-browser.mjs";
+import { selectUiShard, uiTestFiles, uiWorkers } from "./ui-shards.mjs";
+
+const args = process.argv.slice(2);
+const testOptions = ["--test", `--test-concurrency=${uiWorkers}`];
+const shard = process.env.MOOMUX_TEST_SHARD;
+if (args[0] === "--suite") {
+  const files = uiTestFiles();
+  if (!files.length) throw new Error("No UI test files found");
+  testOptions.push(...args.slice(1), ...(shard ? selectUiShard(files, shard) : files));
+} else {
+  if (shard) testOptions.push(`--test-shard=${shard}`);
+  testOptions.push(...args);
+}
 
 const host = "127.0.0.1";
 const contentTypes = {
@@ -45,9 +58,7 @@ try {
   // browser disconnects just that worker.
   const browser = await chromium.launchServer({ ...chromeLaunchOptions, host });
   try {
-    const testOptions = ["--test", "--test-concurrency=4"];
-    if (process.env.MOOMUX_TEST_SHARD) testOptions.push(`--test-shard=${process.env.MOOMUX_TEST_SHARD}`);
-    const runner = spawn(process.execPath, [...testOptions, ...process.argv.slice(2)], {
+    const runner = spawn(process.execPath, testOptions, {
       stdio: "inherit",
       env: {
         ...process.env,

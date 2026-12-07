@@ -68,6 +68,16 @@ async function openChanges(t, result = {
   return { page, button };
 }
 
+async function refreshLegacyDiff(page, result) {
+  const before = await page.evaluate(result => {
+    window.diffResult = result;
+    return calls.filter(call => call.method === "Diff").length;
+  }, result);
+  await page.getByRole("button", { name: "Refresh Changes", exact: true }).tap();
+  await page.waitForFunction(before => calls.filter(call => call.method === "Diff").length > before
+    && !document.getElementById("diff-refresh").disabled, before);
+}
+
 test("iPhone opens the ordered file list first, then the selected diff, Back and Done", async t => {
   const {page, button} = await openChanges(t, demo["0"].Diff, {openPatch:false});
   const list = page.locator("#diff-list");
@@ -293,11 +303,18 @@ test("iPhone Markdown handles absent sides, omitted empty bytes and an unverifie
     { patch: "--- a/a.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n", method: "ReadBaseFile", absent: "Deleted file", commit: pinned },
     { patch: "--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-a\n+b\n", method: "ReadFile", absent: "Base commit unavailable", commit: "main" },
   ];
-  for (const { patch, method, absent, commit } of cases) {
-    const { page, button } = await openChanges(t, { patch, commit });
+  const { page, button } = await openChanges(t, { patch: cases[0].patch, commit: cases[0].commit });
+  const methods = ["Config", "Themes", "Changes", "Diff"];
+  for (const [index, { patch, method, absent, commit }] of cases.entries()) {
+    if (index > 0) {
+      await button("Back to diff").tap();
+      await refreshLegacyDiff(page, { patch, commit });
+      methods.push("Diff");
+    }
     await button("Preview Markdown").tap();
-    assert.deepEqual((await actionTrace(page)).map(a => a.method), ["Config", "Themes", "Changes", "Diff", method]);
-    await page.evaluate(([base, path, commit]) => reads[0].resolve(base ? { ok: true, commit } : { path }),
+    methods.push(method);
+    assert.deepEqual((await actionTrace(page)).map(a => a.method), methods);
+    await page.evaluate(([base, path, commit]) => reads.at(-1).resolve(base ? { ok: true, commit } : { path }),
       [method === "ReadBaseFile", `${root}/a.md`, pinned]);
     const preview = page.getByRole("dialog", { name: "a.md" });
     await preview.getByText("Empty file", { exact: true }).waitFor();
@@ -586,19 +603,21 @@ test("iPhone refuses stale or unavailable context and ignores a response from a 
 
 test("iPhone keeps unknown Diff metadata distinct from a clean worktree", async t => {
   const { uncommitted, ...legacy } = demo["1"].Diff;
+  const { page } = await openChanges(t, legacy);
+  const sheet = page.locator("#diff-sheet");
   for (const [result, heading] of [
     [legacy, "Changed files"],
     [{ ...legacy, base: "HEAD" }, "Uncommitted changes only"],
     [{ ...legacy, base: null, uncommitted }, "Other changed files"],
   ]) {
-    const { page } = await openChanges(t, result);
+    if (result !== legacy) await refreshLegacyDiff(page, result);
     const region = page.getByRole("region", { name: heading, exact: true });
     assert.ok(await region.getByRole("region", { name: "Changes in scrollback.toml" }).isVisible());
-    assert.doesNotMatch(await page.locator("#diff-sheet").innerText(), /No uncommitted changes|Committed on this branch|Against HEAD/);
+    assert.doesNotMatch(await sheet.innerText(), /No uncommitted changes|Committed on this branch|Against HEAD/);
   }
   for (const result of [{ base: null, patch: "" }, { base: "main", patch: "", truncated: true }, { ok: false }]) {
-    const { page } = await openChanges(t, result);
-    assert.doesNotMatch(await page.locator("#diff-sheet").innerText(), /no changes|no uncommitted|against HEAD/i);
+    await refreshLegacyDiff(page, result);
+    assert.doesNotMatch(await sheet.innerText(), /no changes|no uncommitted|against HEAD/i);
   }
 });
 
