@@ -33,6 +33,7 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
   let held = null;
   let touchId = null;
   let timer;
+  let repeated = false;
   // Let the browser pan the accessory like Swift's scroll view. Cancel mouse
   // focus on its buttons so tapping a tool retains the pane's input focus.
   row?.addEventListener("mousedown", event => event.preventDefault(), options);
@@ -41,6 +42,7 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
     clearTimeout(timer);
     held = null;
     touchId = null;
+    repeated = false;
   }
 
   function press(key) {
@@ -57,18 +59,18 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
   }
 
   function repeatsOnHold(key) {
-    return key === "Backspace" || (getAgent && Object.hasOwn(arrows, key));
+    return Object.hasOwn(keys, key) || Object.hasOwn(arrows, key);
   }
 
-  function startRepeat(key) {
-    press(key);
-    // The Swift arrow pad starts its 120 ms ticker after a 600 ms delay.
-    const singleBarBackspace = !pad && key === "Backspace";
+  function startRepeat(key, immediate = true) {
+    clearTimeout(timer);
+    if (immediate) press(key);
     function repeat() {
+      repeated = true;
       press(key);
-      timer = setTimeout(repeat, singleBarBackspace ? 75 : 120);
+      timer = setTimeout(repeat, 75);
     }
-    timer = setTimeout(repeat, singleBarBackspace ? 400 : 720);
+    timer = setTimeout(repeat, 400);
   }
 
   // WKWebView can dismiss the keyboard after a long press even if pointerdown
@@ -104,13 +106,16 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
 
   bar.addEventListener("pointerdown", event => {
     const button = event.target.closest("button");
-    if (!button || event.pointerType === "touch" || event.button !== 0 || !event.isPrimary) return;
+    if (!button || event.button !== 0 || !event.isPrimary) return;
+    const inRow = row?.contains(button);
+    if (event.pointerType === "touch" && !inRow) return;
     event.preventDefault(); // Keep the terminal textarea and its software keyboard focused.
     if (!repeatsOnHold(button.dataset.key)) return;
     stop();
     held = event.pointerId;
     button.setPointerCapture(held);
-    startRepeat(button.dataset.key);
+    // Leave taps in the scrolling row until release so a swipe sends no input.
+    startRepeat(button.dataset.key, !inRow);
   }, options);
 
   bar.addEventListener("click", event => {
@@ -128,7 +133,14 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
     if (event.clientX < rect.left || event.clientX > rect.right ||
         event.clientY < rect.top || event.clientY > rect.bottom) stop();
   }, options);
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  bar.addEventListener("pointerup", event => {
+    if (held !== event.pointerId) return;
+    const button = event.target;
+    const tap = row?.contains(button) && !repeated;
+    stop();
+    if (tap) press(button.dataset.key);
+  }, options);
+  for (const type of ["pointercancel", "lostpointercapture"]) {
     bar.addEventListener(type, event => { if (held === event.pointerId) stop(); }, options);
   }
   window.addEventListener("blur", stop, options);

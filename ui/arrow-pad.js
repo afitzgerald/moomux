@@ -106,8 +106,16 @@ export function installArrowPad(row, terminal, { press, repeat, stop }) {
       event.preventDefault();
       tile.setPointerCapture(event.pointerId);
       keyPointer = event.pointerId;
-      if (key === "Enter" || key === "ClearLine") press(key);
-      else repeat(key);
+      repeat(key);
+    };
+    tile.onpointermove = event => {
+      if (event.pointerId !== keyPointer) return;
+      const rect = tile.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) {
+        keyPointer = null;
+        stop();
+      }
     };
     tile.onlostpointercapture = tile.onpointerup = tile.onpointercancel = event => {
       if (event.pointerId === keyPointer) { keyPointer = null; stop(); }
