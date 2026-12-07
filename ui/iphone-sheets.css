@@ -285,13 +285,13 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   .phone-list-groups .session-folder {
     margin: 0; padding: 0; border: 0;
   }
-  .phone-list-groups > .folder-action-header { position: relative; isolation: isolate }
-  .phone-list-groups > .folder-action-header:has([data-fold-key^='["project",'])::before {
-    content: ""; position: absolute; z-index: -1; inset: 0;
-    background: light-dark(#e5e5ea, #2c2c2e);
+  /* Paint the band on the header itself. A positioned layer here draws over
+     WebKit's scroll indicator, which then vanishes behind every header. */
+  .phone-list-groups > .folder-action-header:has([data-fold-key^='["project",']) {
+    background-color: light-dark(#e5e5ea, #2c2c2e);
   }
-  .phone-list-groups > .folder-action-header:has([data-fold-key^='["project",'][aria-expanded=false])::before {
-    inset-block: 2px;
+  .phone-list-groups > .folder-action-header:has([data-fold-key^='["project",'][aria-expanded=false]) {
+    box-shadow: inset 0 2px light-dark(#fff, #1c1c1e), inset 0 -2px light-dark(#fff, #1c1c1e);
   }
   .ios #sessions .phone-list-groups h2 { margin-block: 0; color: inherit }
   .ios #sessions .phone-list-groups h3 { margin: 0 7px 0 21px }
