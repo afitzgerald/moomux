@@ -147,6 +147,17 @@ for (const [platform, userAgent] of phoneUserAgents) {
     assert.deepEqual(await page.evaluate(() => [saves, keys]), [[], []]);
   });
 
+  test(`${platform}: a slow paperclip upload shows an uploading notice until the core replies`, async t => {
+    const { page, pick, finishUpload } = await fixture(t);
+    await (await pick()).setInputFiles([text("delayed.txt")]);
+    await page.waitForFunction(() => saves.some(s => s.name === "delayed.txt"));
+    const notice = page.locator("#notice");
+    assert.equal(await notice.textContent(), "Uploading delayed.txt…");
+    assert.equal(await notice.isHidden(), false);
+    finishUpload();
+    await notice.waitFor({ state: "hidden" });
+  });
+
   for (const change of ["new session", "same session reattached", "stream replaced", "computer chooser", "computer replaced"]) {
     test(`${platform}: a delayed pane upload does not paste or upload remaining files after ${change}`, async t => {
       const { page, button, pick, trace, finishUpload } = await fixture(t);
