@@ -173,6 +173,9 @@ const panes = new Map();
 // refresh or a sidebar visit. Only the explicit Attach button clears this.
 const manualAttach = new Set();
 const manualDetach = new Set(); // The Detach command only: leaving the session forgets it.
+// Delete stops tmux before it replies, so the pane's reconnect fails with "not live".
+// That failure is expected and must not raise an alert that blocks leaving the screen.
+let deletingSession = null;
 let listSignature;
 let projectEmoji = Object.create(null);
 
@@ -1385,7 +1388,8 @@ function openPane({ justLaunched = false } = {}) {
     .catch(error => {
       if (pane?.instance !== instance) return;
       $("pane-error").textContent = String(error);
-      if (phoneClient) showAlert(String(error)); // The screen closes next; keep the reason.
+      const deleted = deletingSession === id || !snapshot.sessions?.some(s => s.id === id);
+      if (phoneClient && !deleted) showAlert(String(error)); // The screen closes next; keep the reason.
     })
     .finally(() => {
       if (!current()) return;
@@ -2571,6 +2575,7 @@ const { phoneChanges, openFile, openTerminalFile, showTerminalFile, askDelete, a
   reviewTarget: id => online && !switching && selected === id &&
     snapshot.sessions?.find(s => s.id === id),
   sessionById: id => online && !switching && snapshot.sessions?.find(s => s.id === id),
+  onDeleting: id => { deletingSession = id; },
   onDeleted: id => { if (phoneClient && selected === id) leavePhoneSession(); },
   reviewLive: id => ["working", "needs-input", "background", "done"].includes(snapshot.views[id]?.state),
   phoneTag,

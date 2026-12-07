@@ -17,7 +17,7 @@ const error = (dialog, message) => { dialog.querySelector(".error").textContent 
 
 export function installForms({ call, host, selection, canCreate, hideSurface, notice, alert, inspectFiles, prepareSessionCreated, phoneGit,
   organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, phoneTag, onManageRefresh,
-  sessionById = reviewTarget, onDeleted }) {
+  sessionById = reviewTarget, onDeleting, onDeleted }) {
   const create = $("create-sheet");
   const form = $("create-form");
   const phoneCreate = !!document.querySelector(".phone-list");
@@ -593,6 +593,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     const warning = hazards.textContent;
     hazards.textContent = del ? "Deleting session…" : "Killing tmux…";
     error(confirmation, "");
+    if (del) onDeleting?.(id);
     try {
       const result = await call(method, { id });
       confirmation.close();
@@ -606,6 +607,7 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
       error(confirmation, `${del ? "Couldn’t delete the session" : "Couldn’t kill tmux"}: ${e.message || e}`);
       confirm.disabled = false;
     } finally {
+      if (del) onDeleting?.(null);
       cancel.disabled = false;
       mutating = false;
     }
