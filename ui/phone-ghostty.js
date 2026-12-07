@@ -161,12 +161,13 @@ export function openPhoneGhostty(handler, { instance, surface, visible, send, be
     instance,
     element: surface,
     renderer: "native",
-    open() {
+    open({ keyboard = false } = {}) {
       window.addEventListener("phone-ghostty-input", input, { signal: events.signal });
       window.visualViewport.addEventListener("resize", () => place(), { signal: events.signal });
       dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
       observer.observe(surface);
       place("open");
+      if (keyboard) handler.postMessage({ op: "showKeyboard", instance });
       syncSnippets();
       // Text Size menu and pinch: the native surface steps live (op "fontSize").
       disposeSize = installPhoneTerminalSizeMenu(size => handler.postMessage({ op: "fontSize", instance, fontSize: size }));

@@ -99,6 +99,9 @@ for (const [platform, userAgent] of phoneUserAgents) {
   // refocuses the pane directly, which the else branch asserts.
   if (platform === "iPhone") test(`${platform}: native picker cancellation restores typing only to the same pane`, async t => {
     const { page, button, pick, focused } = await fixture(t);
+    // A session that is not waiting opens with the keyboard down; this case starts with it up.
+    await button("Show Keyboard").tap();
+    await button("Hide Keyboard").waitFor();
     await page.evaluate(() => {
       window.attachmentFocusRequests = [];
       window.webkit = { messageHandlers: { moomuxTerminalAccessory: {

@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -175,6 +176,12 @@ class MainActivity : TauriActivity() {
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidNotices", app) { _, message, _, isMainFrame, _ ->
       val notices = message.data
       if (isMainFrame && notices != null) PhoneRefresh.post(this, notices)
+    }
+    // Opening a session that waits for input. WebView raises the keyboard for a tap, not a script focus.
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidKeyboard", app) { _, message, _, isMainFrame, _ ->
+      if (isMainFrame && message.data == "show") webView.post {
+        WindowCompat.getInsetsController(window, webView).show(WindowInsetsCompat.Type.ime())
+      }
     }
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidTerminalPreview", app) { _, message, _, isMainFrame, reply ->
       if (!isMainFrame) return@addWebMessageListener

@@ -20,7 +20,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
         return window.clip;
       } } });
       window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
-        if (method === "watch") args.snapshots.onmessage({ sessions: [{ id: "s", name: "Keys", project: "Test" }], views: { s: { state: "working" } } });
+        if (method === "watch") args.snapshots.onmessage({ sessions: [{ id: "s", name: "Keys", project: "Test" }], views: { s: { state: "needs-input" } } });
         if (method === "take_pairing_links") return [];
         if (method === "attach") {
           window.output = text => args.bytes.onmessage(new TextEncoder().encode(text).buffer);
@@ -33,7 +33,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.clock.install();
     await page.goto(appUrl);
     const button = name => page.getByRole("button", { name, exact: true });
-    await button("Keys: working").tap();
+    await button("Keys: needs-input").tap();
     const tap = name => button(name).tap();
     assert.equal(await button("Ctrl").count(), 1);
     const input = page.locator(".xterm-helper-textarea");
@@ -137,7 +137,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.evaluate(() => { clip = new Promise(resolve => { window.finish = resolve; }); });
     await tap("Paste");
     await tap("‹ Sessions");
-    await tap("Keys: working");
+    await tap("Keys: needs-input");
     const before = await page.evaluate(() => bytes.slice());
     await page.evaluate(() => { finish("stale"); return new Promise(resolve => requestAnimationFrame(resolve)); });
     assert.deepEqual(await page.evaluate(() => bytes), before);

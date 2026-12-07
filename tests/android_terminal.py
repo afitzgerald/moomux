@@ -3,10 +3,11 @@
     python3 tests/android_terminal.py --serial emulator-5584
     python3 tests/android_terminal.py --serial emulator-5584 --lifecycle
     python3 tests/android_terminal.py --serial emulator-5584 --sticky-keyboard
+    python3 tests/android_terminal.py --serial emulator-5584 --entry-keyboard
 
 Requires adb, Tesseract, and an emulator with no saved computers. Dismiss
 What's New before running. Enable the on-screen keyboard for the lifecycle
-and sticky-keyboard checks. The test pairs to the disposable listener through
+sticky-keyboard and entry-keyboard checks. The test pairs to the disposable listener through
 an adb reverse forwarding rule.
 """
 import argparse
@@ -141,6 +142,22 @@ def sticky_keyboard(emulator, core, scratch):
     core.input("\x03")
 
 
+def entry_keyboard(emulator, core, scratch):
+    # Session 0 needs input: opening it raises the keyboard.
+    wait_for_keyboard(emulator, True)
+    time.sleep(1)  # Let the key bar settle above the keyboard for the screenshot.
+    (scratch / "entry-needs-input.png").write_bytes(emulator.run("exec-out", "screencap", "-p"))
+    emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for_keyboard(emulator, False)
+    emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
+    # Session 1 is working: the keyboard stays down.
+    emulator.tap("Preserve scrollback on switch: working")
+    core.expect("session 1 attached", lambda lines: "attach:1" in lines)
+    time.sleep(2)
+    assert b"mInputShown=false" in emulator.run("shell", "dumpsys", "input_method"), "Keyboard opened for a working session"
+    (scratch / "entry-working.png").write_bytes(emulator.run("exec-out", "screencap", "-p"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
@@ -148,6 +165,8 @@ def main():
     check = parser.add_mutually_exclusive_group()
     check.add_argument("--lifecycle", action="store_true", help="Verify Home/resume and Gboard viewport sizing")
     check.add_argument("--sticky-keyboard", action="store_true", help="Verify sticky Ctrl reopens the software keyboard")
+    check.add_argument("--entry-keyboard", action="store_true",
+                       help="Verify opening a session raises the keyboard only when it needs input")
     args = parser.parse_args()
     if not re.fullmatch(r"emulator-\d+", args.serial):
         parser.error("Use a disposable emulator serial")
@@ -171,6 +190,10 @@ def main():
         if args.sticky_keyboard:
             sticky_keyboard(emulator, core, scratch)
             print(f"PASS: Sticky Ctrl reopened the keyboard and sent Ctrl+C; see {scratch}/sticky-keyboard.png")
+            return
+        if args.entry_keyboard:
+            entry_keyboard(emulator, core, scratch)
+            print(f"PASS: The keyboard opened only for the session that needs input; see {scratch}/entry-*.png")
             return
         (scratch / "attached.png").write_bytes(emulator.run("exec-out", "screencap", "-p"))
         marker = "".join(secrets.choice(WORDS) for _ in range(3))
