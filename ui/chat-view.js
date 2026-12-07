@@ -396,7 +396,14 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const busy = node("p", "chat-busy");
   busy.setAttribute("role", "status");
   busy.hidden = true;
-  foot.append(busy, menu, error, form);
+  // Attached images show as thumbnails above the box until sent or their
+  // path is taken out of the message.
+  const thumbs = node("div", "chat-thumbs");
+  foot.append(busy, menu, error, thumbs, form);
+  const dropThumb = t => { URL.revokeObjectURL(t.firstChild.src); t.remove(); };
+  const syncThumbs = () => {
+    for (const t of [...thumbs.children]) if (t.dataset.path && !box.value.includes(t.dataset.path)) dropThumb(t);
+  };
   let current = "", sending = false, sentAt = 0, since = Date.now(), ticking;
   const justSent = () => sentAt && Date.now() - sentAt < 8000;
   function showBusy() {
@@ -408,7 +415,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     ticking = setTimeout(showBusy, 1000);
   }
   const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
-  box.oninput = grow;
+  box.oninput = () => { grow(); syncThumbs(); };
   // Enter sends, Shift+Enter is a new line. A phone has no Shift: there
   // Enter is a new line and Send sends.
   box.onkeydown = event => {
@@ -427,7 +434,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       await action("SendPrompt", { id, prompt });
       sentAt = Date.now();
       if (current !== "working") since = sentAt;
-      if (live && box.value === prompt) { box.value = ""; grow(); }
+      if (live && box.value === prompt) { box.value = ""; grow(); syncThumbs(); }
     } catch (e) {
       if (live) error.textContent = String(e);
     } finally {
@@ -436,16 +443,37 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     }
   };
   // A file goes up through SaveFile and its path into the message, as a
-  // file dropped on the terminal does.
-  file.onchange = async () => {
-    for (const f of Array.from(file.files)) {
+  // file dropped on the terminal does. An image shows dimmed while it uploads.
+  async function attachFiles(files) {
+    for (const f of files) {
+      let thumb;
+      if (f.type.startsWith("image/")) {
+        thumb = node("span", "chat-thumb");
+        const img = node("img");
+        img.src = URL.createObjectURL(f);
+        img.alt = f.name;
+        thumb.append(img);
+        thumbs.append(thumb);
+      }
       await uploadDroppedFile(f, () => live, payload => action("SaveFile", payload), text => {
         const at = box.selectionEnd ?? box.value.length;
         box.value = box.value.slice(0, at) + text + box.value.slice(at);
         grow();
+        if (thumb) thumb.dataset.path = text.trim();
       }).catch(e => { if (live) error.textContent = String(e); });
+      if (thumb && !thumb.dataset.path) dropThumb(thumb);
     }
+  }
+  file.onchange = async () => {
+    await attachFiles(Array.from(file.files));
     file.value = "";
+  };
+  // Cmd+V / Ctrl+V of an image, or of files copied in the file manager.
+  box.onpaste = event => {
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (!files.length) return;
+    event.preventDefault();
+    attachFiles(files);
   };
 
   // While the session needs input, read the pane and show its menu: one
@@ -529,6 +557,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       clearTimeout(retry);
       clearTimeout(polling);
       clearTimeout(ticking);
+      for (const t of [...thumbs.children]) dropThumb(t);
       invoke("conversation_stop").catch(() => {});
     },
   };

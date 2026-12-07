@@ -627,3 +627,26 @@ test("an attached file's path goes into the message", async t => {
   assert.equal(await box.inputValue(), "read /tmp/moomux-uploads/notes.txt ");
   assert.equal((await sent(page, "SaveFile"))[0].args.name, "notes.txt");
 });
+
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: a pasted image goes into the message and shows as a thumbnail until its path is removed`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(() => { window.reply = a => a.method === "SaveFile" ? { path: "/tmp/moomux-uploads/image.png" } : {}; });
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("look at ");
+    await box.evaluate(el => {
+      // A 1x1 PNG, as a screenshot copied to the clipboard.
+      const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="), c => c.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([png], "image.png", { type: "image/png" }));
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await page.waitForFunction(() => document.querySelector("#chat .chat-thumb[data-path]"));
+    assert.equal(await box.inputValue(), "look at /tmp/moomux-uploads/image.png ");
+    assert.equal((await sent(page, "SaveFile"))[0].args.name, "image.png");
+    assert.ok(await page.locator("#chat .chat-thumb img").evaluate(img => img.complete && img.naturalWidth === 1), "the thumbnail shows the image");
+    await box.fill("look at nothing");
+    assert.equal(await page.locator("#chat .chat-thumb").count(), 0);
+  });
+}

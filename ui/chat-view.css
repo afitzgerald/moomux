@@ -77,6 +77,11 @@
 #chat :is(.chat-compose, .chat-menu-options) button:disabled { opacity: .5; cursor: default }
 #chat .chat-compose textarea { flex: 1; resize: none; font: inherit; line-height: 1.4; padding: 8px 12px; border-radius: 18px;
   border: 1px solid var(--edge); background: Canvas; color: CanvasText; max-height: 160px }
+/* Attached images, above the message box. Dimmed until uploaded. */
+#chat .chat-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px }
+#chat .chat-thumbs:empty { display: none }
+#chat .chat-thumb img { display: block; height: 56px; max-width: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--edge) }
+#chat .chat-thumb:not([data-path]) { opacity: .5 }
 #chat .chat-compose-error { margin: 0 0 6px; color: #c0392b; font-size: 12px }
 #chat .chat-compose-error:empty { display: none }
 #chat .chat-menu { margin-bottom: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, AccentColor 8%, Canvas) }
