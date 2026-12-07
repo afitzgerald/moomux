@@ -2685,6 +2685,12 @@ function installPhoneNotices() {
   }
   return {visible, cancelPending, resolve: () => resolve().catch(console.error)};
 }
+// iOS status-bar tap (phone_navigation.m): scroll the pane under the screen centre to the top.
+window.addEventListener("statusbartap", () => {
+  let node = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  while (node && !(node.scrollTop > 0)) node = node.parentElement;
+  node?.scrollTo({ top: 0, behavior: "smooth" });
+});
 // A Swift import that wrote settings reloads the page, so start only after it.
 swiftImport.then(changed => { if (!changed) start(); });
 window.addEventListener("pagehide", () => {
