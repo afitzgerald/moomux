@@ -13,11 +13,12 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
   // `hidden` is our inputmode switch. `dismissed` is the system keyboard closed while the
   // textarea keeps focus (a native sheet on iOS). A later tap then focuses nothing new, so
   // the keyboard would stay closed.
-  let hidden = false, dismissed = false, timer, firstTapPane, width = innerWidth;
+  // `entry` is set by openPane, not by the user: a tap on the terminal lifts it.
+  let hidden = false, dismissed = false, entry = false, timer, firstTapPane, width = innerWidth;
   const android = /Android/.test(navigator.userAgent);
   // On Android the visual viewport shrinks while the keyboard is up (the window keeps its full
   // height), so its height says whether the keyboard is up. A focused textarea alone does not:
-  // Android leaves the keyboard closed for the focus an attach gives it.
+  // the keyboard can close while the textarea keeps focus.
   const viewport = window.visualViewport;
   const viewHeight = () => viewport?.height ?? innerHeight;
   let tallest = viewHeight(), shown;
@@ -69,15 +70,26 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
       const f = e.changedTouches[0];
       const tap = start && f && Math.hypot(f.clientX - start.x, f.clientY - start.y) < 10;
       start = null;
+      if (tap && entry) {
+        const current = capturePane();
+        if (current()) show(current);
       // Hide Keyboard sets inputmode="none"; respect it.
-      if (tap && isDismissed() && textarea.getAttribute("inputmode") !== "none") reopen();
+      } else if (tap && isDismissed() && textarea.getAttribute("inputmode") !== "none") reopen();
     }, options);
   }
   function cancel() {
     clearTimeout(timer);
     firstTapPane = null;
   }
+  function hide() {
+    hidden = true;
+    closePad();
+    textarea.setAttribute("inputmode", "none");
+    label();
+    terminal.focus();
+  }
   function show(current) {
+    entry = false;
     if (hidden) {
       hidden = false;
       if (originalMode === null) textarea.removeAttribute("inputmode");
@@ -124,14 +136,12 @@ export function installKeyboardToggle(row, terminal, modifiers, capturePane, clo
           return;
         }
         if (hidden) { show(current); return; }
-        hidden = true;
-        closePad();
-        textarea.setAttribute("inputmode", "none");
-        label();
-        terminal.focus();
+        hide();
       }, 300);
     },
     cancel,
+    // Focus the terminal with the keyboard down, for a session opened that is not waiting for input.
+    focusHidden() { cancel(); hide(); entry = true; },
     dismissed() {
       if (document.activeElement !== textarea || hidden) return;
       dismissed = true;

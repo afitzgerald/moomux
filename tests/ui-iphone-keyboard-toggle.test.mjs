@@ -12,7 +12,7 @@ test("iPhone keyboard toggle: single taps change only input mode; double taps se
     localStorage.setItem("host", "fixture.invalid");
     window.calls = [];
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
-      if (method === "watch") args.snapshots.onmessage({ sessions: [{ id: "s", name: "Keys", project: "Test" }], views: { s: { state: "working" } } });
+      if (method === "watch") args.snapshots.onmessage({ sessions: [{ id: "s", name: "Keys", project: "Test" }], views: { s: { state: "needs-input" } } });
       if (method === "take_pairing_links") return [];
       if (method === "attach") {
         calls.push([method, args.request.instance]);
@@ -23,7 +23,7 @@ test("iPhone keyboard toggle: single taps change only input mode; double taps se
   });
   await page.goto(appUrl);
   const button = name => page.getByRole("button", { name, exact: true });
-  await button("Keys: working").tap();
+  await button("Keys: needs-input").tap();
   assert.equal(await button("Hide Keyboard").count(), 1);
   const input = page.locator(".xterm-helper-textarea");
   const doubleTap = () => page.locator('button[data-key="Keyboard"]').evaluate(b => { b.click(); b.click(); });
