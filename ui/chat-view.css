@@ -21,6 +21,14 @@
 #chat .chat-failed { color: #c0392b }
 #chat .chat-msg code { font: .9em ui-monospace, Menlo, monospace }
 #chat pre code { font: inherit }
+/* Copy sits in the code block's top-right corner: shown on hover with a mouse,
+   always on a touch screen, where a band above the code keeps it off the text. */
+#chat .chat-code { position: relative; margin: 6px 0 0 }
+#chat .chat-code > pre { margin: 0 }
+#chat .chat-copy { position: absolute; top: 4px; right: 4px; font: 11px system-ui, sans-serif; padding: 2px 8px; border-radius: 6px;
+  border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
+@media (hover: hover) { #chat .chat-code:not(:hover, :focus-within) > .chat-copy { opacity: 0 } }
+@media (hover: none) { #chat .chat-code > pre { padding-top: 28px } }
 #chat .chat-msg table { border-collapse: collapse }
 #chat .chat-msg :is(th, td) { border: 1px solid var(--edge); padding: 4px 8px }
 #chat .chat-msg blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid var(--edge); color: var(--muted) }

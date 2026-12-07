@@ -2,6 +2,7 @@ import { renderSafeMarkdown, mountMarkdownDiagrams } from "./iphone-markdown.js"
 import { chartFor } from "./chat-chart.js";
 import { readMenu } from "./chat-menu.js";
 import { uploadDroppedFile } from "./mac-terminal-drop.js";
+import { copyText } from "./clipboard.js";
 import "./chat-view.css";
 
 const OLD_CORE = 'unknown method "Conversation"';
@@ -145,6 +146,25 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     running.textContent = `${shells.size} shell${shells.size === 1 ? "" : "s"} running: ${[...shells.values()].join(", ")}`;
   }
 
+  // A Copy button on each code block. It copies the fence's text as written,
+  // without the newline before the closing fence.
+  function copyButtons(msg) {
+    for (const pre of msg.querySelectorAll("pre:not([data-mermaid-fence])")) {
+      const box = node("div", "chat-code");
+      const b = node("button", "chat-copy", "Copy");
+      b.type = "button";
+      let reset;
+      b.onclick = async () => {
+        try { await copyText(pre.textContent.replace(/\n$/, "")); b.textContent = "Copied"; }
+        catch { b.textContent = "Couldn’t copy"; }
+        clearTimeout(reset);
+        reset = setTimeout(() => { b.textContent = "Copy"; }, 1500);
+      };
+      pre.replaceWith(box);
+      box.append(pre, b);
+    }
+  }
+
   // A plan Claude waits on approval for, drawn as markdown.
   function plan(args) {
     const text = typeof args?.plan === "string" ? args.plan : planText;
@@ -152,6 +172,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     const box = node("div", "chat-ask chat-plan");
     const body = node("div", "chat-msg assistant");
     body.innerHTML = renderSafeMarkdown(text);
+    copyButtons(body);
     box.append(node("p", "chat-ask-q", "Plan for approval"), body);
     return box;
   }
@@ -240,6 +261,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         else {
           row = node("div", "chat-msg assistant");
           row.innerHTML = renderSafeMarkdown(item.text || "");
+          copyButtons(row);
           mountMarkdownDiagrams(row);
         }
         break;

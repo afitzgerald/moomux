@@ -455,6 +455,34 @@ test("a mermaid block in a message draws as a diagram", async t => {
   await page.locator('#chat .chat-msg :is(iframe[sandbox], img[alt="Mermaid diagram"])').first().waitFor({ state: "attached", timeout: 5000 });
 });
 
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: Copy on a code block copies its code and leaves the message box alone`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(() => {
+      window.copied = [];
+      if (/Android/.test(navigator.userAgent)) window.moomuxAndroidClipboard = { postMessage: text => window.copied.push(text) };
+      else Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied.push(text); } } });
+    });
+    const code = "python3 - <<'PY'\nimport json\nfor f in []:\n    print(\"a  very long line \" * 12)\nPY";
+    await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: `Run:\n\n\`\`\`sh\n${code}\n\`\`\`\n\nor \`inline\`:\n\n    ls -la` })] });
+    const blocks = page.locator("#chat .chat-code");
+    await blocks.first().waitFor();
+    assert.equal(await blocks.count(), 2, "fenced and indented blocks, not inline code");
+    const copy = blocks.first().getByRole("button", { name: "Copy" });
+    const shown = () => copy.evaluate(b => getComputedStyle(b).opacity);
+    if (device === mac) {
+      assert.equal(await shown(), "0", "hidden until hover");
+      await blocks.first().hover();
+    }
+    assert.equal(await shown(), "1");
+    await press(page, copy);
+    await blocks.first().getByRole("button", { name: "Copied" }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.copied), [code]);
+    assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), "TEXTAREA");
+  });
+}
+
 const sent = (page, method) => page.evaluate(method => (window.actions || []).filter(a => a.method === method), method);
 const screenAsk = "❯ Use AskUserQuestion\n─────────────────\n ☐ Color\n\nPick a color\n\n❯ 1. Red\n     Red\n  2. Green\n     Green\n  3. Type something.\n─────────────────\n  4. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel\n────── claude-code-transcript-viewer ─\n";
 const screenPlan = "   1. Create hello.txt\n   2. Verify it\n  ╌╌╌╌╌╌╌╌╌╌╌╌\n\n  ─────────────────\n   Would you like to proceed?\n\n   ❯ 1. Yes, and use auto mode\n     2. Yes, manually approve edits\n\n   ctrl+g to edit in Zed\n────── claude-code-transcript-viewer ─\n";
