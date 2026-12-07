@@ -19,8 +19,18 @@ async function openApp(t, { device = mac, oldCore = false, state = "working", ch
     localStorage.setItem("host", "fixture.invalid");
     localStorage.setItem("WhatsNew.lastSeenVersion", "999.0.0");
     window.calls = [];
+    // Each platform's opener records the web links it is handed: the Mac's open_external_url,
+    // the iPhone's phone_terminal_link and Android's preview bridge (ui/android-terminal-preview.js).
+    window.opened = [];
+    window.moomuxAndroidTerminalPreview = { postMessage(data) {
+      const { id, url } = JSON.parse(data);
+      if (url) window.opened.push(url);
+      queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
+    } };
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
       window.calls.push(method);
+      if (method === "open_external_url") window.opened.push(args.url);
+      if (method === "phone_terminal_link") window.opened.push(args.destination.web.url);
       if (method === "watch") {
         window.publish = (state, sessions = [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w" }]) =>
           args.snapshots.onmessage({ sessions, views: state ? { 7: { state } } : {} });
@@ -381,6 +391,31 @@ test("an artifact or PR a call made shows as a link outside the fold", async t =
   // Chat links open through the one shared opener (open_url.rs), not the terminal-link command.
   assert.ok((await calls(page)).includes("open_external_url"));
 });
+
+// Claude's own text: bare and Markdown web links open in the system browser through each
+// platform's opener. Other schemes, fuzzy names like README.md and code stay text.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: web links in Claude's messages open in the system browser`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: [
+      "Opened https://github.com/o/r/pull/7 and [the mockups](https://claude.ai/artifact/abc-1).",
+      "Not [mail](mailto:a@b.invalid), ftp://files.invalid/x, [script](javascript:alert(1)), README.md or `https://code.invalid`.",
+    ].join("\n") })] });
+    const links = page.locator("#chat .chat-msg.assistant a");
+    await links.first().waitFor();
+    const urls = ["https://github.com/o/r/pull/7", "https://claude.ai/artifact/abc-1"];
+    assert.deepEqual(await links.evaluateAll(as => as.map(a => [a.textContent, a.getAttribute("href")])),
+      [[urls[0], urls[0]], ["the mockups", urls[1]]]);
+    const app = page.url();
+    for (const i of [0, 1]) await press(page, links.nth(i));
+    await page.waitForFunction(() => window.opened.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.opened), urls);
+    assert.equal(page.url(), app, "the webview stays on the app");
+    // No right-click Open Link either: it would load the page in the app.
+    assert.equal(await links.first().evaluate(a => !a.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))), true);
+  });
+}
 
 test("a background shell shows as running until it finishes", async t => {
   const page = await openSavedChat(t);

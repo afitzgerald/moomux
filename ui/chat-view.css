@@ -53,6 +53,8 @@
 .ios #detail:has(#terminal:not([hidden])) > header #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-right: 0; border-radius: 0 }
 .ios #detail:has(#terminal:not([hidden])) > header #pane-changes[hidden] + #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-radius: 24px 0 0 24px }
 #chat .chat-link { margin: 0; font-size: 13px }
+/* The iPhone's long-press preview offers Open Link, which would load the page in the app. */
+#chat a[href] { -webkit-touch-callout: none }
 #chat .chat-running { max-width: 760px; margin: 12px auto 0; color: var(--muted); font-size: 12px }
 #chat .chat-chart { margin-top: 6px; max-width: 600px }
 #chat .chat-chart-title { margin: 0 0 4px; font-weight: 600; font-size: 13px }

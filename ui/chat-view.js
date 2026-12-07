@@ -25,6 +25,16 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const foot = document.createElement("div");
   foot.className = "chat-foot";
   el.replaceChildren(status, list, running, foot);
+  // Every link in the chat (Markdown in messages and plans, and the links calls
+  // made) opens in the system browser, never in the app's webview.
+  el.onclick = event => {
+    const a = event.target.closest?.("a[href]");
+    if (!a) return;
+    event.preventDefault();
+    Promise.resolve(openUrl?.(a.href)).catch(() => {});
+  };
+  // The Mac's right-click menu offers Open Link, which would load the page in the app.
+  el.oncontextmenu = event => { if (event.target.closest?.("a[href]")) event.preventDefault(); };
   const calls = new Map();
   const inputs = new Map();
   const shells = new Map();
@@ -123,7 +133,6 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     linked.add(url);
     const a = node("a", "", label);
     a.href = url;
-    a.onclick = event => { event.preventDefault(); Promise.resolve(openUrl?.(url)).catch(() => {}); };
     const row = node("p", "chat-link");
     row.append(prefix, a);
     const at = call.closest(".chat-steps, .chat-change") || call;
@@ -151,7 +160,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     if (typeof text !== "string") return null;
     const box = node("div", "chat-ask chat-plan");
     const body = node("div", "chat-msg assistant");
-    body.innerHTML = renderSafeMarkdown(text);
+    body.innerHTML = renderSafeMarkdown(text, { links: true });
     box.append(node("p", "chat-ask-q", "Plan for approval"), body);
     return box;
   }
@@ -239,7 +248,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         if (item.role === "user") row = userText(item.text || "");
         else {
           row = node("div", "chat-msg assistant");
-          row.innerHTML = renderSafeMarkdown(item.text || "");
+          row.innerHTML = renderSafeMarkdown(item.text || "", { links: true });
           mountMarkdownDiagrams(row);
         }
         break;
