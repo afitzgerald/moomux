@@ -159,6 +159,20 @@ for (const [platform, phone] of phones) {
   });
 }
 
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: the message box stays at the bottom of a short chat`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "hi" })] });
+    await page.locator("#chat").getByText("hi").waitFor();
+    const gap = await page.evaluate(() => {
+      const chat = document.getElementById("chat").getBoundingClientRect();
+      return chat.bottom - document.querySelector("#chat .chat-compose").getBoundingClientRect().bottom;
+    });
+    assert.ok(gap < 40, `message box ends ${gap}px above the chat's bottom`);
+  });
+}
+
 test("attaching from chat closes the chat", async t => {
   const page = await openApp(t);
   await openChat(page);
