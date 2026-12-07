@@ -477,6 +477,35 @@ test("the composer sends a message, and Shift+Enter starts a new line", async t 
   await page.waitForFunction(() => document.querySelector("#chat textarea").value === "");
 });
 
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: an unsent message stays with its session until it is sent`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const box = page.getByRole("textbox", { name: "Message" });
+    const draft = () => page.evaluate(() => document.querySelector("#chat textarea")?.value);
+    // Leave for another session, or the list on a phone, and come back.
+    const comeBack = async () => {
+      await page.evaluate(() => { window.chat = null; });
+      if (device === mac) {
+        await page.evaluate(() => window.publish("working", [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w" },
+          { id: "8", project: "Test", name: "Other", worktree_path: "/o" }]));
+        await page.getByRole("button", { name: /^Other/ }).click();
+        await page.locator("#chat").waitFor({ state: "hidden" });
+      } else await press(page, page.locator("#back"));
+      await press(page, page.getByRole("button", { name: "Lens: working" }));
+      await page.waitForFunction(() => window.chat);
+    };
+    await box.fill("half a thought");
+    await comeBack();
+    assert.equal(await draft(), "half a thought");
+    await press(page, button(page, "Send"));
+    await page.waitForFunction(() => document.querySelector("#chat textarea").value === "");
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["half a thought"]);
+    await comeBack();
+    assert.equal(await draft(), "");
+  });
+}
+
 test("a refused message stays in the composer with the reason", async t => {
   const page = await openApp(t);
   await openChat(page);

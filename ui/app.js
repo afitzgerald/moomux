@@ -7,7 +7,7 @@ import { ClipboardAddon } from "@xterm/addon-clipboard";
 import "@xterm/xterm/css/xterm.css";
 import "./terminal-fonts.css";
 import "./style.css";
-import { mountChat } from "./chat-view.js";
+import { draftKey, mountChat } from "./chat-view.js";
 import "./iphone-terminal-type.css";
 import "./iphone-sheets.css";
 import "./mac-dialogs.css";
@@ -2576,7 +2576,10 @@ const { phoneChanges, openFile, openTerminalFile, showTerminalFile, askDelete, a
     snapshot.sessions?.find(s => s.id === id),
   sessionById: id => online && !switching && snapshot.sessions?.find(s => s.id === id),
   onDeleting: id => { deletingSession = id; },
-  onDeleted: id => { if (phoneClient && selected === id) leavePhoneSession(); },
+  onDeleted: id => {
+    localStorage.removeItem(draftKey(host, id));
+    if (phoneClient && selected === id) leavePhoneSession();
+  },
   reviewLive: id => ["working", "needs-input", "background", "done"].includes(snapshot.views[id]?.state),
   phoneTag,
   onManageRefresh: refresh => { refreshManageActions = refresh; },
