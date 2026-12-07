@@ -52,10 +52,9 @@ covers terminal emulation there but ships no renderer.
 ## Attach behaviour
 
 - A local Mac row attaches directly to tmux through a PTY.
-- Remote and phone terminals stream through `Attach`.
-- Passive opens and reconnects use `AttachExisting`, which never revives a
-  parked session. Older cores lack it. With one, select the row and choose
-  **Attach terminal**, and choose it again after a disconnect.
+- Remote and phone terminals open and reconnect through `AttachExisting`,
+  which never revives a parked session. On cores that lack it, the client
+  checks that the session is live with `Capture` before falling back to `Attach`.
 - Resize happens in place when the core accepts the resize token. Otherwise the
   terminal keeps its size. Detach and attach again to refit it.
 

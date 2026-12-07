@@ -64,11 +64,9 @@ def exercise(udid, port, sock, server, methods, data, launches):
             if time.monotonic() >= deadline:
                 raise AssertionError(labels)
         phone.tap(live)
-        # This fixture uses the installed legacy core, not the scratch candidate.
-        phone.wait_for("Attach terminal")
-        assert [m for m in methods if m in ("AttachExisting", "Attach")] == ["AttachExisting"], methods
-        phone.tap("Attach terminal")
         phone.wait_for("Terminal input")
+        attachments = [m for m in methods if m in ("AttachExisting", "Attach")]
+        assert attachments in (["AttachExisting"], ["AttachExisting", "Attach"]), methods
         phone.tap("Terminal input")
         initial = bytes(data)  # xterm answers tmux's device and colour queries on attach.
         phone.axe("type", "before")
@@ -104,7 +102,8 @@ def exercise(udid, port, sock, server, methods, data, launches):
         returned, _ = phone.wait_for("Actions…")
         record("parked row selected")
         assert not {"Terminal input", "Attach terminal"}.intersection(phone.controls(returned))
-        assert methods.count("Attach") == 1 and not {"EnsureTmux", "CreateSession"}.intersection(methods), methods
+        assert [m for m in methods if m in ("AttachExisting", "Attach")] == attachments, methods
+        assert not {"EnsureTmux", "CreateSession"}.intersection(methods), methods
         assert bytes(data) == initial + b"before" and not launches.read_text()
         assert tmux(server, "list-sessions", "-F", "#{session_name}", capture_output=True, text=True).stdout.splitlines() == ["sentinel"]
         evidence = dict(input_after_handshake=bytes(data[len(initial):]).hex(), methods=list(methods), agent_launches=[],
@@ -154,7 +153,7 @@ async def run(udid, directory):
                         front.write(line)
                         await front.drain()
                     front.write_eof()
-                pumps = [asyncio.create_task(pump(client, back, method == "Attach")),
+                pumps = [asyncio.create_task(pump(client, back, method in ("Attach", "AttachExisting"))),
                          asyncio.create_task(replies())]
                 await asyncio.gather(*pumps)
             except (OSError, asyncio.CancelledError):

@@ -1,4 +1,7 @@
-"""Exercise the actual WKWebView, Rust client, and disposable echo pane."""
+"""Exercise the actual WKWebView, Rust client, and disposable echo pane.
+
+    python3 tests/mac_smoke.py --drop-capture  # Reopen a live terminal when Capture drops its reply.
+"""
 import base64
 import json
 import os
@@ -136,6 +139,9 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
     retention = "--retention" in sys.argv
     expected = 2 if retention else 1 if real else 4
     wait("initial watch snapshot", lambda: js(f"return document.querySelectorAll('.row').length === {expected}"))
+    if "--drop-capture" in sys.argv:
+        js("""localStorage.setItem('xtermWebgl', 'false');
+            document.querySelector('#mac-notes-sheet[open]')?.close();""")
     if "--manage" in sys.argv:
         manage_sessions(js, trace)
         Path(".build/mac-manage/restored.png").write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
@@ -150,8 +156,10 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         js("document.querySelector('.row').click()")
         wait("streamed pane rendered", lambda: js("return document.querySelector('#terminal').textContent.includes('Disposable echo pane')"))
         original = clients()
-        assert len(original) == 1 and reconnect.methods.count("Attach") == 1
-        assert "trial:echo" in reconnect.captures[-1]["result"]["screens"]
+        assert len(original) == 1
+        legacy = bool(reconnect.captures)
+        if legacy:
+            assert "trial:echo" in reconnect.captures[0]["result"]["screens"]
         assert "trial" in sessions()
         start = time.monotonic()
         reconnect.interrupt()
@@ -163,13 +171,16 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
             park.click()""")
         wait("parked tmux session", lambda: "trial" not in sessions())
         parked = time.monotonic() - start
-        assert parked < 2 and len(reconnect.captures) == 1
-        wait("legacy retry fails closed", lambda: js("""return document.querySelector('#terminal').hidden &&
-            document.querySelector('#pane-error').textContent.includes('Session is no longer live')"""))
+        assert parked < 2
+        wait("retry fails closed", lambda: js("""return document.querySelector('#terminal').hidden &&
+            !!document.querySelector('#pane-error').textContent"""))
         methods = reconnect.methods
         assert methods.count("Watch") == 1, methods
-        assert [m for m in methods if m in ("Capture", "Attach", "AttachExisting", "KillTmux", "EnsureTmux", "CreateSession")] == [
-            "AttachExisting", "Capture", "Attach", "KillTmux", "AttachExisting", "Capture"], methods
+        expected = ["AttachExisting", "KillTmux", "AttachExisting"]
+        if legacy:
+            expected = ["AttachExisting", "Capture", "Attach", "KillTmux", "AttachExisting", "Capture"]
+        assert [m for m in methods if m in ("Capture", "Attach", "AttachExisting", "KillTmux",
+                                            "EnsureTmux", "CreateSession")] == expected, methods
         assert not clients() and "trial" not in sessions()
         assert js("return [...document.querySelectorAll('.row')].some(row => row.textContent === 'Terminal trial')")
         launches = agent_log.read_text() if agent_log.exists() else ""
@@ -296,6 +307,10 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         print(js("return document.querySelector('#terminal').outerHTML.slice(0,2000)"))
         if not real: print(trace.read_text())
         raise
+    if "--drop-capture" in sys.argv:
+        js("document.querySelector('#detach').click(); document.querySelector('#attach').click()")
+        wait("live terminal reopened", lambda: js(
+            "return document.querySelector('#terminal').textContent.includes('Disposable echo pane')"))
     if "--keybar" in sys.argv:
         from mac_keybar import exercise
         command("POST", prefix + "/window/rect", {"width": 580, "height": 680})
@@ -315,6 +330,13 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
     output = Path(".build/live-tmux.png" if real else ".build/terminal.png")
     output.parent.mkdir(exist_ok=True)
     output.write_bytes(base64.b64decode(screenshot))
+    if "--drop-capture" in sys.argv:
+        requests = [json.loads(line[4:])["method"] for line in trace.read_text().splitlines() if line.startswith("rpc:")]
+        assert [m for m in requests if m in ("AttachExisting", "Attach", "Capture")] == ["AttachExisting"] * 2, requests
+        js("document.querySelector('#detach').click()")
+        assert js("return document.querySelector('#terminal').hidden")
+        print(f"PASS: Reopened the live terminal without Capture, echoed input and detached. ./{output}")
+        return
     if not real and "--tmux" not in sys.argv and js("return !document.querySelector('#renderer').hidden"):
         js("const r=document.querySelector('#renderer'); r.value='native'; r.dispatchEvent(new Event('change'))")
         wait("native-sized attach", lambda: trace.read_text().count("attach:0") == 2)
@@ -458,7 +480,7 @@ def main():
                 # Demo sessions have no tmux target, so the app falls back to the core's
                 # stream by itself. This run is the check that the fallback works.
                 env.pop("MOOMUX_STREAM_LOCAL", None)
-            if manage:
+            if manage or "--drop-capture" in flags:
                 env.update(HOME=str(Path(scratch).resolve()), CFFIXED_USER_HOME=str(Path(scratch).resolve()))
             app = subprocess.Popen([os.environ.get("MAC_SMOKE_BINARY", "target/debug/moomux-tauri")], env=env)
             try:

@@ -6,10 +6,11 @@
 
 Requires adb, Tesseract, and an emulator with no saved computers. Dismiss
 What's New before running. Enable the on-screen keyboard for the lifecycle
-and sticky-keyboard checks. No real core is needed: 10.0.2.2 reaches the
-disposable listener on the host's loopback.
+and sticky-keyboard checks. The test pairs to the disposable listener through
+an adb reverse forwarding rule.
 """
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import re
@@ -59,7 +60,7 @@ class Emulator:
             text = subprocess.check_output(
                 ["tesseract", screenshot, "stdout", "--psm", "6"], text=True, stderr=subprocess.DEVNULL
             )
-            if any(f">{marker}" in "".join(line.split()) for line in text.splitlines()):
+            if any(f">{marker}" in "".join(line.split()).replace("_", "") for line in text.splitlines()):
                 return
             if time.monotonic() >= deadline:
                 raise AssertionError(f"No visible echo at the prompt in {screenshot}; OCR: {text!r}")
@@ -153,13 +154,14 @@ def main():
     emulator = Emulator(args.adb, args.serial)
     scratch = Path(".build/android-lifecycle") if args.lifecycle else SCRATCH
     scratch.mkdir(parents=True, exist_ok=True)
-    with fixture("127.0.0.1", "core", scratch, port=0) as core:
+    with fixture("127.0.0.1", "core", scratch, port=0, drop_capture=True) as core, ExitStack() as cleanup:
         port = re.search(r"^port:(\d+)$", core.log.read_text(), re.MULTILINE)[1]
-        endpoint = f"10.0.2.2:{port}"
-        emulator.run("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
-        emulator.tap("host")
-        emulator.run("shell", "input", "text", endpoint)
-        emulator.tap("Save computer")
+        endpoint = f"127.0.0.1:{port}"
+        emulator.run("reverse", f"tcp:{port}", f"tcp:{port}")
+        cleanup.callback(emulator.run, "reverse", "--remove", f"tcp:{port}")
+        link = f"moomux://connect?host=127.0.0.1&port={port}"
+        emulator.run("shell", f"am start -W -a android.intent.action.VIEW -d '{link}' -p {PACKAGE}")
+        emulator.tap("Connect")
         emulator.tap("Compare terminal renderers: needs-input")
         core.expect("session 0 attached", lambda lines: "attach:0" in lines)
         if args.lifecycle:
