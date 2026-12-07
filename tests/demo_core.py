@@ -137,8 +137,9 @@ async def benchmark(reader, writer):
 
 
 async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, keybar=False, legacy_attach=False,
-                omit_watch_view=None, reject_resize=False):
+                omit_watch_view=None, reject_resize=False, active_attachments=None, drop_capture=False):
     method = None
+    attached_id = None
     try:
         first_line = await reader.readline()
         if not first_line:
@@ -158,10 +159,6 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
                 except asyncio.TimeoutError:
                     continue
         elif method in ("Attach", "AttachExisting"):
-            if reject_resize and method == "AttachExisting":
-                writer.write(line({"err": "Fixture declined the replacement attachment"}))
-                await writer.drain()
-                return
             if legacy_attach and method == "AttachExisting":
                 writer.write(line({"err": 'unknown method "AttachExisting"'}))
                 await writer.drain()
@@ -171,6 +168,13 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
                 writer.write(line({"err": "session is parked"}))
                 await writer.drain()
                 return
+            if reject_resize and session["id"] in active_attachments:
+                writer.write(line({"err": "Fixture declined the replacement attachment"}))
+                await writer.drain()
+                return
+            if reject_resize:
+                attached_id = session["id"]
+                active_attachments.add(attached_id)
             print(f"attach:{session['id']}", flush=True)
             token = str(uuid.uuid4())
             writer.write(line({"result": {"ok": True, "attach": token}}))
@@ -239,6 +243,8 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
             session[key] = args["on"]
             writer.write(line({"result": {"session": session}}))
         elif method == "Capture":
+            if drop_capture:
+                return
             ids = request["args"]["ids"]
             screens = {s["id"]: s["name"] + "\n> " for s in SESSIONS
                        if s["id"] in ids and VIEWS[s["id"]]["state"] != "parked"}
@@ -255,21 +261,25 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
     except (ConnectionError, BrokenPipeError):
         pass
     finally:
+        if attached_id is not None:
+            active_attachments.remove(attached_id)
         if method == "Watch":
             print("watch:closed", flush=True)
         writer.close()
 
 
 async def main(socket, measure, tmux_socket, keybar=False, host="127.0.0.1", port=45876, legacy_attach=False,
-               omit_watch_view=None, reject_resize=False):
+               omit_watch_view=None, reject_resize=False, drop_capture=False):
     sizes = {}
+    active_attachments = set()
     # SIGUSR1 turns "Preserve scrollback on switch" to needs-input (tests/iphone_refresh.py).
     def needs_input():
         VIEWS["1"]["state"] = "needs-input"
         print("state:1:needs-input", flush=True)
     asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, needs_input)
     async def connection(reader, writer):
-        await serve(reader, writer, measure, tmux_socket, sizes, keybar, legacy_attach, omit_watch_view, reject_resize)
+        await serve(reader, writer, measure, tmux_socket, sizes, keybar, legacy_attach, omit_watch_view,
+                    reject_resize, active_attachments, drop_capture)
     if socket is None:
         server = await asyncio.start_server(connection, host, port)
         print(f"port:{server.sockets[0].getsockname()[1]}", flush=True)
@@ -296,6 +306,7 @@ if __name__ == "__main__":
     parser.add_argument("--keybar", action="store_true")
     parser.add_argument("--legacy-attach", action="store_true", help="reject AttachExisting like core 0.6.106")
     parser.add_argument("--reject-resize", action="store_true", help="reject ResizeAttach and replacement attachments")
+    parser.add_argument("--drop-capture", action="store_true", help="close Capture connections without replying")
     parser.add_argument("--omit-watch-view", choices=VIEWS, help="send the session without its Watch view")
     parser.add_argument("--host", choices=("127.0.0.1", "::1"), default="127.0.0.1")
     parser.add_argument("--port", type=int, default=45876, help="TCP port; 0 assigns a free port")
@@ -304,4 +315,4 @@ if __name__ == "__main__":
         parser.error("--listen cannot attach to tmux")
     host = str(args.listen) if args.listen else args.host
     asyncio.run(main(args.socket, args.benchmark, args.tmux_socket, args.keybar, host, args.port,
-                     args.legacy_attach, args.omit_watch_view, args.reject_resize))
+                     args.legacy_attach, args.omit_watch_view, args.reject_resize, args.drop_capture))

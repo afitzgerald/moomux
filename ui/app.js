@@ -477,7 +477,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "sidebar": return desktopToolbar.toggleSidebar();
     case "group": return lens.click();
     case "show-archived": return $("archived").click();
-    case "attach": return openPane(true);
+    case "attach": return openPane();
     case "detach": return detachPane();
     case "info": return $("terminal-info").click();
     case "terminal-actions": return $("manage").click();
@@ -636,7 +636,7 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
   draw();
   if (!detailsOnly && canAttach(snapshot.views[id]) && chatSessions.has(chatKey(id))) openChat();
   else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !pane && canAttach(snapshot.views[id]) &&
-      (phoneClient || matchMedia("(min-width:651px)").matches)) openPane(explicit);
+      (phoneClient || matchMedia("(min-width:651px)").matches)) openPane();
 }
 
 if (desktop) window.addEventListener("moomux-select-waiting", ({detail}) => {
@@ -1321,7 +1321,7 @@ function rememberChat(on) {
 function showChat(on) {
   rememberChat(on);
   if (on) openChat();
-  else { closeChat(); openPane(true); }
+  else { closeChat(); openPane(); }
 }
 function updateViewToggle() {
   const session = snapshot.sessions?.find(s => s.id === selected);
@@ -1338,7 +1338,7 @@ function updateViewToggle() {
 }
 $("view-toggle").onclick = () => showChat(!chat);
 
-function openPane(explicit = false, justLaunched = false) {
+function openPane({ justLaunched = false } = {}) {
   phoneNavigation++;
   if (switching) return;
   if (chat) { rememberChat(false); closeChat(); }
@@ -1379,7 +1379,7 @@ function openPane(explicit = false, justLaunched = false) {
   }
   const phoneGhostty = phoneGhosttyBridge && phoneUsesGhostty() ? phoneGhosttyBridge : null;
   const native = $("renderer").value === "native" || !!phoneGhostty;
-  const begin = (cols, rows) => !switching && invoke("attach", { request: {host, id, instance, cols, rows, native, explicit}, bytes, reconnected, streamNotice })
+  const begin = (cols, rows) => !switching && invoke("attach", { request: {host, id, instance, cols, rows, native}, bytes, reconnected, streamNotice })
     .catch(error => {
       if (pane?.instance !== instance) return;
       $("pane-error").textContent = String(error);
@@ -1791,7 +1791,7 @@ async function launchParked(agent) {
     if (!current()) return;
     if (reply?.hint) { createHints.set(id, reply.hint); revealHints.add(id); }
     else createHints.delete(id);
-    openPane(true, true);
+    openPane({ justLaunched: true });
   } catch (error) {
     if (current()) $("pane-error").textContent = agent && String(error).includes('unknown method "StartFresh"')
       ? "This core is too old to start a fresh conversation. Upgrade moomux on the selected computer." : String(error);
@@ -1801,7 +1801,7 @@ async function launchParked(agent) {
   }
 }
 $("attach").onclick = () => showingPaneDetails ? $("back").click() :
-  updateParkedPicker && snapshot.views[selected]?.state === "parked" ? launchParked() : openPane(true);
+  updateParkedPicker && snapshot.views[selected]?.state === "parked" ? launchParked() : openPane();
 const renderer = $("renderer");
 const supportsGhostty = macDesktop && !!window.webkit?.messageHandlers?.moomuxGhostty;
 if (supportsGhostty) {

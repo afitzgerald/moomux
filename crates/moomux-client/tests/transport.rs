@@ -309,8 +309,11 @@ async fn attach_existing_falls_back_to_live_checked_attach_on_older_cores() {
     let unknown = "{\"err\":\"unknown method \\\"AttachExisting\\\"\"}\n";
     let none = |_| Duration::ZERO;
 
-    // (a) Live session: AttachExisting, Capture, then Attach.
+    // (a) A dropped Capture reply is reported as a disconnect. A new attempt
+    // checks liveness again before falling back to Attach.
     let daemon = async {
+        assert_eq!(answer(unknown).await["method"], "AttachExisting");
+        assert_eq!(answer("").await["method"], "Capture");
         assert_eq!(answer(unknown).await["method"], "AttachExisting");
         let capture = answer("{\"result\":{\"screens\":{\"a\":\"\"}}}\n").await;
         assert_eq!(capture, serde_json::json!({"method":"Capture","args":{"ids":["a"]}}));
@@ -319,11 +322,18 @@ async fn attach_existing_falls_back_to_live_checked_attach_on_older_cores() {
         assert_eq!(attach["args"]["id"], "a");
     };
     // Bounded so a missing fallback fails instead of hanging on the next accept.
-    let (_, attached) = tokio::time::timeout(Duration::from_secs(5), async {
-        tokio::join!(daemon, endpoint.attach_existing("a", 80, 24))
-    })
-    .await
-    .expect("fallback never sent Capture and Attach");
+    let client = async {
+        let error = endpoint.attach_existing("a", 80, 24).await.err().unwrap();
+        assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
+        assert_eq!(
+            error.to_string(),
+            "The computer disconnected before sending a complete reply."
+        );
+        endpoint.attach_existing("a", 80, 24).await
+    };
+    let (_, attached) = tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(daemon, client) })
+        .await
+        .expect("fallback never sent Capture and Attach");
     let mut attached = attached.unwrap();
     assert_eq!(attached.resize_token.as_deref(), Some("t"));
     let mut frame = String::new();

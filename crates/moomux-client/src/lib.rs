@@ -449,7 +449,13 @@ impl Endpoint {
             socket.shutdown().await?;
             let mut reply = Vec::new();
             socket.read_to_end(&mut reply).await?;
-            Ok::<_, io::Error>(serde_json::from_slice(&reply)?)
+            match serde_json::from_slice(&reply) {
+                Err(err) if err.is_eof() => Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "The computer disconnected before sending a complete reply.",
+                )),
+                result => Ok(result?),
+            }
         })
         .await?
     }
@@ -461,7 +467,7 @@ impl Endpoint {
 
     /// Attach only if Capture still lists the session. A session parked between
     /// the Capture and the Attach is revived; that race is accepted.
-    pub async fn attach_live(&self, id: &str, cols: u16, rows: u16) -> io::Result<Attachment> {
+    async fn attach_live(&self, id: &str, cols: u16, rows: u16) -> io::Result<Attachment> {
         if !self.capture(&[id.to_string()]).await?.contains_key(id) {
             return Err(io::Error::other("Session is no longer live"));
         }

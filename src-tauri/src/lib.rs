@@ -468,8 +468,6 @@ struct AttachRequest {
     cols: u16,
     rows: u16,
     native: bool,
-    #[serde(default)]
-    explicit: bool,
 }
 
 #[tauri::command]
@@ -488,7 +486,6 @@ async fn attach(
         mut cols,
         mut rows,
         native,
-        explicit,
     } = request;
     let endpoint = endpoint(&host)?;
     let (tx, mut rx) = mpsc::channel(64);
@@ -562,13 +559,10 @@ async fn attach(
             }
         }
         let mut generation = 0;
-        let mut pane = if explicit {
-            // Preserve the existing stale-row guard for a deliberate Attach.
-            endpoint.attach_live(&id, cols, rows).await
-        } else {
-            endpoint.attach_existing(&id, cols, rows).await
-        }
-        .map_err(|e| e.to_string())?;
+        let mut pane = endpoint
+            .attach_existing(&id, cols, rows)
+            .await
+            .map_err(|e| e.to_string())?;
         loop {
             let (mut read, mut write) = tokio::io::split(pane.stream);
             loop {

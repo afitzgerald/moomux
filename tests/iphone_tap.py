@@ -28,19 +28,12 @@ def expect_attaches(core, expected):
 def exercise(phone, core, address, legacy, scratch):
     launch_fixture(phone, core, address)
     try:
-        snapshot, _ = phone.wait_for(SESSION)
-        simctl("io", phone.udid, "screenshot", str(scratch / "rows.png"))
-        capture = snapshot["data"]["capture"]
-        phone.axe("swipe", "--agent", "--snapshot-id", capture.get("snapshotID") or snapshot["data"]["snapshotID"],
-                  "--ref", phone.controls(snapshot)[SESSION], "--direction", "left", "--distance", "0.3")
-        phone.tap("Details")
-        phone.wait_for("Attach terminal")
-        phone.tap("‹ Sessions")
-        expect_attaches(core, [])
+        phone.wait_for(SESSION)
+        simctl("io", phone.udid, "screenshot", "--display=primary", str(scratch / "rows.png"))
 
         for row, should_resume in ((PARKED, True), ("Preserve scrollback on switch: unknown", False)):
             phone.tap(row)
-            snapshot, _ = phone.wait_for("Actions…")
+            snapshot, _ = phone.wait_for("‹ Sessions")
             controls = phone.controls(snapshot)
             if "Attach terminal" in controls or "Detach from tmux" in controls:
                 raise AssertionError(f"Unexpected terminal controls for {row}: {list(controls)}")
@@ -50,25 +43,40 @@ def exercise(phone, core, address, legacy, scratch):
             expect_attaches(core, [])
 
         phone.tap(SESSION)
-        expected = [("Attach", "0")]
+        expected = [("AttachExisting", "0")]
+        if legacy:
+            expected.append(("Attach", "0"))
         core.expect("live stream", lambda lines: "attach:0" in lines)
         phone.wait_for("View Changes")
-        # Neither core should require a further tap to attach or focus.
+        # Once opened, the terminal should accept input without a focus tap.
         phone.axe("type", "hello")
         core.input("hello")
         expect_attaches(core, expected)
-        simctl("io", phone.udid, "screenshot", str(scratch / ("legacy-live.png" if legacy else "live.png")))
+        if not legacy:
+            phone.tap("More")
+            phone.tap("Detach from tmux")
+            core.expect("Detach closed the first stream", lambda lines: "attach-eof:0" in lines)
+            phone.tap("Attach terminal")
+            core.expect("Details reopened the live stream", lambda lines: lines.count("attach:0") == 2)
+            phone.wait_for("View Changes")
+            phone.axe("type", "again")
+            core.input("helloagain")
+            expected.append(("AttachExisting", "0"))
+            expect_attaches(core, expected)
+        simctl("io", phone.udid, "screenshot", "--display=primary",
+               str(scratch / ("legacy-live.png" if legacy else "live.png")))
         phone.tap("‹ Sessions")
         phone.wait_for(SESSION)
-        core.expect("Back closed session 0's stream", lambda lines: "attach-eof:0" in lines)
+        core.expect("Back closed session 0's stream",
+                    lambda lines: lines.count("attach-eof:0") == (1 if legacy else 2))
         core.watch(1)
         if not legacy:
             phone.tap("Review the mobile file list: done")
             core.expect("second session attached", lambda lines: "attach:3" in lines)
             phone.wait_for("View Changes")
             phone.axe("type", "second")
-            core.input("hellosecond")
-            expected.append(("Attach", "3"))
+            core.input("helloagainsecond")
+            expected.append(("AttachExisting", "3"))
             phone.tap("‹ Sessions")
             phone.wait_for(SESSION)
             core.expect("Back closed session 3's stream", lambda lines: "attach-eof:3" in lines)
@@ -95,10 +103,10 @@ def main():
     for mode in ("capable", "legacy"):
         legacy = mode == "legacy"
         with fixture(match[1].strip("[]"), mode, args.scratch, port=int(match[2] or 45876),
-                     legacy_attach=legacy, omit_watch_view="1") as core:
+                     legacy_attach=legacy, omit_watch_view="1", drop_capture=not legacy) as core:
             exercise(Phone(args.udid), core, address, legacy, args.scratch)
-    print("PASS: Details, parked and missing-view rows sent neither method; a live row tap sent exactly one Attach "
-          "on each core; Back closed each stream and switched input reached session 3.")
+    print("PASS: Attach from Details and live row taps opened terminals even when Capture was unavailable "
+          "on the current core; the legacy fallback and Back also worked.")
 
 
 if __name__ == "__main__":
