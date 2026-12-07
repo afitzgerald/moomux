@@ -393,8 +393,14 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   // While Claude works a line says so, with the time, so a long turn doesn't
   // look stuck. A sent message counts as work until the session's state
   // catches up, since its snapshot can lag the send.
-  const busy = node("p", "chat-busy");
-  busy.setAttribute("role", "status");
+  const busy = node("div", "chat-busy");
+  const busyText = node("span");
+  busyText.setAttribute("role", "status");
+  // Stop presses Escape, for a phone without a keyboard.
+  const stop = node("button", "chat-stop", "Stop");
+  stop.type = "button";
+  stop.onclick = interrupt;
+  busy.append(busyText, stop);
   busy.hidden = true;
   foot.append(busy, menu, error, form);
   let current = "", sending = false, sentAt = 0, since = Date.now(), ticking;
@@ -404,9 +410,24 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     busy.hidden = !live || !(sending || current === "working" || (justSent() && current !== "needs-input"));
     if (busy.hidden) return;
     const s = Math.floor((Date.now() - since) / 1000);
-    busy.textContent = sending ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
+    busyText.textContent = sending ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
+    stop.hidden = sending;
     ticking = setTimeout(showBusy, 1000);
   }
+  // Escape interrupts Claude, as it does in the terminal, unless a popup or
+  // dialog took it first. Only while Claude works or shows a menu: idle, a
+  // second Escape would open the pane's rewind list out of sight.
+  function interrupt() {
+    action("SendKeys", { id, keys: ["Escape"] }).catch(e => { if (live) error.textContent = String(e); });
+  }
+  const onKey = event => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat ||
+        (busy.hidden && menu.hidden) || document.querySelector("dialog[open]") ||
+        (!el.contains(event.target) && event.target !== document.body)) return;
+    event.preventDefault();
+    interrupt();
+  };
+  document.addEventListener("keydown", onKey);
   const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
   box.oninput = grow;
   // Enter sends, Shift+Enter is a new line. A phone has no Shift: there
@@ -526,6 +547,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     },
     dispose() {
       live = false;
+      document.removeEventListener("keydown", onKey);
       clearTimeout(retry);
       clearTimeout(polling);
       clearTimeout(ticking);

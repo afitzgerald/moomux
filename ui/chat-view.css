@@ -85,5 +85,7 @@
 #chat .chat-menu-options button { text-align: left; border-radius: 8px; background: Canvas; border: 1px solid var(--edge) }
 #chat .chat-busy { margin: 0 0 8px; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px }
 #chat .chat-busy::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: AccentColor; animation: chat-busy 1.2s ease-in-out infinite }
+#chat .chat-stop { font: inherit; padding: 2px 10px; border-radius: 10px; border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
+@media (pointer: coarse) { #chat .chat-stop { padding: 6px 14px; border-radius: 14px } }
 @keyframes chat-busy { 50% { opacity: .25; transform: scale(.7) } }
 @media (prefers-reduced-motion: reduce) { #chat .chat-busy::before { animation: none } }

@@ -570,9 +570,9 @@ test("while Claude works, the chat says so and counts the time", async t => {
   await page.clock.install();
   await page.evaluate(() => window.publish("working"));
   await busy.waitFor();
-  assert.match(await busy.textContent(), /^Working · \ds$/);
+  assert.match(await busy.getByRole("status").textContent(), /^Working · \ds$/);
   await page.clock.runFor(1000);
-  assert.match(await busy.textContent(), /· [1-9]s$/);
+  assert.match(await busy.getByRole("status").textContent(), /· [1-9]s$/);
   await page.evaluate(() => window.publish("done"));
   await busy.waitFor({ state: "hidden" });
 });
@@ -586,11 +586,50 @@ test("a sent message shows Sending, then Working before the session's state catc
   const box = page.getByRole("textbox", { name: "Message" });
   await box.fill("go");
   await box.press("Enter");
-  await page.waitForFunction(() => document.querySelector("#chat .chat-busy")?.textContent === "Sending");
+  await page.waitForFunction(() => document.querySelector("#chat .chat-busy [role=status]")?.textContent === "Sending");
   await page.evaluate(() => window.sent({}));
-  await page.waitForFunction(() => /^Working/.test(document.querySelector("#chat .chat-busy").textContent));
+  await page.waitForFunction(() => /^Working/.test(document.querySelector("#chat .chat-busy [role=status]").textContent));
   await page.evaluate(() => { window.publish("working"); window.publish("done"); });
   await busy.waitFor({ state: "hidden" });
+});
+
+// Escape reaches the pane as it does from the terminal. A phone without a
+// keyboard taps Stop, which presses the same key.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: Escape or Stop interrupts Claude while it works`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const box = page.getByRole("textbox", { name: "Message" });
+    const keys = () => sent(page, "SendKeys").then(list => list.map(a => a.args));
+    const escape = { id: "7", keys: ["Escape"] };
+    await page.evaluate(() => window.publish("done"));
+    await page.locator("#chat .chat-busy").waitFor({ state: "hidden" });
+    // Idle, a second Escape would open the pane's rewind list out of sight.
+    await box.press("Escape");
+    assert.deepEqual(await keys(), []);
+    await page.evaluate(() => window.publish("working"));
+    // A popup that takes Escape keeps it.
+    await page.evaluate(() => document.addEventListener("keydown", e => e.preventDefault(), { capture: true, once: true }));
+    await box.press("Escape");
+    assert.deepEqual(await keys(), []);
+    await box.press("Escape");
+    assert.deepEqual(await keys(), [escape]);
+    await press(page, button(page, "Stop"));
+    await page.waitForFunction(() => window.actions.filter(a => a.method === "SendKeys").length === 2);
+    assert.deepEqual(await keys(), [escape, escape]);
+    await page.evaluate(() => window.publish("done"));
+    await button(page, "Stop").waitFor({ state: "hidden" });
+  });
+}
+
+test("Escape cancels a menu the session waits on, as in the terminal", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenAsk);
+  await page.evaluate(() => window.publish("needs-input"));
+  await button(page, "Cancel").waitFor();
+  await page.getByRole("textbox", { name: "Message" }).press("Escape");
+  assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["Escape"] } }]);
 });
 
 // A question whose options have previews: Claude Code draws the focused
