@@ -162,6 +162,8 @@ test("files dropped during an upload join the batch; Escape and submit wait", as
   await page.evaluate(() => { window.pauseUpload = true; });
   await picker.setInputFiles(file("one.txt"));
   await page.waitForFunction(() => Boolean(window.finishUpload));
+  assert.equal(await sheet.locator("#upload-progress").textContent(), "Uploading one.txt…");
+  assert.ok(await sheet.locator("#upload-progress").isVisible());
   await page.keyboard.press("Escape");
   assert.ok(await sheet.isVisible());
   assert.ok(await sheet.getByRole("button", { name: "Cancel" }).isDisabled());
@@ -174,6 +176,7 @@ test("files dropped during an upload join the batch; Escape and submit wait", as
   assert.deepEqual(await page.evaluate(() => window.uploadCalls), [["one.txt", "one.txt"]]);
   assert.equal(await page.evaluate(() => window.submittedPrompt), undefined);
   await page.evaluate(() => window.finishUpload());
+  await sheet.locator("#upload-progress").waitFor({ state: "hidden" });
   await sheet.getByRole("button", { name: "Create session" }).click();
   assert.deepEqual(await page.evaluate(() => window.uploadCalls), [["one.txt", "one.txt"], ["two.txt", "two.txt"]]);
   assert.equal(await page.evaluate(() => window.submittedPrompt.trim().replace(/\s+/g, " ")),

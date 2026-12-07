@@ -2521,6 +2521,13 @@ function sessionAction(method, args) {
     const end = () => phoneBusy.splice(phoneBusy.indexOf(entry), 1);
     work.then(end, end);
   }
+  if (method === "SaveFile") {
+    // A slow connection can take seconds per file; keep a notice up until the reply.
+    const message = `Uploading ${args.name}…`;
+    showNotice(message, { pending: true });
+    const end = () => { if ($("notice").textContent === message && !$("notice").hidden) showNotice(""); };
+    work.then(end, end);
+  }
   return work;
 }
 function showNotice(message, options) { notices.show(message, options); }
