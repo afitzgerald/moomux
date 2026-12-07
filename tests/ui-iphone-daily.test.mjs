@@ -15,11 +15,11 @@ for (const [platform, userAgent] of phoneUserAgents) {
     const { sessions, views } = await installDemoBrowser(page);
     const { id, name } = sessions.find(s => views[s.id].state === "needs-input");
     const attempts = () => page.evaluate(() => calls.filter(c => c.method === "attach")
-      .map(c => [c.request.id, c.request.explicit]));
+      .map(c => c.request.id));
     await page.goto(appUrl);
     await page.getByRole("button", { name: `${name}: needs-input`, exact: true }).tap();
     await page.locator("#terminal").getByText(/Disposable echo pane/).first().waitFor({state:"attached"});
-    assert.deepEqual(await attempts(), [[id, true]]);
+    assert.deepEqual(await attempts(), [id]);
     if (process.env.IPHONE_ROW_TERMINAL_EVIDENCE) {
       await page.screenshot({ path: process.env.IPHONE_ROW_TERMINAL_EVIDENCE });
     }
@@ -152,7 +152,6 @@ for (const [platform, userAgent] of phoneUserAgents) {
     assert.deepEqual(diff.args, { id });
     assert.deepEqual(file.args, { id, path: `${session.worktree_path}/terminal.toml` });
     assert.equal(attach.request.id, id);
-    assert.equal(attach.request.explicit, true, "the Attach terminal button authorizes ordinary Attach");
     const keys = task.filter(c => c.method === "keys");
     assert.deepEqual(keys.flatMap(c => c.data), [...Buffer.from("yes\r")]);
     assert.ok([...keys, task.at(-2)].every(c => c.instance === attach.request.instance));

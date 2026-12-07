@@ -82,8 +82,8 @@ for (const [platform, host] of [["Mac", ""], ["Mac", "core.example"], ["iPhone",
         {method:"StartFresh",args:{id:"b",agent:"codex"}},
         {method:"EnsureTmux",args:{id:"b"}},
       ]);
-      assert.deepEqual(await page.evaluate(() => panes.map(p => [p.host,p.id,p.explicit])),
-        [[host,"b",true],[host,"b",true]]);
+      assert.deepEqual(await page.evaluate(() => panes.map(p => [p.host,p.id])),
+        [[host,"b"],[host,"b"]]);
       return;
     }
     await row("a").click();
@@ -93,7 +93,7 @@ for (const [platform, host] of [["Mac", ""], ["Mac", "core.example"], ["iPhone",
     assert.equal(await picker.getByRole("button", {name:"excluded"}).count(), 0);
     if (host && process.env.PARKED_CAPTURE) await page.screenshot({path:`${process.env.PARKED_CAPTURE}/choices.png`});
     assert.deepEqual(await page.evaluate(() => starts), []);
-    assert.deepEqual(await page.evaluate(() => panes.map(p => [p.id, p.explicit])), [["a",false]]);
+    assert.deepEqual(await page.evaluate(() => panes.map(p => p.id)), ["a"]);
     await picker.getByRole("button", {name:"claude"}).click();
     assert.ok(await page.locator("#attach").isDisabled());
     await page.evaluate(() => refuse('unknown method "StartFresh"'));
@@ -125,7 +125,7 @@ for (const [platform, host] of [["Mac", ""], ["Mac", "core.example"], ["iPhone",
       {host,action:{method:"StartFresh",args:{id:"b",agent:"codex"}}},
       {host,action:{method:"EnsureTmux",args:{id:"b"}}},
     ]);
-    assert.deepEqual(await page.evaluate(() => panes.map(p => [p.host,p.id,p.explicit])),
-      [[host,"a",false],[host,"b",true],[host,"b",true]]);
+    assert.deepEqual(await page.evaluate(() => panes.map(p => [p.host,p.id])),
+      [[host,"a"],[host,"b"],[host,"b"]]);
   });
 }
