@@ -577,6 +577,25 @@ test("while Claude works, the chat says so and counts the time", async t => {
   await busy.waitFor({ state: "hidden" });
 });
 
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: the busy line does not cover the last message`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(() => window.publish("done"));
+    const busy = page.locator("#chat .chat-busy");
+    await busy.waitFor({ state: "hidden" });
+    await push(page, { reset: true, more: false, items: Array.from({ length: 40 }, (_, i) => item(`a:${i}`, "text", { text: `message ${i}` })) });
+    await page.locator("#chat").getByText("message 39").waitFor();
+    await page.evaluate(() => window.publish("working"));
+    await busy.waitFor();
+    const covered = await page.evaluate(() => new Promise(requestAnimationFrame).then(() => {
+      const last = [...document.querySelectorAll("#chat .chat-msg")].at(-1).getBoundingClientRect();
+      return last.bottom - document.querySelector("#chat .chat-foot").getBoundingClientRect().top;
+    }));
+    assert.ok(covered <= 0, `the composer covers ${covered}px of the last message`);
+  });
+}
+
 test("a sent message shows Sending, then Working before the session's state catches up", async t => {
   const page = await openApp(t);
   await openChat(page);

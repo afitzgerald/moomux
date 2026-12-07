@@ -25,6 +25,12 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const foot = document.createElement("div");
   foot.className = "chat-foot";
   el.replaceChildren(status, list, running, foot);
+  // The composer sticks to the bottom and grows (busy line, menu, a longer
+  // message): a chat read to its end stays at its end, above the composer.
+  let atEnd = true;
+  el.onscroll = () => { atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40; };
+  const follow = new ResizeObserver(() => { if (atEnd) el.scrollTop = el.scrollHeight; });
+  follow.observe(foot);
   const calls = new Map();
   const inputs = new Map();
   const shells = new Map();
@@ -526,6 +532,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     },
     dispose() {
       live = false;
+      follow.disconnect();
       clearTimeout(retry);
       clearTimeout(polling);
       clearTimeout(ticking);
