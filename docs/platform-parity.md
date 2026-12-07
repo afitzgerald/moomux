@@ -125,6 +125,7 @@ platform branch, and add the platform to the test's user-agent loop.
 | Menu bar, Dock, keyboard shortcuts | Yes | None | A hardware keyboard reaches the pane, but the phones define no commands |
 | Row actions | Right-click menu, multi-selection | Swipe, Details, Select mode with Actions and Delete (#61) | Actions follow the input device. The same session calls run underneath |
 | Selecting text | Pointer | Long-press, grips, Copy | Touch input |
+| Click in the chat to type | A click anywhere but a link, a control, the menu or selected text puts the cursor in the message box | Only a tap on empty space does | Focus raises the on-screen keyboard, which would cover the chat on every tap while reading |
 | Key bar over the keyboard | None | Yes | The Mac has no on-screen keyboard to add to |
 | Changes layout | Unified or side by side | Unified | A side-by-side diff does not fit a phone screen |
 | Diff tool, folder picker | Yes, on the local core | None | They open apps on the computer the phone is not at |

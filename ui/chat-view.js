@@ -407,6 +407,16 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     busy.textContent = sending ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
     ticking = setTimeout(showBusy, 1000);
   }
+  // A click in the chat puts the cursor in the message box, so typing needs
+  // no aim. Links, controls and the menu keep their click, and a drag that
+  // selected text keeps it. On a touch screen focus raises the keyboard over
+  // the chat, so only a tap on empty space does.
+  el.onclick = event => {
+    const t = event.target;
+    if (t.closest("a, button, input, textarea, select, summary, img, [tabindex], .chat-menu") || !getSelection().isCollapsed) return;
+    if (matchMedia("(pointer: coarse)").matches && ![el, list, foot, form].includes(t)) return;
+    box.focus({ preventScroll: true });
+  };
   const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
   box.oninput = grow;
   // Enter sends, Shift+Enter is a new line. A phone has no Shift: there
@@ -526,6 +536,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     },
     dispose() {
       live = false;
+      el.onclick = null;
       clearTimeout(retry);
       clearTimeout(polling);
       clearTimeout(ticking);

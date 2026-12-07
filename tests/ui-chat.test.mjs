@@ -40,7 +40,7 @@ async function openApp(t, { device = mac, oldCore = false, state = "working", ch
         return args.action.method === "Config" ? { cfg: { projects: { Test: {} } } } : {};
       }
     } } };
-  }, [device === mac, oldCore, state, chatOn]);
+  }, [!device.isMobile, oldCore, state, chatOn]);
   await gotoStoredApp(page);
   return page;
 }
@@ -62,8 +62,8 @@ async function openChat(page) {
 
 // Rendering cases start with Chat already chosen. The switch, terminal
 // teardown and per-platform gestures are exercised by the navigation cases.
-async function openSavedChat(t) {
-  const page = await openApp(t, { chatOn: true });
+async function openSavedChat(t, device = mac) {
+  const page = await openApp(t, { device, chatOn: true });
   await button(page, "Lens: working").click();
   await page.waitForFunction(() => window.chat);
   return page;
@@ -627,3 +627,50 @@ test("an attached file's path goes into the message", async t => {
   assert.equal(await box.inputValue(), "read /tmp/moomux-uploads/notes.txt ");
   assert.equal((await sent(page, "SaveFile"))[0].args.name, "notes.txt");
 });
+
+const focused = page => page.evaluate(() => document.activeElement === document.querySelector("#chat textarea"));
+const blur = page => page.evaluate(() => document.activeElement.blur());
+const clickItems = [item("a:0", "text", { text: "hello from claude" }),
+  item("a:1", "tool_call", { tool: "Bash", tool_id: "f1", text: '{"command":"gh pr create --title x","description":"Open the PR"}' }),
+  { ...item("r:1", "tool_result", { tool_id: "f1", text: "https://github.com/o/r/pull/42\n" }), role: "user" }];
+
+const desktops = [["Mac", mac], ["Windows", { ...mac, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }],
+  ["Ubuntu", { ...mac, userAgent: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)" }]];
+for (const [platform, desktop] of desktops) test(`${platform}: a click in the chat puts the cursor in the message box, except on a link, a control or a selection`, async t => {
+  const page = await openSavedChat(t, desktop);
+  await push(page, { reset: true, more: false, items: clickItems });
+  const chat = page.locator("#chat");
+  const message = chat.getByText("hello from claude");
+  await message.click();
+  assert.equal(await focused(page), true, "a click on a message");
+  await blur(page);
+  await chat.getByRole("link", { name: "Pull request #42" }).click();
+  assert.equal(await focused(page), false, "a link opens instead");
+  assert.ok((await calls(page)).includes("open_external_url"));
+  await chat.locator(".chat-steps > summary").click();
+  assert.equal(await focused(page), false, "a fold opens instead");
+  // Dragging across a message selects its text to copy, and keeps it.
+  const at = await message.boundingBox();
+  await page.mouse.move(at.x + 1, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width - 1, at.y + at.height / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => getSelection().toString()), "hello from claude");
+  assert.equal(await focused(page), false, "a selection stays");
+});
+
+for (const [platform, phone] of phones) {
+  test(`${platform}: only a tap on empty chat space raises the keyboard`, async t => {
+    const page = await openApp(t, { device: phone, chatOn: true });
+    await press(page, page.getByRole("button", { name: "Lens: working" }));
+    await page.waitForFunction(() => window.chat);
+    await push(page, { reset: true, more: false, items: clickItems });
+    const chat = page.locator("#chat");
+    await chat.getByText("hello from claude").tap();
+    assert.equal(await focused(page), false, "a tap on a message leaves the keyboard down");
+    await chat.getByRole("link", { name: "Pull request #42" }).tap();
+    assert.equal(await focused(page), false, "a link opens instead");
+    await chat.tap({ position: { x: 4, y: 4 } });
+    assert.equal(await focused(page), true, "a tap on empty space");
+  });
+}
