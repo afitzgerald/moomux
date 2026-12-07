@@ -39,19 +39,23 @@ def exercise(js, actions, trace, wait):
     wait("tap bytes", lambda: len(received()) >= len(expected))
     assert received() == expected, received().hex()
 
-    # Put a marker on the same serialized IPC input path *at* release. This
-    # distinguishes a final legitimate timer tick from an extra release/click.
-    js("""document.addEventListener('pointerup', () => {
-        const data = new DataTransfer(); data.setData('text/plain', 'END');
-        document.querySelector('.xterm-helper-textarea').dispatchEvent(
-            new ClipboardEvent('paste', {bubbles:true, clipboardData:data}));
-        }, {capture:true, once:true})""")
-    press("Backspace", hold=1200)
-    wait("release marker", lambda: b"END" in received())
-    time.sleep(0.5)  # Watch for a leaked repeat timer.
-    stream = received()
-    assert stream.startswith(expected) and stream.endswith(b"END"), stream.hex()
-    repeats = stream[len(expected):-3]
-    assert len(repeats) >= 2 and repeats == b"\x7f" * len(repeats), stream.hex()
-    print(f"PASS WKWebView key bar: Escape, Tab, CSI/SS3 arrows, single DEL, "
-          f"{len(repeats)} held DELs and no input after release")
+    for key, sequence in [("Backspace", b"\x7f"), ("ArrowUp", b"\x1bOA"),
+                          ("Escape", b"\x1b"), ("Tab", b"\t")]:
+        # Put a marker on the same IPC input path at release, before a click
+        # can send an extra key.
+        js("""document.addEventListener('pointerup', () => {
+            const data = new DataTransfer(); data.setData('text/plain', 'END');
+            document.querySelector('.xterm-helper-textarea').dispatchEvent(
+                new ClipboardEvent('paste', {bubbles:true, clipboardData:data}));
+            }, {capture:true, once:true})""")
+        press(key, hold=800)
+        wait(f"{key} release marker", lambda: b"END" in received()[len(expected):])
+        time.sleep(0.5)  # Watch for a leaked repeat timer.
+        stream = received()
+        assert stream.startswith(expected) and stream.endswith(b"END"), stream.hex()
+        repeats = stream[len(expected):-3]
+        count = len(repeats) // len(sequence)
+        assert count >= 2 and repeats == sequence * count, (key, stream.hex())
+        expected = stream
+    print("PASS WKWebView key bar: exact tap bytes, held Backspace, Arrow Up, Escape and Tab, "
+          "and no input after release")

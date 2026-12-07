@@ -27,6 +27,7 @@ final class PhoneGhosttyKeyBar: UIView {
     private var keyboardButton: UIButton?
     private var pendingKeyboardToggle: DispatchWorkItem?
     private var modifiers: [(TerminalPublicStickyModifier, UIButton)] = []
+    private let keyRepeat = PhoneGhosttyKeyRepeat()
     private let barHeight: CGFloat = 51
     private var hiddenKeyboardInset: CGFloat = 8
 
@@ -64,6 +65,7 @@ final class PhoneGhosttyKeyBar: UIView {
         super.didMoveToWindow()
         invalidateIntrinsicContentSize()
         if window == nil {
+            keyRepeat.stop()
             pendingKeyboardToggle?.cancel()
             pendingKeyboardToggle = nil
             closeArrowPad()
@@ -196,7 +198,25 @@ final class PhoneGhosttyKeyBar: UIView {
     private func key(_ title: String, _ key: TerminalKey) -> UIButton {
         let button = textButton(title)
         button.addAction(UIAction { [weak self] _ in self?.terminal?.sendKey(key) }, for: .touchUpInside)
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(repeatKey(_:)))
+        hold.minimumPressDuration = PhoneGhosttyKeyRepeat.delay
+        button.addGestureRecognizer(hold)
         return button
+    }
+
+    @objc private func repeatKey(_ hold: UILongPressGestureRecognizer) {
+        guard let button = hold.view as? UIButton else { return }
+        switch hold.state {
+        case .began:
+            button.sendActions(for: .touchUpInside)
+            keyRepeat.start(after: PhoneGhosttyKeyRepeat.interval) { [weak button] in
+                button?.sendActions(for: .touchUpInside)
+            }
+        case .changed:
+            if !button.bounds.contains(hold.location(in: button)) { keyRepeat.stop() }
+        default:
+            keyRepeat.stop()
+        }
     }
 
     private func modifier(_ title: String, _ modifier: TerminalPublicStickyModifier) -> UIButton {
@@ -321,23 +341,23 @@ private final class PhoneGhosttyArrowPad: UIView {
 
     init(terminal: UITerminalView) {
         tiles = [
-            PhoneGhosttyPadKey("delete.left", label: "Backspace", repeats: true) { [weak terminal] in
+            PhoneGhosttyPadKey("delete.left", label: "Backspace") { [weak terminal] in
                 terminal?.sendKey(.backspace)
             },
-            PhoneGhosttyPadKey("arrowtriangle.up.fill", label: "Up Arrow", repeats: true) { [weak terminal] in
+            PhoneGhosttyPadKey("arrowtriangle.up.fill", label: "Up Arrow") { [weak terminal] in
                 terminal?.sendKey(.arrowUp)
             },
             PhoneGhosttyPadKey("eraser.line.dashed", label: "Clear Line") { [weak terminal] in
                 terminal?.sendKey(.u, modifiers: .ctrl)
             },
-            PhoneGhosttyPadKey("arrowtriangle.left.fill", label: "Left Arrow", repeats: true) { [weak terminal] in
+            PhoneGhosttyPadKey("arrowtriangle.left.fill", label: "Left Arrow") { [weak terminal] in
                 terminal?.sendKey(.arrowLeft)
             },
             PhoneGhosttyPadKey("return", label: "Return") { [weak terminal] in terminal?.sendKey(.enter) },
-            PhoneGhosttyPadKey("arrowtriangle.right.fill", label: "Right Arrow", repeats: true) { [weak terminal] in
+            PhoneGhosttyPadKey("arrowtriangle.right.fill", label: "Right Arrow") { [weak terminal] in
                 terminal?.sendKey(.arrowRight)
             },
-            PhoneGhosttyPadKey("arrowtriangle.down.fill", label: "Down Arrow", repeats: true) { [weak terminal] in
+            PhoneGhosttyPadKey("arrowtriangle.down.fill", label: "Down Arrow") { [weak terminal] in
                 terminal?.sendKey(.arrowDown)
             },
         ]
@@ -460,14 +480,12 @@ private class PhoneGhosttyPadSurface: UIView {
 @MainActor
 private final class PhoneGhosttyPadKey: PhoneGhosttyPadSurface {
     private let handler: () -> Void
-    private let repeats: Bool
     private let glass = UIVisualEffectView(effect: terminalGlass(tintAlpha: 0.55))
     private let image: UIImageView
-    private var repeatTimer: Timer?
+    private let keyRepeat = PhoneGhosttyKeyRepeat()
 
-    init(_ symbol: String, label: String, repeats: Bool = false, handler: @escaping () -> Void) {
+    init(_ symbol: String, label: String, handler: @escaping () -> Void) {
         self.handler = handler
-        self.repeats = repeats
         image = UIImageView(image: UIImage(systemName: symbol))
         super.init(frame: .zero)
         isAccessibilityElement = true
@@ -498,29 +516,39 @@ private final class PhoneGhosttyPadKey: PhoneGhosttyPadSurface {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         handler()
-        if repeats {
-            let timer = Timer(fire: Date().addingTimeInterval(0.72), interval: 0.12, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.handler() }
-            }
-            repeatTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
-        }
+        keyRepeat.start(after: PhoneGhosttyKeyRepeat.delay) { [weak self] in self?.handler() }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if let touch = touches.first, !bounds.contains(touch.location(in: self)) { stopRepeating() }
+        if let touch = touches.first, !bounds.contains(touch.location(in: self)) { keyRepeat.stop() }
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { stopRepeating() }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { stopRepeating() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { keyRepeat.stop() }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { keyRepeat.stop() }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { stopRepeating() }
+        if window == nil { keyRepeat.stop() }
+    }
+}
+
+@MainActor
+private final class PhoneGhosttyKeyRepeat {
+    static let delay: TimeInterval = 0.4
+    static let interval: TimeInterval = 0.075
+    private var timer: Timer?
+
+    func start(after delay: TimeInterval, handler: @escaping @MainActor () -> Void) {
+        stop()
+        let timer = Timer(fire: Date().addingTimeInterval(delay), interval: Self.interval, repeats: true) { _ in
+            MainActor.assumeIsolated { handler() }
+        }
+        self.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func stopRepeating() {
-        repeatTimer?.invalidate()
-        repeatTimer = nil
+    func stop() {
+        timer?.invalidate()
+        timer = nil
     }
 }

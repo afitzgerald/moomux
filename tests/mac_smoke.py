@@ -294,7 +294,12 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         Path(".build/retained.png").write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
         print(f"PASS A→B→A: A client {original} throughout; B client {both['second']} retained; original xterm shows A's pre-switch history")
         return
-    js("document.querySelector('.row').click()")
+    if "--keybar" in sys.argv:
+        # Use DOM rows so the byte checks can wait for the cursor-mode marker.
+        js("Object.defineProperty(navigator, 'webdriver', { value: true })")
+        js("document.querySelector('.row').dispatchEvent(new MouseEvent('dblclick', {bubbles:true}))")
+    else:
+        js("document.querySelector('.row').click()")
     try:
         wait("binary terminal greeting", lambda: js("return document.querySelector('#terminal').textContent.includes('Disposable echo pane')"))
     except RuntimeError:
