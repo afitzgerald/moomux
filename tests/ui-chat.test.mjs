@@ -1277,12 +1277,18 @@ for (const [name, device] of [["Mac", mac], ...phones]) {
     await transcribed(2);
     assert.equal(await box.inputValue(), "draft");
     assert.equal(await page.locator("#chat .chat-compose-error").textContent(), "");
+    // An older core passes on whisper's notes for silence.
+    await page.evaluate(() => { window.reply = a => a.method === "Transcribe" ? { text: " [BLANK_AUDIO] (crickets chirping)" } : {}; });
+    await talk(page);
+    await transcribed(3);
+    assert.equal(await box.inputValue(), "draft");
   });
 }
 
-test("a computer without whisper shows the setup note, and the mic stays", async t => {
-  const page = await openApp(t);
+for (const [name, device] of [["Mac", mac], ...phones]) test(`${name}: a computer without whisper shows the setup note, and the mic stays`, async t => {
+  const page = await openApp(t, { device });
   await openChat(page);
+  const micName = device === mac ? "Click to talk" : "Hold to talk";
   await fakeMic(page);
   const note = page.locator("#chat .chat-compose-error");
   // The Rust client turns a voice_setup refusal into this reply.
@@ -1295,14 +1301,19 @@ test("a computer without whisper shows the setup note, and the mic stays", async
   assert.equal(await note.getByRole("link", { name: "Voice input in the moomux README" }).getAttribute("href"),
     "https://github.com/erickgnclvs/moomux#voice-input");
   assert.equal(await page.getByRole("textbox", { name: "Message" }).inputValue(), "");
-  assert.equal(await button(page, "Click to talk").isEnabled(), true);
-  // A newer core sends the steps for the OS it runs on: shown as they are.
-  const steps = "voice input isn't set up on the computer running moomux: ffmpeg is not installed\nOn that computer, run:\nwinget install ffmpeg";
+  assert.equal(await button(page, micName).isEnabled(), true);
+  // A newer core sends the steps for the OS it runs on (moomux core #432): shown as they are.
+  const steps = "voice input isn't set up on the computer running moomux: whisper-cli is not installed; no model at /Users/me/.local/share/moomux/models/ggml-small.en.bin\n\n" +
+    "To set it up, run this in a terminal on the Mac running moomux:\nbrew install whisper.cpp\nmoomux voice setup\n\n" +
+    "moomux voice setup downloads the speech model (466 MB) to /Users/me/.local/share/moomux/models/ggml-small.en.bin. Or download it yourself from https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin and save it there.";
   await page.evaluate(err => { window.reply = a => a.method === "Transcribe" ? { code: "voice_setup", err } : {}; }, `Transcribe: ${steps}`);
   await talk(page);
-  await note.getByText("winget install ffmpeg").waitFor();
+  await note.getByText(/moomux voice setup downloads/).waitFor();
   assert.equal(await note.textContent(), "V" + steps.slice(1));
   assert.equal(await note.getByRole("link").count(), 0);
+  // Each command on its own line, and a long URL wraps instead of widening the chat.
+  assert.match(await note.innerText(), /\nbrew install whisper\.cpp\nmoomux voice setup\n/);
+  assert.ok(await note.evaluate(el => el.scrollWidth <= el.clientWidth), "the note fits the chat's width");
   // An older core has no Transcribe: it needs updating, so it gets a setup note too.
   await page.evaluate(() => { window.reply = a => { if (a.method === "Transcribe") throw 'unknown method "Transcribe"'; return {}; }; });
   await talk(page);

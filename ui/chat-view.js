@@ -686,7 +686,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   }
   function insert(text) {
     text = text.trim();
-    if (!live || !text) return;
+    // Nothing said. An older core passes on whisper's notes for it, like [BLANK_AUDIO].
+    if (!live || /^(\[[^\]]*\]|\([^)]*\)|\s)*$/.test(text)) return;
     const at = box.selectionEnd ?? box.value.length;
     const before = box.value.slice(0, at), after = box.value.slice(at);
     const words = (/\S$/.test(before) ? " " : "") + text + (/^\S/.test(after) ? " " : "");
