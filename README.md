@@ -37,7 +37,8 @@ the tap above.
 
 **Windows and Ubuntu.** Download the installer or `.deb` from a `desktop-v`
 release. The Windows installers are test-signed. docs/releasing.md explains how to trust
-their certificate.
+their certificate. On Windows the core runs in WSL2:
+[docs/windows-setup.md](docs/windows-setup.md) walks through the whole setup.
 
 On first launch, Moomux imports settings once from the Swift app if it finds
 them. It imports your computers, snippets and display preferences. It does not
