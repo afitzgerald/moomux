@@ -65,8 +65,8 @@
 #selected-quip::before { content: ""; flex: none; width: 25px; height: 25px; background: url("./marks/cow-plate.svg") center / contain no-repeat }
 #selected-quip span { background: color-mix(in srgb, CanvasText 12%, Canvas); color: var(--muted); padding: 3px 8px 3px 13px; border-radius: 8px; clip-path: polygon(5px 0,100% 0,100% 100%,5px 100%,5px 65%,0 50%,5px 35%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #detail:has(#selected-quip:not([hidden])) #title { display: none }
-.ios #detail:has(#terminal[hidden]) #selected-quip { display: none }
-.ios #detail:has(#terminal[hidden]) #title { display: block }
+.ios #detail:has(#terminal[hidden]):has(#chat[hidden]) #selected-quip { display: none }
+.ios #detail:has(#terminal[hidden]):has(#chat[hidden]) #title { display: block }
 #title[data-state-label]::after { content: attr(data-state-label); display: block; font-weight: normal; font-size: .8em; color: var(--muted) }
 .mac-settings #title::before { content: ""; float: left; width: 28px; height: 28px; margin-right: 8px; background: url("./marks/cow-plate.svg") center / contain no-repeat }
 .mac-settings #title:not([data-state-label]) { display: flex; align-items: center }

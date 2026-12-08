@@ -15,5 +15,8 @@
 	<!-- The project folder picker (NSOpenPanel). Without it the sandbox refuses the panel. -->
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>
+	<!-- The chat's hold-to-talk mic (getUserMedia in the webview). -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 </dict>
 </plist>

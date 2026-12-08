@@ -3,7 +3,7 @@
 /* WebKit resolves the Apple text styles against the iOS content-size
    category. Scope them to the chrome: xterm's measured cells use the
    independent Text Size / pinch preference, just as the Swift pane does. */
-.ios #detail:has(#terminal:not([hidden])) > header,
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header,
 .ios #manage-sheet {
   font: 1rem -apple-system, system-ui, sans-serif;
   font: -apple-system-body;
@@ -33,23 +33,23 @@
 .ios .terminal-surface .xterm-viewport { scrollbar-gutter: stable }
 .ios .terminal-surface .xterm-viewport::-webkit-scrollbar { width: 5px }
 .ios .terminal-surface .xterm-viewport::-webkit-scrollbar-thumb { background: #ffffff4d; border-radius: 3px }
-.ios #detail:has(#terminal:not([hidden])) > header {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header {
   flex: none;
   flex-wrap: wrap;
 }
-.ios #detail:has(#terminal:not([hidden])) > header button,
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header button,
 .ios #manage-sheet :is(label, button, select) {
   font: inherit;
   white-space: normal;
   max-width: 100%;
 }
-.ios #detail:has(#terminal:not([hidden])) #selected-quip {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) #selected-quip {
   flex: 1 1 0;
   font-size: .8em;
   font: -apple-system-footnote;
 }
 .ios #detail #selected-quip span,
-.ios #detail:has(#terminal:not([hidden])) #title {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) #title {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -140,11 +140,11 @@
   .ios.docked-keyboard main:has(#terminal:not([hidden])) {
     padding-top: min(24px, env(safe-area-inset-top));
   }
-  .ios #detail:has(#terminal:not([hidden])) > header {
+  .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header {
     min-height: 44px;
     padding-block: 0;
   }
-  .ios #detail:has(#terminal:not([hidden])) #selected-quip {
+  .ios #detail:has(:is(#terminal, #chat):not([hidden])) #selected-quip {
     flex-basis: auto;
   }
   .ios #terminal {
@@ -237,7 +237,7 @@
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 .ios #detail > header,
-.ios #detail:has(#terminal:not([hidden])) > header {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header {
   gap: 0; padding: 4px 6px; flex-wrap: nowrap;
 }
 .ios #detail > header button {
@@ -261,29 +261,29 @@
 .ios #detail > header #pane-changes .phone-glyph {
   stroke-width: 1.75;
 }
-.ios #detail:has(#terminal:not([hidden])) > header {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header {
   padding: 0 16px 9px;
 }
-.ios #detail:has(#terminal:not([hidden])) > header :is(#detail-computer, #detach) { display: none !important }
-.ios #detail:has(#terminal:not([hidden])) > header :is(#back, #pane-changes, #manage) {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#detail-computer, #detach) { display: none !important }
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#back, #pane-changes, #manage) {
   background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c));
   border: 1px solid light-dark(#ddd, #383838);
   background-clip: padding-box;
   box-shadow: inset 0 1px light-dark(#ffffffb3, #ffffff10);
 }
-.ios #detail:has(#terminal:not([hidden])) > header :is(#pane-changes, #manage) {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#pane-changes, #manage) {
   min-width: 52px;
   border-radius: 24px;
 }
-.ios #detail:has(#terminal:not([hidden])) > header #pane-changes:has(+ #manage:not([hidden])) {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header #pane-changes:has(~ #manage:not([hidden])) {
   border-radius: 24px 0 0 24px;
   border-right: 0;
 }
-.ios #detail:has(#terminal:not([hidden])) > header #pane-changes:not([hidden]) + #manage {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header #pane-changes:not([hidden]) ~ #manage {
   border-radius: 0 24px 24px 0;
   border-left: 0;
 }
-.ios #detail:has(#terminal:not([hidden])) #selected-quip span {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) #selected-quip span {
   display: block; white-space: nowrap; text-overflow: ellipsis;
 }
 

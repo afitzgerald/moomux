@@ -49,6 +49,8 @@ mod web_url;
 mod swift_defaults;
 #[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", target_os = "windows"))]
 mod clipboard;
+#[cfg(target_os = "ios")]
+mod haptic;
 use std::{collections::HashMap, sync::Mutex};
 use tauri::{
     ipc::{Channel, Response},
@@ -843,6 +845,8 @@ pub fn run() {
             swift_defaults::swift_defaults,
             #[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", target_os = "windows"))]
             clipboard::write_clipboard,
+            #[cfg(target_os = "ios")]
+            haptic::haptic,
             #[cfg(target_os = "macos")]
             mac_fonts::list_font_families,
             #[cfg(any(target_os = "linux", target_os = "windows"))]

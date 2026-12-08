@@ -61,6 +61,7 @@ targets:
         LSRequiresIPhoneOS: true
         LSApplicationQueriesSchemes: [mergeright]
         NSCameraUsageDescription: Moomux uses the camera to scan a computer’s pairing QR code.
+        NSMicrophoneUsageDescription: Moomux uses the microphone while you hold the mic button, to turn what you say into text in the chat’s message box.
         NSLocalNetworkUsageDescription: Moomux connects to the computer running your sessions.
         NSAppTransportSecurity: {NSAllowsArbitraryLoadsInWebContent: true}
         UILaunchStoryboardName: LaunchScreen

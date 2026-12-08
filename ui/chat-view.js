@@ -2,9 +2,18 @@ import { renderSafeMarkdown, mountMarkdownDiagrams } from "./iphone-markdown.js"
 import { chartFor } from "./chat-chart.js";
 import { readMenu } from "./chat-menu.js";
 import { uploadDroppedFile } from "./mac-terminal-drop.js";
+import { copyText } from "./clipboard.js";
+import { attachmentPayload } from "./prepare-attachment.js";
+import { android, desktop, ios } from "./platform-info.js";
 import "./chat-view.css";
 
 const OLD_CORE = 'unknown method "Conversation"';
+// An unsent message stays with its session, across switches and restarts.
+// ponytail: dropped when the session is deleted here; one deleted elsewhere leaves its draft behind.
+export const draftKey = (host, id) => `chatDraft|${host}|${id}`;
+// A pasted image's data: URL by its saved path, so its thumbnail comes back with the draft.
+// ponytail: memory only; after a restart the draft keeps the path but not the thumbnail.
+const thumbData = new Map();
 
 // Renders the core's chat items. Everything but assistant text is set as
 // text: tool output and notes are untrusted.
@@ -24,7 +33,24 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   // The composer, and above it the menu Claude waits on, if any.
   const foot = document.createElement("div");
   foot.className = "chat-foot";
-  el.replaceChildren(status, list, running, foot);
+  // Messages scroll in their own area; the composer stays below it.
+  const scroll = document.createElement("div");
+  scroll.className = "chat-scroll";
+  scroll.append(status, list, running);
+  el.replaceChildren(scroll, foot);
+  // Keep the last message in view while the area shrinks: the keyboard, a menu, a longer message.
+  // A scroll seen after the area shrank, before the observer, says nothing about the reader.
+  let pinned = true, height = 0;
+  scroll.addEventListener("scroll", () => {
+    if (scroll.clientHeight === height) pinned = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
+  });
+  const fit = new ResizeObserver(() => {
+    height = scroll.clientHeight;
+    if (pinned) scroll.scrollTop = scroll.scrollHeight;
+  });
+  fit.observe(scroll);
+  // The Mac's right-click menu offers Open Link, which would load the page in the app.
+  el.oncontextmenu = event => { if (event.target.closest?.("a[href]")) event.preventDefault(); };
   const calls = new Map();
   const inputs = new Map();
   const shells = new Map();
@@ -123,7 +149,6 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     linked.add(url);
     const a = node("a", "", label);
     a.href = url;
-    a.onclick = event => { event.preventDefault(); Promise.resolve(openUrl?.(url)).catch(() => {}); };
     const row = node("p", "chat-link");
     row.append(prefix, a);
     const at = call.closest(".chat-steps, .chat-change") || call;
@@ -145,13 +170,33 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     running.textContent = `${shells.size} shell${shells.size === 1 ? "" : "s"} running: ${[...shells.values()].join(", ")}`;
   }
 
+  // A Copy button on each code block. It copies the fence's text as written,
+  // without the newline before the closing fence.
+  function copyButtons(msg) {
+    for (const pre of msg.querySelectorAll("pre:not([data-mermaid-fence])")) {
+      const box = node("div", "chat-code");
+      const b = node("button", "chat-copy", "Copy");
+      b.type = "button";
+      let reset;
+      b.onclick = async () => {
+        try { await copyText(pre.textContent.replace(/\n$/, "")); b.textContent = "Copied"; }
+        catch { b.textContent = "Couldn’t copy"; }
+        clearTimeout(reset);
+        reset = setTimeout(() => { b.textContent = "Copy"; }, 1500);
+      };
+      pre.replaceWith(box);
+      box.append(pre, b);
+    }
+  }
+
   // A plan Claude waits on approval for, drawn as markdown.
   function plan(args) {
     const text = typeof args?.plan === "string" ? args.plan : planText;
     if (typeof text !== "string") return null;
     const box = node("div", "chat-ask chat-plan");
     const body = node("div", "chat-msg assistant");
-    body.innerHTML = renderSafeMarkdown(text);
+    body.innerHTML = renderSafeMarkdown(text, { links: true });
+    copyButtons(body);
     box.append(node("p", "chat-ask-q", "Plan for approval"), body);
     return box;
   }
@@ -239,7 +284,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         if (item.role === "user") row = userText(item.text || "");
         else {
           row = node("div", "chat-msg assistant");
-          row.innerHTML = renderSafeMarkdown(item.text || "");
+          row.innerHTML = renderSafeMarkdown(item.text || "", { links: true });
+          copyButtons(row);
           mountMarkdownDiagrams(row);
         }
         break;
@@ -345,7 +391,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   }
 
   function apply(frame) {
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
     status.textContent = "";
     if (frame.reset) {
       list.replaceChildren();
@@ -359,7 +405,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     }
     for (const item of frame.items || []) render(item);
     showRunning();
-    if (frame.reset || atBottom) el.scrollTop = el.scrollHeight;
+    if (frame.reset || atBottom) scroll.scrollTop = scroll.scrollHeight;
   }
 
   const menu = node("div", "chat-menu");
@@ -389,14 +435,41 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   attach.onclick = () => file.click();
   const send = iconButton("chat-send", "Send", "Send (Enter)", "M12 19V5M5 12l7-7 7 7");
   send.type = "submit";
-  form.append(attach, box, send, file);
+  // A phone holds the mic to talk; a computer clicks it to start and again to stop.
+  const micLabel = recording => desktop ? (recording ? "Click to stop" : "Click to talk") : "Hold to talk";
+  const mic = iconButton("chat-mic", micLabel(false), micLabel(false),
+    "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3");
+  mic.type = "button";
+  form.append(attach, box, mic, send, file);
   // While Claude works a line says so, with the time, so a long turn doesn't
   // look stuck. A sent message counts as work until the session's state
   // catches up, since its snapshot can lag the send.
-  const busy = node("p", "chat-busy");
-  busy.setAttribute("role", "status");
+  const busy = node("div", "chat-busy");
+  const busyText = node("span");
+  busyText.setAttribute("role", "status");
+  // Stop presses Escape, for a phone without a keyboard.
+  const stop = node("button", "chat-stop", "Stop");
+  stop.type = "button";
+  stop.onclick = interrupt;
+  busy.append(busyText, stop);
   busy.hidden = true;
-  foot.append(busy, menu, error, form);
+  // Attached images show as thumbnails above the box until sent or their
+  // path is taken out of the message.
+  const thumbs = node("div", "chat-thumbs");
+  foot.append(busy, menu, error, thumbs, form);
+  const addThumb = (src, alt) => {
+    const thumb = node("span", "chat-thumb");
+    const img = node("img");
+    img.src = src;
+    img.alt = alt;
+    thumb.append(img);
+    thumbs.append(thumb);
+    return thumb;
+  };
+  const dropThumb = t => { thumbData.delete(t.dataset.path); t.remove(); };
+  const syncThumbs = () => {
+    for (const t of [...thumbs.children]) if (t.dataset.path && !box.value.includes(t.dataset.path)) dropThumb(t);
+  };
   let current = "", sending = false, sentAt = 0, since = Date.now(), ticking;
   const justSent = () => sentAt && Date.now() - sentAt < 8000;
   function showBusy() {
@@ -404,11 +477,49 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     busy.hidden = !live || !(sending || current === "working" || (justSent() && current !== "needs-input"));
     if (busy.hidden) return;
     const s = Math.floor((Date.now() - since) / 1000);
-    busy.textContent = sending ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
+    busyText.textContent = sending ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
+    stop.hidden = sending;
     ticking = setTimeout(showBusy, 1000);
   }
+  // Escape interrupts Claude, as it does in the terminal, unless a popup or
+  // dialog took it first. Only while Claude works or shows a menu: idle, a
+  // second Escape would open the pane's rewind list out of sight.
+  function interrupt() {
+    action("SendKeys", { id, keys: ["Escape"] }).catch(e => { if (live) error.textContent = String(e); });
+  }
+  const onKey = event => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat ||
+        (busy.hidden && menu.hidden) || document.querySelector("dialog[open]") ||
+        (!el.contains(event.target) && event.target !== document.body)) return;
+    event.preventDefault();
+    interrupt();
+  };
+  document.addEventListener("keydown", onKey);
+  // A click in the chat puts the cursor in the message box, so typing needs
+  // no aim. Links, controls and the menu keep their click, and a drag that
+  // selected text keeps it. On a touch screen focus raises the keyboard over
+  // the chat, so only a tap on empty space does.
+  // Every link in the chat (Markdown in messages and plans, and the links calls
+  // made) opens in the system browser, never in the app's webview.
+  el.onclick = event => {
+    const t = event.target;
+    const a = t.closest("a[href]");
+    if (a) {
+      event.preventDefault();
+      Promise.resolve(openUrl?.(a.href)).catch(() => {});
+      return;
+    }
+    if (t.closest("a, button, input, textarea, select, summary, img, [tabindex], .chat-menu") || !getSelection().isCollapsed) return;
+    if (matchMedia("(pointer: coarse)").matches && ![el, scroll, list, foot, form].includes(t)) return;
+    box.focus({ preventScroll: true });
+  };
   const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
-  box.oninput = grow;
+  const draft = draftKey(host, id);
+  const keep = () => box.value ? localStorage.setItem(draft, box.value) : localStorage.removeItem(draft);
+  box.value = localStorage.getItem(draft) || "";
+  for (const [path, src] of thumbData) if (box.value.includes(path)) addThumb(src, path.split("/").pop()).dataset.path = path;
+  grow();
+  box.oninput = () => { grow(); syncThumbs(); keep(); };
   // Enter sends, Shift+Enter is a new line. A phone has no Shift: there
   // Enter is a new line and Send sends.
   box.onkeydown = event => {
@@ -427,7 +538,9 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       await action("SendPrompt", { id, prompt });
       sentAt = Date.now();
       if (current !== "working") since = sentAt;
-      if (live && box.value === prompt) { box.value = ""; grow(); }
+      if (live && box.value === prompt) { box.value = ""; grow(); syncThumbs(); }
+      // Sent, so the draft goes, unless typed on since (here or in this session's chat opened again).
+      if (localStorage.getItem(draft) === prompt) localStorage.removeItem(draft);
     } catch (e) {
       if (live) error.textContent = String(e);
     } finally {
@@ -436,17 +549,152 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     }
   };
   // A file goes up through SaveFile and its path into the message, as a
-  // file dropped on the terminal does.
-  file.onchange = async () => {
-    for (const f of Array.from(file.files)) {
+  // file dropped on the terminal does. An image shows dimmed while it uploads.
+  async function attachFiles(files) {
+    for (const f of files) {
+      let thumb;
+      if (f.type.startsWith("image/")) {
+        // A data: URL: the app's CSP loads images from data: but not blob:.
+        const src = await new Promise(done => {
+          const reader = new FileReader();
+          reader.onloadend = () => done(reader.result || "");
+          reader.readAsDataURL(f);
+        });
+        thumb = addThumb(src, f.name);
+      }
       await uploadDroppedFile(f, () => live, payload => action("SaveFile", payload), text => {
         const at = box.selectionEnd ?? box.value.length;
         box.value = box.value.slice(0, at) + text + box.value.slice(at);
         grow();
+        if (thumb) thumbData.set(thumb.dataset.path = text.trim(), thumb.firstChild.src);
+        keep();
       }).catch(e => { if (live) error.textContent = String(e); });
+      if (thumb && !thumb.dataset.path) dropThumb(thumb);
     }
+  }
+  file.onchange = async () => {
+    await attachFiles(Array.from(file.files));
     file.value = "";
   };
+  // Cmd+V / Ctrl+V of an image, or of files copied in the file manager.
+  box.onpaste = event => {
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (!files.length) return;
+    event.preventDefault();
+    attachFiles(files);
+  };
+
+  // The mic: the clip goes to the core's Transcribe and the words into the box
+  // at the cursor, to edit and send. No audio reaches Claude.
+  const placeholder = box.placeholder;
+  const holdHint = "Hold the mic to talk, and let go to stop.";
+  const markMic = recording => {
+    mic.classList.toggle("recording", recording);
+    mic.setAttribute("aria-label", micLabel(recording));
+    mic.title = micLabel(recording);
+  };
+  const say = text => { if (live) error.textContent = text; };
+  let talk = null;
+  const micOff = t => t.stream?.getTracks().forEach(track => track.stop());
+  // A tap under the finger as the mic starts and stops listening, as messaging apps do.
+  // The Mac has no haptics.
+  const buzz = kind => {
+    if (android) window.moomuxAndroidHaptic?.postMessage(kind);
+    else if (ios) invoke("haptic", { release: kind === "release" }).catch(() => {});
+  };
+  async function hold() {
+    if (talk || mic.disabled) return;
+    const t = talk = { chunks: [] };
+    error.textContent = "";
+    try {
+      // ponytail: the microphone opens per hold, so it is off between clips; the first word may clip on a slow device.
+      t.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      t.recorder = new MediaRecorder(t.stream);
+    } catch (e) {
+      micOff(t);
+      talk = null;
+      return say(e?.name === "NotAllowedError" ? `Microphone access is off. Allow it for Moomux in Settings, then ${desktop ? "click" : "hold"} the mic again.`
+        : e?.name === "NotFoundError" ? "No microphone found." : `Can't record here: ${e?.message || e}`);
+    }
+    // Let go (or clicked again) before the microphone opened: a tap, or a permission prompt in between.
+    if (t.released || !live) {
+      micOff(t);
+      talk = null;
+      if (!desktop) say(holdHint);
+      return;
+    }
+    t.recorder.ondataavailable = event => t.chunks.push(event.data);
+    t.recorder.onstop = () => { micOff(t); transcribe(t); };
+    t.recorder.start();
+    t.at = Date.now();
+    buzz("press");
+    markMic(true);
+    box.placeholder = "Listening…";
+    // The core stops a clip at 2 minutes.
+    t.limit = setTimeout(letGo, 120000);
+  }
+  function letGo() {
+    const t = talk;
+    if (!t || t.released) return;
+    t.released = true;
+    clearTimeout(t.limit);
+    if (t.at) { t.recorder.stop(); buzz("release"); }
+  }
+  async function transcribe(t) {
+    talk = null;
+    markMic(false);
+    box.placeholder = placeholder;
+    if (!live) return;
+    if (!desktop && Date.now() - t.at < 300) return say(holdHint);
+    mic.disabled = true;
+    box.placeholder = "Transcribing…";
+    try {
+      const { data } = await attachmentPayload(new File(t.chunks, "Voice clip", { type: t.recorder.mimeType }), false);
+      const reply = await action("Transcribe", { data });
+      if (reply?.code === "voice_setup") {
+        const missing = String(reply.err || "").replace(/^Transcribe: v/, "V");
+        say(`${missing}. There, run brew install whisper-cpp ffmpeg and download the speech model, as Voice input in the moomux README says.`);
+      } else insert(reply?.text || "");
+    } catch (e) {
+      say(String(e).includes('unknown method "Transcribe"') ? "Voice input needs a newer moomux on the computer running your sessions."
+        : String(e).replace(/^Transcribe: /, "The clip didn't transcribe: "));
+    } finally {
+      mic.disabled = false;
+      box.placeholder = placeholder;
+    }
+  }
+  function insert(text) {
+    text = text.trim();
+    if (!live || !text) return;
+    const at = box.selectionEnd ?? box.value.length;
+    const before = box.value.slice(0, at), after = box.value.slice(at);
+    const words = (/\S$/.test(before) ? " " : "") + text + (/^\S/.test(after) ? " " : "");
+    box.value = before + words + after;
+    box.selectionStart = box.selectionEnd = at + words.length;
+    grow();
+    keep();
+  }
+  // A computer: a click starts and a second click stops. Space and Enter on the
+  // focused mic click it too.
+  if (desktop) mic.onclick = () => talk ? letGo() : hold();
+  else {
+    // A phone holds. Pointer events cover touch; the capture keeps the release on the
+    // mic when a finger slides off. No default, so focus and the keyboard stay put.
+    mic.onpointerdown = event => {
+      if (event.button) return;
+      event.preventDefault();
+      try { mic.setPointerCapture(event.pointerId); } catch {}
+      hold();
+    };
+    mic.onpointerup = mic.onpointercancel = letGo;
+    mic.oncontextmenu = event => event.preventDefault();
+    mic.onkeydown = event => {
+      if (event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      if (!event.repeat) hold();
+    };
+    mic.onkeyup = event => { if (event.key === " " || event.key === "Enter") letGo(); };
+  }
 
   // While the session needs input, read the pane and show its menu: one
   // button per option, each pressing that option's key.
@@ -466,32 +714,59 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     shown = key;
     menu.hidden = !found?.options.length;
     if (menu.hidden) return;
-    // An option that asks for typed text gets it in the terminal: the chat
-    // types only into the input box, not into a menu's own field.
+    // An option that asks for typed text takes it in a field here. The
+    // arrows move Claude's cursor onto it (in a multi-select a digit only
+    // ticks it), and SendText types the answer there and presses Enter.
     const typed = label => /^\d\. (\[.\] )?(Type something|Tell Claude what to change)/.test(label);
     const pick = k => found.preview ? [k, "Enter"] : [k];
-    const buttons = [...found.options.map(o => [o.label, pick(o.key)]),
-      ...(found.next ? [["Next", ["Tab"]]] : []), ...(found.cancel ? [["Cancel", ["Escape"]]] : [])];
+    const buttons = [...found.options.map(o => [o.label, pick(o.key), o.key]),
+      ...(found.next ? [["Next", [found.next]]] : []), ...(found.cancel ? [["Cancel", ["Escape"]]] : [])];
     const row = node("div", "chat-menu-options");
-    for (const [label, k] of buttons) {
+    // The menu may have changed since it was drawn, answered in the terminal
+    // or followed by another: keys then go only to the menu shown now, after
+    // it is drawn again.
+    const answer = async send => {
+      for (const other of menu.querySelectorAll("button")) other.disabled = true;
+      const reply = await action("Capture", { ids: [id] }).catch(() => null);
+      if (!live) return;
+      const now = readMenu(reply?.screens?.[id]);
+      if (JSON.stringify(now) !== key) return showMenu(now);
+      await send().catch(e => { if (live) error.textContent = String(e); });
+      shown = "";
+      setTimeout(readPane, 300);
+    };
+    for (const [label, k, digit] of buttons) {
       const b = node("button", "", label);
       b.type = "button";
-      b.onclick = async () => {
-        for (const other of row.children) other.disabled = true;
-        // The menu may have changed since it was drawn, answered in the
-        // terminal or followed by another: a key then goes only to the menu
-        // shown now, after it is drawn again.
-        const reply = await action("Capture", { ids: [id] }).catch(() => null);
-        if (!live) return;
-        const now = readMenu(reply?.screens?.[id]);
-        if (JSON.stringify(now) !== key) return showMenu(now);
-        const ok = await action("SendKeys", { id, keys: k }).then(() => true, e => { if (live) error.textContent = String(e); });
-        if (ok && live && typed(label)) return onTerminal();
-        shown = "";
-        setTimeout(readPane, 300);
-      };
+      b.onclick = typed(label) ? () => typeInto(digit) : () => answer(() => action("SendKeys", { id, keys: k }));
       row.append(b);
     }
+    const typeInto = digit => {
+      const form = node("form", "chat-menu-answer");
+      const field = node("input");
+      field.setAttribute("aria-label", "Your answer");
+      // The core types at most 1000 characters into a menu's field.
+      Object.assign(field, { maxLength: 1000, enterKeyHint: "send" });
+      const ok = node("button", "", "Answer");
+      form.append(field, ok);
+      form.onsubmit = event => {
+        event.preventDefault();
+        // A newline would press Enter in the field before the answer ends.
+        const text = field.value.replace(/\s+/g, " ").trim();
+        if (text) answer(async () => {
+          const moves = Number(digit) - found.cursor;
+          if (moves) await action("SendKeys", { id, keys: Array(Math.abs(moves)).fill(moves > 0 ? "Down" : "Up") });
+          await action("SendText", { id, key: digit, text }).catch(e => {
+            // An older core types only in the terminal; its cursor is on the field now.
+            if (!String(e).includes('unknown method "SendText"')) throw e;
+            onTerminal();
+          });
+        });
+      };
+      menu.querySelector(".chat-menu-answer")?.remove();
+      menu.append(form);
+      field.focus();
+    };
     menu.replaceChildren(...(found.text ? [node("pre", "", found.text)] : []), row);
   }
 
@@ -526,9 +801,13 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     },
     dispose() {
       live = false;
+      document.removeEventListener("keydown", onKey);
+      el.onclick = null;
+      letGo();
       clearTimeout(retry);
       clearTimeout(polling);
       clearTimeout(ticking);
+      fit.disconnect();
       invoke("conversation_stop").catch(() => {});
     },
   };

@@ -14,7 +14,7 @@ html.mac-settings { overscroll-behavior: none }
   padding-inline: 4px 8px; background: light-dark(#fff, #242727);
   box-shadow: inset 0 -1px color-mix(in srgb, CanvasText 5%, transparent);
 }
-.mac-settings #detail:has(#terminal:not([hidden])) > header {
+.mac-settings #detail:has(:is(#terminal, #chat):not([hidden])) > header {
   background: light-dark(#fff, #262728);
   box-shadow: inset 0 -1px light-dark(transparent, #fff1);
 }
@@ -93,7 +93,7 @@ html.mac-settings { overscroll-behavior: none }
   border: 1px solid color-mix(in srgb, CanvasText 6%, transparent);
   background: var(--toolbar-platter, light-dark(#efefef, #373b3c));
 }
-.mac-settings #detail:has(#terminal:not([hidden])) > header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) {
+.mac-settings #detail:has(:is(#terminal, #chat):not([hidden])) > header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) {
   --toolbar-platter: light-dark(#efefef, #393b3c);
 }
 .mac-settings main > aside > header #mac-toggle-sidebar {
@@ -167,7 +167,7 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings :is(main > aside, #detail) > header :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) :is(button, input):enabled:hover { background-color: var(--mac-hairline) }
 .mac-settings #detail > header .mac-toolbar-terminal-actions button:disabled { color: GrayText }
 .mac-settings :is(main > aside, #detail) > header { overflow: hidden }
-.mac-settings #detail:has(#terminal:not([hidden])) > header #title { min-width: 0 }
+.mac-settings #detail:has(:is(#terminal, #chat):not([hidden])) > header #title { min-width: 0 }
 @media (min-width: 651px) {
   .mac-settings.mac-sidebar-hidden main { grid-template-columns: minmax(0, 1fr) }
   .mac-settings.mac-sidebar-hidden main > aside { display: none }
@@ -177,7 +177,7 @@ html.mac-settings { overscroll-behavior: none }
 @media (max-width: 650px) {
   .mac-settings :is(main > aside, #detail) > header { height: auto }
   .mac-desktop :is(main > aside, #detail) > header { padding-inline-start: 90px }
-  .mac-settings #detail:has(#terminal:not([hidden])) > header #title { flex-basis: 5em }
+  .mac-settings #detail:has(:is(#terminal, #chat):not([hidden])) > header #title { flex-basis: 5em }
 }
 
 .mac-settings #mac-busy {

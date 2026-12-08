@@ -7,22 +7,30 @@ import { safeCurrentPath } from "./changed-files.js";
 export { mountMarkdownDiagrams };
 
 const parser = new MarkdownIt({ html: false, linkify: false });
+// Chat links bare URLs too, but only ones with a scheme: fuzzy matching would link README.md.
+const linkParser = new MarkdownIt({ html: false, linkify: true });
+linkParser.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 const allowed = new Set("p blockquote ul ol li h1 h2 h3 h4 h5 h6 em strong s table thead tbody tr th td".split(" "));
 
 // Build only inert nodes. Markdown destinations, attributes and fence
 // languages never become DOM attributes or executable diagram definitions.
-function appendTokens(root, tokens) {
+// With links, an http or https destination becomes an href and nothing else;
+// the page that shows it opens it in the system browser.
+function appendTokens(root, tokens, links) {
   let parent = root;
   for (const token of tokens) {
     if (token.nesting === 1) {
-      const node = document.createElement(allowed.has(token.tag) ? token.tag : "span");
+      const href = links && token.type === "link_open" && token.attrGet("href");
+      const web = href && /^https?:\/\//i.test(href);
+      const node = document.createElement(web ? "a" : allowed.has(token.tag) ? token.tag : "span");
+      if (web) node.href = href;
       if (token.tag === "ol" && token.attrGet("start")) node.start = Number(token.attrGet("start"));
       parent.append(node);
       parent = node;
     } else if (token.nesting === -1) {
       parent = parent.parentNode;
     } else if (token.type === "inline") {
-      appendTokens(parent, token.children);
+      appendTokens(parent, token.children, links);
     } else if (token.type === "code_block" || token.type === "fence" || token.type === "code_inline") {
       const code = document.createElement("code");
       code.textContent = token.content;
@@ -43,10 +51,10 @@ function appendTokens(root, tokens) {
 
 // Hunkwork's renderComparison calls this synchronously for each ready side.
 // Serialize only nodes built by the allowlist above, never Markdown-generated HTML.
-export function renderSafeMarkdown(text) {
+export function renderSafeMarkdown(text, { links = false } = {}) {
   const content = document.createElement("div");
   if (text === "") content.textContent = "Empty file";
-  else appendTokens(content, parser.parse(text, {}));
+  else appendTokens(content, (links ? linkParser : parser).parse(text, {}), links);
   return content.innerHTML;
 }
 

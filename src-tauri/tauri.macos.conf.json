@@ -4,7 +4,10 @@
       "ghostty-trial"
     ],
     "beforeBuildCommand": "swift build --package-path native/ghostty --configuration release --product MoomuxGhostty && MOOMUX_BUNDLE_GHOSTTY=1 npm run build",
-    "beforeDevCommand": "swift build --package-path native/ghostty --configuration release --product MoomuxGhostty && swift build --package-path native/ghostty --product MoomuxGhostty && MOOMUX_BUNDLE_GHOSTTY=1 npm run build"
+    "beforeDevCommand": {
+      "script": "swift build --package-path native/ghostty --configuration release --product MoomuxGhostty && swift build --package-path native/ghostty --product MoomuxGhostty && MOOMUX_BUNDLE_GHOSTTY=1 npm run build",
+      "wait": true
+    }
   },
   "bundle": {
     "icon": [

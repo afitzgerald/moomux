@@ -47,6 +47,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Moomux uses the camera to scan a computer’s pairing QR code.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Moomux uses the microphone while you hold the mic button, to turn what you say into text in the chat’s message box.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Moomux connects to the computer running your sessions.</string>
 	<key>NSAppTransportSecurity</key>
