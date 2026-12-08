@@ -57,8 +57,6 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const linked = new Set();
   // The last plan Claude wrote to its plans folder; ExitPlanMode's input no longer carries it.
   let planText = null;
-  // The run of tool calls and thinking since the last message, folded.
-  let run = null;
 
   const node = (tag, className, text) => {
     const n = document.createElement(tag);
@@ -151,9 +149,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     a.href = url;
     const row = node("p", "chat-link");
     row.append(prefix, a);
-    const at = call.closest(".chat-steps, .chat-change") || call;
-    at.after(row);
-    if (run === at) run = null;
+    (call.closest(".chat-steps, .chat-change") || call).after(row);
   }
   function links(call, item) {
     const input = inputs.get(item.tool_id);
@@ -286,6 +282,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
           row = node("div", "chat-msg assistant");
           row.innerHTML = renderSafeMarkdown(item.text || "", { links: true });
           copyButtons(row);
+          enrich(row);
           mountMarkdownDiagrams(row);
         }
         break;
@@ -316,7 +313,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
           const shell = /running in background with ID: (\w+)/.exec(item.text || "");
           if (shell) shells.set(shell[1], call.querySelector("summary > span")?.textContent || shell[1]);
           links(call, item);
-          if (call.parentElement?.classList.contains("chat-steps")) count(call.parentElement);
+          if (call.closest(".chat-steps")) count(call.closest(".chat-steps"));
           // The file's own patch, with line numbers, replaces a diff drawn from the input.
           if (patch) {
             const box = change(call);
@@ -333,7 +330,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         break;
       }
       case "note":
-        if (item.summary === "image" && !item.text) { run = null; list.append(node("p", "chat-cut", "Image not shown in chat")); return; }
+        if (item.summary === "image" && !item.text) { list.append(node("p", "chat-cut", "Image not shown in chat")); return; }
         row = card("chat-note", [noteTitle(item)], item.text);
         if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
           shells.delete(/<task-id>(\w+)<\/task-id>/.exec(item.text || "")?.[1]);
@@ -345,49 +342,105 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     if (item.cut || item.images) row.append(shortened("Shortened. Open in terminal for all of it."));
     // Calls that changed files stay out, with their diff, as the terminal shows them.
     const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && row.tagName === "DETAILS";
-    if (!fold) { run = null; list.append(row); return; }
-    if (!run) { run = node("details", "chat-steps"); run.append(node("summary")); list.append(run); }
-    run.append(row);
-    count(run);
+    if (!fold) { list.append(row); return; }
+    stepCalls().append(row);
+    count(row.closest(".chat-steps"));
   }
 
-  const verbs = { Bash: ["ran", "shell command"], Read: ["read", "file"], Grep: ["searched for", "pattern"], Glob: ["searched for", "pattern"],
-    Edit: ["edited", "file"], MultiEdit: ["edited", "file"], Write: ["wrote", "file"], Agent: ["ran", "agent"], Task: ["ran", "agent"],
-    WebFetch: ["fetched", "page"], WebSearch: ["ran", "web search"], ToolSearch: ["loaded", "tool"], Skill: ["used", "skill"] };
-  function count(group) {
-    const tools = [...group.querySelectorAll(":scope > .chat-tool > summary > strong")].map(s => s.textContent);
-    if (!tools.length && !group.querySelector(":scope > .chat-card")) { if (run === group) run = null; group.remove(); return; }
-    // Worded like the terminal: "Ran 2 shell commands, read 1 file".
-    const tally = new Map();
-    for (const tool of tools) {
-      const key = verbs[tool] ? verbs[tool].join("|") : `called|${tool}`;
-      tally.set(key, (tally.get(key) || 0) + 1);
+  // The work log: the calls and thinking between a message and Claude's reply,
+  // in one closed card. Each step is what Claude said, then the calls it made.
+  const log = () => { const d = node("details", "chat-steps"); d.append(node("summary")); return d; };
+  const step = (said, calls = []) => {
+    const s = node("div", "chat-step"), c = node("div", "chat-calls");
+    c.append(...calls);
+    s.append(...said, c);
+    return s;
+  };
+  // A call joins the log the list ends with. Claude's text since then was
+  // narrating the work, not replying, so it moves in as the next step.
+  function stepCalls() {
+    const said = [];
+    for (let n = list.lastElementChild; n?.matches(".chat-msg.assistant"); n = n.previousElementSibling) said.unshift(n);
+    let group = said.length ? said[0].previousElementSibling : list.lastElementChild;
+    if (!group?.classList.contains("chat-steps")) {
+      group = log();
+      said.length ? said[0].before(group) : list.append(group);
     }
-    const said = [...tally].map(([key, n]) => {
-      const [verb, noun] = key.split("|");
-      return verb === "called" ? `called ${noun}${n > 1 ? ` ${n} times` : ""}` : `${verb} ${n} ${noun}${n === 1 ? "" : "s"}`;
-    }).join(", ");
-    group.firstChild.textContent = tools.length ? said[0].toUpperCase() + said.slice(1) : "Thinking";
-    const failed = group.querySelectorAll(":scope > .chat-tool > .chat-result.error").length;
-    if (failed) group.firstChild.append(" · ", node("span", "chat-failed", `${failed} failed`));
+    if (said.length || !group.lastElementChild.classList.contains("chat-step")) group.append(step(said));
+    return group.lastElementChild.lastElementChild;
   }
 
-  // A folded call that turned out to change files moves out of its run;
-  // the calls after it fold again below it.
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  function count(group) {
+    for (const s of group.querySelectorAll(":scope > .chat-step")) if (!s.querySelector(".chat-card, .chat-msg")) s.remove();
+    // No calls left, only what Claude said: that reads as messages again.
+    if (!group.querySelector(".chat-card")) { group.replaceWith(...group.querySelectorAll(".chat-step > .chat-msg")); return; }
+    const tools = group.querySelectorAll(".chat-tool").length;
+    const steps = group.querySelectorAll(":scope > .chat-step").length;
+    group.firstChild.replaceChildren(node("strong", "", "Work log"),
+      node("span", "chat-steps-count", tools ? `${plural(steps, "step")} · ${plural(tools, "tool call")}` : "Thinking"));
+    const failed = group.querySelectorAll(".chat-tool > .chat-result.error").length;
+    if (failed) group.firstChild.append(node("span", "chat-failed", `${failed} failed`));
+  }
+
+  // A folded call that turned out to change files moves out of its log; the
+  // calls and steps after it fold again below it.
   function unfold(row) {
-    const group = row.parentElement;
-    if (!group.classList.contains("chat-steps")) return;
-    const later = [];
+    const group = row.closest(".chat-steps");
+    if (!group) return;
+    const later = [], steps = [];
     for (let next = row.nextElementSibling; next; next = next.nextElementSibling) later.push(next);
+    for (let next = row.closest(".chat-step").nextElementSibling; next; next = next.nextElementSibling) steps.push(next);
     group.after(row);
-    if (later.length) {
-      const rest = node("details", "chat-steps");
-      rest.append(node("summary"), ...later);
+    if (later.length || steps.length) {
+      const rest = log();
+      rest.append(...(later.length ? [step([], later)] : []), ...steps);
       row.after(rest);
-      if (run === group) run = rest;
       count(rest);
-    } else if (run === group) run = null;
+    }
     count(group);
+  }
+
+  // Claude's reply, made easier to act on: bullets that each start with a bold
+  // label read as a definition list, a pull request's bare URL as a card, and a
+  // slash command in code as a button that sends it.
+  function enrich(msg) {
+    for (const ul of msg.querySelectorAll("ul")) {
+      const items = [...ul.children];
+      const labels = items.map(li => {
+        const b = (li.firstElementChild?.tagName === "P" ? li.firstElementChild : li).firstChild;
+        return b?.nodeName === "STRONG" && (/:$/.test(b.textContent) || /^:/.test(b.nextSibling?.textContent || "")) ? b : null;
+      });
+      if (!labels.every(Boolean)) continue;
+      const dl = node("dl", "chat-defs");
+      items.forEach((li, i) => {
+        const b = labels[i], rest = b.nextSibling;
+        b.remove();
+        if (rest?.nodeType === Node.TEXT_NODE) rest.textContent = rest.textContent.replace(/^:?\s*/, "");
+        const dd = node("dd");
+        const only = li.children.length === 1 && li.firstElementChild.tagName === "P" ? li.firstElementChild : li;
+        dd.append(...only.childNodes);
+        dl.append(node("dt", "", b.textContent.replace(/:$/, "")), dd);
+      });
+      ul.replaceWith(dl);
+    }
+    for (const a of msg.querySelectorAll("a[href]")) {
+      const pr = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)\/?$/.exec(a.getAttribute("href"));
+      if (!pr || a.textContent !== a.getAttribute("href")) continue;
+      a.className = "chat-pr";
+      a.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M12 10.8V7a2 2 0 0 0-2-2H8.5M10 3.3L8.3 5 10 6.7"/></svg>`;
+      a.append(node("span", "chat-pr-name", `${pr[1]} #${pr[2]}`), node("span", "chat-pr-open", "View on GitHub"));
+    }
+    // ponytail: any one-word /name in code, so `/tmp` would be a button too; the session's command list would settle it.
+    for (const code of msg.querySelectorAll(":not(pre) > code")) {
+      if (!/^\/[a-z][\w:-]*$/.test(code.textContent) || /^\/(tmp|etc|usr|var|opt|bin|sbin|dev|home|root|private|proc|sys|lib|mnt|srv)$/.test(code.textContent)) continue;
+      const b = node("button", "chat-command");
+      b.type = "button";
+      b.title = `Send ${code.textContent}`;
+      b.onclick = () => submit(code.textContent);
+      code.replaceWith(b);
+      b.append(code);
+    }
   }
 
   function apply(frame) {
@@ -400,7 +453,6 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       shells.clear();
       linked.clear();
       planText = null;
-      run = null;
       if (frame.more) list.append(shortened("Earlier messages are in the terminal."));
     }
     for (const item of frame.items || []) render(item);
@@ -527,9 +579,12 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     event.preventDefault();
     form.requestSubmit();
   };
-  form.onsubmit = async event => {
+  form.onsubmit = event => {
     event.preventDefault();
-    const prompt = box.value;
+    submit(box.value);
+  };
+  // Sends the message box, or a command Claude named in its reply.
+  async function submit(prompt) {
     if (!prompt.trim() || send.disabled) return;
     send.disabled = sending = true;
     error.textContent = "";
@@ -547,7 +602,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       send.disabled = sending = false;
       showBusy();
     }
-  };
+  }
   // A file goes up through SaveFile and its path into the message, as a
   // file dropped on the terminal does. An image shows dimmed while it uploads.
   async function attachFiles(files) {

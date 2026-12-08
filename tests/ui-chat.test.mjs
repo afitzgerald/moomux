@@ -105,7 +105,8 @@ test("chat renders each kind of message, with tool output as text", async t => {
     item("x:0", "unknown", { summary: "server_tool_use", text: "{}", cut: true }),
   ] });
   const chat = page.locator("#chat");
-  await chat.locator("strong", { hasText: "bold" }).waitFor();
+  await chat.locator("strong", { hasText: "bold" }).waitFor({ state: "attached" });
+  assert.equal(await chat.locator(".chat-steps .chat-step > .chat-msg.assistant strong").textContent(), "bold", "text before a call narrates it, in the work log");
   assert.equal(await chat.getByText("fix it").count(), 1);
   const thinking = chat.locator(".chat-thinking");
   assert.equal(await thinking.evaluate(d => d.open), false);
@@ -345,7 +346,7 @@ test("a result's patch shows as a numbered diff below its closed call", async t 
   assert.deepEqual(await edited.locator(".chat-diff > *").evaluateAll(s => s.map(x => x.textContent)), ["9 -b", "9 +B"]);
 });
 
-test("tool calls between messages fold into one closed count", async t => {
+test("the calls and Claude's text between a message and the reply fold into one work log", async t => {
   const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     { ...item("u:0", "text", { text: "go" }), role: "user" },
@@ -359,17 +360,28 @@ test("tool calls between messages fold into one closed count", async t => {
     item("a:6", "tool_call", { tool: "Bash", summary: "git status", tool_id: "f4" }),
   ] });
   const groups = page.locator("#chat .chat-steps");
-  await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 2);
-  assert.deepEqual(await groups.evaluateAll(g => g.map(d => [d.open, d.querySelector("summary").textContent])),
-    [[false, "Ran 2 shell commands, read 1 file"], [false, "Ran 1 shell command"]]);
+  const summary = group => group.locator(":scope > summary > :not(strong)").allTextContents();
+  const steps = group => group.locator(":scope > .chat-step").evaluateAll(s => s.map(step =>
+    [step.querySelector(":scope > .chat-msg")?.textContent ?? null, [...step.querySelectorAll(".chat-calls > .chat-card > summary")].map(x => x.textContent)]));
+  await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 1);
+  assert.equal(await groups.evaluate(d => d.open), false);
+  assert.deepEqual(await summary(groups), ["2 steps · 4 tool calls"]);
+  assert.deepEqual(await steps(groups), [[null, ["Bash ls", "Thinking", "Bash pwd", "Read a.ts"]], ["done", ["Thinking", "Bash git status"]]],
+    "text followed by more work narrates the step after it");
+  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  await push(page, { reset: false, more: false, items: [item("a:7", "text", { text: "all **set**" })] });
   assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
-    ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-steps"]);
-  await push(page, { reset: false, more: false, items: [item("a:7", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
-  assert.equal(await groups.last().locator(":scope > summary").textContent(), "Ran 1 shell command, searched for 1 pattern", "a later call joins the open run");
+    ["chat-msg user", "chat-steps", "chat-msg assistant"], "the reply shows below the log");
+  await push(page, { reset: false, more: false, items: [item("a:8", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
+  assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"], "more work pulls the text in as the next step");
   await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
     patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
-  assert.equal(await page.locator('#chat .chat-list > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the fold");
-  assert.equal(await groups.last().locator(":scope > summary").textContent(), "Searched for 1 pattern");
+  assert.equal(await page.locator('#chat .chat-list > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the log");
+  assert.deepEqual(await steps(groups.last()), [["all set", ["Grep x"]]], "the steps after it fold again below it");
+  await push(page, { reset: false, more: false, items: [{ ...item("r:2", "tool_result", { tool_id: "f5", text: "",
+    patch: [{ file: "/w/b.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
+  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
+    ["chat-msg user", "chat-steps", "chat-change", "chat-msg assistant", "chat-change"], "a log left with only text reads as messages again");
 });
 
 test("paths show from the session's folder, and MCP tools by name", async t => {
@@ -384,7 +396,8 @@ test("paths show from the session's folder, and MCP tools by name", async t => {
   ] });
   assert.equal(await page.locator('[data-tool-id="p1"] > summary').textContent(), "Read src/a.ts");
   assert.deepEqual(await page.locator(".chat-diff-file").allTextContents(), ["src/b.ts", "/elsewhere/c.ts"]);
-  assert.equal(await page.locator("#chat .chat-steps > summary").last().textContent(), "Called Claude Docs: update, called linear: save issue");
+  assert.deepEqual(await page.locator("#chat .chat-steps .chat-calls > .chat-card > summary").allTextContents(),
+    ["Read src/a.ts", "Claude Docs: update ", "linear: save issue "]);
 });
 
 test("a question shows its options outside the fold, until it is answered", async t => {
@@ -432,7 +445,8 @@ test("calls show as plain text: Bash by its description, output without color co
   assert.equal(await bash.locator("pre").first().textContent(), "ls\npwd");
   assert.equal(await bash.locator(".chat-result").textContent(), "red ok");
   assert.equal(await page.locator('[data-tool-id="c2"] pre').first().textContent(), "file_path: /w/a.ts\nlimit: 5");
-  assert.equal(await page.locator("#chat .chat-steps > summary").textContent(), "Ran 1 shell command, read 1 file · 1 failed");
+  assert.deepEqual(await page.locator("#chat .chat-steps > summary > *").allTextContents(), ["Work log", "1 step · 2 tool calls", "1 failed"]);
+  assert.equal(await bash.locator("summary").evaluate(s => getComputedStyle(s, "::after").content), '" · failed"', "the failed chip says so");
 });
 
 test("a diff marks the gap between hunks", async t => {
@@ -498,7 +512,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     await links.first().waitFor();
     const urls = ["https://github.com/o/r/pull/7", "https://claude.ai/artifact/abc-1"];
     assert.deepEqual(await links.evaluateAll(as => as.map(a => [a.textContent, a.getAttribute("href")])),
-      [[urls[0], urls[0]], ["the mockups", urls[1]]]);
+      [["o/r #7View on GitHub", urls[0]], ["the mockups", urls[1]]], "a pull request's bare URL is a card");
     const app = page.url();
     for (const i of [0, 1]) await press(page, links.nth(i));
     await page.waitForFunction(() => window.opened.length === 2);
@@ -506,6 +520,50 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     assert.equal(page.url(), app, "the webview stays on the app");
     // No right-click Open Link either: it would load the page in the app.
     assert.equal(await links.first().evaluate(a => !a.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))), true);
+  });
+}
+
+// The reply to act on: labelled bullets read as terms, a pull request as a card that opens
+// in the browser, and a slash command as a button that sends it and leaves the draft alone.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: your message, one work log, and a reply with terms, a PR card and a command button`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "ship it" }), role: "user" },
+      item("a:0", "tool_call", { tool: "Bash", summary: "gh pr create", tool_id: "w1" }),
+      { ...item("r:0", "tool_result", { tool_id: "w1", text: "boom", error: true }), role: "user" },
+      item("a:1", "text", { text: ["Opened it against `main`:", "https://github.com/o/r/pull/9", "",
+        "- **Linear:** attached", "- **CI**: green", "", "Type `/steward` to keep watching, not `/tmp` or `ls`."].join("\n") }),
+    ] });
+    const chat = page.locator("#chat");
+    const reply = chat.locator(".chat-list > .chat-msg.assistant");
+    await reply.waitFor();
+    assert.equal(await chat.locator(".chat-msg.user").evaluate(m => getComputedStyle(m, "::before").content), '"You"');
+    assert.deepEqual(await chat.locator(".chat-steps > summary > *").allTextContents(), ["Work log", "1 step · 1 tool call", "1 failed"]);
+    assert.equal(await reply.evaluate(m => getComputedStyle(m).fontSize), "16px");
+    assert.deepEqual(await reply.locator("dl > *").allTextContents(), ["Linear", "attached", "CI", "green"]);
+    assert.equal(await reply.locator("ul").count(), 0);
+    const card = reply.locator("a.chat-pr");
+    assert.equal(await card.textContent(), "o/r #9View on GitHub");
+    await press(page, card);
+    await page.waitForFunction(() => window.opened.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.opened), ["https://github.com/o/r/pull/9"]);
+    assert.deepEqual(await reply.getByRole("button").allTextContents(), ["/steward"], "only a slash command is a button");
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("my draft");
+    await press(page, reply.getByRole("button", { name: "/steward" }));
+    await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendPrompt"));
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["/steward"]);
+    assert.equal(await box.inputValue(), "my draft", "the draft stays");
+    // The composer is one box: attach, message, mic and send inside one border.
+    const form = await chat.locator(".chat-compose").boundingBox();
+    for (const name of ["Attach", "Send"]) {
+      const b = await chat.locator(".chat-compose").getByRole("button", { name }).boundingBox();
+      assert.ok(b.x >= form.x && b.x + b.width <= form.x + form.width, `${name} sits inside the box`);
+    }
+    assert.equal(await chat.locator(".chat-compose").evaluate(f => getComputedStyle(f).borderTopWidth), "1px");
+    assert.equal(await box.evaluate(b => getComputedStyle(b).borderTopWidth), "0px");
   });
 }
 
@@ -956,9 +1014,9 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 
 const focused = page => page.evaluate(() => document.activeElement === document.querySelector("#chat textarea"));
 const blur = page => page.evaluate(() => document.activeElement.blur());
-const clickItems = [item("a:0", "text", { text: "hello from claude" }),
-  item("a:1", "tool_call", { tool: "Bash", tool_id: "f1", text: '{"command":"gh pr create --title x","description":"Open the PR"}' }),
-  { ...item("r:1", "tool_result", { tool_id: "f1", text: "https://github.com/o/r/pull/42\n" }), role: "user" }];
+const clickItems = [item("a:1", "tool_call", { tool: "Bash", tool_id: "f1", text: '{"command":"gh pr create --title x","description":"Open the PR"}' }),
+  { ...item("r:1", "tool_result", { tool_id: "f1", text: "https://github.com/o/r/pull/42\n" }), role: "user" },
+  item("a:0", "text", { text: "hello from claude" })];
 
 const desktops = [["Mac", mac], ["Windows", { ...mac, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }],
   ["Ubuntu", { ...mac, userAgent: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)" }]];
