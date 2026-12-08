@@ -551,7 +551,13 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     assert.deepEqual(await page.evaluate(() => window.opened), ["https://github.com/o/r/pull/9"]);
     assert.deepEqual(await reply.getByRole("button").allTextContents(), ["/steward"], "only a slash command is a button");
     const box = page.getByRole("textbox", { name: "Message" });
+    const compose = chat.locator(".chat-compose");
+    const look = () => compose.evaluate(f => [getComputedStyle(f).borderTopColor, getComputedStyle(f).boxShadow]);
+    const [idle] = await look();
     await box.fill("my draft");
+    const [focusedBorder, glow] = await look();
+    assert.notEqual(focusedBorder, idle, "focus darkens the box's border");
+    assert.equal(glow, "none", "no ring around the focused box");
     await press(page, reply.getByRole("button", { name: "/steward" }));
     await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendPrompt"));
     assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["/steward"]);

@@ -19,31 +19,32 @@
 #chat .chat-msg pre, #chat .chat-card pre, #chat .chat-change pre, #chat .chat-ask pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto;
   margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, CanvasText 6%, Canvas); font: 12px ui-monospace, monospace }
 /* The work log: one card, closed, with a timeline of steps inside. */
-#chat .chat-steps { border: 1px solid var(--edge); border-radius: 12px; background: color-mix(in srgb, CanvasText 3%, transparent) }
+#chat .chat-steps { --log-edge: light-dark(#e4e7ec, #30343b); --log-muted: light-dark(#5b6270, #9aa1ad);
+  border: 1px solid var(--log-edge); border-radius: 12px; background: light-dark(#fafbfc, color-mix(in srgb, CanvasText 3%, Canvas)) }
 #chat .chat-steps > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 44px; box-sizing: border-box;
   padding: 8px 14px; cursor: pointer; list-style: none; font-size: 14px; color: CanvasText }
 #chat .chat-steps > summary::-webkit-details-marker { display: none }
-#chat .chat-steps > summary::before { content: ""; width: 6px; height: 6px; margin: 0 2px; border: solid var(--muted); border-width: 0 1.8px 1.8px 0;
+#chat .chat-steps > summary::before { content: ""; width: 6px; height: 6px; margin: 0 2px; border: solid var(--log-muted); border-width: 0 1.8px 1.8px 0;
   transform: rotate(-45deg) }
 #chat .chat-steps[open] > summary::before { transform: rotate(45deg) }
-#chat .chat-steps > summary::after { content: "Show steps"; margin-left: auto; font-size: 13px; color: var(--muted) }
+#chat .chat-steps > summary::after { content: "Show steps"; margin-left: auto; font-size: 13px; color: var(--log-muted) }
 #chat .chat-steps[open] > summary::after { content: "Hide steps" }
 @media (max-width: 480px) { #chat .chat-steps > summary::after { display: none } }
 #chat .chat-steps > summary strong { font-weight: 600 }
-#chat .chat-steps-count { color: var(--muted) }
-#chat .chat-steps[open] > summary { border-bottom: 1px solid var(--edge) }
+#chat .chat-steps-count { color: var(--log-muted) }
+#chat .chat-steps[open] > summary { border-bottom: 1px solid var(--log-edge) }
 #chat .chat-step { position: relative; padding: 14px 14px 0 37px }
 #chat .chat-step:last-child { padding-bottom: 16px }
 #chat .chat-step::before { content: ""; position: absolute; left: 16px; top: 20px; width: 9px; height: 9px; border-radius: 50%;
-  background: color-mix(in srgb, CanvasText 40%, Canvas) }
-#chat .chat-step:not(:last-child)::after { content: ""; position: absolute; left: 20px; top: 33px; bottom: -20px; width: 1px; background: color-mix(in srgb, CanvasText 25%, Canvas) }
+  background: light-dark(#9aa1ad, #6b7280) }
+#chat .chat-step:not(:last-child)::after { content: ""; position: absolute; left: 20px; top: 33px; bottom: -20px; width: 1px; background: light-dark(#d5d9e0, #3a3f48) }
 #chat .chat-step > .chat-msg { margin-bottom: 8px; color: color-mix(in srgb, CanvasText 82%, Canvas) }
 /* Each call is a chip; an open one takes the row and shows its input and output. */
 #chat .chat-calls { display: flex; flex-wrap: wrap; gap: 6px }
 #chat .chat-calls > .chat-card { min-width: 0; max-width: 100% }
 #chat .chat-calls > :is(.chat-card[open], .chat-change) { flex-basis: 100%; min-width: 0 }
-#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary { width: fit-content; max-width: 100%; box-sizing: border-box; padding: 1px 8px; border: 1px solid var(--edge);
-  border-radius: 6px; background: Canvas; color: CanvasText; font: 12px/20px ui-monospace, Menlo, monospace; list-style: none }
+#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary { width: fit-content; max-width: 100%; box-sizing: border-box; padding: 1px 8px; border: 1px solid light-dark(#e1e4ea, #343840);
+  border-radius: 6px; background: light-dark(#fff, Canvas); color: CanvasText; font: 12px/20px ui-monospace, Menlo, monospace; list-style: none }
 #chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary::-webkit-details-marker { display: none }
 #chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary strong { font-weight: 500 }
 #chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary > span { color: var(--muted) }
@@ -144,7 +145,8 @@
 /* The composer: one rounded box holding attach, the message, the mic and send. */
 #chat .chat-compose { display: flex; gap: 6px; align-items: flex-end; padding: 6px; border: 1px solid color-mix(in srgb, CanvasText 22%, Canvas);
   border-radius: 14px; background: Canvas }
-#chat .chat-compose:focus-within { border-color: AccentColor; box-shadow: 0 0 0 1px AccentColor }
+/* Focus shows as a darker border, no glow. */
+#chat .chat-compose:focus-within { border-color: color-mix(in srgb, CanvasText 50%, Canvas) }
 #chat :is(.chat-compose, .chat-menu-options, .chat-menu-answer) button { font: inherit; line-height: 1.4; padding: 8px 12px; border-radius: 18px; border: 0;
   background: color-mix(in srgb, CanvasText 7%, Canvas); color: CanvasText; cursor: pointer }
 #chat .chat-compose .chat-send { background: AccentColor; color: AccentColorText }
