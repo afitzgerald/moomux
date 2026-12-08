@@ -5,6 +5,8 @@
 
 // WebKit asks WKWebView for its form navigation strip. Keep that strip for
 // forms, but let the pane's own accessory sit directly above the keyboard.
+// The chat has no fields to step through, and taps on it hide the keyboard,
+// so its message box gets no strip either.
 static char terminalInputActive;
 static char terminalSideInsets;
 static char terminalCursorFocus;
@@ -297,7 +299,8 @@ static void moomux_use_terminal_accessory(WKWebView *web) {
         "const active = document.activeElement;"
         "const terminal = active?.classList.contains('xterm-helper-textarea') === true;"
         "const token = terminal && active.dataset.terminalCursor;"
-        "window.webkit.messageHandlers.moomuxTerminalAccessory.postMessage(token ? {terminalCursor: token} : terminal);"
+        "const bare = terminal || active?.closest('#chat') != null;"
+        "window.webkit.messageHandlers.moomuxTerminalAccessory.postMessage(token ? {terminalCursor: token} : bare);"
         "};"
         "document.addEventListener('focusin', reportTerminalFocus);"
         "document.addEventListener('focusout', () => queueMicrotask(reportTerminalFocus));"

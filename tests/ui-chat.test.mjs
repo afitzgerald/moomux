@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { appUrl, gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
@@ -105,7 +106,8 @@ test("chat renders each kind of message, with tool output as text", async t => {
     item("x:0", "unknown", { summary: "server_tool_use", text: "{}", cut: true }),
   ] });
   const chat = page.locator("#chat");
-  await chat.locator("strong", { hasText: "bold" }).waitFor();
+  await chat.locator("strong", { hasText: "bold" }).waitFor({ state: "attached" });
+  assert.equal(await chat.locator(".chat-steps .chat-step > .chat-msg.assistant strong").textContent(), "bold", "text before a call narrates it, in the work log");
   assert.equal(await chat.getByText("fix it").count(), 1);
   const thinking = chat.locator(".chat-thinking");
   assert.equal(await thinking.evaluate(d => d.open), false);
@@ -299,7 +301,7 @@ test("a parked session opens its details, not chat", async t => {
   assert.equal((await calls(page)).includes("conversation"), false);
 });
 
-test("edits show their diff below the closed call, with unchanged lines as context", async t => {
+test("edits show their diff below the closed call in the work log, with unchanged lines as context", async t => {
   const page = await openSavedChat(t);
   const edit = { file_path: "a.ts", old_string: "keep\nold <img src=x onerror=window.pwned=1>\nend", new_string: "keep\nnew\nend" };
   await push(page, { reset: true, more: false, items: [
@@ -312,6 +314,8 @@ test("edits show their diff below the closed call, with unchanged lines as conte
   const lines = id => page.locator(`.chat-change:has([data-tool-id="${id}"]) > .chat-diff > *`).evaluateAll(spans => spans.map(s => `${s.className}|${s.textContent}`));
   const editCard = page.locator('[data-tool-id="e1"]');
   assert.equal(await editCard.evaluate(d => d.open), false, "the call stays closed; its diff shows below it");
+  assert.equal(await page.locator("#chat .chat-list > .chat-steps .chat-change").count(), 3, "edits fold into the work log");
+  assert.equal(await page.locator("#chat .chat-list > *").count(), 1, "one log for all four calls");
   assert.deepEqual(await lines("e1"), ["chat-same|  keep", "chat-del|- old <img src=x onerror=window.pwned=1>", "chat-add|+ new", "chat-same|  end"]);
   assert.equal(await page.locator("#chat img").count(), 0);
   assert.deepEqual(await lines("w1"), ["chat-add|+ one", "chat-add|+ two"]);
@@ -332,6 +336,7 @@ test("a result's patch shows as a numbered diff below its closed call", async t 
       patch: [{ file: "/w/a.ts", hunks: [{ old_start: 9, new_start: 9, lines: ["-b", "+B"] }] }] }), role: "user" },
   ] });
   const card = page.locator('.chat-change:has([data-tool-id="b1"])');
+  await page.locator("#chat .chat-steps > summary").click();
   assert.equal(await page.locator('[data-tool-id="b1"]').evaluate(d => d.open), false);
   assert.equal(await card.locator(".chat-result").isVisible(), false, "the command's output stays folded");
   assert.equal(await card.locator(".chat-diff").isVisible(), true);
@@ -345,7 +350,7 @@ test("a result's patch shows as a numbered diff below its closed call", async t 
   assert.deepEqual(await edited.locator(".chat-diff > *").evaluateAll(s => s.map(x => x.textContent)), ["9 -b", "9 +B"]);
 });
 
-test("tool calls between messages fold into one closed count", async t => {
+test("the calls and Claude's text between a message and the reply fold into one work log", async t => {
   const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     { ...item("u:0", "text", { text: "go" }), role: "user" },
@@ -359,17 +364,25 @@ test("tool calls between messages fold into one closed count", async t => {
     item("a:6", "tool_call", { tool: "Bash", summary: "git status", tool_id: "f4" }),
   ] });
   const groups = page.locator("#chat .chat-steps");
-  await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 2);
-  assert.deepEqual(await groups.evaluateAll(g => g.map(d => [d.open, d.querySelector("summary").textContent])),
-    [[false, "Ran 2 shell commands, read 1 file"], [false, "Ran 1 shell command"]]);
+  const summary = group => group.locator(":scope > summary > :not(strong)").allTextContents();
+  const steps = group => group.locator(":scope > .chat-step").evaluateAll(s => s.map(step =>
+    [step.querySelector(":scope > .chat-msg")?.textContent ?? null, [...step.querySelectorAll(".chat-calls > .chat-card > summary")].map(x => x.textContent)]));
+  await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 1);
+  assert.equal(await groups.evaluate(d => d.open), false);
+  assert.deepEqual(await summary(groups), ["2 steps · 4 tool calls"]);
+  assert.deepEqual(await steps(groups), [[null, ["Bash ls", "Thinking", "Bash pwd", "Read a.ts"]], ["done", ["Thinking", "Bash git status"]]],
+    "text followed by more work narrates the step after it");
+  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  await push(page, { reset: false, more: false, items: [item("a:7", "text", { text: "all **set**" })] });
   assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
-    ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-steps"]);
-  await push(page, { reset: false, more: false, items: [item("a:7", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
-  assert.equal(await groups.last().locator(":scope > summary").textContent(), "Ran 1 shell command, searched for 1 pattern", "a later call joins the open run");
+    ["chat-msg user", "chat-steps", "chat-msg assistant"], "the reply shows below the log");
+  await push(page, { reset: false, more: false, items: [item("a:8", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
+  assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"], "more work pulls the text in as the next step");
   await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
     patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
-  assert.equal(await page.locator('#chat .chat-list > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the fold");
-  assert.equal(await groups.last().locator(":scope > summary").textContent(), "Searched for 1 pattern");
+  assert.equal(await page.locator('#chat .chat-steps .chat-calls > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files stays in the log, with its diff");
+  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"]);
 });
 
 test("paths show from the session's folder, and MCP tools by name", async t => {
@@ -384,7 +397,8 @@ test("paths show from the session's folder, and MCP tools by name", async t => {
   ] });
   assert.equal(await page.locator('[data-tool-id="p1"] > summary').textContent(), "Read src/a.ts");
   assert.deepEqual(await page.locator(".chat-diff-file").allTextContents(), ["src/b.ts", "/elsewhere/c.ts"]);
-  assert.equal(await page.locator("#chat .chat-steps > summary").last().textContent(), "Called Claude Docs: update, called linear: save issue");
+  assert.deepEqual(await page.locator("#chat .chat-steps .chat-calls > .chat-card > summary").allTextContents(),
+    ["Read src/a.ts", "Claude Docs: update ", "linear: save issue "]);
 });
 
 test("a question shows its options outside the fold, until it is answered", async t => {
@@ -432,7 +446,8 @@ test("calls show as plain text: Bash by its description, output without color co
   assert.equal(await bash.locator("pre").first().textContent(), "ls\npwd");
   assert.equal(await bash.locator(".chat-result").textContent(), "red ok");
   assert.equal(await page.locator('[data-tool-id="c2"] pre').first().textContent(), "file_path: /w/a.ts\nlimit: 5");
-  assert.equal(await page.locator("#chat .chat-steps > summary").textContent(), "Ran 1 shell command, read 1 file · 1 failed");
+  assert.deepEqual(await page.locator("#chat .chat-steps > summary > *").allTextContents(), ["Work log", "1 step · 2 tool calls", "1 failed"]);
+  assert.equal(await bash.locator("summary").evaluate(s => getComputedStyle(s, "::after").content), '" · failed"', "the failed chip says so");
 });
 
 test("a diff marks the gap between hunks", async t => {
@@ -498,7 +513,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     await links.first().waitFor();
     const urls = ["https://github.com/o/r/pull/7", "https://claude.ai/artifact/abc-1"];
     assert.deepEqual(await links.evaluateAll(as => as.map(a => [a.textContent, a.getAttribute("href")])),
-      [[urls[0], urls[0]], ["the mockups", urls[1]]]);
+      [["o/r #7View on GitHub", urls[0]], ["the mockups", urls[1]]], "a pull request's bare URL is a card");
     const app = page.url();
     for (const i of [0, 1]) await press(page, links.nth(i));
     await page.waitForFunction(() => window.opened.length === 2);
@@ -506,6 +521,56 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     assert.equal(page.url(), app, "the webview stays on the app");
     // No right-click Open Link either: it would load the page in the app.
     assert.equal(await links.first().evaluate(a => !a.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))), true);
+  });
+}
+
+// The reply to act on: labelled bullets read as terms, a pull request as a card that opens
+// in the browser, and a slash command as a button that sends it and leaves the draft alone.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: your message, one work log, and a reply with terms, a PR card and a command button`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "ship it" }), role: "user" },
+      item("a:0", "tool_call", { tool: "Bash", summary: "gh pr create", tool_id: "w1" }),
+      { ...item("r:0", "tool_result", { tool_id: "w1", text: "boom", error: true }), role: "user" },
+      item("a:1", "text", { text: ["Opened it against `main`:", "https://github.com/o/r/pull/9", "",
+        "- **Linear:** attached", "- **CI**: green", "", "Type `/steward` to keep watching, not `/tmp` or `ls`."].join("\n") }),
+    ] });
+    const chat = page.locator("#chat");
+    const reply = chat.locator(".chat-list > .chat-msg.assistant");
+    await reply.waitFor();
+    assert.equal(await chat.locator(".chat-msg.user").evaluate(m => getComputedStyle(m, "::before").content), '"You"');
+    assert.deepEqual(await chat.locator(".chat-steps > summary > *").allTextContents(), ["Work log", "1 step · 1 tool call", "1 failed"]);
+    assert.equal(await reply.evaluate(m => getComputedStyle(m).fontSize), "16px");
+    assert.deepEqual(await reply.locator("dl > *").allTextContents(), ["Linear", "attached", "CI", "green"]);
+    assert.equal(await reply.locator("ul").count(), 0);
+    const card = reply.locator("a.chat-pr");
+    assert.equal(await card.textContent(), "o/r #9View on GitHub");
+    await press(page, card);
+    await page.waitForFunction(() => window.opened.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.opened), ["https://github.com/o/r/pull/9"]);
+    assert.deepEqual(await reply.getByRole("button").allTextContents(), ["/steward"], "only a slash command is a button");
+    const box = page.getByRole("textbox", { name: "Message" });
+    const compose = chat.locator(".chat-compose");
+    const look = () => compose.evaluate(f => [getComputedStyle(f).borderTopColor, getComputedStyle(f).boxShadow]);
+    const [idle] = await look();
+    await box.fill("my draft");
+    const [focusedBorder, glow] = await look();
+    assert.notEqual(focusedBorder, idle, "focus darkens the box's border");
+    assert.equal(glow, "none", "no ring around the focused box");
+    await press(page, reply.getByRole("button", { name: "/steward" }));
+    await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendPrompt"));
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["/steward"]);
+    assert.equal(await box.inputValue(), "my draft", "the draft stays");
+    // The composer is one box: attach, message, mic and send inside one border.
+    const form = await chat.locator(".chat-compose").boundingBox();
+    for (const name of ["Attach", "Send"]) {
+      const b = await chat.locator(".chat-compose").getByRole("button", { name }).boundingBox();
+      assert.ok(b.x >= form.x && b.x + b.width <= form.x + form.width, `${name} sits inside the box`);
+    }
+    assert.equal(await chat.locator(".chat-compose").evaluate(f => getComputedStyle(f).borderTopWidth), "1px");
+    assert.equal(await box.evaluate(b => getComputedStyle(b).borderTopWidth), "0px");
   });
 }
 
@@ -631,6 +696,44 @@ test("the composer sends a message, and Shift+Enter starts a new line", async t 
   assert.deepEqual(await sent(page, "SendPrompt"), [{ method: "SendPrompt", args: { id: "7", prompt: "fix the test\nnow" } }]);
   await page.waitForFunction(() => document.querySelector("#chat textarea").value === "");
 });
+
+// Your message shows the moment you send it, faded, and the transcript's copy takes its
+// place. One that fails stays, marked, and its text goes back in the box.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: a sent message shows at once, and the transcript's copy replaces it`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(() => { window.reply = a => a.method === "SendPrompt" ? new Promise(r => { window.sent = r; }) : {}; });
+    const chat = page.locator("#chat");
+    const box = page.getByRole("textbox", { name: "Message" });
+    const bubbles = () => chat.locator(".chat-msg.user").evaluateAll(b => b.map(x => [x.textContent, x.className]));
+    await box.fill("hello there");
+    await press(page, button(page, "Send"));
+    await chat.locator(".chat-sent .chat-msg.user.pending").waitFor();
+    assert.deepEqual(await bubbles(), [["hello there", "chat-msg user pending"]], "before the send even returns");
+    assert.equal(await box.inputValue(), "", "the box empties at once");
+    await page.evaluate(() => window.sent({}));
+    await push(page, { reset: true, more: false, items: [{ ...item("u:0", "text", { text: "older" }), role: "user" }] });
+    assert.deepEqual(await bubbles(), [["older", "chat-msg user"], ["hello there", "chat-msg user pending"]], "history doesn't take its place");
+    await push(page, { reset: false, more: false, items: [{ ...item("u:1", "text", { text: "hello there" }), role: "user" }] });
+    assert.deepEqual(await bubbles(), [["older", "chat-msg user"], ["hello there", "chat-msg user"]], "one copy, from the transcript");
+    // An image's path comes back as [Image #1].
+    await box.fill("/tmp/moomux-images/1-shot.png look");
+    await press(page, button(page, "Send"));
+    await page.evaluate(() => window.sent({}));
+    await push(page, { reset: false, more: false, items: [{ ...item("u:2", "text", { text: "[Image #1] look" }), role: "user" }] });
+    assert.equal(await chat.locator(".chat-sent > *").count(), 0);
+    await page.evaluate(() => { window.reply = a => { if (a.method === "SendPrompt") throw "Claude is busy"; return {}; }; });
+    await box.fill("try again");
+    await press(page, button(page, "Send"));
+    await chat.locator(".chat-sent .chat-msg.user.failed").waitFor();
+    assert.equal(await chat.locator(".chat-sent .failed").evaluate(b => getComputedStyle(b, "::after").content), '"Not sent"');
+    assert.equal(await box.inputValue(), "try again", "its text is back in the box");
+    await page.evaluate(() => { window.reply = a => a.method === "SendPrompt" ? new Promise(r => { window.sent = r; }) : {}; });
+    await press(page, button(page, "Send"));
+    assert.deepEqual(await chat.locator(".chat-sent > *").evaluateAll(b => b.map(x => x.className)), ["chat-msg user pending"], "the retry replaces it");
+  });
+}
 
 // Leave for another session, or the list on a phone, and come back.
 async function leaveChatAndComeBack(page, device) {
@@ -956,9 +1059,9 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 
 const focused = page => page.evaluate(() => document.activeElement === document.querySelector("#chat textarea"));
 const blur = page => page.evaluate(() => document.activeElement.blur());
-const clickItems = [item("a:0", "text", { text: "hello from claude" }),
-  item("a:1", "tool_call", { tool: "Bash", tool_id: "f1", text: '{"command":"gh pr create --title x","description":"Open the PR"}' }),
-  { ...item("r:1", "tool_result", { tool_id: "f1", text: "https://github.com/o/r/pull/42\n" }), role: "user" }];
+const clickItems = [item("a:1", "tool_call", { tool: "Bash", tool_id: "f1", text: '{"command":"gh pr create --title x","description":"Open the PR"}' }),
+  { ...item("r:1", "tool_result", { tool_id: "f1", text: "https://github.com/o/r/pull/42\n" }), role: "user" },
+  item("a:0", "text", { text: "hello from claude" })];
 
 const desktops = [["Mac", mac], ["Windows", { ...mac, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }],
   ["Ubuntu", { ...mac, userAgent: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)" }]];
@@ -1000,6 +1103,57 @@ for (const [platform, phone] of phones) {
     assert.equal(await focused(page), true, "a tap on empty space");
   });
 }
+
+// A long question fills the menu. With the keyboard up (a short window on the
+// Mac), the field for a typed answer and the message box stay in sight.
+for (const [platform, device] of [...phones, ["Mac", mac]]) {
+  test(`${platform}: a long question leaves the answer field and the message box above the keyboard`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const long = screenAsk.replace("Pick a color", Array.from({ length: 30 }, (_, i) => `Line ${i} of a long question`).join("\n"));
+    await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, long);
+    await page.evaluate(() => window.publish("needs-input"));
+    await press(page, button(page, "3. Type something."));
+    const visible = device.isMobile ? 474 : 500;
+    if (device.isMobile) await page.evaluate(height => {
+      Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, visible);
+    else await page.setViewportSize({ ...device.viewport, height: visible });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (const selector of ["#chat .chat-menu-answer input", "#chat .chat-compose textarea"]) {
+      const shown = await page.locator(selector).evaluate((el, visible) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom <= visible && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }, visible);
+      assert.ok(shown, `${selector} is in sight`);
+    }
+  });
+}
+
+// iPhone only (Native on the parity page): WebKit puts a form strip, ˄ ˅ ✓, above
+// the keyboard. phone_navigation.m runs this focus report in the page and hides
+// the strip while it reports true. Android and the Mac draw no such strip.
+test("iPhone: the chat's message box gets no form strip above the keyboard; other fields keep it", async t => {
+  const objc = await readFile(new URL("../src-tauri/src/phone_navigation.m", import.meta.url), "utf8");
+  const block = objc.slice(objc.indexOf('NSString *source = @"(() => {"'), objc.indexOf('"})();";') + 8);
+  const report = [...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]).join("");
+  const page = await openApp(t, { device: phones[0][1] });
+  await openChat(page);
+  await page.evaluate(() => {
+    window.bare = [];
+    window.webkit = { messageHandlers: { moomuxTerminalAccessory: { postMessage: m => typeof m === "boolean" && window.bare.push(m) } } };
+    document.body.append(Object.assign(document.createElement("input"), { id: "other-field" }));
+  });
+  await page.addScriptTag({ content: report });
+  const strip = async selector => {
+    await page.locator(selector).focus();
+    await page.evaluate(() => new Promise(queueMicrotask));
+    return !await page.evaluate(() => window.bare.at(-1));
+  };
+  assert.equal(await strip("#chat textarea"), false, "the message box");
+  assert.equal(await strip("#other-field"), true, "a field outside the chat");
+});
 
 for (const [platform, phone] of phones) {
   test(`${platform}: +/−, More and Chat make one pill over the terminal`, async t => {
@@ -1067,6 +1221,45 @@ for (const [platform, phone] of phones) {
       return [s.scrollHeight, s.scrollTop, s.clientHeight];
     });
     assert.ok(left[0] - left[1] - left[2] < 2, `the last message stays in view: ${left}`);
+  });
+}
+
+// WebKit on iOS moves an area's native scroll view only when a script scroll
+// changes scrollTop. The clamp that follows the area growing leaves that view on
+// the old offset, so the messages hang above the box until it snaps back.
+// Track that offset and measure where the messages show.
+for (const [platform, device] of [...phones, ["Mac", mac]]) {
+  test(`${platform}: the messages move with the message box, in the same frame, as the chat shrinks and grows`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: many(60) });
+    await page.locator("#chat").getByText("message 59").waitFor();
+    await page.locator("#chat .chat-scroll").evaluate(s => {
+      const { get, set } = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+      window.nativeTop = s.scrollTop;
+      Object.defineProperty(s, "scrollTop", { get() { return get.call(this); }, set(value) {
+        const before = get.call(this);
+        set.call(this, value);
+        if (get.call(this) !== before) window.nativeTop = get.call(this);
+      } });
+    });
+    const gap = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const s = document.querySelector("#chat .chat-scroll");
+      const shown = s.querySelector(".chat-list > :last-child").getBoundingClientRect().bottom + s.scrollTop - window.nativeTop;
+      resolve(document.querySelector("#chat .chat-foot").getBoundingClientRect().top - shown);
+    }))));
+    // A phone's keyboard rises and hides; the Mac's window shrinks and grows.
+    const resize = height => device.isMobile ? page.evaluate(height => {
+      Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, height) : page.setViewportSize({ ...device.viewport, height });
+    const attached = await gap();
+    await resize(device.isMobile ? 474 : 500);
+    const up = await gap();
+    assert.ok(Math.abs(up - attached) < 1, `keyboard up: ${up} vs ${attached}`);
+    await resize(device.viewport.height);
+    const down = await gap();
+    assert.ok(Math.abs(down - attached) < 1, `keyboard down: ${down} vs ${attached}`);
   });
 }
 
@@ -1209,9 +1402,86 @@ for (const [name, device] of [["Mac", mac], ...phones]) {
   });
 }
 
-test("a computer without whisper shows the setup note, and the mic stays", async t => {
-  const page = await openApp(t);
+for (const [name, device] of phones) {
+  test(`${name}: sliding left while holding the mic drops the clip`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await fakeMic(page);
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("draft");
+    const b = await button(page, "Hold to talk").boundingBox();
+    const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.waitForFunction(() => window.mic.recording);
+    await page.locator("#chat .chat-mic-hint", { hasText: "‹ Slide to cancel" }).waitFor();
+    // A short slide keeps recording; past 80 px it cancels.
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, x: at.x - 40 }] });
+    assert.equal(await page.evaluate(() => window.mic.recording), true);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, x: at.x - 120 }] });
+    await page.waitForFunction(() => !window.mic.recording);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    assert.deepEqual(await sent(page, "Transcribe"), []);
+    assert.deepEqual(await page.evaluate(() => window.haptics), ["press", "release"], "a light tap as it cancels");
+    assert.equal(await page.evaluate(() => window.mic.opened - window.mic.closed), 0, "the microphone is off");
+    assert.equal(await page.locator("#chat .chat-mic-hint").isHidden(), true);
+    assert.equal(await page.locator("#chat .chat-compose-error").textContent(), "");
+    assert.equal(await box.inputValue(), "draft");
+    assert.equal(await button(page, "Hold to talk").isEnabled(), true);
+  });
+}
+
+for (const [name, device] of desktops) {
+  test(`${name}: Esc while the mic records drops the clip, and Claude keeps working`, async t => {
+    const page = await openSavedChat(t, device);
+    await fakeMic(page);
+    await page.locator("#chat .chat-busy").waitFor();
+    await button(page, "Click to talk").click();
+    await page.waitForFunction(() => window.mic.recording);
+    await page.locator("#chat .chat-mic-hint", { hasText: "Esc to cancel" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !window.mic.recording);
+    assert.deepEqual(await sent(page, "Transcribe"), []);
+    assert.deepEqual(await sent(page, "SendKeys"), [], "Claude is not interrupted");
+    assert.equal(await page.locator("#chat .chat-mic-hint").isHidden(), true);
+    assert.equal(await page.evaluate(() => window.mic.opened - window.mic.closed), 0, "the microphone is off");
+    assert.equal(await button(page, "Click to talk").isEnabled(), true);
+    // Not recording, Esc interrupts Claude again.
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendKeys"));
+  });
+}
+
+for (const [name, device] of [["Mac", mac], ...phones]) {
+  test(`${name}: a silent clip adds nothing and says nothing`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await fakeMic(page);
+    await page.evaluate(() => { window.reply = a => a.method === "Transcribe" ? { text: "" } : {}; });
+    const box = page.getByRole("textbox", { name: "Message" });
+    const transcribed = n => page.waitForFunction(n => (window.actions || []).filter(a => a.method === "Transcribe").length === n &&
+      !document.querySelector("#chat .chat-mic").disabled, n);
+    await talk(page);
+    await transcribed(1);
+    assert.equal(await box.inputValue(), "");
+    assert.equal(await page.locator("#chat .chat-compose-error").textContent(), "");
+    await box.fill("draft");
+    await talk(page);
+    await transcribed(2);
+    assert.equal(await box.inputValue(), "draft");
+    assert.equal(await page.locator("#chat .chat-compose-error").textContent(), "");
+    // An older core passes on whisper's notes for silence.
+    await page.evaluate(() => { window.reply = a => a.method === "Transcribe" ? { text: " [BLANK_AUDIO] (crickets chirping)" } : {}; });
+    await talk(page);
+    await transcribed(3);
+    assert.equal(await box.inputValue(), "draft");
+  });
+}
+
+for (const [name, device] of [["Mac", mac], ...phones]) test(`${name}: a computer without whisper shows the setup note, and the mic stays`, async t => {
+  const page = await openApp(t, { device });
   await openChat(page);
+  const micName = device === mac ? "Click to talk" : "Hold to talk";
   await fakeMic(page);
   const note = page.locator("#chat .chat-compose-error");
   // The Rust client turns a voice_setup refusal into this reply.
@@ -1219,9 +1489,24 @@ test("a computer without whisper shows the setup note, and the mic stays", async
     ? { code: "voice_setup", err: "Transcribe: voice input isn't set up on the computer running moomux: whisper-cli is not installed" } : {}; });
   await talk(page);
   await note.getByText("whisper-cli is not installed").waitFor();
-  assert.match(await note.textContent(), /brew install whisper-cpp ffmpeg/);
+  // That core says only what is missing: the README has the steps for each OS.
+  assert.doesNotMatch(await note.textContent(), /brew/);
+  assert.equal(await note.getByRole("link", { name: "Voice input in the moomux README" }).getAttribute("href"),
+    "https://github.com/erickgnclvs/moomux#voice-input");
   assert.equal(await page.getByRole("textbox", { name: "Message" }).inputValue(), "");
-  assert.equal(await button(page, "Click to talk").isEnabled(), true);
+  assert.equal(await button(page, micName).isEnabled(), true);
+  // A newer core sends the steps for the OS it runs on (moomux core #432): shown as they are.
+  const steps = "voice input isn't set up on the computer running moomux: whisper-cli is not installed; no model at /Users/me/.local/share/moomux/models/ggml-small.en.bin\n\n" +
+    "To set it up, run this in a terminal on the Mac running moomux:\nbrew install whisper.cpp\nmoomux voice setup\n\n" +
+    "moomux voice setup downloads the speech model (466 MB) to /Users/me/.local/share/moomux/models/ggml-small.en.bin. Or download it yourself from https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin and save it there.";
+  await page.evaluate(err => { window.reply = a => a.method === "Transcribe" ? { code: "voice_setup", err } : {}; }, `Transcribe: ${steps}`);
+  await talk(page);
+  await note.getByText(/moomux voice setup downloads/).waitFor();
+  assert.equal(await note.textContent(), "V" + steps.slice(1));
+  assert.equal(await note.getByRole("link").count(), 0);
+  // Each command on its own line, and a long URL wraps instead of widening the chat.
+  assert.match(await note.innerText(), /\nbrew install whisper\.cpp\nmoomux voice setup\n/);
+  assert.ok(await note.evaluate(el => el.scrollWidth <= el.clientWidth), "the note fits the chat's width");
   // An older core has no Transcribe: it needs updating, so it gets a setup note too.
   await page.evaluate(() => { window.reply = a => { if (a.method === "Transcribe") throw 'unknown method "Transcribe"'; return {}; }; });
   await talk(page);

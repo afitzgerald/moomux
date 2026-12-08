@@ -36,7 +36,11 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   // Messages scroll in their own area; the composer stays below it.
   const scroll = document.createElement("div");
   scroll.className = "chat-scroll";
-  scroll.append(status, list, running);
+  // A message sent from here shows at once, faded, below the list, until the
+  // transcript brings it back.
+  const sentList = document.createElement("div");
+  sentList.className = "chat-sent";
+  scroll.append(status, list, sentList, running);
   el.replaceChildren(scroll, foot);
   // Keep the last message in view while the area shrinks: the keyboard, a menu, a longer message.
   // A scroll seen after the area shrank, before the observer, says nothing about the reader.
@@ -46,7 +50,14 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   });
   const fit = new ResizeObserver(() => {
     height = scroll.clientHeight;
-    if (pinned) scroll.scrollTop = scroll.scrollHeight;
+    if (!pinned) return;
+    // When the area grows (the keyboard hides), WebKit on iOS clamps scrollTop
+    // but leaves its native scroll view on the old offset, and the messages
+    // catch up with the message box about half a second later. Only a script
+    // scroll that changes scrollTop moves that view: step off the bottom and
+    // back, in the same frame.
+    scroll.scrollTop = scroll.scrollHeight - scroll.clientHeight - 1;
+    scroll.scrollTop = scroll.scrollHeight;
   });
   fit.observe(scroll);
   // The Mac's right-click menu offers Open Link, which would load the page in the app.
@@ -57,8 +68,6 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const linked = new Set();
   // The last plan Claude wrote to its plans folder; ExitPlanMode's input no longer carries it.
   let planText = null;
-  // The run of tool calls and thinking since the last message, folded.
-  let run = null;
 
   const node = (tag, className, text) => {
     const n = document.createElement(tag);
@@ -103,6 +112,21 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const noteTitle = item => item.summary === "compacted" ? "Conversation compacted"
     : item.summary === "task-notification" ? /<summary>([^<]*)<\/summary>/.exec(item.text || "")?.[1] || "Background task update"
     : item.summary;
+
+  // Sent messages the transcript hasn't brought back yet, oldest first.
+  const waiting = [];
+  // Claude Code turns an attached image's path into [Image #1].
+  const gist = text => text.replace(/\[Image #\d+\]|\S+\.(png|jpe?g|gif|webp|heic)\b/gi, "").replace(/\s+/g, " ").trim();
+  // The transcript's user message replaces the one sent from here: the same
+  // text, or else the oldest, since a new frame's message is most likely the
+  // one just sent. A reset frame replays history, so only the same text.
+  // Ones sent before it that never came back (a command like /clear) go too.
+  // ponytail: one that never comes back stays faded until a later one does.
+  function echoed(text, any) {
+    const i = waiting.findIndex(w => gist(w.prompt) === gist(text));
+    if (i < 0 && !any) return;
+    for (const w of waiting.splice(0, Math.max(i, 0) + 1)) w.row.remove();
+  }
 
   // A user's message. Pasted text drops its tags; a long paste folds.
   function userText(text) {
@@ -151,9 +175,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     a.href = url;
     const row = node("p", "chat-link");
     row.append(prefix, a);
-    const at = call.closest(".chat-steps, .chat-change") || call;
-    at.after(row);
-    if (run === at) run = null;
+    (call.closest(".chat-steps") || call.closest(".chat-change") || call).after(row);
   }
   function links(call, item) {
     const input = inputs.get(item.tool_id);
@@ -278,14 +300,19 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   }
 
   function render(item) {
-    let row;
+    // A chart stays out of the work log: Claude drew it to be seen.
+    let row, chart = false;
     switch (item.kind) {
       case "text":
-        if (item.role === "user") row = userText(item.text || "");
+        if (item.role === "user") {
+          echoed(item.text || "", !replaying);
+          row = userText(item.text || "");
+        }
         else {
           row = node("div", "chat-msg assistant");
           row.innerHTML = renderSafeMarkdown(item.text || "", { links: true });
           copyButtons(row);
+          enrich(row);
           mountMarkdownDiagrams(row);
         }
         break;
@@ -303,7 +330,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         if (/^(TaskStop|KillShell)$/.test(item.tool)) shells.delete(args?.task_id || args?.shell_id);
         row = call;
         const shown = diff || (!ask && chartFor(item.tool, args));
-        if (shown) { row = change(call); row.append(shown); }
+        if (shown) { row = change(call); row.append(shown); chart = !diff; }
         break;
       }
       case "tool_result": {
@@ -316,13 +343,12 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
           const shell = /running in background with ID: (\w+)/.exec(item.text || "");
           if (shell) shells.set(shell[1], call.querySelector("summary > span")?.textContent || shell[1]);
           links(call, item);
-          if (call.parentElement?.classList.contains("chat-steps")) count(call.parentElement);
+          if (call.closest(".chat-steps")) count(call.closest(".chat-steps"));
           // The file's own patch, with line numbers, replaces a diff drawn from the input.
           if (patch) {
             const box = change(call);
             for (const d of box.querySelectorAll(":scope > .chat-diff")) d.remove();
             box.append(patch);
-            unfold(box);
           }
           if (item.cut || item.images) call.append(shortened("Shortened. Open in terminal for all of it."));
           return;
@@ -333,7 +359,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         break;
       }
       case "note":
-        if (item.summary === "image" && !item.text) { run = null; list.append(node("p", "chat-cut", "Image not shown in chat")); return; }
+        if (item.summary === "image" && !item.text) { list.append(node("p", "chat-cut", "Image not shown in chat")); return; }
         row = card("chat-note", [noteTitle(item)], item.text);
         if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
           shells.delete(/<task-id>(\w+)<\/task-id>/.exec(item.text || "")?.[1]);
@@ -343,54 +369,91 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         row.append(terminalButton());
     }
     if (item.cut || item.images) row.append(shortened("Shortened. Open in terminal for all of it."));
-    // Calls that changed files stay out, with their diff, as the terminal shows them.
-    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && row.tagName === "DETAILS";
-    if (!fold) { run = null; list.append(row); return; }
-    if (!run) { run = node("details", "chat-steps"); run.append(node("summary")); list.append(run); }
-    run.append(row);
-    count(run);
+    // Calls, with any diff below them, and thinking fold into the work log.
+    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && !chart
+      && (row.tagName === "DETAILS" || row.classList.contains("chat-change"));
+    if (!fold) { list.append(row); return; }
+    stepCalls().append(row);
+    count(row.closest(".chat-steps"));
   }
 
-  const verbs = { Bash: ["ran", "shell command"], Read: ["read", "file"], Grep: ["searched for", "pattern"], Glob: ["searched for", "pattern"],
-    Edit: ["edited", "file"], MultiEdit: ["edited", "file"], Write: ["wrote", "file"], Agent: ["ran", "agent"], Task: ["ran", "agent"],
-    WebFetch: ["fetched", "page"], WebSearch: ["ran", "web search"], ToolSearch: ["loaded", "tool"], Skill: ["used", "skill"] };
-  function count(group) {
-    const tools = [...group.querySelectorAll(":scope > .chat-tool > summary > strong")].map(s => s.textContent);
-    if (!tools.length && !group.querySelector(":scope > .chat-card")) { if (run === group) run = null; group.remove(); return; }
-    // Worded like the terminal: "Ran 2 shell commands, read 1 file".
-    const tally = new Map();
-    for (const tool of tools) {
-      const key = verbs[tool] ? verbs[tool].join("|") : `called|${tool}`;
-      tally.set(key, (tally.get(key) || 0) + 1);
+  // The work log: the calls and thinking between a message and Claude's reply,
+  // in one closed card. Each step is what Claude said, then the calls it made.
+  const log = () => { const d = node("details", "chat-steps"); d.append(node("summary")); return d; };
+  const step = said => {
+    const s = node("div", "chat-step");
+    s.append(...said, node("div", "chat-calls"));
+    return s;
+  };
+  // A call joins the log the list ends with. Claude's text since then was
+  // narrating the work, not replying, so it moves in as the next step.
+  function stepCalls() {
+    const said = [];
+    for (let n = list.lastElementChild; n?.matches(".chat-msg.assistant"); n = n.previousElementSibling) said.unshift(n);
+    let group = said.length ? said[0].previousElementSibling : list.lastElementChild;
+    if (!group?.classList.contains("chat-steps")) {
+      group = log();
+      said.length ? said[0].before(group) : list.append(group);
     }
-    const said = [...tally].map(([key, n]) => {
-      const [verb, noun] = key.split("|");
-      return verb === "called" ? `called ${noun}${n > 1 ? ` ${n} times` : ""}` : `${verb} ${n} ${noun}${n === 1 ? "" : "s"}`;
-    }).join(", ");
-    group.firstChild.textContent = tools.length ? said[0].toUpperCase() + said.slice(1) : "Thinking";
-    const failed = group.querySelectorAll(":scope > .chat-tool > .chat-result.error").length;
-    if (failed) group.firstChild.append(" · ", node("span", "chat-failed", `${failed} failed`));
+    if (said.length || !group.lastElementChild.classList.contains("chat-step")) group.append(step(said));
+    return group.lastElementChild.lastElementChild;
   }
 
-  // A folded call that turned out to change files moves out of its run;
-  // the calls after it fold again below it.
-  function unfold(row) {
-    const group = row.parentElement;
-    if (!group.classList.contains("chat-steps")) return;
-    const later = [];
-    for (let next = row.nextElementSibling; next; next = next.nextElementSibling) later.push(next);
-    group.after(row);
-    if (later.length) {
-      const rest = node("details", "chat-steps");
-      rest.append(node("summary"), ...later);
-      row.after(rest);
-      if (run === group) run = rest;
-      count(rest);
-    } else if (run === group) run = null;
-    count(group);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  function count(group) {
+    const tools = group.querySelectorAll(".chat-tool").length;
+    const steps = group.querySelectorAll(":scope > .chat-step").length;
+    group.firstChild.replaceChildren(node("strong", "", "Work log"),
+      node("span", "chat-steps-count", tools ? `${plural(steps, "step")} · ${plural(tools, "tool call")}` : "Thinking"));
+    const failed = group.querySelectorAll(".chat-tool > .chat-result.error").length;
+    if (failed) group.firstChild.append(node("span", "chat-failed", `${failed} failed`));
   }
 
+  // Claude's reply, made easier to act on: bullets that each start with a bold
+  // label read as a definition list, a pull request's bare URL as a card, and a
+  // slash command in code as a button that sends it.
+  function enrich(msg) {
+    for (const ul of msg.querySelectorAll("ul")) {
+      const items = [...ul.children];
+      const labels = items.map(li => {
+        const b = (li.firstElementChild?.tagName === "P" ? li.firstElementChild : li).firstChild;
+        return b?.nodeName === "STRONG" && (/:$/.test(b.textContent) || /^:/.test(b.nextSibling?.textContent || "")) ? b : null;
+      });
+      if (!labels.every(Boolean)) continue;
+      const dl = node("dl", "chat-defs");
+      items.forEach((li, i) => {
+        const b = labels[i], rest = b.nextSibling;
+        b.remove();
+        if (rest?.nodeType === Node.TEXT_NODE) rest.textContent = rest.textContent.replace(/^:?\s*/, "");
+        const dd = node("dd");
+        const only = li.children.length === 1 && li.firstElementChild.tagName === "P" ? li.firstElementChild : li;
+        dd.append(...only.childNodes);
+        dl.append(node("dt", "", b.textContent.replace(/:$/, "")), dd);
+      });
+      ul.replaceWith(dl);
+    }
+    for (const a of msg.querySelectorAll("a[href]")) {
+      const pr = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)\/?$/.exec(a.getAttribute("href"));
+      if (!pr || a.textContent !== a.getAttribute("href")) continue;
+      a.className = "chat-pr";
+      a.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M12 10.8V7a2 2 0 0 0-2-2H8.5M10 3.3L8.3 5 10 6.7"/></svg>`;
+      a.append(node("span", "chat-pr-name", `${pr[1]} #${pr[2]}`), node("span", "chat-pr-open", "View on GitHub"));
+    }
+    // ponytail: any one-word /name in code, so `/tmp` would be a button too; the session's command list would settle it.
+    for (const code of msg.querySelectorAll(":not(pre) > code")) {
+      if (!/^\/[a-z][\w:-]*$/.test(code.textContent) || /^\/(tmp|etc|usr|var|opt|bin|sbin|dev|home|root|private|proc|sys|lib|mnt|srv)$/.test(code.textContent)) continue;
+      const b = node("button", "chat-command");
+      b.type = "button";
+      b.title = `Send ${code.textContent}`;
+      b.onclick = () => submit(code.textContent);
+      code.replaceWith(b);
+      b.append(code);
+    }
+  }
+
+  let replaying = false;
   function apply(frame) {
+    replaying = frame.reset;
     const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
     status.textContent = "";
     if (frame.reset) {
@@ -400,7 +463,6 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       shells.clear();
       linked.clear();
       planText = null;
-      run = null;
       if (frame.more) list.append(shortened("Earlier messages are in the terminal."));
     }
     for (const item of frame.items || []) render(item);
@@ -510,7 +572,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       return;
     }
     if (t.closest("a, button, input, textarea, select, summary, img, [tabindex], .chat-menu") || !getSelection().isCollapsed) return;
-    if (matchMedia("(pointer: coarse)").matches && ![el, scroll, list, foot, form].includes(t)) return;
+    if (matchMedia("(pointer: coarse)").matches && ![el, scroll, list, sentList, foot, form].includes(t)) return;
     box.focus({ preventScroll: true });
   };
   const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
@@ -527,10 +589,23 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     event.preventDefault();
     form.requestSubmit();
   };
-  form.onsubmit = async event => {
+  form.onsubmit = event => {
     event.preventDefault();
-    const prompt = box.value;
+    submit(box.value);
+  };
+  // Sends the message box, or a command Claude named in its reply.
+  async function submit(prompt) {
     if (!prompt.trim() || send.disabled) return;
+    // A message that didn't send makes way for the next try.
+    for (const b of sentList.querySelectorAll(".failed")) b.remove();
+    const mine = { prompt, row: userText(prompt) };
+    mine.row.classList.add("pending");
+    waiting.push(mine);
+    sentList.append(mine.row);
+    scroll.scrollTop = scroll.scrollHeight;
+    // The box empties at once too; its draft and thumbnails wait for the send.
+    const fromBox = box.value === prompt;
+    if (fromBox) { box.value = ""; grow(); thumbs.style.display = "none"; }
     send.disabled = sending = true;
     error.textContent = "";
     showBusy();
@@ -538,16 +613,21 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       await action("SendPrompt", { id, prompt });
       sentAt = Date.now();
       if (current !== "working") since = sentAt;
-      if (live && box.value === prompt) { box.value = ""; grow(); syncThumbs(); }
+      if (fromBox) syncThumbs();
       // Sent, so the draft goes, unless typed on since (here or in this session's chat opened again).
       if (localStorage.getItem(draft) === prompt) localStorage.removeItem(draft);
     } catch (e) {
       if (live) error.textContent = String(e);
+      // It stays, marked, and its text goes back in the box to send again.
+      const i = waiting.indexOf(mine);
+      if (i >= 0) { waiting.splice(i, 1); mine.row.classList.replace("pending", "failed"); }
+      if (fromBox && live && !box.value) { box.value = prompt; grow(); }
     } finally {
+      thumbs.style.display = "";
       send.disabled = sending = false;
       showBusy();
     }
-  };
+  }
   // A file goes up through SaveFile and its path into the message, as a
   // file dropped on the terminal does. An image shows dimmed while it uploads.
   async function attachFiles(files) {
@@ -588,7 +668,12 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   // at the cursor, to edit and send. No audio reaches Claude.
   const placeholder = box.placeholder;
   const holdHint = "Hold the mic to talk, and let go to stop.";
+  // While it records, a line says how to drop the clip: slide left on a phone, Esc on a computer.
+  const micHint = node("p", "chat-mic-hint", desktop ? "Esc to cancel" : "‹ Slide to cancel");
+  micHint.hidden = true;
+  form.before(micHint);
   const markMic = recording => {
+    micHint.hidden = !recording;
     mic.classList.toggle("recording", recording);
     mic.setAttribute("aria-label", micLabel(recording));
     mic.title = micLabel(recording);
@@ -620,7 +705,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     if (t.released || !live) {
       micOff(t);
       talk = null;
-      if (!desktop) say(holdHint);
+      if (!desktop && !t.cancelled) say(holdHint);
       return;
     }
     t.recorder.ondataavailable = event => t.chunks.push(event.data);
@@ -640,21 +725,27 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     clearTimeout(t.limit);
     if (t.at) { t.recorder.stop(); buzz("release"); }
   }
+  // Slide left or Esc: the clip is dropped, nothing goes to Transcribe.
+  function cancel() {
+    const t = talk;
+    if (!t || t.released) return;
+    t.cancelled = true;
+    letGo();
+  }
   async function transcribe(t) {
     talk = null;
     markMic(false);
     box.placeholder = placeholder;
-    if (!live) return;
+    if (!live || t.cancelled) return;
     if (!desktop && Date.now() - t.at < 300) return say(holdHint);
     mic.disabled = true;
     box.placeholder = "Transcribing…";
     try {
       const { data } = await attachmentPayload(new File(t.chunks, "Voice clip", { type: t.recorder.mimeType }), false);
       const reply = await action("Transcribe", { data });
-      if (reply?.code === "voice_setup") {
-        const missing = String(reply.err || "").replace(/^Transcribe: v/, "V");
-        say(`${missing}. There, run brew install whisper-cpp ffmpeg and download the speech model, as Voice input in the moomux README says.`);
-      } else insert(reply?.text || "");
+      if (reply?.code === "voice_setup") setupNote(String(reply.err || "").replace(/^Transcribe: /, ""));
+      // Silence comes back as no text: nothing to insert, nothing to say.
+      else insert(reply?.text || "");
     } catch (e) {
       say(String(e).includes('unknown method "Transcribe"') ? "Voice input needs a newer moomux on the computer running your sessions."
         : String(e).replace(/^Transcribe: /, "The clip didn't transcribe: "));
@@ -663,9 +754,20 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       box.placeholder = placeholder;
     }
   }
+  // The core says what is missing on its computer and how to set it up there. An
+  // older core says only what is missing: the README has the steps for each OS.
+  function setupNote(note) {
+    if (!live) return;
+    note = note.charAt(0).toUpperCase() + note.slice(1);
+    if (/\n|https?:\/\//.test(note)) return say(note);
+    const readme = node("a", "", "Voice input in the moomux README");
+    readme.href = "https://github.com/erickgnclvs/moomux#voice-input";
+    error.replaceChildren(`${note}. Set it up on that computer (Mac, Windows or Linux) as `, readme, " says.");
+  }
   function insert(text) {
     text = text.trim();
-    if (!live || !text) return;
+    // Nothing said. An older core passes on whisper's notes for it, like [BLANK_AUDIO].
+    if (!live || /^(\[[^\]]*\]|\([^)]*\)|\s)*$/.test(text)) return;
     const at = box.selectionEnd ?? box.value.length;
     const before = box.value.slice(0, at), after = box.value.slice(at);
     const words = (/\S$/.test(before) ? " " : "") + text + (/^\S/.test(after) ? " " : "");
@@ -674,18 +776,30 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     grow();
     keep();
   }
+  // Esc while recording drops the clip, and Claude keeps working: this runs before
+  // the interrupt above and takes the key.
+  const onMicKey = event => {
+    if (event.key !== "Escape" || !talk || event.defaultPrevented) return;
+    event.preventDefault();
+    cancel();
+  };
+  document.addEventListener("keydown", onMicKey, true);
   // A computer: a click starts and a second click stops. Space and Enter on the
   // focused mic click it too.
   if (desktop) mic.onclick = () => talk ? letGo() : hold();
   else {
     // A phone holds. Pointer events cover touch; the capture keeps the release on the
     // mic when a finger slides off. No default, so focus and the keyboard stay put.
+    let slideFrom = 0;
     mic.onpointerdown = event => {
       if (event.button) return;
       event.preventDefault();
       try { mic.setPointerCapture(event.pointerId); } catch {}
+      slideFrom = event.clientX;
       hold();
     };
+    // Sliding the finger left, as messaging apps do, drops the clip.
+    mic.onpointermove = event => { if (talk && slideFrom - event.clientX > 80) cancel(); };
     mic.onpointerup = mic.onpointercancel = letGo;
     mic.oncontextmenu = event => event.preventDefault();
     mic.onkeydown = event => {
@@ -802,6 +916,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     dispose() {
       live = false;
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onMicKey, true);
       el.onclick = null;
       letGo();
       clearTimeout(retry);
