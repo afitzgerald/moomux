@@ -111,6 +111,31 @@ test("Mac: command-click and shift-click select, and the row menu acts on the wh
   assert.deepEqual((await callsOf("SetSessionProtected")).map(c => c[1]), ["a"]);
 });
 
+// The app's own menu bar hides the web toolbar menu, so the bar must offer the way out.
+test("Mac: a command-click selection ends with Done in the bar and after a delete", async t => {
+  const { page, row, callsOf } = await fixture(t);
+  const bar = page.getByRole("region", { name: "Selected session actions" });
+  await row("a").click();
+  await row("c").click({ modifiers: ["Meta"] });
+  await bar.getByText("2 selected").waitFor();
+  await bar.getByRole("button", { name: "Done", exact: true }).click();
+  await bar.waitFor({ state: "hidden" });
+  assert.equal(await row("c").getAttribute("aria-pressed"), null);
+  await row("b").click();
+  await page.waitForFunction(() => calls.some(c => c[0] === "attach" && c[1] === "b"));
+  assert.equal(await row("b").getAttribute("aria-pressed"), null);
+
+  await row("c").click({ modifiers: ["Meta"] });
+  await bar.getByText("2 selected").waitFor();
+  await bar.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Delete 2 Sessions", exact: true }).click();
+  await bar.waitFor({ state: "hidden" });
+  assert.deepEqual((await callsOf("DeleteSession")).map(c => c[1]), ["b", "c"]);
+  await row("a").click();
+  await page.waitForFunction(() => calls.some(c => c[0] === "attach" && c[1] === "a"));
+  assert.equal(await row("a").getAttribute("aria-pressed"), null);
+});
+
 test("Mac: double-click attaches and starts a parked session; Detach does not outlive the selection", async t => {
   const { page, row, callsOf, route } = await fixture(t);
   await row("parked").click();
