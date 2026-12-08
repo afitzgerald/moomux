@@ -696,6 +696,44 @@ test("the composer sends a message, and Shift+Enter starts a new line", async t 
   await page.waitForFunction(() => document.querySelector("#chat textarea").value === "");
 });
 
+// Your message shows the moment you send it, faded, and the transcript's copy takes its
+// place. One that fails stays, marked, and its text goes back in the box.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: a sent message shows at once, and the transcript's copy replaces it`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(() => { window.reply = a => a.method === "SendPrompt" ? new Promise(r => { window.sent = r; }) : {}; });
+    const chat = page.locator("#chat");
+    const box = page.getByRole("textbox", { name: "Message" });
+    const bubbles = () => chat.locator(".chat-msg.user").evaluateAll(b => b.map(x => [x.textContent, x.className]));
+    await box.fill("hello there");
+    await press(page, button(page, "Send"));
+    await chat.locator(".chat-sent .chat-msg.user.pending").waitFor();
+    assert.deepEqual(await bubbles(), [["hello there", "chat-msg user pending"]], "before the send even returns");
+    assert.equal(await box.inputValue(), "", "the box empties at once");
+    await page.evaluate(() => window.sent({}));
+    await push(page, { reset: true, more: false, items: [{ ...item("u:0", "text", { text: "older" }), role: "user" }] });
+    assert.deepEqual(await bubbles(), [["older", "chat-msg user"], ["hello there", "chat-msg user pending"]], "history doesn't take its place");
+    await push(page, { reset: false, more: false, items: [{ ...item("u:1", "text", { text: "hello there" }), role: "user" }] });
+    assert.deepEqual(await bubbles(), [["older", "chat-msg user"], ["hello there", "chat-msg user"]], "one copy, from the transcript");
+    // An image's path comes back as [Image #1].
+    await box.fill("/tmp/moomux-images/1-shot.png look");
+    await press(page, button(page, "Send"));
+    await page.evaluate(() => window.sent({}));
+    await push(page, { reset: false, more: false, items: [{ ...item("u:2", "text", { text: "[Image #1] look" }), role: "user" }] });
+    assert.equal(await chat.locator(".chat-sent > *").count(), 0);
+    await page.evaluate(() => { window.reply = a => { if (a.method === "SendPrompt") throw "Claude is busy"; return {}; }; });
+    await box.fill("try again");
+    await press(page, button(page, "Send"));
+    await chat.locator(".chat-sent .chat-msg.user.failed").waitFor();
+    assert.equal(await chat.locator(".chat-sent .failed").evaluate(b => getComputedStyle(b, "::after").content), '"Not sent"');
+    assert.equal(await box.inputValue(), "try again", "its text is back in the box");
+    await page.evaluate(() => { window.reply = a => a.method === "SendPrompt" ? new Promise(r => { window.sent = r; }) : {}; });
+    await press(page, button(page, "Send"));
+    assert.deepEqual(await chat.locator(".chat-sent > *").evaluateAll(b => b.map(x => x.className)), ["chat-msg user pending"], "the retry replaces it");
+  });
+}
+
 // Leave for another session, or the list on a phone, and come back.
 async function leaveChatAndComeBack(page, device) {
   await page.evaluate(() => { window.chat = null; });

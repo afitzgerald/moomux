@@ -36,7 +36,11 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   // Messages scroll in their own area; the composer stays below it.
   const scroll = document.createElement("div");
   scroll.className = "chat-scroll";
-  scroll.append(status, list, running);
+  // A message sent from here shows at once, faded, below the list, until the
+  // transcript brings it back.
+  const sentList = document.createElement("div");
+  sentList.className = "chat-sent";
+  scroll.append(status, list, sentList, running);
   el.replaceChildren(scroll, foot);
   // Keep the last message in view while the area shrinks: the keyboard, a menu, a longer message.
   // A scroll seen after the area shrank, before the observer, says nothing about the reader.
@@ -101,6 +105,21 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   const noteTitle = item => item.summary === "compacted" ? "Conversation compacted"
     : item.summary === "task-notification" ? /<summary>([^<]*)<\/summary>/.exec(item.text || "")?.[1] || "Background task update"
     : item.summary;
+
+  // Sent messages the transcript hasn't brought back yet, oldest first.
+  const waiting = [];
+  // Claude Code turns an attached image's path into [Image #1].
+  const gist = text => text.replace(/\[Image #\d+\]|\S+\.(png|jpe?g|gif|webp|heic)\b/gi, "").replace(/\s+/g, " ").trim();
+  // The transcript's user message replaces the one sent from here: the same
+  // text, or else the oldest, since a new frame's message is most likely the
+  // one just sent. A reset frame replays history, so only the same text.
+  // Ones sent before it that never came back (a command like /clear) go too.
+  // ponytail: one that never comes back stays faded until a later one does.
+  function echoed(text, any) {
+    const i = waiting.findIndex(w => gist(w.prompt) === gist(text));
+    if (i < 0 && !any) return;
+    for (const w of waiting.splice(0, Math.max(i, 0) + 1)) w.row.remove();
+  }
 
   // A user's message. Pasted text drops its tags; a long paste folds.
   function userText(text) {
@@ -278,7 +297,10 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     let row, chart = false;
     switch (item.kind) {
       case "text":
-        if (item.role === "user") row = userText(item.text || "");
+        if (item.role === "user") {
+          echoed(item.text || "", !replaying);
+          row = userText(item.text || "");
+        }
         else {
           row = node("div", "chat-msg assistant");
           row.innerHTML = renderSafeMarkdown(item.text || "", { links: true });
@@ -422,7 +444,9 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     }
   }
 
+  let replaying = false;
   function apply(frame) {
+    replaying = frame.reset;
     const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
     status.textContent = "";
     if (frame.reset) {
@@ -541,7 +565,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       return;
     }
     if (t.closest("a, button, input, textarea, select, summary, img, [tabindex], .chat-menu") || !getSelection().isCollapsed) return;
-    if (matchMedia("(pointer: coarse)").matches && ![el, scroll, list, foot, form].includes(t)) return;
+    if (matchMedia("(pointer: coarse)").matches && ![el, scroll, list, sentList, foot, form].includes(t)) return;
     box.focus({ preventScroll: true });
   };
   const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; };
@@ -565,6 +589,16 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   // Sends the message box, or a command Claude named in its reply.
   async function submit(prompt) {
     if (!prompt.trim() || send.disabled) return;
+    // A message that didn't send makes way for the next try.
+    for (const b of sentList.querySelectorAll(".failed")) b.remove();
+    const mine = { prompt, row: userText(prompt) };
+    mine.row.classList.add("pending");
+    waiting.push(mine);
+    sentList.append(mine.row);
+    scroll.scrollTop = scroll.scrollHeight;
+    // The box empties at once too; its draft and thumbnails wait for the send.
+    const fromBox = box.value === prompt;
+    if (fromBox) { box.value = ""; grow(); thumbs.style.display = "none"; }
     send.disabled = sending = true;
     error.textContent = "";
     showBusy();
@@ -572,12 +606,17 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       await action("SendPrompt", { id, prompt });
       sentAt = Date.now();
       if (current !== "working") since = sentAt;
-      if (live && box.value === prompt) { box.value = ""; grow(); syncThumbs(); }
+      if (fromBox) syncThumbs();
       // Sent, so the draft goes, unless typed on since (here or in this session's chat opened again).
       if (localStorage.getItem(draft) === prompt) localStorage.removeItem(draft);
     } catch (e) {
       if (live) error.textContent = String(e);
+      // It stays, marked, and its text goes back in the box to send again.
+      const i = waiting.indexOf(mine);
+      if (i >= 0) { waiting.splice(i, 1); mine.row.classList.replace("pending", "failed"); }
+      if (fromBox && live && !box.value) { box.value = prompt; grow(); }
     } finally {
+      thumbs.style.display = "";
       send.disabled = sending = false;
       showBusy();
     }
