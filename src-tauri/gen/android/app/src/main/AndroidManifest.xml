@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Required for a job that waits for a network connection. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The chat's hold-to-talk mic. The webview's getUserMedia asks for both, and
+         gets the microphone only when both are granted. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- AndroidTV support. The scanner library must not make a camera required. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

@@ -182,8 +182,8 @@ h1 { font-size: 21px } p { color: var(--muted) }
 .keybar-feedback[hidden] { display: none }
 .terminal-keybar button { min-width: 0; flex: 1; min-height: 44px; padding: 0; border: 1px solid var(--edge); border-radius: 6px; color: CanvasText; background: Canvas; touch-action: none }
 .terminal-keybar button:active { background: color-mix(in srgb, Highlight 24%, Canvas) }
-#detail:has(#terminal:not([hidden])) > header :is(button, select) { min-height: 24px }
-.ios #detail:has(#terminal:not([hidden])) > header :is(button, select) { min-height: 44px; min-width: 44px }
+#detail:has(:is(#terminal, #chat):not([hidden])) > header :is(button, select) { min-height: 24px }
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(button, select) { min-height: 44px; min-width: 44px }
 .snippet-menu { position: absolute; z-index: 2; right: 4px; bottom: 4px; max-height: calc(100% - 8px); overflow: auto; width: min(210px, 90%); border: 1px solid var(--edge); border-radius: 10px; background: Canvas; box-shadow: 0 3px 15px #0004 }
 .snippet-menu button { width: 100%; display: block; min-height: 44px; padding: 7px 14px; text-align: start; overflow-wrap: anywhere; border: 0; border-bottom: 1px solid var(--edge); background: transparent; color: inherit }
 .snippet-menu button:last-child { border: 0; color: LinkText }

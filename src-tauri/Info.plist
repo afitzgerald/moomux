@@ -6,5 +6,8 @@
 	     (HTTPS and the operating system's TLS), so TestFlight asks no export compliance question. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- The chat's hold-to-talk mic. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Moomux uses the microphone while you hold the mic button, to turn what you say into text in the chat’s message box.</string>
 </dict>
 </plist>

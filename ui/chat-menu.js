@@ -6,7 +6,10 @@ const rule = line => /^\s*─/.test(line);
 
 export function readMenu(screen) {
   const lines = String(screen || "").replace(/\s+$/, "").split("\n");
-  const at = lines.findLastIndex(line => /^\s*❯\s*[1-9]\.\s/.test(line));
+  let at = lines.findLastIndex(line => /^\s*❯\s*[1-9]\.\s/.test(line));
+  // A multi-select's cursor can sit on its Next row, below the options.
+  const onNext = at < 0 ? lines.findLastIndex(line => /^\s*❯\s*Next\s*$/.test(line)) : -1;
+  if (onNext >= 0) at = lines.slice(0, onNext).findLastIndex(line => /^\s*[1-9]\.\s/.test(line));
   if (at < 0) return null;
   const column = lines[at].search(/[1-9]\./);
   let start = at;
@@ -34,7 +37,10 @@ export function readMenu(screen) {
     text: head.map(line => line.slice(indent)).join("\n"),
     options,
     preview,
-    next: /Tab\/Arrow keys to navigate|Tab to switch questions/.test(rest),
+    // The option the cursor is on; the Next row counts as the one after the option above it.
+    cursor: Number(/([1-9])\./.exec(lines[at])[1]) + (onNext >= 0),
+    // The key that moves to the next question: Enter on the Next row, Tab elsewhere.
+    next: onNext >= 0 ? "Enter" : /Tab\/Arrow keys to navigate|Tab to switch questions|←\/→ to switch/.test(rest) ? "Tab" : "",
     cancel: /Esc to cancel/.test(rest),
   };
 }

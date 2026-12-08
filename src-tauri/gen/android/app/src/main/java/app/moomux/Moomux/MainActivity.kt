@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Base64
+import android.view.HapticFeedbackConstants
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
@@ -165,6 +166,12 @@ class MainActivity : TauriActivity() {
       if (isMainFrame && !text.isNullOrEmpty()) {
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Terminal", text))
       }
+    }
+    // A tap under the finger as the chat's mic starts and stops listening (haptic.rs on iPhone).
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidHaptic", app) { _, message, _, isMainFrame, _ ->
+      if (!isMainFrame) return@addWebMessageListener
+      val release = message.data == "release" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
+      webView.performHapticFeedback(if (release) HapticFeedbackConstants.VIRTUAL_KEY_RELEASE else HapticFeedbackConstants.VIRTUAL_KEY)
     }
     // The key bar's Paste. WebView has no permission to grant navigator.clipboard reads.
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidPaste", app) { _, message, _, isMainFrame, reply ->

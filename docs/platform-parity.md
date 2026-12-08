@@ -125,6 +125,7 @@ platform branch, and add the platform to the test's user-agent loop.
 | Menu bar, Dock, keyboard shortcuts | Yes | None | A hardware keyboard reaches the pane, but the phones define no commands |
 | Row actions | Right-click menu, multi-selection | Swipe, Details, Select mode with Actions and Delete (#61) | Actions follow the input device. The same session calls run underneath |
 | Selecting text | Pointer | Long-press, grips, Copy | Touch input |
+| Click in the chat to type | A click anywhere but a link, a control, the menu or selected text puts the cursor in the message box | Only a tap on empty space does | Focus raises the on-screen keyboard, which would cover the chat on every tap while reading |
 | Key bar over the keyboard | None | Yes | The Mac has no on-screen keyboard to add to |
 | Changes layout | Unified or side by side | Unified | A side-by-side diff does not fit a phone screen |
 | Diff tool, folder picker | Yes, on the local core | None | They open apps on the computer the phone is not at |
@@ -137,6 +138,7 @@ platform branch, and add the platform to the test's user-agent loop.
 | Notifications | When a session needs input, while running | The same rule, from a 15-minute background poll | Real-time delivery needs a push server and a certificate, out of scope by decision |
 | Ghostty renderer | Opt-in | iPhone: opt-in. Android: none | Decision: Ghostty stays on the Mac and iPhone, opt-in |
 | App updates | Update notice | Android: update notice (#54). iPhone: TestFlight | iPhone apps update through TestFlight, never the App Store |
+| Haptic tap on the chat's mic | None | A tap as it starts and stops listening: iPhone through `haptic.rs`, Android through `MainActivity` | The Mac has no haptics for a click |
 | Tap the status bar to scroll to the top | None | iPhone: scrolls the pane under the screen centre. Android: none | A UIKit gesture. The Mac has no status bar, and Android has no system equivalent |
 
 ### Decisions

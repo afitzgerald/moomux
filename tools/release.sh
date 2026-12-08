@@ -296,7 +296,8 @@ if [[ $platform = zip || $platform = desktop ]]; then
         echo "WARNING: signed ad hoc; Gatekeeper will block it on other Macs" >&2
         codesign --force --deep --sign - "$app"
     else
-        codesign --force --deep --options runtime --timestamp --sign "$identity" "$app"
+        codesign --force --deep --options runtime --timestamp --entitlements src-tauri/macos.entitlements \
+            --sign "$identity" "$app"
     fi
     codesign --verify --deep --strict "$app"
     ditto -c -k --keepParent "$app" "$dir/Moomux-$XC_BUILD.zip"

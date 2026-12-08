@@ -259,6 +259,17 @@ pub enum Action {
         id: String,
         keys: Vec<String>,
     },
+    /// A menu option's own text field: the answer typed into the option
+    /// `key` names, then Enter.
+    SendText {
+        id: String,
+        key: String,
+        text: String,
+    },
+    /// The chat's mic: a recorded clip (base64) the core turns into text.
+    Transcribe {
+        data: String,
+    },
 }
 
 impl Endpoint {
@@ -285,6 +296,12 @@ impl Endpoint {
             && reply.err.as_ref().is_some_and(|err| !err.is_empty())
         {
             return Ok(json!({"code":"not_git_repo"}));
+        }
+        // Missing whisper.cpp, ffmpeg or model: the chat shows its setup note, not a failed clip.
+        if matches!(action, Action::Transcribe { .. })
+            && reply.code.as_deref() == Some("voice_setup")
+        {
+            return Ok(json!({"code":"voice_setup","err":reply.err}));
         }
         let mut result: Value = reply.into_result()?;
         let parse_patch = match action {
@@ -359,10 +376,59 @@ mod chat_tests {
         for wire in [
             json!({"method":"SendPrompt","args":{"id":"p:a","prompt":"fix it"}}),
             json!({"method":"SendKeys","args":{"id":"p:a","keys":["2","Tab"]}}),
+            json!({"method":"SendText","args":{"id":"p:a","key":"3","text":"2 days"}}),
             json!({"method":"Capture","args":{"ids":["p:a"]}}),
+            json!({"method":"Transcribe","args":{"data":"Y2xpcA=="}}),
         ] {
             let action: Action = serde_json::from_value(wire.clone()).unwrap();
             assert_eq!(json!(action), wire);
+        }
+    }
+
+    /// Only a voice_setup refusal comes back as a reply the chat reads; any
+    /// other failure is that clip's error.
+    #[tokio::test]
+    async fn transcribe_setup_refusal_is_a_reply() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = Endpoint::Tcp {
+            host: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+        };
+        let setup = "Transcribe: voice input isn't set up on the computer running moomux: whisper-cli is not installed";
+        for (reply, expected) in [
+            (
+                json!({"result":{"text":"check the logs"}}),
+                Ok(json!({"text":"check the logs"})),
+            ),
+            (
+                json!({"err":setup,"code":"voice_setup"}),
+                Ok(json!({"code":"voice_setup","err":setup})),
+            ),
+            (
+                json!({"err":"Transcribe: could not read the recording"}),
+                Err("Transcribe: could not read the recording"),
+            ),
+        ] {
+            let serve = async {
+                let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+                let mut line = String::new();
+                peer.read_line(&mut line).await.unwrap();
+                let sent: Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(
+                    sent,
+                    json!({"method":"Transcribe","args":{"data":"Y2xpcA=="}})
+                );
+                peer.write_all(reply.to_string().as_bytes()).await.unwrap();
+            };
+            let action = Action::Transcribe {
+                data: "Y2xpcA==".into(),
+            };
+            let (got, ()) = tokio::join!(endpoint.action(action), serve);
+            assert_eq!(
+                got.map_err(|e| e.to_string()),
+                expected.map_err(String::from)
+            );
         }
     }
 }

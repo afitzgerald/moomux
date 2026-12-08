@@ -54,10 +54,12 @@ fn main() {
             .file("src/phone_navigation.m")
             .file("src/swift_defaults.m")
             .file("src/clipboard.m")
+            .file("src/phone_haptic.m")
             .flag("-fobjc-arc")
             .compile("phone_terminal_link");
         println!("cargo:rerun-if-changed=src/phone_terminal_link.m");
         println!("cargo:rerun-if-changed=src/phone_browser.m");
+        println!("cargo:rerun-if-changed=src/phone_haptic.m");
         println!("cargo:rerun-if-changed=src/browser_stores.m");
         println!("cargo:rerun-if-changed=src/browser_stores.h");
         println!("cargo:rustc-link-lib=framework=Network");
