@@ -300,7 +300,7 @@ test("a parked session opens its details, not chat", async t => {
   assert.equal((await calls(page)).includes("conversation"), false);
 });
 
-test("edits show their diff below the closed call, with unchanged lines as context", async t => {
+test("edits show their diff below the closed call in the work log, with unchanged lines as context", async t => {
   const page = await openSavedChat(t);
   const edit = { file_path: "a.ts", old_string: "keep\nold <img src=x onerror=window.pwned=1>\nend", new_string: "keep\nnew\nend" };
   await push(page, { reset: true, more: false, items: [
@@ -313,6 +313,8 @@ test("edits show their diff below the closed call, with unchanged lines as conte
   const lines = id => page.locator(`.chat-change:has([data-tool-id="${id}"]) > .chat-diff > *`).evaluateAll(spans => spans.map(s => `${s.className}|${s.textContent}`));
   const editCard = page.locator('[data-tool-id="e1"]');
   assert.equal(await editCard.evaluate(d => d.open), false, "the call stays closed; its diff shows below it");
+  assert.equal(await page.locator("#chat .chat-list > .chat-steps .chat-change").count(), 3, "edits fold into the work log");
+  assert.equal(await page.locator("#chat .chat-list > *").count(), 1, "one log for all four calls");
   assert.deepEqual(await lines("e1"), ["chat-same|  keep", "chat-del|- old <img src=x onerror=window.pwned=1>", "chat-add|+ new", "chat-same|  end"]);
   assert.equal(await page.locator("#chat img").count(), 0);
   assert.deepEqual(await lines("w1"), ["chat-add|+ one", "chat-add|+ two"]);
@@ -333,6 +335,7 @@ test("a result's patch shows as a numbered diff below its closed call", async t 
       patch: [{ file: "/w/a.ts", hunks: [{ old_start: 9, new_start: 9, lines: ["-b", "+B"] }] }] }), role: "user" },
   ] });
   const card = page.locator('.chat-change:has([data-tool-id="b1"])');
+  await page.locator("#chat .chat-steps > summary").click();
   assert.equal(await page.locator('[data-tool-id="b1"]').evaluate(d => d.open), false);
   assert.equal(await card.locator(".chat-result").isVisible(), false, "the command's output stays folded");
   assert.equal(await card.locator(".chat-diff").isVisible(), true);
@@ -376,12 +379,9 @@ test("the calls and Claude's text between a message and the reply fold into one 
   assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"], "more work pulls the text in as the next step");
   await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
     patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
-  assert.equal(await page.locator('#chat .chat-list > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files leaves the log");
-  assert.deepEqual(await steps(groups.last()), [["all set", ["Grep x"]]], "the steps after it fold again below it");
-  await push(page, { reset: false, more: false, items: [{ ...item("r:2", "tool_result", { tool_id: "f5", text: "",
-    patch: [{ file: "/w/b.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
-  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
-    ["chat-msg user", "chat-steps", "chat-change", "chat-msg assistant", "chat-change"], "a log left with only text reads as messages again");
+  assert.equal(await page.locator('#chat .chat-steps .chat-calls > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files stays in the log, with its diff");
+  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"]);
 });
 
 test("paths show from the session's folder, and MCP tools by name", async t => {

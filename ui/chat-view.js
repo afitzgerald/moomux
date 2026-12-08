@@ -149,7 +149,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     a.href = url;
     const row = node("p", "chat-link");
     row.append(prefix, a);
-    (call.closest(".chat-steps, .chat-change") || call).after(row);
+    (call.closest(".chat-steps") || call.closest(".chat-change") || call).after(row);
   }
   function links(call, item) {
     const input = inputs.get(item.tool_id);
@@ -274,7 +274,8 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   }
 
   function render(item) {
-    let row;
+    // A chart stays out of the work log: Claude drew it to be seen.
+    let row, chart = false;
     switch (item.kind) {
       case "text":
         if (item.role === "user") row = userText(item.text || "");
@@ -300,7 +301,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         if (/^(TaskStop|KillShell)$/.test(item.tool)) shells.delete(args?.task_id || args?.shell_id);
         row = call;
         const shown = diff || (!ask && chartFor(item.tool, args));
-        if (shown) { row = change(call); row.append(shown); }
+        if (shown) { row = change(call); row.append(shown); chart = !diff; }
         break;
       }
       case "tool_result": {
@@ -319,7 +320,6 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
             const box = change(call);
             for (const d of box.querySelectorAll(":scope > .chat-diff")) d.remove();
             box.append(patch);
-            unfold(box);
           }
           if (item.cut || item.images) call.append(shortened("Shortened. Open in terminal for all of it."));
           return;
@@ -340,8 +340,9 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
         row.append(terminalButton());
     }
     if (item.cut || item.images) row.append(shortened("Shortened. Open in terminal for all of it."));
-    // Calls that changed files stay out, with their diff, as the terminal shows them.
-    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && row.tagName === "DETAILS";
+    // Calls, with any diff below them, and thinking fold into the work log.
+    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && !chart
+      && (row.tagName === "DETAILS" || row.classList.contains("chat-change"));
     if (!fold) { list.append(row); return; }
     stepCalls().append(row);
     count(row.closest(".chat-steps"));
@@ -350,10 +351,9 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   // The work log: the calls and thinking between a message and Claude's reply,
   // in one closed card. Each step is what Claude said, then the calls it made.
   const log = () => { const d = node("details", "chat-steps"); d.append(node("summary")); return d; };
-  const step = (said, calls = []) => {
-    const s = node("div", "chat-step"), c = node("div", "chat-calls");
-    c.append(...calls);
-    s.append(...said, c);
+  const step = said => {
+    const s = node("div", "chat-step");
+    s.append(...said, node("div", "chat-calls"));
     return s;
   };
   // A call joins the log the list ends with. Claude's text since then was
@@ -372,33 +372,12 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
 
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   function count(group) {
-    for (const s of group.querySelectorAll(":scope > .chat-step")) if (!s.querySelector(".chat-card, .chat-msg")) s.remove();
-    // No calls left, only what Claude said: that reads as messages again.
-    if (!group.querySelector(".chat-card")) { group.replaceWith(...group.querySelectorAll(".chat-step > .chat-msg")); return; }
     const tools = group.querySelectorAll(".chat-tool").length;
     const steps = group.querySelectorAll(":scope > .chat-step").length;
     group.firstChild.replaceChildren(node("strong", "", "Work log"),
       node("span", "chat-steps-count", tools ? `${plural(steps, "step")} · ${plural(tools, "tool call")}` : "Thinking"));
     const failed = group.querySelectorAll(".chat-tool > .chat-result.error").length;
     if (failed) group.firstChild.append(node("span", "chat-failed", `${failed} failed`));
-  }
-
-  // A folded call that turned out to change files moves out of its log; the
-  // calls and steps after it fold again below it.
-  function unfold(row) {
-    const group = row.closest(".chat-steps");
-    if (!group) return;
-    const later = [], steps = [];
-    for (let next = row.nextElementSibling; next; next = next.nextElementSibling) later.push(next);
-    for (let next = row.closest(".chat-step").nextElementSibling; next; next = next.nextElementSibling) steps.push(next);
-    group.after(row);
-    if (later.length || steps.length) {
-      const rest = log();
-      rest.append(...(later.length ? [step([], later)] : []), ...steps);
-      row.after(rest);
-      count(rest);
-    }
-    count(group);
   }
 
   // Claude's reply, made easier to act on: bullets that each start with a bold

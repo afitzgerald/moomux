@@ -41,15 +41,15 @@
 /* Each call is a chip; an open one takes the row and shows its input and output. */
 #chat .chat-calls { display: flex; flex-wrap: wrap; gap: 6px }
 #chat .chat-calls > .chat-card { min-width: 0; max-width: 100% }
-#chat .chat-calls > .chat-card[open] { flex-basis: 100% }
-#chat .chat-calls > .chat-card > summary { width: fit-content; max-width: 100%; box-sizing: border-box; padding: 1px 8px; border: 1px solid var(--edge);
+#chat .chat-calls > :is(.chat-card[open], .chat-change) { flex-basis: 100%; min-width: 0 }
+#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary { width: fit-content; max-width: 100%; box-sizing: border-box; padding: 1px 8px; border: 1px solid var(--edge);
   border-radius: 6px; background: Canvas; color: CanvasText; font: 12px/20px ui-monospace, Menlo, monospace; list-style: none }
-#chat .chat-calls > .chat-card > summary::-webkit-details-marker { display: none }
-#chat .chat-calls > .chat-card > summary strong { font-weight: 500 }
-#chat .chat-calls > .chat-card > summary > span { color: var(--muted) }
-#chat .chat-calls > .chat-tool:has(> .chat-result.error) > summary { border-color: color-mix(in srgb, #e5534b 45%, Canvas);
+#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary::-webkit-details-marker { display: none }
+#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary strong { font-weight: 500 }
+#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary > span { color: var(--muted) }
+#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-tool:has(> .chat-result.error) > summary { border-color: color-mix(in srgb, #e5534b 45%, Canvas);
   background: color-mix(in srgb, #e5534b 14%, Canvas); color: light-dark(#a1261a, #ff9b91) }
-#chat .chat-calls > .chat-tool:has(> .chat-result.error) > summary::after { content: " · failed"; font-weight: 500 }
+#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-tool:has(> .chat-result.error) > summary::after { content: " · failed"; font-weight: 500 }
 #chat .chat-card > summary { cursor: pointer; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #chat .chat-tool > summary strong { font-weight: 600 }
 #chat .chat-result.error { color: #c0392b }
