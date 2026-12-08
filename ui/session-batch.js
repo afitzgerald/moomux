@@ -18,10 +18,10 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
   toggle.textContent = "Select";
   toggle.setAttribute("aria-label", "Select sessions");
   const done = document.createElement("button");
+  done.textContent = "Done";
   if (phone) {
     toggle.classList.add("phone-select-sessions");
     phone.options.querySelector("#archived").closest("label").after(toggle);
-    done.textContent = "Done";
     phone.trailing.append(done);
   } else {
     document.getElementById("mac-workspace-menu")?.prepend(toggle);
@@ -33,6 +33,8 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     <div class="mac-batch-actions"></div>`;
   list.before(bar);
   const [count, finished, buttons] = bar.children;
+  // The Mac app's menu bar hides the toolbar menu that holds the toggle, so the bar has its own way out.
+  if (!phone) finished.after(done);
   if (phone) {
     phone.filters.after(bar);
     bar.className = "phone-selection-bar";
@@ -100,10 +102,10 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     if (!phone) toggle.title = toggle.getAttribute("aria-label");
     toggle.setAttribute("aria-pressed", String(active));
     bar.hidden = !active;
+    done.disabled = busy;
     if (phone) {
       toggle.hidden = active;
       done.hidden = !active;
-      done.disabled = busy;
       list.closest("aside").classList.toggle("selecting-sessions", active);
     }
     if (!active) return;
@@ -264,10 +266,12 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
       if (failures.length) alert(`Couldn't delete ${failures.length} of ${plan.sessions.length}:\n${failures.join("\n")}`);
       else notice(plan.kind === "Delete" ? `Deleted ${completed} ${completed === 1 ? "session" : "sessions"}.`
         : `${plan.kind}: ${completed} sessions processed.`);
-      if (phone) {
+      // Phones leave Select mode after every action; desktops after a delete, which leaves nothing marked.
+      if (phone || plan.kind === "Delete") {
         marked.clear();
         active = false;
         for (const row of list.querySelectorAll("[aria-pressed]")) row.removeAttribute("aria-pressed");
+        modeChanged?.();
       }
       if (dialog.open) dialog.close();
     } catch (e) {

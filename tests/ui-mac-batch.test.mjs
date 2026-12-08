@@ -115,6 +115,9 @@ for (const platform of Object.keys(userAgents)) test(`${platform}: confirms and 
   await dialog.waitFor({state:"hidden"});
   assert.deepEqual((await trace("DeleteSession")).map(call => call[1]), ["one", "two"]);
   assert.ok(await row("pane").isVisible());
+  // A finished delete ends Select mode: the next tap opens a row instead of marking it.
+  await page.getByRole("region", {name:"Selected session actions"}).waitFor({state:"hidden"});
+  assert.equal(await row("pane").getAttribute("aria-pressed"), null);
 });
 
 test("iPhone: reorder handles retain marked rows and submit the full project order", async t => {
