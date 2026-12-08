@@ -140,6 +140,7 @@ platform branch, and add the platform to the test's user-agent loop.
 | App updates | Update notice | Android: update notice (#54). iPhone: TestFlight | iPhone apps update through TestFlight, never the App Store |
 | Haptic tap on the chat's mic | None | A tap as it starts and stops listening: iPhone through `haptic.rs`, Android through `MainActivity` | The Mac has no haptics for a click |
 | Tap the status bar to scroll to the top | None | iPhone: scrolls the pane under the screen centre. Android: none | A UIKit gesture. The Mac has no status bar, and Android has no system equivalent |
+| No ˄ ˅ ✓ strip above the chat's keyboard | None | iPhone: `phone_navigation.m` hides WebKit's form strip while the message box has focus, as it does for the terminal. Android: none | Only WebKit on the iPhone adds the strip. The Mac has no on-screen keyboard, and Android has no strip to hide |
 
 ### Decisions
 

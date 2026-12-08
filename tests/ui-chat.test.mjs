@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { appUrl, gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
@@ -1001,6 +1002,57 @@ for (const [platform, phone] of phones) {
   });
 }
 
+// A long question fills the menu. With the keyboard up (a short window on the
+// Mac), the field for a typed answer and the message box stay in sight.
+for (const [platform, device] of [...phones, ["Mac", mac]]) {
+  test(`${platform}: a long question leaves the answer field and the message box above the keyboard`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const long = screenAsk.replace("Pick a color", Array.from({ length: 30 }, (_, i) => `Line ${i} of a long question`).join("\n"));
+    await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, long);
+    await page.evaluate(() => window.publish("needs-input"));
+    await press(page, button(page, "3. Type something."));
+    const visible = device.isMobile ? 474 : 500;
+    if (device.isMobile) await page.evaluate(height => {
+      Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, visible);
+    else await page.setViewportSize({ ...device.viewport, height: visible });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (const selector of ["#chat .chat-menu-answer input", "#chat .chat-compose textarea"]) {
+      const shown = await page.locator(selector).evaluate((el, visible) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom <= visible && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }, visible);
+      assert.ok(shown, `${selector} is in sight`);
+    }
+  });
+}
+
+// iPhone only (Native on the parity page): WebKit puts a form strip, ˄ ˅ ✓, above
+// the keyboard. phone_navigation.m runs this focus report in the page and hides
+// the strip while it reports true. Android and the Mac draw no such strip.
+test("iPhone: the chat's message box gets no form strip above the keyboard; other fields keep it", async t => {
+  const objc = await readFile(new URL("../src-tauri/src/phone_navigation.m", import.meta.url), "utf8");
+  const block = objc.slice(objc.indexOf('NSString *source = @"(() => {"'), objc.indexOf('"})();";') + 8);
+  const report = [...block.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]).join("");
+  const page = await openApp(t, { device: phones[0][1] });
+  await openChat(page);
+  await page.evaluate(() => {
+    window.bare = [];
+    window.webkit = { messageHandlers: { moomuxTerminalAccessory: { postMessage: m => typeof m === "boolean" && window.bare.push(m) } } };
+    document.body.append(Object.assign(document.createElement("input"), { id: "other-field" }));
+  });
+  await page.addScriptTag({ content: report });
+  const strip = async selector => {
+    await page.locator(selector).focus();
+    await page.evaluate(() => new Promise(queueMicrotask));
+    return !await page.evaluate(() => window.bare.at(-1));
+  };
+  assert.equal(await strip("#chat textarea"), false, "the message box");
+  assert.equal(await strip("#other-field"), true, "a field outside the chat");
+});
+
 for (const [platform, phone] of phones) {
   test(`${platform}: +/−, More and Chat make one pill over the terminal`, async t => {
     const browser = await launchBrowser();
@@ -1067,6 +1119,45 @@ for (const [platform, phone] of phones) {
       return [s.scrollHeight, s.scrollTop, s.clientHeight];
     });
     assert.ok(left[0] - left[1] - left[2] < 2, `the last message stays in view: ${left}`);
+  });
+}
+
+// WebKit on iOS moves an area's native scroll view only when a script scroll
+// changes scrollTop. The clamp that follows the area growing leaves that view on
+// the old offset, so the messages hang above the box until it snaps back.
+// Track that offset and measure where the messages show.
+for (const [platform, device] of [...phones, ["Mac", mac]]) {
+  test(`${platform}: the messages move with the message box, in the same frame, as the chat shrinks and grows`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: many(60) });
+    await page.locator("#chat").getByText("message 59").waitFor();
+    await page.locator("#chat .chat-scroll").evaluate(s => {
+      const { get, set } = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+      window.nativeTop = s.scrollTop;
+      Object.defineProperty(s, "scrollTop", { get() { return get.call(this); }, set(value) {
+        const before = get.call(this);
+        set.call(this, value);
+        if (get.call(this) !== before) window.nativeTop = get.call(this);
+      } });
+    });
+    const gap = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const s = document.querySelector("#chat .chat-scroll");
+      const shown = s.querySelector(".chat-list > :last-child").getBoundingClientRect().bottom + s.scrollTop - window.nativeTop;
+      resolve(document.querySelector("#chat .chat-foot").getBoundingClientRect().top - shown);
+    }))));
+    // A phone's keyboard rises and hides; the Mac's window shrinks and grows.
+    const resize = height => device.isMobile ? page.evaluate(height => {
+      Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, height) : page.setViewportSize({ ...device.viewport, height });
+    const attached = await gap();
+    await resize(device.isMobile ? 474 : 500);
+    const up = await gap();
+    assert.ok(Math.abs(up - attached) < 1, `keyboard up: ${up} vs ${attached}`);
+    await resize(device.viewport.height);
+    const down = await gap();
+    assert.ok(Math.abs(down - attached) < 1, `keyboard down: ${down} vs ${attached}`);
   });
 }
 

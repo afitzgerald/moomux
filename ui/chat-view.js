@@ -46,7 +46,14 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   });
   const fit = new ResizeObserver(() => {
     height = scroll.clientHeight;
-    if (pinned) scroll.scrollTop = scroll.scrollHeight;
+    if (!pinned) return;
+    // When the area grows (the keyboard hides), WebKit on iOS clamps scrollTop
+    // but leaves its native scroll view on the old offset, and the messages
+    // catch up with the message box about half a second later. Only a script
+    // scroll that changes scrollTop moves that view: step off the bottom and
+    // back, in the same frame.
+    scroll.scrollTop = scroll.scrollHeight - scroll.clientHeight - 1;
+    scroll.scrollTop = scroll.scrollHeight;
   });
   fit.observe(scroll);
   // The Mac's right-click menu offers Open Link, which would load the page in the app.
