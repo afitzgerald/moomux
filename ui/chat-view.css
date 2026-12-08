@@ -179,6 +179,9 @@
 #chat .chat-thumb:not([data-path]) { opacity: .5 }
 #chat .chat-compose-error { margin: 0 0 6px; color: #c0392b; font-size: 12px }
 #chat .chat-compose-error:empty { display: none }
+/* A core's setup steps come on several lines, with long URLs. */
+#chat .chat-compose-error { white-space: pre-line; overflow-wrap: anywhere }
+#chat .chat-mic-hint { margin: 0 0 6px; color: var(--muted); font-size: 12px }
 /* At most half the visible height: with the keyboard up, the message box below
    it stays in sight. app.js keeps --viewport-height on the phones. */
 #chat .chat-menu { margin-bottom: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, AccentColor 8%, Canvas);
