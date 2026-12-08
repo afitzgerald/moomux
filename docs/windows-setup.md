@@ -160,10 +160,37 @@ certificate once.
 
 ## Step 5: connect the app to the core in WSL
 
-> **Being verified.** The core listens on a Unix socket, plus its machine's Tailscale address
-> once `tailnet_listen` is on, and the app accepts loopback or Tailscale addresses. Which of the
-> two routes works from the Windows app to a core in WSL is being tested on a Windows 11 VM.
-> This step will name the route and its exact commands once that test passes.
+The core listens on a Unix socket inside Ubuntu, and the app connects only to loopback or
+Tailscale addresses. A small bridge in Ubuntu puts the core on `127.0.0.1:45876`, and WSL forwards
+that address to Windows.
+
+1. Install the bridge tool in Ubuntu: `sudo apt install socat`.
+2. Create `~/.config/systemd/user/moomux-bridge.service` with:
+
+   ```ini
+   [Unit]
+   Description=Moomux core on 127.0.0.1:45876 for the Windows app
+
+   [Service]
+   ExecStart=/usr/bin/socat TCP-LISTEN:45876,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:%h/.local/share/moomux/moomux.sock
+   Restart=on-failure
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+3. Start it and have it start with Ubuntu:
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable --now moomux-bridge.service
+   ```
+
+4. In the Moomux app, choose **Computer…** and save `127.0.0.1`. The default port, 45876, is the
+   bridge's.
+
+The bridge is open to every program on this PC, not only your Linux user. This route was tested
+with WSL1 on a Windows 11 test VM; WSL2 forwards `127.0.0.1` to Windows the same way by default.
 
 ## Phones and other computers
 
