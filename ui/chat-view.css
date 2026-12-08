@@ -179,11 +179,15 @@
 #chat .chat-thumb:not([data-path]) { opacity: .5 }
 #chat .chat-compose-error { margin: 0 0 6px; color: #c0392b; font-size: 12px }
 #chat .chat-compose-error:empty { display: none }
-#chat .chat-menu { margin-bottom: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, AccentColor 8%, Canvas); max-height: 45vh; overflow-y: auto }
+/* At most half the visible height: with the keyboard up, the message box below
+   it stays in sight. app.js keeps --viewport-height on the phones. */
+#chat .chat-menu { margin-bottom: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, AccentColor 8%, Canvas);
+  max-height: calc(var(--viewport-height, 100vh) * .45); overflow-y: auto }
 #chat .chat-menu pre { margin: 0 0 8px; white-space: pre-wrap; font: 12px ui-monospace, monospace }
 #chat .chat-menu-options { display: grid; gap: 6px }
 #chat .chat-menu-options button { text-align: left; border-radius: 8px; background: Canvas; border: 1px solid var(--edge) }
-#chat .chat-menu-answer { display: flex; gap: 6px; margin-top: 6px }
+/* The typed answer stays at the menu's foot while a long question scrolls above it. */
+#chat .chat-menu-answer { display: flex; gap: 6px; margin-top: 6px; position: sticky; bottom: -10px; padding-bottom: 10px; background: inherit }
 #chat .chat-menu-answer button { background: AccentColor; color: AccentColorText }
 #chat .chat-busy { margin: 0 0 8px; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px }
 #chat .chat-busy::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: AccentColor; animation: chat-busy 1.2s ease-in-out infinite }
