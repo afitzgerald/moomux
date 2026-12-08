@@ -588,7 +588,12 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
   // at the cursor, to edit and send. No audio reaches Claude.
   const placeholder = box.placeholder;
   const holdHint = "Hold the mic to talk, and let go to stop.";
+  // While it records, a line says how to drop the clip: slide left on a phone, Esc on a computer.
+  const micHint = node("p", "chat-mic-hint", desktop ? "Esc to cancel" : "‹ Slide to cancel");
+  micHint.hidden = true;
+  form.before(micHint);
   const markMic = recording => {
+    micHint.hidden = !recording;
     mic.classList.toggle("recording", recording);
     mic.setAttribute("aria-label", micLabel(recording));
     mic.title = micLabel(recording);
@@ -620,7 +625,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     if (t.released || !live) {
       micOff(t);
       talk = null;
-      if (!desktop) say(holdHint);
+      if (!desktop && !t.cancelled) say(holdHint);
       return;
     }
     t.recorder.ondataavailable = event => t.chunks.push(event.data);
@@ -640,21 +645,27 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     clearTimeout(t.limit);
     if (t.at) { t.recorder.stop(); buzz("release"); }
   }
+  // Slide left or Esc: the clip is dropped, nothing goes to Transcribe.
+  function cancel() {
+    const t = talk;
+    if (!t || t.released) return;
+    t.cancelled = true;
+    letGo();
+  }
   async function transcribe(t) {
     talk = null;
     markMic(false);
     box.placeholder = placeholder;
-    if (!live) return;
+    if (!live || t.cancelled) return;
     if (!desktop && Date.now() - t.at < 300) return say(holdHint);
     mic.disabled = true;
     box.placeholder = "Transcribing…";
     try {
       const { data } = await attachmentPayload(new File(t.chunks, "Voice clip", { type: t.recorder.mimeType }), false);
       const reply = await action("Transcribe", { data });
-      if (reply?.code === "voice_setup") {
-        const missing = String(reply.err || "").replace(/^Transcribe: v/, "V");
-        say(`${missing}. There, run brew install whisper-cpp ffmpeg and download the speech model, as Voice input in the moomux README says.`);
-      } else insert(reply?.text || "");
+      if (reply?.code === "voice_setup") setupNote(String(reply.err || "").replace(/^Transcribe: /, ""));
+      // Silence comes back as no text: nothing to insert, nothing to say.
+      else insert(reply?.text || "");
     } catch (e) {
       say(String(e).includes('unknown method "Transcribe"') ? "Voice input needs a newer moomux on the computer running your sessions."
         : String(e).replace(/^Transcribe: /, "The clip didn't transcribe: "));
@@ -662,6 +673,16 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
       mic.disabled = false;
       box.placeholder = placeholder;
     }
+  }
+  // The core says what is missing on its computer and how to set it up there. An
+  // older core says only what is missing: the README has the steps for each OS.
+  function setupNote(note) {
+    if (!live) return;
+    note = note.charAt(0).toUpperCase() + note.slice(1);
+    if (/\n|https?:\/\//.test(note)) return say(note);
+    const readme = node("a", "", "Voice input in the moomux README");
+    readme.href = "https://github.com/erickgnclvs/moomux#voice-input";
+    error.replaceChildren(`${note}. Set it up on that computer (Mac, Windows or Linux) as `, readme, " says.");
   }
   function insert(text) {
     text = text.trim();
@@ -674,18 +695,30 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     grow();
     keep();
   }
+  // Esc while recording drops the clip, and Claude keeps working: this runs before
+  // the interrupt above and takes the key.
+  const onMicKey = event => {
+    if (event.key !== "Escape" || !talk || event.defaultPrevented) return;
+    event.preventDefault();
+    cancel();
+  };
+  document.addEventListener("keydown", onMicKey, true);
   // A computer: a click starts and a second click stops. Space and Enter on the
   // focused mic click it too.
   if (desktop) mic.onclick = () => talk ? letGo() : hold();
   else {
     // A phone holds. Pointer events cover touch; the capture keeps the release on the
     // mic when a finger slides off. No default, so focus and the keyboard stay put.
+    let slideFrom = 0;
     mic.onpointerdown = event => {
       if (event.button) return;
       event.preventDefault();
       try { mic.setPointerCapture(event.pointerId); } catch {}
+      slideFrom = event.clientX;
       hold();
     };
+    // Sliding the finger left, as messaging apps do, drops the clip.
+    mic.onpointermove = event => { if (talk && slideFrom - event.clientX > 80) cancel(); };
     mic.onpointerup = mic.onpointercancel = letGo;
     mic.oncontextmenu = event => event.preventDefault();
     mic.onkeydown = event => {
@@ -802,6 +835,7 @@ export function mountChat(el, { invoke, Channel, host, id, root, onTerminal, ope
     dispose() {
       live = false;
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onMicKey, true);
       el.onclick = null;
       letGo();
       clearTimeout(retry);

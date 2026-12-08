@@ -1209,6 +1209,77 @@ for (const [name, device] of [["Mac", mac], ...phones]) {
   });
 }
 
+for (const [name, device] of phones) {
+  test(`${name}: sliding left while holding the mic drops the clip`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await fakeMic(page);
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("draft");
+    const b = await button(page, "Hold to talk").boundingBox();
+    const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.waitForFunction(() => window.mic.recording);
+    await page.locator("#chat .chat-mic-hint", { hasText: "‹ Slide to cancel" }).waitFor();
+    // A short slide keeps recording; past 80 px it cancels.
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, x: at.x - 40 }] });
+    assert.equal(await page.evaluate(() => window.mic.recording), true);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, x: at.x - 120 }] });
+    await page.waitForFunction(() => !window.mic.recording);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    assert.deepEqual(await sent(page, "Transcribe"), []);
+    assert.deepEqual(await page.evaluate(() => window.haptics), ["press", "release"], "a light tap as it cancels");
+    assert.equal(await page.evaluate(() => window.mic.opened - window.mic.closed), 0, "the microphone is off");
+    assert.equal(await page.locator("#chat .chat-mic-hint").isHidden(), true);
+    assert.equal(await page.locator("#chat .chat-compose-error").textContent(), "");
+    assert.equal(await box.inputValue(), "draft");
+    assert.equal(await button(page, "Hold to talk").isEnabled(), true);
+  });
+}
+
+for (const [name, device] of desktops) {
+  test(`${name}: Esc while the mic records drops the clip, and Claude keeps working`, async t => {
+    const page = await openSavedChat(t, device);
+    await fakeMic(page);
+    await page.locator("#chat .chat-busy").waitFor();
+    await button(page, "Click to talk").click();
+    await page.waitForFunction(() => window.mic.recording);
+    await page.locator("#chat .chat-mic-hint", { hasText: "Esc to cancel" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !window.mic.recording);
+    assert.deepEqual(await sent(page, "Transcribe"), []);
+    assert.deepEqual(await sent(page, "SendKeys"), [], "Claude is not interrupted");
+    assert.equal(await page.locator("#chat .chat-mic-hint").isHidden(), true);
+    assert.equal(await page.evaluate(() => window.mic.opened - window.mic.closed), 0, "the microphone is off");
+    assert.equal(await button(page, "Click to talk").isEnabled(), true);
+    // Not recording, Esc interrupts Claude again.
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendKeys"));
+  });
+}
+
+for (const [name, device] of [["Mac", mac], ...phones]) {
+  test(`${name}: a silent clip adds nothing and says nothing`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await fakeMic(page);
+    await page.evaluate(() => { window.reply = a => a.method === "Transcribe" ? { text: "" } : {}; });
+    const box = page.getByRole("textbox", { name: "Message" });
+    const transcribed = n => page.waitForFunction(n => (window.actions || []).filter(a => a.method === "Transcribe").length === n &&
+      !document.querySelector("#chat .chat-mic").disabled, n);
+    await talk(page);
+    await transcribed(1);
+    assert.equal(await box.inputValue(), "");
+    assert.equal(await page.locator("#chat .chat-compose-error").textContent(), "");
+    await box.fill("draft");
+    await talk(page);
+    await transcribed(2);
+    assert.equal(await box.inputValue(), "draft");
+    assert.equal(await page.locator("#chat .chat-compose-error").textContent(), "");
+  });
+}
+
 test("a computer without whisper shows the setup note, and the mic stays", async t => {
   const page = await openApp(t);
   await openChat(page);
@@ -1219,9 +1290,19 @@ test("a computer without whisper shows the setup note, and the mic stays", async
     ? { code: "voice_setup", err: "Transcribe: voice input isn't set up on the computer running moomux: whisper-cli is not installed" } : {}; });
   await talk(page);
   await note.getByText("whisper-cli is not installed").waitFor();
-  assert.match(await note.textContent(), /brew install whisper-cpp ffmpeg/);
+  // That core says only what is missing: the README has the steps for each OS.
+  assert.doesNotMatch(await note.textContent(), /brew/);
+  assert.equal(await note.getByRole("link", { name: "Voice input in the moomux README" }).getAttribute("href"),
+    "https://github.com/erickgnclvs/moomux#voice-input");
   assert.equal(await page.getByRole("textbox", { name: "Message" }).inputValue(), "");
   assert.equal(await button(page, "Click to talk").isEnabled(), true);
+  // A newer core sends the steps for the OS it runs on: shown as they are.
+  const steps = "voice input isn't set up on the computer running moomux: ffmpeg is not installed\nOn that computer, run:\nwinget install ffmpeg";
+  await page.evaluate(err => { window.reply = a => a.method === "Transcribe" ? { code: "voice_setup", err } : {}; }, `Transcribe: ${steps}`);
+  await talk(page);
+  await note.getByText("winget install ffmpeg").waitFor();
+  assert.equal(await note.textContent(), "V" + steps.slice(1));
+  assert.equal(await note.getByRole("link").count(), 0);
   // An older core has no Transcribe: it needs updating, so it gets a setup note too.
   await page.evaluate(() => { window.reply = a => { if (a.method === "Transcribe") throw 'unknown method "Transcribe"'; return {}; }; });
   await talk(page);
