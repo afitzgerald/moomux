@@ -385,6 +385,28 @@ test("the calls and Claude's text between a message and the reply fold into one 
   assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"]);
 });
 
+// Another session's message starts a turn the user didn't type: the core sends it as a
+// `prompt` note, so the reply before it stays a reply instead of narrating the next calls.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: a reply stays out of the work log when another session's message starts the next turn`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "go" }), role: "user" },
+      item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "m1" }),
+      item("a:1", "text", { text: "The migration hasn't run yet" }),
+      { ...item("p:0", "note", { summary: "prompt", text: 'Another Claude session sent a message:\n<cross-session-message from="uds:/tmp/s.sock" from-name="review-e1">\nthe other fix is blocked\n</cross-session-message>' }), role: "user" },
+      item("a:2", "tool_call", { tool: "Bash", summary: "pwd", tool_id: "m2" }),
+      item("a:3", "text", { text: "The other fix is blocked too" }),
+      { ...item("p:1", "note", { summary: "prompt", text: "[Cross-session idle notice] e1 went idle" }), role: "user" },
+    ] });
+    await page.locator("#chat .chat-note").first().waitFor();
+    assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
+      ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-card chat-note", "chat-steps", "chat-msg assistant", "chat-card chat-note"]);
+    assert.deepEqual(await page.locator("#chat .chat-list > .chat-msg.assistant").allTextContents(), ["The migration hasn't run yet", "The other fix is blocked too"]);
+    assert.deepEqual(await page.locator("#chat .chat-note > summary").allTextContents(), ["Message from review-e1", "Automatic prompt"]);
+  });
+}
+
 test("paths show from the session's folder, and MCP tools by name", async t => {
   const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [

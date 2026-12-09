@@ -31,6 +31,8 @@ function inputText(item, args) {
 const plain = text => text.replace(/\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "");
 const noteTitle = item => item.summary === "compacted" ? "Conversation compacted"
   : item.summary === "task-notification" ? /<summary>([^<]*)<\/summary>/.exec(item.text || "")?.[1] || "Background task update"
+  // A prompt Claude Code sent on its own: another session's message, a scheduled wakeup.
+  : item.summary === "prompt" ? (from => from ? `Message from ${from}` : "Automatic prompt")(/from-name="([^"]*)"/.exec(item.text || "")?.[1])
   : item.summary;
 // mcp__claude_ai_Claude_Docs__update -> "Claude Docs: update"
 export const toolName = tool => {
