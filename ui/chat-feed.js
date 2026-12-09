@@ -1,0 +1,326 @@
+import { markRaw, reactive } from "vue";
+import { renderSafeMarkdown } from "./iphone-markdown.js";
+import { chartFor } from "./chat-chart.js";
+
+// The conversation feed: turns the core's chat items into the nodes ChatView draws.
+// No DOM here. Each node is reactive, so a late result that joins its call, a call that
+// leaves its fold, or a link that follows a call updates what ChatItem.vue shows.
+//
+// Node shapes (every node has a unique `key`):
+//   user      { parts, tail }                       a user message; pastes fold
+//   assistant { html, cut }                         Claude's Markdown, as safe markup
+//   card      { cls, summary | (tool, name, label), body, tail, toolId }  a closed <details>
+//   ask       { plan, questions | html, tail, toolId }   a question or plan Claude waits on
+//   change    { call, diff, chart, patches, cut }   a call that changed files, with its diff
+//   steps     { steps: [{ key, said, cards }] }     the work log: each step is what Claude said, then the calls it made
+//   link      { prefix, label, url }                a link a call made
+//   cut       { text, terminal }                    a one-line note, optionally with Open in terminal
+// feed.sent holds the messages sent from here that the transcript hasn't brought back yet: user nodes, faded
+// while they wait (`pending`), marked once the send failed (`failed`).
+// A card, ask or user node has a `tail`: what follows its input, in order. An entry is
+//   { k: "result", error, text } | { k: "approved" } | { k: "answer", at, text } | { k: "cut" } | { k: "terminal" }
+
+export const parse = text => { try { const v = JSON.parse(text); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; } };
+// A call's input as plain text: a Bash command as typed, other tools as key: value lines.
+function inputText(item, args) {
+  if (!args) return item.text;
+  if (item.tool === "Bash" && typeof args.command === "string") return args.command;
+  return Object.entries(args).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n");
+}
+// Tool output without terminal color codes: stripped, not drawn in color.
+const plain = text => text.replace(/\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "");
+const noteTitle = item => item.summary === "compacted" ? "Conversation compacted"
+  : item.summary === "task-notification" ? /<summary>([^<]*)<\/summary>/.exec(item.text || "")?.[1] || "Background task update"
+  : item.summary;
+// mcp__claude_ai_Claude_Docs__update -> "Claude Docs: update"
+export const toolName = tool => {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool || "");
+  if (!m) return tool;
+  const words = text => text.replace(/_/g, " ");
+  return `${words(m[1].replace(/^claude_ai_|^plugin_[^_]+_/, ""))}: ${words(m[2])}`;
+};
+
+// A user's message as parts. Pasted text drops its tags; a long paste folds.
+export function userParts(text) {
+  const parts = text.trim().split(/<pasted_content[^>]*>\n?([\s\S]*?)\n?<\/pasted_content[^>]*>/);
+  const folds = i => i % 2 === 1 && i < parts.length && parts[i].split("\n").length > 8; // odd parts are pastes
+  const out = [];
+  parts.forEach((part, i) => {
+    if (folds(i)) {
+      out.push({ fold: true, summary: `Pasted text · ${part.split("\n").length} lines`, text: part });
+      return;
+    }
+    if (i % 2 === 0 && folds(i - 1)) part = part.replace(/^\n/, "");
+    if (i % 2 === 0 && folds(i + 1)) part = part.replace(/\n$/, "");
+    if (part) out.push({ fold: false, text: part });
+  });
+  return out;
+}
+
+// An Edit, MultiEdit or Write input as diff lines. Lines both sides share at
+// the start and end are context; the rest show removed, then added.
+// This is a trim, not a line diff, and has no line numbers; the core's
+// toolUseResult.structuredPatch would give both.
+function editDiff(item) {
+  let input;
+  try { input = JSON.parse(item.text); } catch { return null; }
+  const edits = item.tool === "Write" ? [{ old_string: "", new_string: input?.content }]
+    : item.tool === "MultiEdit" ? input?.edits : item.tool === "Edit" ? [input] : null;
+  if (!Array.isArray(edits) || !edits.every(e => typeof e?.old_string === "string" && typeof e?.new_string === "string")) return null;
+  const lines = [];
+  const add = (cls, mark, list) => { for (const l of list) lines.push({ cls, text: `${mark} ${l}` }); };
+  for (const { old_string, new_string } of edits) {
+    const a = old_string ? old_string.split("\n") : [], b = new_string ? new_string.split("\n") : [];
+    let head = 0, tail = 0;
+    while (head < a.length && head < b.length && a[head] === b[head]) head++;
+    while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+    add("chat-same", " ", a.slice(0, head));
+    add("chat-del", "-", a.slice(head, a.length - tail));
+    add("chat-add", "+", b.slice(head, b.length - tail));
+    add("chat-same", " ", a.slice(a.length - tail));
+  }
+  return lines;
+}
+
+// The work log's counts: its steps, the tool calls in them, and the calls that failed.
+export function stepsSummary(group) {
+  const cards = group.steps.flatMap(st => st.cards).map(c => c.t === "change" ? c.call : c).filter(c => c.cls === "chat-tool");
+  const failed = cards.reduce((sum, c) => sum + c.tail.filter(e => e.k === "result" && e.error).length, 0);
+  return { steps: group.steps.length, tools: cards.length, failed };
+}
+
+// root: the session's folder, so its paths show from it; others stay whole.
+export function createFeed(root) {
+  const list = reactive([]);
+  // Background shells still running, as the terminal's footer shows them: id -> label.
+  const shells = reactive(new Map());
+  const calls = new Map();
+  const inputs = new Map();
+  const linked = new Set();
+  // The last plan Claude wrote to its plans folder; ExitPlanMode's input no longer carries it.
+  let planText = null;
+  // Messages sent from here that the transcript hasn't brought back yet, oldest first.
+  const sent = reactive([]);
+  let replaying = false;
+  let serial = 0;
+
+  const make = fields => reactive({ key: ++serial, ...fields });
+  const short = path => root && path?.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+  const card = (cls, summary, body) => make({ t: "card", cls, summary, tool: false, name: "", label: undefined, body: body || null, tail: [], open: false, toolId: null, group: null, box: null });
+  const cut = (text, terminal) => make({ t: "cut", text, terminal });
+
+  // A question Claude waits on: each option and its preview. The menu above
+  // the message box answers it.
+  function question(args) {
+    if (!Array.isArray(args?.questions)) return null;
+    return make({ t: "ask", plan: false, tail: [], toolId: null, group: null, box: null,
+      questions: args.questions.map(q => ({ q: q?.question || "",
+        options: (Array.isArray(q?.options) ? q.options : []).map(o => ({ label: o?.label || "", description: o?.description, preview: o?.preview })) })) });
+  }
+  // A plan Claude waits on approval for, drawn as markdown.
+  function plan(args) {
+    const text = typeof args?.plan === "string" ? args.plan : planText;
+    if (typeof text !== "string") return null;
+    return make({ t: "ask", plan: true, html: renderSafeMarkdown(text, { links: true }), tail: [], toolId: null, group: null, box: null });
+  }
+
+  // An answered question or plan: each answer under its question, or
+  // "Approved". False when the result has another shape; it then shows as is.
+  function answers(call, item) {
+    const tool = inputs.get(item.tool_id)?.tool;
+    if (tool === "ExitPlanMode" && /approved your plan/.test(item.text || "")) {
+      call.tail.push({ k: "approved" });
+      return true;
+    }
+    if (tool !== "AskUserQuestion") return false;
+    const pairs = [...(item.text || "").matchAll(/"((?:[^"\\]|\\.)*)"="((?:[^"\\]|\\.)*)"/g)];
+    for (const [, q, a] of pairs) call.tail.push({ k: "answer", at: call.questions?.findIndex(x => x.q === q) ?? -1, text: `Answer: ${a}` });
+    return pairs.length > 0;
+  }
+
+  // A link a call made (an artifact, a pull request), shown below its call or run.
+  function link(call, prefix, label, url) {
+    if (linked.has(url)) return;
+    linked.add(url);
+    const at = (call.box || call).group || call.box || call;
+    const i = list.indexOf(at);
+    list.splice(i < 0 ? list.length : i + 1, 0, make({ t: "link", prefix, label, url }));
+  }
+  function links(call, item) {
+    const input = inputs.get(item.tool_id);
+    // The result is JSON, sometimes with prose after it, so find the URL by its shape.
+    const artifact = /^mcp__.*artifacts__(publish|edit)/.test(input?.tool || "")
+      && /https:\/\/claude\.ai\/artifact\/[\w-]+/.exec(item.text || "")?.[0];
+    if (artifact) link(call, "Artifact: ", /"title":"([^"]+)"/.exec(item.text)?.[1] || input.args?.title || artifact, artifact);
+    const pr = input?.tool === "Bash" && /\bgh pr create\b/.test(input.args?.command || "")
+      && /https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/(\d+)/.exec(item.text || "");
+    if (pr) link(call, "", `Pull request #${pr[1]}`, pr[0]);
+  }
+
+  // A call that changed files: the call stays closed and its diff shows
+  // below it, so the command and output only show when opened. `place` swaps
+  // an already placed call for its box.
+  function change(call, place) {
+    if (call.box) return call.box;
+    const box = make({ t: "change", call, diff: null, chart: null, patches: [], cut: false, group: call.group, step: call.step });
+    if (place) {
+      const home = call.step ? call.step.cards : list;
+      home[home.indexOf(call)] = box;
+    }
+    call.box = box;
+    call.group = call.step = null;
+    return box;
+  }
+
+  // The files a call changed, as the terminal shows them: each line numbered
+  // in the file it is from (removed: old, otherwise new).
+  function patchDiff(item, named) {
+    if (!Array.isArray(item.patch) || !item.patch.length) return null;
+    const files = item.patch.map(file => {
+      const lines = [];
+      for (const [i, hunk] of (file.hunks || []).entries()) {
+        if (i) lines.push({ cls: "chat-gap", text: "⋯" });
+        let old = hunk.old_start, now = hunk.new_start;
+        for (const line of hunk.lines || []) {
+          const sign = line[0];
+          const number = sign === "-" ? old++ : sign === "+" ? now++ : (old++, now++);
+          lines.push({ cls: sign === "-" ? "chat-del" : sign === "+" ? "chat-add" : "chat-same", text: `${number} ${line}` });
+        }
+      }
+      return { name: short(file.file) !== named ? short(file.file) || "" : null, lines };
+    });
+    return { files, more: item.more_files };
+  }
+
+  // A call joins the log the list ends with. Claude's text since then was
+  // narrating the work, not replying, so it moves in as the next step.
+  function stepCalls() {
+    let n = list.length;
+    while (n && list[n - 1].t === "assistant") n--;
+    const said = list.splice(n);
+    let group = list[list.length - 1];
+    if (group?.t !== "steps") list.push(group = make({ t: "steps", steps: [] }));
+    if (said.length || !group.steps.length) group.steps.push({ key: ++serial, said, cards: [] });
+    return [group, group.steps[group.steps.length - 1]];
+  }
+
+  // The transcript's user message replaces the one sent from here: the same
+  // text, or else the oldest, since a new frame's message is most likely the
+  // one just sent. A reset frame replays history, so only the same text.
+  // Ones sent before it that never came back (a command like /clear) go too.
+  // ponytail: one that never comes back stays faded until a later one does.
+  // Claude Code turns an attached image's path into [Image #1].
+  const gist = text => text.replace(/\[Image #\d+\]|\S+\.(png|jpe?g|gif|webp|heic)\b/gi, "").replace(/\s+/g, " ").trim();
+  function echoed(text, any) {
+    const waiting = sent.filter(w => !w.failed);
+    const i = waiting.findIndex(w => gist(w.prompt) === gist(text));
+    if (i < 0 && !any) return;
+    for (const w of waiting.slice(0, Math.max(i, 0) + 1)) sent.splice(sent.indexOf(w), 1);
+  }
+
+  function render(item) {
+    let row;
+    switch (item.kind) {
+      case "text":
+        if (item.role === "user") echoed(item.text || "", !replaying);
+        row = item.role === "user" ? make({ t: "user", parts: userParts(item.text || ""), tail: [] })
+          : make({ t: "assistant", html: renderSafeMarkdown(item.text || "", { links: true }), cut: !!(item.cut || item.images) });
+        break;
+      case "thinking":
+        row = card("chat-thinking", "Thinking", item.text);
+        break;
+      case "tool_call": {
+        const args = parse(item.text);
+        if (item.tool === "Write" && /\/\.claude\/plans\/[^/]+\.md$/.test(args?.file_path || "")) planText = args.content;
+        const ask = item.tool === "AskUserQuestion" ? question(args) : item.tool === "ExitPlanMode" ? plan(args) : null;
+        const diff = editDiff(item);
+        const label = item.tool === "Bash" && typeof args?.description === "string" ? args.description : short(item.summary);
+        const call = ask || card("chat-tool", "", diff ? null : inputText(item, args));
+        if (!ask) Object.assign(call, { tool: true, name: toolName(item.tool) ?? "", label: label || "" });
+        if (item.tool_id) { call.toolId = item.tool_id; calls.set(item.tool_id, call); inputs.set(item.tool_id, { tool: item.tool, args }); }
+        if (/^(TaskStop|KillShell)$/.test(item.tool)) shells.delete(args?.task_id || args?.shell_id);
+        row = call;
+        const shown = diff || (!ask && chartFor(item.tool, args));
+        if (shown) {
+          row = change(call);
+          if (diff) row.diff = diff; else row.chart = markRaw(shown);
+        }
+        break;
+      }
+      case "tool_result": {
+        const out = { k: "result", error: !!item.error, text: plain(item.text || "") || "(no output)" };
+        const call = calls.get(item.tool_id);
+        const patch = patchDiff(item, call?.label);
+        if (call) {
+          if (!answers(call, item)) call.tail.push(out);
+          const shell = /running in background with ID: (\w+)/.exec(item.text || "");
+          if (shell) shells.set(shell[1], call.label || shell[1]);
+          links(call, item);
+          // The file's own patch, with line numbers, replaces a diff drawn from the input.
+          if (patch) {
+            const box = change(call, true);
+            box.diff = null;
+            box.patches.push(patch);
+          }
+          if (item.cut || item.images) call.tail.push({ k: "cut" });
+          return;
+        }
+        row = card("chat-tool", "Result");
+        row.tail.push(out);
+        if (patch) { row = change(row); row.patches.push(patch); }
+        break;
+      }
+      case "note":
+        if (item.summary === "image" && !item.text) { list.push(cut("Image not shown in chat", false)); return; }
+        row = card("chat-note", String(noteTitle(item)), item.text);
+        if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
+          shells.delete(/<task-id>(\w+)<\/task-id>/.exec(item.text || "")?.[1]);
+        break;
+      default:
+        row = card("chat-unknown", `Not shown in chat: ${item.summary || item.kind}`, item.text);
+        row.tail.push({ k: "terminal" });
+    }
+    // An assistant message carries its own cut line in its markup.
+    if ((item.cut || item.images) && row.t !== "assistant") {
+      if (row.t === "change") row.cut = true; else row.tail.push({ k: "cut" });
+    }
+    // Calls, with any diff below them, and thinking fold into the work log. A chart stays out: Claude drew it to be seen.
+    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && (row.t === "card" || (row.t === "change" && !row.chart));
+    if (!fold) { list.push(row); return; }
+    const [group, step] = stepCalls();
+    row.group = group;
+    row.step = step;
+    step.cards.push(row);
+  }
+
+  return {
+    list,
+    shells,
+    sent,
+    // A message sent from here shows at once, faded, until the transcript brings it back.
+    send(prompt) {
+      // A message that didn't send makes way for the next try.
+      for (const w of sent.filter(w => w.failed)) sent.splice(sent.indexOf(w), 1);
+      const mine = make({ t: "user", parts: userParts(prompt), tail: [], prompt, pending: true, failed: false });
+      sent.push(mine);
+      return mine;
+    },
+    // It stays, marked, unless the transcript already brought it back.
+    fail(mine) {
+      if (sent.includes(mine)) { mine.pending = false; mine.failed = true; }
+    },
+    apply(frame) {
+      replaying = !!frame.reset;
+      if (frame.reset) {
+        list.splice(0);
+        calls.clear();
+        inputs.clear();
+        shells.clear();
+        linked.clear();
+        planText = null;
+        if (frame.more) list.push(cut("Earlier messages are in the terminal.", true));
+      }
+      for (const item of frame.items || []) render(item);
+    },
+  };
+}

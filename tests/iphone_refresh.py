@@ -18,7 +18,7 @@ import signal
 import subprocess
 import time
 
-from iphone_computers import Phone, SESSION, fixture
+from iphone_computers import Phone, SESSION, fixture, settle_first_launch
 from iphone_pairing import BUNDLE, simctl
 
 
@@ -50,6 +50,7 @@ def exercise(udid, core, address):
     phone = Phone(udid)
     simctl("launch", "--terminate-running-process", udid, BUNDLE)
     allow_notifications(phone)
+    settle_first_launch(udid)  # What's New opens over a fresh install.
     snapshot, startup = phone.wait_for("Tailnet hostname", SESSION)
     if startup == "Tailnet hostname":
         phone.tap("Tailnet hostname")

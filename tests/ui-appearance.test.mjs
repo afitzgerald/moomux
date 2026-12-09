@@ -29,7 +29,7 @@ for (const [name, options, openSettings] of [
   await gotoStoredApp(page);
   const scheme = () => page.evaluate(() => getComputedStyle(document.body).colorScheme + " " +
     getComputedStyle(document.body).backgroundColor);
-  const select = page.locator("#app-appearance");
+  const select = page.locator(name === "Mac" ? "#app-appearance" : "#phone-app-appearance");
   // System is the default, and the native chrome already follows the system.
   await page.waitForLoadState("load");
   assert.deepEqual(await page.evaluate(() => window.appearanceCalls), []);

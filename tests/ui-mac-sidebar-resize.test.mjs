@@ -29,6 +29,10 @@ test("Mac split divider resizes either side while the same terminal stays attach
   await width(380);
   await grip.press("ArrowLeft");
   await width(370);
+  await grip.press("Shift+ArrowRight");
+  await width(410);
+  await grip.press("Shift+ArrowLeft");
+  await width(370);
   await grip.press("Home");
   await width(240);
   await grip.press("End");
@@ -41,7 +45,14 @@ test("Mac split divider resizes either side while the same terminal stays attach
   await page.locator("#settings-sheet").getByRole("button", { name: "Done", exact: true }).click();
   await width(520);
   assert.equal(await grip.getAttribute("aria-valuemax"), "520");
-  await drag(110);
+  // The drag mirrors on the right, and the grip takes focus while it runs.
+  const { x: gx, y: gy, height: gh } = await grip.boundingBox();
+  await page.mouse.move(gx + 2, gy + gh / 2);
+  await page.mouse.down();
+  await page.mouse.move(gx + 2 + 110, gy + gh / 2, { steps: 4 });
+  assert.ok(await grip.evaluate(el => el.classList.contains("resizing") && document.activeElement === el));
+  await page.mouse.up();
+  assert.equal(await grip.evaluate(el => el.classList.contains("resizing")), false);
   await width(410);
   await grip.press("ArrowRight");
   await width(400);

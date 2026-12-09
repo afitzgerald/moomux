@@ -10,11 +10,15 @@ def exercise(js, actions, trace, wait):
 
     def press(name, hold=0):
         selector = json.dumps(f'.terminal-keybar button[data-key="{name}"]')
-        coords = js(f"""const el = document.querySelector({selector});
+        def probe():
+            coords = js(f"""const el = document.querySelector({selector});
             const r = el.getBoundingClientRect();
             const x = Math.floor(r.x + r.width/2), y = Math.floor(r.y + r.height/2);
-            return el.contains(document.elementFromPoint(x, y)) ? {{x,y}} : null""")
-        assert coords, f"{name} is not hittable"
+            const top = document.elementFromPoint(x, y);
+            return el.contains(top) ? {{x,y}} : {{covered: top?.outerHTML.slice(0, 200), x, y}}""")
+            return coords if "covered" not in coords else None
+        # A toast or a layout still settling after the resize can cover the key for a moment.
+        coords = wait(f"{name} is hittable", probe)
         actions([{"type": "pointerMove", "duration": 0, **coords},
                  {"type": "pointerDown", "button": 0},
                  {"type": "pause", "duration": hold},

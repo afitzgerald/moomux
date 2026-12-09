@@ -3,3 +3,7 @@ export const agentLabel = name => name === "opencode" ? "OpenCode" : name.charAt
 
 // Thinking levels: "xhigh" reads as "Extra High"; the rest are capitalized.
 export const levelLabel = id => id === "xhigh" ? "Extra High" : id.charAt(0).toUpperCase() + id.slice(1);
+
+export function agentMarkClass(agent) {
+  return ["claude", "codex", "opencode", "antigravity"].includes(agent) ? `agent-brand brand-${agent}` : "";
+}

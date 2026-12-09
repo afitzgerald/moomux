@@ -224,3 +224,5 @@ export function unifiedFiles(patch, { truncated = false } = {}) {
   }
   return files.length ? files : null;
 }
+
+export const isMarkdownPath = path => /\.(?:md|markdown|mdown|mkd)$/i.test(path);

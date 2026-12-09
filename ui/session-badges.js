@@ -26,7 +26,7 @@ export function ticketNumber(tag) {
 }
 
 // Monochrome outlines/fills correspond to SessionBadges' SF Symbols.
-const symbols = {
+export const symbols = {
   lock: "M4 7V5a4 4 0 0 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7z M5.5 7h5V5a2.5 2.5 0 0 0-5 0z",
   dirty: "M3 7h10M8 2v10M3 14h10",
   unpushed: "M3 7l5-5 5 5M8 2v12",
@@ -75,26 +75,4 @@ export function sessionBadges(session, view, apple, phone) {
   return badges;
 }
 
-export function drawBadge(badge, openLink) {
-  const clickable = badge.url && openLink;
-  const el = document.createElement(clickable ? "button" : "span");
-  el.className = "row-badge";
-  if (badge.tone) el.classList.add(badge.tone);
-  el.title = badge.title + (clickable ? " — click to open" : "");
-  el.setAttribute("aria-label", badge.label || badge.title);
-  if (badge.symbol) {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const path = document.createElementNS(svg.namespaceURI, "path");
-    path.setAttribute("d", symbols[badge.symbol]);
-    svg.setAttribute("viewBox", "0 0 16 16");
-    svg.setAttribute("aria-hidden", "true");
-    svg.classList.toggle("filled", ["lock","merged","conflicts","failing","comments"].includes(badge.symbol));
-    svg.append(path);
-    el.append(svg);
-  } else el.textContent = badge.text;
-  if (clickable) el.onclick = event => {
-    event.stopPropagation();
-    if (!event.ctrlKey) openLink(badge.url);
-  };
-  return el;
-}
+export const filledSymbols = ["lock", "merged", "conflicts", "failing", "comments"];

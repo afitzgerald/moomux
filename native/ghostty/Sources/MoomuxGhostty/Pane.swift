@@ -99,19 +99,26 @@ private final class DropTerminalView: AppTerminalView {
             eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure) ?? event
     }
 
-    func setMenuOcclusions(_ frames: [NSRect], in parent: NSView) {
-        pointerPassThrough = !frames.isEmpty
+    func setMenuOcclusions(_ panels: [(frame: NSRect, cornerRadius: CGFloat)], in parent: NSView) {
+        pointerPassThrough = !panels.isEmpty
         guard let layer else { return }
-        let cutouts = frames.map { convert($0, from: parent).intersection(bounds) }.filter { !$0.isEmpty }
+        let cutouts = panels.compactMap { panel -> CGPath? in
+            let frame = convert(panel.frame, from: parent)
+            guard frame.intersects(bounds) else { return nil }
+            let radius = min(panel.cornerRadius, frame.width / 2, frame.height / 2)
+            // Round the whole panel: a panel that straddles the sidebar must
+            // keep its actual corners rather than inventing them at the pane edge.
+            return radius > 0
+                ? CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil)
+                : CGPath(rect: frame, transform: nil)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         guard !cutouts.isEmpty else { layer.mask = nil; return }
         let mask = CAShapeLayer()
         mask.frame = layer.bounds
-        mask.path = cutouts.reduce(CGPath(rect: layer.bounds, transform: nil)) { shape, cutout in
-            shape.subtracting(CGPath(rect: cutout, transform: nil))
-        }
+        mask.path = cutouts.reduce(CGPath(rect: layer.bounds, transform: nil)) { $0.subtracting($1) }
         layer.mask = mask
     }
 
@@ -333,17 +340,22 @@ private final class Pane: NSObject, WKScriptMessageHandler, TerminalSurfaceOpenU
             abs(viewportHeight - content.height) < 1 &&
             abs(viewportHeight - web.bounds.height) >= 1
         let viewport = usesContentLayout ? content : web.bounds
-        func frameInParent(_ rect: [String: Any]) -> NSRect? {
+        func frameInParent(_ rect: [String: Any], clipToViewport: Bool = true) -> NSRect? {
             guard let x = rect["x"] as? CGFloat, let y = rect["y"] as? CGFloat,
                   let width = rect["width"] as? CGFloat, let height = rect["height"] as? CGFloat else { return nil }
             let local = NSRect(x: viewport.minX + x,
                                y: web.isFlipped ? viewport.minY + y : viewport.maxY - y - height,
                                width: width, height: height)
-            return web.convert(local.intersection(viewport), to: parent)
+            return web.convert(clipToViewport ? local.intersection(viewport) : local, to: parent)
         }
         if op == "occlusion" {
             if key == instance, let view = surface as? DropTerminalView, let rects = body["rects"] as? [[String: Any]] {
-                view.setMenuOcclusions(rects.compactMap(frameInParent), in: parent)
+                let panels = rects.compactMap { rect -> (frame: NSRect, cornerRadius: CGFloat)? in
+                    guard let frame = frameInParent(rect, clipToViewport: false) else { return nil }
+                    let radius = rect["cornerRadius"] as? CGFloat ?? 0
+                    return (frame, radius.isFinite ? max(0, radius) : 0)
+                }
+                view.setMenuOcclusions(panels, in: parent)
             }
             return
         }

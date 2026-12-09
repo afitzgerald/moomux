@@ -42,7 +42,7 @@
   border: 1px solid color-mix(in srgb, CanvasText 9%, transparent);
   border-radius: 7px; background: light-dark(#fefefe, #191919); color: CanvasText;
 }
-.mac-settings #create-form input:disabled { color: var(--muted); opacity: .65 }
+.mac-settings #create-form input:disabled { color: var(--muted); opacity: var(--chrome-disabled-opacity) }
 .mac-settings #create-form input::placeholder { color: light-dark(#777, #a3a3a3) }
 .mac-settings #create-form textarea::placeholder { color: light-dark(#767676, #777) }
 .mac-settings #create-form select { width: auto; max-width: 65%; padding: 2px }
@@ -105,9 +105,9 @@
   inset: auto; top: anchor(bottom); left: anchor(left);
   position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   min-width: min(222px, 90vw); max-width: 90vw; max-height: min(55dvh, 480px);
-  margin: 3px 0; padding: 5px; border: 1px solid var(--mac-hairline); border-radius: 12px;
-  background: color-mix(in srgb, var(--mac-sheet) 90%, transparent);
-  backdrop-filter: blur(18px); color: CanvasText; box-shadow: 0 6px 20px #0004;
+  margin: 3px 0; padding: 5px; border: 1px solid var(--chrome-edge, var(--mac-hairline)); border-radius: 12px;
+  background: color-mix(in srgb, var(--mac-sheet) var(--chrome-mix, 90%), transparent);
+  backdrop-filter: var(--popover-blur); -webkit-backdrop-filter: var(--popover-blur); color: CanvasText; box-shadow: 0 6px 20px #0004;
 }
 .mac-settings #mac-agent-model-menu [role=group] + [role=group] {
   margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--mac-hairline);

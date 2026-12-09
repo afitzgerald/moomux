@@ -1,3 +1,4 @@
+import { markRaw, watch as watchStore } from "vue";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ImageAddon } from "@xterm/addon-image";
@@ -7,17 +8,23 @@ import { ClipboardAddon } from "@xterm/addon-clipboard";
 import "@xterm/xterm/css/xterm.css";
 import "./terminal-fonts.css";
 import "./style.css";
-import { draftKey, mountChat } from "./chat-view.js";
+import { draftKey } from "./chat-draft.js";
+import "./chat-view.css";
 import "./iphone-terminal-type.css";
 import "./iphone-sheets.css";
 import "./mac-dialogs.css";
-import { installNotices } from "./notices.js";
+import { mountRecentMessages } from "./screens/recent-messages-entry.js";
 import { installForms } from "./forms.js";
-import { installDesktopChanges } from "./desktop-changes.js";
+import "./mac-settings.css";
+import "./mac-sidebar-filters.css";
+import "./desktop-changes.css";
 import { autofocusNewSession, installDesktopSettings, mergeRightLinks } from "./mac-settings.js";
-import { installCoreSettings } from "./mac-core-settings.js";
-import { installPhoneSettings, phoneUsesGhostty } from "./phone-settings.js";
-import { installMacPairing } from "./mac-pair.js";
+import "./mac-projects.css";
+import "./mac-project-drag.css";
+import "./session-state.css";
+import "./phone-settings.css";
+import { android, desktop, ios, macDesktop, phoneClient, phoneListToolbar, ubuntuDesktop } from "./platform.js";
+import { phoneUsesGhostty } from "./phone-settings.js";
 import { installKeybar } from "./keybar.js";
 import { insertSnippet, terminalSnippets } from "./snippets.js";
 import { savedPhoneTerminalSize, phoneTerminalFont, installPhoneTerminalSize } from "./phone-terminal-size.js";
@@ -30,19 +37,26 @@ import { notALink, phoneConnectionHint, parsePairingLink } from "./pairing.js";
 import { sessionListState } from "./list-state.js";
 import { sessionGroups } from "./list-lenses.js";
 import { listFolds } from "./list-folds.js";
-import { folderControls } from "./folder-controls.js";
-import { installUsage } from "./usage.js";
+import "./folder-controls.css";
+import "./iphone-editing.css";
+import { options as folderOptions } from "./components/FolderControls.vue";
+import "./usage.css";
+import "./mac-notes.css";
+import { updateUsage } from "./usage.js";
 import { installReleaseNotes } from "./release-notes.js";
-import { applyPalette, knownState, stateIcon, stateLabel } from "./session-state.js";
-import { drawBadge, sessionBadges } from "./session-badges.js";
+import { applyPalette, knownState, stateLabel } from "./session-state.js";
+import { sessionBadges } from "./session-badges.js";
 import { installOrganization } from "./file-reorder.js";
-import { installProjectDrag, projectGroupsInOrder } from "./mac-project-drag.js";
-import { checkWords, creationDate, installMacInspector, lastOpened, webTag } from "./mac-inspector.js";
-import { checkTimings } from "./check-timings.js";
+import { installProjectDrag, orderedProjectNames, projectGroupsInOrder } from "./mac-project-drag.js";
+import "./mac-inspector.css";
+import { creationDate, lastOpened, webTag } from "./mac-inspector.js";
+import { reuseCheckTimings } from "./check-timings.js";
 import { copyFromTerminal, copyText } from "./clipboard.js";
-import { installInspectorCommands, installMacSessionCommands, sessionShortcutAllowed } from "./mac-session-commands.js";
-import { installMacRowMenu } from "./mac-row-menu.js";
-import { installBaseBranchBlame, installRefusalAlert } from "./refusals.js";
+import { installInspectorCommands, installMacSessionCommands, sessionShortcutAllowed, workspaceMenuOpen } from "./mac-session-commands.js";
+import { installPilotMenu } from "./pilot-row-menu.js";
+import { bindPullRefresh, createRowMenu, installAndroidBack, installStatusBarTap, markPointerSelects, markTouchInput, mountPhoneRowMenu } from "glass-controls";
+import { confirmInDialog } from "./pilot-confirmation.js";
+import { showAlert } from "./refusals.js";
 import { installSessionEdit } from "./session-edit.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
 import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
@@ -54,40 +68,36 @@ import { installPhoneWindowSwipe } from "./phone-window-swipe.js";
 import { installPhoneTerminalScroll } from "./phone-terminal-scroll.js";
 import { installPhoneDrawers } from "./phone-drawer.js";
 import { installAndroidSelectSheets } from "./android-select-sheet.js";
-import { installAndroidBack } from "./android-back.js";
 import { installAndroidScanner } from "./android-scanner.js";
 import { installAndroidPairingLinks } from "./android-links.js";
 import { installPhoneSelection } from "./phone-selection.js";
 import { installPhoneTerminalCursor } from "./phone-terminal-cursor.js";
 import { installMacXtermSwipe } from "./mac-xterm-swipe.js";
-import { installDesktopToolbar } from "./mac-toolbar.js";
-import { installParkedAttach } from "./parked-attach.js";
+import "./mac-toolbar.css";
+import { busy, showSidebar, toggleSidebar } from "./mac-toolbar.js";
 import { installSessionBatch } from "./session-batch.js";
-import { installPullRefresh } from "./phone-pull-refresh.js";
 import { normalizeHost } from "./host.js";
+import { store } from "./store.js";
+import { mountComputers } from "./screens/computers-entry.js";
 import { checkAppUpdate } from "./app-update.js";
 import { importSwiftSettings } from "./swift-import.js";
-import { android, desktop, ios, macDesktop, ubuntuDesktop } from "./platform-info.js";
 
+// WebKit leaves a focus ring on a select picked with the mouse; style.css hides it while marked.
+markPointerSelects();
 const { invoke, Channel } = window.__TAURI__.core;
 const $ = id => document.getElementById(id);
-const notices = installNotices($("notice"), $("notice-history"), () => pane, () => {
+const notices = mountRecentMessages($("recent-messages-root"), () => store.pane, () => {
   const terminal = $("terminal");
-  if (phoneClient && pane?.renderer === "web" && !terminal.hidden) return terminal;
+  if (phoneClient && store.pane?.renderer === "web" && !terminal.hidden) return terminal;
 });
-const showAlert = installRefusalAlert(hidden => pane?.hide?.(hidden));
-const updateListState = sessionListState($("list-state"), () => sessionAction("Config"), draw,
+const updateListState = sessionListState(() => sessionAction("Config"), draw,
   macDesktop ? () => openDesktopSettings() : undefined);
-const host = (localStorage.getItem("host") || "").trim();
-const activeComputer = normalizeHost(host) || host;
-const desktopToolbar = desktop && installDesktopToolbar($, refreshWorkspace, macDesktop);
+store.refreshWorkspace = refreshWorkspace;
 let themeCatalogue;
 function readThemes() {
   return themeCatalogue ??= sessionAction("Themes").then(reply =>
     Array.isArray(reply?.themes) ? reply.themes.filter(t => t?.name) : []).catch(() => []);
 }
-const updateCoreSettings = desktop ? installCoreSettings(sessionAction, readThemes,
-  desktop && !host && window.moomuxLocalSocket ? () => invoke("choose_project_folder") : null) : null;
 const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightLinks()});
 // Every outside web link opens in the system browser through this one path: Android's preview
 // bridge, or open_external_url (open_url.rs) on the Mac, iPhone, Windows and Linux. The Mac's
@@ -108,15 +118,26 @@ function openWebMerge(url) {
 // Row badges and the row menu: the Mac's tag sheet, or the browser elsewhere.
 const openLink = macDesktop ? openTag : openWebMerge;
 const openRowTag = desktop && (url => openLink(url).catch(error => showAlert(String(error))));
-const desktopInspector = desktop && installMacInspector($, sessionAction, openLink,
-  desktop && !host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
-  macDesktop, {
-    mergeRight: mergeRightAvailable, openMergeRight: session => openMergeRight(session),
-    ...(macDesktop && {
-      plain: session => folds.config.projects?.[session.project]?.kind === "plain",
-      hint: showHint, renderer: id => panes.get(id)?.rendererLabel,
-    }),
-  });
+const macMenu = desktop && createRowMenu();
+let macMenuOccludedPane;
+function setMacMenuBounds(rects) {
+  const target = rects.length ? store.pane : null;
+  // Selection may have switched panes before the Inspector dismisses its menu.
+  if (target !== macMenuOccludedPane) macMenuOccludedPane?.setOcclusions?.([]);
+  target?.setOcclusions?.(rects);
+  macMenuOccludedPane = target;
+  requestAnimationFrame(() => updateSessionCommands?.());
+}
+if (desktop) store.inspectorTools = {
+  call: sessionAction, macDesktop, openTag: openLink,
+  openDiffTool: desktop && !store.host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
+  mergeRight: mergeRightAvailable, openMergeRight: session => openMergeRight(session),
+  linkMenu: macMenu, onLinkMenuBounds: setMacMenuBounds,
+  ...(macDesktop ? {
+    plain: session => folds.config.projects?.[session.project]?.kind === "plain",
+    hint: showHint, renderer: id => panes.get(id)?.rendererLabel,
+  } : {}),
+};
 // Swift's installedMergeRightLink: the PR link, else the ticket's, when an installed app opens it.
 // The native side owns the check; keep its answer per tag pair so menus can stay synchronous.
 const mergeRightKnown = new Map();
@@ -141,30 +162,19 @@ const openMergeRight = macDesktop
   : session => openWeb(mergeRightURL(mergeRightTag(session))).catch(() => { throw Error("Couldn’t open MergeRight."); });
 function showHint(id, text) {
   createHints.set(id, text);
-  if (selected === id) details();
+  if (store.selected === id) details();
 }
 async function reviewSession(id) {
   const reply = await sessionAction("Review", { id });
   showHint(id, reply?.hint || "Opened a review window.");
 }
 const localSocket = !!window.moomuxLocalSocket;
+// Windows reaches its local core, in WSL, over TCP: it has the entry but none of the local-file features.
+const localCore = localSocket || !!window.moomuxWslCore;
 let parkedLaunch = null;
-const updateDesktopConnection = desktop ? installMacPairing({
-  local: localSocket && !host, host, call: sessionAction, choose: chooseComputer,
-  macDesktop,
-}) : null;
-let switching = false;
 let watchRetry = 0;
 let phoneNotices;
-let snapshot = { sessions: [], views: {} };
-let online = false;
-let updatePhoneSettings;
 let watchDisconnects = 0;
-let selected = null;
-let pane = null;
-let showingPaneDetails = false;
-// The selected session's chat, shown in place of its terminal.
-let chat = null;
 // Sessions the user switched to chat, as a JSON list of "host|id".
 const chatSessions = new Set(JSON.parse(localStorage.getItem("chatSessions") || "[]"));
 let infoInstance = null;
@@ -176,18 +186,8 @@ const manualDetach = new Set(); // The Detach command only: leaving the session 
 // Delete stops tmux before it replies, so the pane's reconnect fails with "not live".
 // That failure is expected and must not raise an alert that blocks leaving the screen.
 let deletingSession = null;
-let listSignature;
+let listSignature, listKey = {}, listRevision = 0;
 let projectEmoji = Object.create(null);
-
-function addProjectEmoji(heading, project) {
-  const glyph = projectEmoji[project];
-  if (!glyph) return;
-  const icon = document.createElement("span");
-  icon.className = "project-emoji";
-  icon.setAttribute("aria-hidden", "true");
-  icon.textContent = glyph;
-  heading.prepend(icon);
-}
 
 const iosClient = ios && !desktop;
 // First launch after replacing the Swift app: adopt its saved settings, then restart the page once.
@@ -197,12 +197,9 @@ const iosClient = ios && !desktop;
 const swiftImport = macDesktop || iosClient
   ? importSwiftSettings(invoke).then(changed => { if (changed) location.reload(); return changed; }, () => false)
   : Promise.resolve(false);
-const phoneClient = iosClient || android;
-const updateParkedPicker = (desktop || phoneClient) &&
-  installParkedAttach($("attach"), sessionAction, launchParked, phoneClient);
+const supportsParked = desktop || phoneClient;
 const nativePhone = iosClient && !!window.moomuxPhoneRefresh;
 const phoneGhosttyBridge = nativePhone && window.webkit?.messageHandlers?.moomuxPhoneGhostty;
-const phoneListToolbar = android || (iosClient && /iPhone|iPod/.test(navigator.userAgent));
 const terminalReader = $("terminal-screen-reader");
 if (desktop || phoneClient) {
   // xterm changes its IME/input handling in screen reader mode. Keep ordinary
@@ -213,21 +210,8 @@ if (desktop || phoneClient) {
     localStorage.setItem("terminalScreenReader", String(terminalReader.checked));
     for (const openPane of panes.values()) openPane.setScreenReader?.(terminalReader.checked);
   };
-  const about = $("about-sheet");
-  $("about").hidden = false;
-  $("about").onclick = () => {
-    if (document.querySelector("dialog[open]")) return;
-    pane?.hide(true);
-    const template = about.querySelector("template");
-    template.after(template.content.cloneNode(true));
-    about.showModal();
-  };
-  about.onclose = () => {
-    about.querySelector("iframe")?.remove();
-    if (!document.querySelector("dialog[open]")) pane?.hide(false);
-  };
 }
-const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop, hidden => pane?.hide(hidden), phoneClient ? () => {
+const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop, phoneClient ? () => {
   if (document.querySelector("dialog[open]")) return false;
   $("phone-notes").showModal();
   return true;
@@ -242,31 +226,31 @@ const terminalColors = terminalThemes(() => sessionAction("GhosttyConfig"));
 let phoneProjects, phoneNavigation = 0, phoneRequest;
 let refreshManageActions;
 function phoneGitActions(session) {
-  const changes = Boolean(session && online && !switching && phoneProjects?.[session.project]?.kind !== "plain");
-  return { changes, review: changes && canAttach(snapshot.views[session.id]) };
+  const changes = Boolean(session && store.online && !store.switching && phoneProjects?.[session.project]?.kind !== "plain");
+  return { changes, review: changes && canAttach(store.snapshot.views[session.id]) };
 }
 
 async function runPhoneGit(id, method, fromPane) {
-  const session = snapshot.sessions?.find(s => s.id === id);
+  const session = store.snapshot.sessions?.find(s => s.id === id);
   function allowed() {
-    const available = phoneGitActions(snapshot.sessions?.find(s => s.id === id));
+    const available = phoneGitActions(store.snapshot.sessions?.find(s => s.id === id));
     return method === "Review" ? available.review : available.changes;
   }
   if (!allowed() || phoneRequest?.navigation === phoneNavigation) return;
   if (method === "Diff") {
-    phoneChanges.open(session, snapshot.views[id], fromPane?.restoreChangesFocus);
+    phoneChanges.open(session, store.snapshot.views[id], fromPane?.restoreChangesFocus);
     return;
   }
   const request = { navigation: phoneNavigation };
   phoneRequest = request;
   const current = () => phoneRequest === request && phoneNavigation === request.navigation &&
-    (!fromPane || pane === fromPane) && allowed() && !document.querySelector("dialog[open]");
+    (!fromPane || store.pane === fromPane) && allowed() && !document.querySelector("dialog[open]");
   details();
   try {
     const reply = await sessionAction("Review", { id });
     createHints.set(id, reply?.hint || "Opened a review window.");
     if (current()) {
-      if (showingPaneDetails) $("back").click();
+      if (store.showingPaneDetails) $("back").click();
       else selectSession(id);
     }
   } catch (error) { if (current()) showAlert(String(error)); }
@@ -275,27 +259,25 @@ async function runPhoneGit(id, method, fromPane) {
     details();
   }
 }
-$("phone-changes").onclick = () => runPhoneGit(selected, "Diff");
-$("pane-changes").onclick = () => runPhoneGit(selected, "Diff", pane);
-$("phone-review").onclick = () => runPhoneGit(selected, "Review");
-const lens = $("folder-first");
+$("phone-changes").onclick = () => runPhoneGit(store.selected, "Diff");
+$("pane-changes").onclick = () => runPhoneGit(store.selected, "Diff", store.pane);
+$("phone-review").onclick = () => runPhoneGit(store.selected, "Review");
 const supportsLenses = desktop || phoneClient;
-const updateUsage = supportsLenses ? installUsage($, desktop, () => ({
-  online: online && !switching, name: computerName(activeComputer) || "the connected computer",
-})) : null;
+// Group by Folder needs the core to send a folder layout.
+const folderFirstAvailable = () => supportsLenses && !!store.snapshot.folder_rows?.length;
+const folderFirstOn = () => folderFirstAvailable() && store.folderFirst;
 let refreshListConfig;
 const folds = listFolds(sessionAction, draw, showAlert, () => refreshListConfig(true));
 let phoneBatch;
-installBaseBranchBlame($("create-sheet"));
 const macBatch = desktop ? installSessionBatch({
-  list: $("sessions"), state: () => ({online: online && !switching && !snapshot.err, snapshot, folders: folds.config.folders, selected}),
-  call: sessionAction, notice: showNotice, alert: showAlert, hidePane: hidden => pane?.hide?.(hidden),
+  list: $("sessions"), state: () => ({online: store.online && !store.switching && !store.snapshot.err, snapshot: store.snapshot, folders: folds.config.folders, selected: store.selected}),
+  call: sessionAction, notice: showNotice, alert: showAlert, hidePane: hidden => store.pane?.hide?.(hidden),
   modeChanged: () => updateSessionCommands?.(),
 }) : null;
-const folderHeader = supportsLenses ? folderControls({
-  $, mac: desktop, state: () => ({ online: online && !switching, sessions: snapshot.sessions }),
-  call: sessionAction, refresh: () => refreshListConfig(true), hideSurface: hidden => pane?.hide?.(hidden),
-}) : heading => heading;
+if (supportsLenses) folderOptions.value = {
+  mac: desktop, state: () => ({ online: store.online && !store.switching, sessions: store.snapshot.sessions, folders: folds.config.folders }),
+  call: sessionAction, refresh: () => refreshListConfig(true), hideSurface: hidden => store.pane?.hide?.(hidden),
+};
 function matchesFilter(session, query, archived) {
   return query ? session.name.toLowerCase().includes(query) : Boolean(session.archived) === archived;
 }
@@ -303,20 +285,21 @@ const organization = supportsLenses && installOrganization({
   $, mac: desktop, phone: phoneClient, call: sessionAction, notice: showAlert,
   canDragOnPhone: () => phoneBatch?.canReorder,
   refreshConfig: () => refreshListConfig(true),
-  hideSurface: hidden => pane?.hide?.(hidden),
+  hideSurface: hidden => store.pane?.hide?.(hidden),
   state() {
-    const query = $("search").value.trim().toLowerCase();
-    const archived = $("archived").checked;
-    return { online: online && !switching && !snapshot.err, host, snapshot, folderFirst: lens.checked, config: folds.config,
+    const query = store.search.trim().toLowerCase();
+    const archived = store.archived;
+    return { online: store.online && !store.switching && !store.snapshot.err, host: store.host, snapshot: store.snapshot, folderFirst: folderFirstOn(), config: folds.config, revision: store.list.revision,
       matches: s => matchesFilter(s, query, archived) };
   },
 });
 const sessionEdit = supportsLenses && installSessionEdit({ $, mac: desktop, call: sessionAction,
-  lookup: id => online && !switching && !phoneBatch?.active && snapshot.sessions?.find(s => s.id === id),
-  hideSurface: hidden => pane?.hide?.(hidden) });
+  lookup: id => store.online && !store.switching && !phoneBatch?.active && store.snapshot.sessions?.find(s => s.id === id),
+  hideSurface: hidden => store.pane?.hide?.(hidden) });
 if (desktop) installProjectDrag({
-  list: $("sessions"), enabled: () => online && !switching && !snapshot.err && !macBatch.active,
+  list: $("sessions"), enabled: () => store.online && !store.switching && !store.snapshot.err && !macBatch.active,
   config: () => folds.config, call: sessionAction, refresh: () => refreshListConfig(true), notice: showAlert,
+  revision: () => store.list.revision,
 });
 function snippetsItem(target, agent) {
   const { choices } = terminalSnippets();
@@ -325,8 +308,8 @@ function snippetsItem(target, agent) {
       run: () => target.insertSnippet(choice, agent) })),
     { label: "Edit Snippets…", group: "edit", run: () => target.editSnippets() }] };
 }
-const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
-  id => online && !switching && snapshot.sessions?.find(s => s.id === id),
+const refreshMacMenu = desktop && installPilotMenu($("sessions"),
+  id => store.online && !store.switching && store.snapshot.sessions?.find(s => s.id === id),
   session => {
     const { id } = session;
     const links = [["Ticket", session.ticket], ["Pull Request", session.pr]].flatMap(([label, tag]) => {
@@ -355,7 +338,7 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
       const toggle = (flag, kind, on, off) => ({ label: all(flag) ? off : on, identity: all(flag),
         run: () => macBatch.act(kind) });
       const paths = batch.map(s => s.worktree_path).filter(Boolean);
-      const alive = batch.some(s => ["working", "background", "done", "needs-input"].includes(snapshot.views[s.id]?.state));
+      const alive = batch.some(s => ["working", "background", "done", "needs-input"].includes(store.snapshot.views[s.id]?.state));
       const filing = name => ({ label: name || "None", group: name ? "folders" : "none",
         identity: [name, batch.map(s => s.id)], disabled: batch.every(s => (s.folder || "") === name),
         run: async () => {
@@ -392,15 +375,14 @@ const refreshMacMenu = desktop && installMacRowMenu($("sessions"),
       ...(attached ? [{ label: "Detach from tmux", group: "terminal", identity: attached.instance,
         run: () => detachPane(id) }] : []),
       // The iPhone's More > Browser: dev servers on the remote computer.
-      ...(attached && host && desktop ? [{ label: "Open Browser", group: "terminal", identity: attached.instance,
+      ...(attached && store.host && desktop ? [{ label: "Open Browser", group: "terminal", identity: attached.instance,
         run: () => invoke("mac_browser", { instance: attached.instance }).catch(error => showAlert(String(error))) }] : []),
       ...(attached?.pickFiles ? [{ label: "Attach Files…", group: "terminal", identity: attached.instance,
         run: () => attached.pickFiles() }] : []),
       command("Kill tmux", "kill", "end"), command("Delete Session…", "delete", "end"),
     ];
-  }, showAlert, rects => pane?.setOcclusions?.(rects));
+  }, showAlert, setMacMenuBounds, { menu: macMenu });
 let sidebarSteps = {};
-let folderFirst = localStorage.getItem("folderFirst") === "true";
 function updateSidebarSteps(groups) {
   const all = [], visible = new Set();
   for (const group of groups) {
@@ -411,7 +393,7 @@ function updateSidebarSteps(groups) {
   }
   sidebarSteps = {};
   if (!visible.size) return;
-  const index = all.indexOf(selected);
+  const index = all.indexOf(store.selected);
   const first = visible.values().next().value;
   if (index < 0) sidebarSteps = { next: first, previous: first };
   else {
@@ -425,11 +407,11 @@ function sessionActions(session) {
   const actions = { edit: true, tags: true, pin: session.pinned ? "off" : "on",
     archive: session.archived ? "off" : "on" };
   if (!session.protected) actions.delete = true;
-  if (["working", "background", "done", "needs-input"].includes(snapshot.views[id]?.state)) {
+  if (["working", "background", "done", "needs-input"].includes(store.snapshot.views[id]?.state)) {
     actions.kill = true;
     if (folds.config.projects && folds.config.projects[session.project]?.kind !== "plain") actions.review = true;
   }
-  if (!host && localSocket && session.worktree_path?.startsWith("/") && $("diff-tool-path").value.trim()) {
+  if (!store.host && localSocket && session.worktree_path?.startsWith("/") && $("diff-tool-path").value.trim()) {
     actions.diff = { id, executable: $("diff-tool-path").value.trim(),
       arguments: $("diff-tool-args").value.split("\n").filter(Boolean), worktree: session.worktree_path };
   }
@@ -441,11 +423,11 @@ function sessionActions(session) {
   return actions;
 }
 function sessionMenuState() {
-  if (!online || switching) return null;
+  if (!store.online || store.switching) return null;
   // Select mode: these act on the marked sessions, like Swift's multi-selection.
   if (macBatch?.active) return { actions: { ...macBatch.shortcutActions(), ...macBatch.toggleActions(),
     ...(macBatch.hasFinished ? { "select-finished": true } : {}) } };
-  const session = snapshot.sessions?.find(s => s.id === selected);
+  const session = store.snapshot.sessions?.find(s => s.id === store.selected);
   const actions = { find: true, ...sidebarSteps, ...(session && sessionActions(session)) };
   if (session) {
     actions.protect = session.protected ? "off" : "on";
@@ -453,7 +435,7 @@ function sessionMenuState() {
   }
   if (macBatch?.hasFinished) actions["select-finished"] = true;
   if (session && mergeRightAvailable(session)) actions.merge = [session.pr, session.ticket].filter(Boolean);
-  if (session && actions.kill && !pane) actions.attach = true;
+  if (session && actions.kill && !store.pane) actions.attach = true;
   return { id: session?.id ?? null, actions };
 }
 // Changes needs a Git worktree; plain folders have none.
@@ -469,7 +451,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "select-finished": return macBatch.selectFinished();
     case "protect": return sessionAction("SetSessionProtected", { id, on: value === "on" });
     case "collapse": {
-      const session = snapshot.sessions.find(s => s.id === id);
+      const session = store.snapshot.sessions.find(s => s.id === id);
       if (!session) return;
       return sessionAction("SetProjectCollapsed", { project: session.project,
         on: !folds.config.projects?.[session.project]?.collapsed }).then(() => refreshListConfig(true));
@@ -477,8 +459,8 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "settings": return openDesktopSettings();
     case "new": return $("new").click();
     case "refresh": return refreshWorkspace();
-    case "sidebar": return desktopToolbar.toggleSidebar();
-    case "group": return lens.click();
+    case "sidebar": return toggleSidebar();
+    case "group": return $("folder-first").click();
     case "show-archived": return $("archived").click();
     case "attach": return openPane();
     case "detach": return detachPane();
@@ -486,7 +468,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "terminal-actions": return $("manage").click();
     case "recent-messages": return notices.open();
     case "zoom-in": case "zoom-out": case "zoom-reset":
-      return pane?.zoom?.(command);
+      return store.pane?.zoom?.(command);
     case "computer": return chooseComputer();
     case "about": return $("about").click();
     case "select-sessions": return macBatch.toggle();
@@ -497,60 +479,57 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "pin": case "archive":
       return sessionAction(command === "pin" ? "SetSessionPinned" : "SetSessionArchived", { id, on: value === "on" });
     case "review": return reviewSession(id);
-    case "kill": return askKill(snapshot.sessions.find(s => s.id === id));
+    case "kill": return askKill(store.snapshot.sessions.find(s => s.id === id));
     case "diff": return invoke("open_local_diff_tool", { id, executable: value.executable, arguments: value.arguments });
-    case "delete": return askDelete(snapshot.sessions.find(s => s.id === id));
+    case "delete": return askDelete(store.snapshot.sessions.find(s => s.id === id));
   }
 }
 const workspaceActions = () => ({
-    about: true, "recent-messages": true, "show-archived": $("archived").checked ? "on" : "off",
+    about: true, "recent-messages": true, "show-archived": store.archived ? "on" : "off",
     ...(innerWidth >= 651 ? { sidebar: true } : {}),
-    ...(snapshot.folder_rows?.length ? { group: folderFirst ? "project" : "folder" } : {}),
-    ...(switching ? {} : { computer: true, refresh: true }),
-    ...(online && !switching ? { new: true } : {}),
-    ...(chat || pane && panes.get(selected) === pane && !$("terminal").hidden ? {
-      detach: true, ...(online && !switching ? { info: true, "terminal-actions": true } : {}),
+    ...(store.snapshot.folder_rows?.length ? { group: store.folderFirst ? "project" : "folder" } : {}),
+    ...(store.switching ? {} : { computer: true, refresh: true }),
+    ...(store.online && !store.switching ? { new: true } : {}),
+    ...(store.chat || store.pane && panes.get(store.selected) === store.pane && !$("terminal").hidden ? {
+      detach: true, ...(store.online && !store.switching ? { info: true, "terminal-actions": true } : {}),
     } : {}),
     ...(macBatch.canToggle ? { "select-sessions": macBatch.active ? "finish" : "start" } : {}),
   });
 const updateSessionCommands = macDesktop ? installMacSessionCommands(sessionMenuState,
-  () => pane === panes.get(selected) && !switching ? pane : null, runSessionCommand, showAlert, workspaceActions) : null;
+  () => store.pane === panes.get(store.selected) && !store.switching ? store.pane : null, runSessionCommand, showAlert, workspaceActions) : null;
 // Windows and Ubuntu have no session menu, but the inspector's Tags and Edit buttons still act.
 if (desktop && !macDesktop) installInspectorCommands(sessionMenuState, runSessionCommand, showAlert);
 if (macDesktop) document.addEventListener("keydown", event => {
   if (macBatch?.active || window.webkit?.messageHandlers?.moomuxSessionMenu ||
       !(event.metaKey && event.ctrlKey) || event.shiftKey || event.altKey || event.defaultPrevented ||
-      !["ArrowUp", "ArrowDown"].includes(event.key) || !sessionShortcutAllowed() || !selected) return;
+      !["ArrowUp", "ArrowDown"].includes(event.key) || !sessionShortcutAllowed() || !store.selected) return;
   event.preventDefault();
-  if (!event.repeat) organization.move(selected, event.key === "ArrowUp" ? -1 : 1);
+  if (!event.repeat) organization.move(store.selected, event.key === "ArrowUp" ? -1 : 1);
 });
-const folderProjects = $("folder-projects");
-folderProjects.checked = localStorage.getItem("showFolderProjects") === "true";
-folderProjects.onchange = () => {
-  localStorage.setItem("showFolderProjects", String(folderProjects.checked));
-  draw();
-};
-$("lens-control").hidden = !supportsLenses;
-lens.onchange = () => {
-  folderFirst = lens.checked;
-  localStorage.setItem("folderFirst", String(folderFirst));
-  draw();
-};
+// The list's inputs are bound to the store (Sidebar.vue, SettingsSheet.vue); a change redraws at once.
+watchStore(() => store.folderProjects, on => { localStorage.setItem("showFolderProjects", String(on)); draw(); }, { flush: "sync" });
+watchStore(() => store.folderFirst, on => { localStorage.setItem("folderFirst", String(on)); draw(); }, { flush: "sync" });
+watchStore([() => store.search, () => store.archived], draw, { flush: "sync" });
 if (macDesktop) {
-  lens.setAttribute("aria-keyshortcuts", "Meta+Shift+F");
+  $("folder-first").setAttribute("aria-keyshortcuts", "Meta+Shift+F");
   document.addEventListener("keydown", event => {
     if (window.webkit?.messageHandlers?.moomuxSessionMenu ||
         event.key.toLowerCase() !== "f" || !event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey ||
-        event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]") || lens.disabled) return;
+        event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]") || !folderFirstAvailable()) return;
     event.preventDefault();
-    lens.click();
+    $("folder-first").click();
   });
 }
-if (phoneClient) installRowActions($("sessions"), {
-  lookup: id => online && !switching && snapshot.sessions?.find(s => s.id === id),
+// A selected session leaves the list interactive in the wide phone layout.
+const phoneRowSession = id => store.online && !store.switching && !phoneBatch?.active &&
+  store.snapshot.sessions?.find(s => s.id === id);
+const phoneRowActions = phoneClient && installRowActions($("sessions"), {
+  lookup: phoneRowSession,
   details: id => selectSession(id, { detailsOnly: true }), call: sessionAction, notice: showAlert,
   gitActions: phoneGitActions, runGit: runPhoneGit,
 });
+const refreshPhoneRowMenu = phoneClient ?
+  installPilotMenu($("sessions"), phoneRowSession, phoneRowActions, showAlert, undefined, { phone: true }) : null;
 // Null on a WebView without the native bridge; the chooser then only takes typing.
 const androidScan = android ? installAndroidScanner() : null;
 const androidLinks = android ? installAndroidPairingLinks() : null;
@@ -566,17 +545,12 @@ if (androidPreview) document.addEventListener("click", event => {
 const canScanQR = iosClient || !!androidScan;
 if (android) installAndroidAppearance();
 applyAppearance();
-if (android) { installAndroidSelectSheets(); installAndroidBack(); }
+// MainActivity asks window.moomuxAndroidBack() before Back reaches the WebView history. The Changes
+// sheet's Back is unwound by the history entry it pushes (see popstate below).
+if (android) { installAndroidSelectSheets(); installAndroidBack("moomuxAndroidBack", { skip: sheet => sheet.id === "diff-sheet" }); }
 // A touch should not leave a focus ring behind (Android draws one on a tapped
 // picker or button); Tab on a hardware keyboard brings the rings back.
-if (ios || android) {
-  const root = document.documentElement;
-  root.classList.add("touch-input"); // Touch-first: no ring on a sheet that opens at launch.
-  addEventListener("pointerdown", e => root.classList.toggle("touch-input", e.pointerType !== "mouse"), true);
-  // Tab, not any key: on-screen keyboards send keydown while typing too.
-  addEventListener("keydown", e => { if (e.key === "Tab") root.classList.remove("touch-input"); }, true);
-  installPhoneDrawers();
-}
+if (ios || android) markTouchInput();
 if ((ios || android) && window.visualViewport) {
   const viewport = window.visualViewport;
   const root = document.documentElement;
@@ -608,55 +582,55 @@ if ((ios || android) && window.visualViewport) {
 
 let phoneListScroll = 0;
 function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = false } = {}) {
-  if (showingPaneDetails && selected === id && !detailsOnly) {
+  if (store.showingPaneDetails && store.selected === id && !detailsOnly) {
     $("back").click();
     return;
   }
   phoneNavigation++;
-  if (selected !== id) {
+  if (store.selected !== id) {
     closeChat();
     // Swift re-attaches on the next selection after a manual Detach.
-    if (macDesktop && manualDetach.delete(selected)) manualAttach.delete(selected);
-    if (window.moomuxDesktop) pane?.hide(true, { switchingSession: true });
+    if (macDesktop && manualDetach.delete(store.selected)) manualAttach.delete(store.selected);
+    if (window.moomuxDesktop) store.pane?.hide(true, { switchingSession: true });
     else closePane();
-    pane = panes.get(id) || null;
-    $("terminal").hidden = !pane;
-    $("placeholder").hidden = !!pane;
-    $("detach").hidden = !pane;
-    if (pane) pane.hide(false);
-    $("pane-error").textContent = "";
+    store.pane = panes.get(id) || null;
+    $("terminal").hidden = !store.pane;
+    $("placeholder").hidden = !!store.pane;
+    $("detach").hidden = !store.pane;
+    if (store.pane) store.pane.hide(false);
+    store.paneError = "";
   }
   if (detailsOnly) { closePane(); closeChat(); }
-  selected = id;
-  if (desktop) invoke("set_waiting_selection", {host, id}).catch(console.error);
+  store.selected = id;
+  if (desktop) invoke("set_waiting_selection", {host: store.host, id}).catch(console.error);
   if (phoneClient && history.state?.phoneSession !== id) {
-    const route = {phoneSession:id, host};
+    const route = {phoneSession:id, host: store.host};
     if (document.body.classList.contains("selected")) history.replaceState(route, "");
     else history.pushState(route, "");
   }
   if (phoneClient && !document.body.classList.contains("selected")) phoneListScroll = $("sessions").scrollTop;
   document.body.classList.add("selected");
   draw();
-  if (!detailsOnly && canAttach(snapshot.views[id]) && chatSessions.has(chatKey(id)) && (explicit || !manualAttach.has(id))) openChat();
-  else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !pane && canAttach(snapshot.views[id]) &&
+  if (!detailsOnly && canAttach(store.snapshot.views[id]) && chatSessions.has(chatKey(id)) && (explicit || !manualAttach.has(id))) openChat();
+  else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !store.pane && canAttach(store.snapshot.views[id]) &&
       (phoneClient || matchMedia("(min-width:651px)").matches)) openPane();
 }
 
 if (desktop) window.addEventListener("moomux-select-waiting", ({detail}) => {
-  if (!online || switching || detail?.host !== host) return;
-  const session = snapshot.sessions?.find(s => s.id === detail.id);
-  if (!session || session.archived || snapshot.views[session.id]?.state !== "needs-input") return;
+  if (!store.online || store.switching || detail?.host !== store.host) return;
+  const session = store.snapshot.sessions?.find(s => s.id === detail.id);
+  if (!session || session.archived || store.snapshot.views[session.id]?.state !== "needs-input") return;
   // Raise the existing pane or show details. Menu selection never creates an attach.
   selectSession(session.id, { autoAttach: false });
 });
 
 function updateWaitingMenuEmoji() {
   const emoji = localStorage.getItem("showMenuBarEmoji") === "false" ? {} : projectEmoji;
-  if (online && !switching) invoke("set_waiting_menu_emoji", {host, emoji}).catch(console.error);
+  if (store.online && !store.switching) invoke("set_waiting_menu_emoji", {host: store.host, emoji}).catch(console.error);
 }
 
 function canAttach(view) {
-  if (!online || !view || (phoneClient && !view.state)) return false;
+  if (!store.online || !view || (phoneClient && !view.state)) return false;
   return view.state !== "parked";
 }
 
@@ -669,40 +643,50 @@ function updateInspector(forceSummary = false) {
   phoneNotices?.visible();
   updateSessionCommands?.();
   if (phoneClient) {
-    const terminalVisible = pane && !showingPaneDetails;
+    const terminalVisible = store.pane && !store.showingPaneDetails;
     // Over the chat, More offers the terminal's actions that need no terminal.
-    const sessionVisible = terminalVisible || !!chat;
+    const sessionVisible = terminalVisible || !!store.chat;
     for (const id of ["pane-details", "pane-detach"]) $(id).hidden = !terminalVisible;
     for (const id of ["pane-new", "pane-computer"]) $(id).hidden = !sessionVisible;
     $("pane-browser").hidden = !terminalVisible || !(iosClient || androidPreview);
-    $("pane-attach-files").hidden = !terminalVisible || !pane.pickFiles;
+    $("pane-attach-files").hidden = !terminalVisible || !store.pane.pickFiles;
     const label = sessionVisible ? "More" : "Actions…";
     $("manage").setAttribute("aria-label", label);
     $("manage").title = label;
   }
-  if (!desktopInspector) return;
-  const session = snapshot.sessions?.find(s => s.id === selected);
+  if (!desktop) return;
+  const session = store.snapshot.sessions?.find(s => s.id === store.selected);
   $("desktop-changes-open").hidden = !hasChanges(session);
-  $("desktop-changes-open").disabled = !online || switching;
+  $("desktop-changes-open").disabled = !store.online || store.switching;
   // Info shows the details beside the terminal or the chat.
-  const shown = chat || (pane && panes.get(selected) === pane && session && !$("terminal").hidden && pane.instance);
+  const shown = store.chat || (store.pane && panes.get(store.selected) === store.pane && session && !$("terminal").hidden && store.pane.instance);
   const info = $("terminal-info");
   info.hidden = !shown;
-  info.disabled = !online || switching;
+  info.disabled = !store.online || store.switching;
   if (!shown || info.disabled || infoInstance !== shown) infoInstance = null;
   info.setAttribute("aria-expanded", String(!!infoInstance));
   $("detail").classList.toggle("attached-info", !!infoInstance);
-  $("placeholder").hidden = (!$("terminal").hidden || !!chat) && !infoInstance;
-  desktopInspector(!$("placeholder").hidden && session, snapshot.views[selected], online && !switching, forceSummary);
+  $("placeholder").hidden = (!$("terminal").hidden || !!store.chat) && !infoInstance;
+  store.inspector = { session: !$("placeholder").hidden && session || null, view: store.snapshot.views[store.selected],
+    connected: store.online && !store.switching, force: forceSummary };
 }
 
-async function refreshWorkspace(button) {
-  const original = pane;
+let refreshingWorkspace = false;
+async function refreshWorkspace() {
+  if (refreshingWorkspace || store.switching) return;
+  refreshingWorkspace = true;
+  const original = store.pane;
+  const button = $(desktop ? "mac-refresh" : "phone-refresh");
+  button?.setAttribute("aria-busy", "true");
   try {
-    await Promise.all([invoke("refresh_watch", {host}), refreshListConfig?.(true)]);
+    await Promise.all([invoke("refresh_watch", {host: store.host}), refreshListConfig?.(true)]);
     updateInspector(true);
   } catch (error) { showAlert(String(error)); }
-  if (original && pane === original && document.activeElement === button) pane.hide(false);
+  finally {
+    refreshingWorkspace = false;
+    button?.removeAttribute("aria-busy");
+  }
+  if (original && store.pane === original && document.activeElement === button) store.pane.hide(false);
 }
 
 if (desktop) {
@@ -718,16 +702,16 @@ if (desktop) {
     info.removeAttribute("aria-keyshortcuts");
   }
   info.onclick = () => {
-    if (!(chat || pane) || info.hidden || info.disabled || document.querySelector("dialog[open], .mac-row-menu:not([hidden])")) return;
-    infoInstance = infoInstance ? null : chat || pane.instance;
+    if (!(store.chat || store.pane) || info.hidden || info.disabled || workspaceMenuOpen()) return;
+    infoInstance = infoInstance ? null : store.chat || store.pane.instance;
     updateInspector();
-    pane?.hide(false); // Keep the attached renderer as the keyboard target.
+    store.pane?.hide(false); // Keep the attached renderer as the keyboard target.
   };
   if (macDesktop) document.addEventListener("keydown", event => {
     if ((window.moomuxNativeMacMenus && window.webkit?.messageHandlers?.moomuxSessionMenu) ||
         event.key.toLowerCase() !== "i" || !event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
         event.defaultPrevented || event.isComposing || info.hidden || info.disabled ||
-        document.querySelector("dialog[open], .mac-row-menu:not([hidden])")) return;
+        workspaceMenuOpen()) return;
     const focus = document.activeElement;
     if (!focus.closest("#terminal .xterm-helper-textarea, #chat textarea") &&
         (focus.closest("input, textarea, select, iframe") || focus.isContentEditable)) return;
@@ -761,34 +745,21 @@ function updateDetailLinks(session) {
   const key = JSON.stringify([session?.id, ticket, pr, mergeRightLinks()]);
   if (detailLinkKey === key) return;
   detailLinkKey = key;
-  const link = (id, url, merge = false) => {
-    const anchor = $(id);
-    anchor.hidden = !url;
-    anchor.removeAttribute("href");
-    if (url) anchor.href = url;
-    anchor.onclick = event => {
-      event.preventDefault();
-      if (url && key === detailLinkKey) phoneTag.open(url, merge).catch(showAlert);
-    };
-  };
-  link("detail-ticket-link", ticket);
-  link("detail-pr-link", pr);
-  link("detail-merge-link", null);
-  $("detail-links").hidden = !ticket && !pr;
+  const open = (url, merge) => { if (key === detailLinkKey) phoneTag.open(url, merge).catch(showAlert); };
+  store.detailLinks = { ticket: ticket || "", pr: pr || "", merge: "", open };
   if (ticket || pr) Promise.resolve(phoneTag.mergeTarget(pr, ticket)).then(url => {
-    if (key === detailLinkKey && url && (url === ticket || url === pr)) link("detail-merge-link", url, true);
+    if (key === detailLinkKey && url && (url === ticket || url === pr)) store.detailLinks = { ...store.detailLinks, merge: url };
   }).catch(() => {});
 }
 
 let detailStatusKey;
 function updateDetailStatus(session, view) {
-  const key = session && online && !switching && !$("placeholder").hidden &&
+  const key = session && store.online && !store.switching && !$("placeholder").hidden &&
     document.body.classList.contains("selected") ?
-    JSON.stringify([host, session.id, view?.git_ok, view?.dirty, view?.unpushed]) : null;
+    JSON.stringify([store.host, session.id, view?.git_ok, view?.dirty, view?.unpushed]) : null;
   if (key === detailStatusKey) return;
   detailStatusKey = key;
-  const row = $("detail-change-status");
-  row.hidden = true;
+  store.detailStatus = { text: "", shown: false };
   if (!key) return;
   // Row taps can open a terminal in this same turn; only inspect a visible destination.
   queueMicrotask(async () => {
@@ -805,336 +776,129 @@ function updateDetailStatus(session, view) {
         files ? `${files} file${files === 1 ? "" : "s"} changed` : status.dirty && "uncommitted changes",
         commits ? `${commits} commit${commits === 1 ? "" : "s"} unpushed` : status.unpushed && "unpushed commits",
       ].filter(Boolean).join(", ");
-      row.querySelector("b").textContent = text || "clean";
-      row.hidden = !text && !status.ok;
+      store.detailStatus = { text: text || "clean", shown: !(!text && !status.ok) };
     } catch { /* Older cores may not provide worktree metadata. */ }
   });
 }
 
+const phoneTimings = reuseCheckTimings();
 function details() {
   refreshManageActions?.();
-  const session = (snapshot.sessions || []).find(s => s.id === selected);
-  const view = snapshot.views[selected];
+  const session = (store.snapshot.sessions || []).find(s => s.id === store.selected);
+  const view = store.snapshot.views[store.selected];
   updateInspector();
-  $("title").textContent = session?.name || (desktop ? "moomux" : "Workspace");
-  if (desktop && session) $("title").dataset.stateLabel = stateLabel(view);
-  else delete $("title").dataset.stateLabel;
   const saying = session && supportsLenses && (view?.quip || (phoneClient ? stateLabel(view) : ""));
-  $("selected-quip").hidden = !saying;
-  $("selected-quip").firstElementChild.textContent = saying || "";
-  $("selected-quip").title = saying || "";
-  $("heading").textContent = session?.name || (desktop ? "No session selected" : "Select a session");
-  if (!session) $("pane-error").textContent = "";
-  const line = (label, text, parent = $("description")) => {
-    if (!phoneClient) return parent.append(document.createElement("br"), `${label}: ${text}`);
-    const row = document.createElement("span");
-    row.className = "context-row";
-    const name = document.createElement("span");
-    name.textContent = label;
-    const value = document.createElement("b");
-    value.textContent = text;
-    row.append(name, value);
-    parent.append(row);
-    return value;
-  };
-  if (phoneClient && session) {
-    $("description").replaceChildren();
-    const label = stateLabel(view);
-    line("State", label).prepend(stateIcon(knownState(view?.state), label));
-    if (view?.quip) line("Doing", view.quip);
-    line("Project", session.project);
-    line("Branch", session.branch || "");
-    line("Agent", session.agent || "claude");
+  if (!session) store.paneError = "";
+  const parked = supportsParked && session && store.online && !store.pane && view?.state === "parked";
+  const attachHidden = !session || (!canAttach(view) && !parked);
+  const { changes, review } = phoneClient ? phoneGitActions(session) : {};
+  if (phoneClient && phoneTag) updateDetailLinks(store.online && !store.switching ? session : null);
+  if (phoneClient) updateDetailStatus(session, view);
+  store.detail = {
+    session, view, quip: saying || "", state: knownState(view?.state), stateLabel: stateLabel(view),
     // Which renderer draws this session's open terminal: Ghostty, or xterm.js with WebGL or DOM.
-    const drawing = panes.get(session.id)?.rendererLabel;
-    if (drawing) line("Terminal", drawing);
-    // The same fields as the Mac inspector.
-    for (const [label, value] of [["Worktree", session.worktree_path],
+    drawing: session && panes.get(session.id)?.rendererLabel || "",
+    // The same fields as the Mac inspector, and the check times of the pull request.
+    fields: phoneClient && session ? [["Worktree", session.worktree_path],
       ["tmux", session.tmux_session && session.tmux_session + (view?.state === "parked" ? "  (not running)" : "")],
-      ["Created", creationDate(session.created_at)], ["Last opened", lastOpened(session.last_opened)]]) {
-      if (value) line(label, value);
-    }
-    $("detail-copy-path").hidden = !session.worktree_path;
-    if (session.dangerous) {
-      const warning = document.createElement("strong");
-      warning.className = "permission-warning";
-      warning.textContent = "⚠ Permissions skipped";
-      $("description").append(warning);
-    }
-  } else {
-    $("description").textContent = session
-      ? `${session.project} · ${view?.label || view?.state || "Unknown status"}`
-      : desktop ? "" : "Choose a session to see its status and terminal.";
-    if (session?.branch) line("Branch", session.branch);
-  }
-  if (phoneClient) {
-    const prompt = session && (view?.prompt || session.prompt) || "";
-    const text = $("first-prompt-text");
-    // Replacing the text node on every Watch would interrupt selection to copy.
-    if (text.textContent !== prompt) text.textContent = prompt;
-    $("phone-first-prompt").hidden = !prompt;
-  }
-  const pr = session && view?.pr;
-  const prFields = phoneClient ? $("detail-pr-fields") : $("description");
-  if (phoneClient) {
-    $("detail-pr").hidden = !pr;
-    prFields.replaceChildren();
-  }
-  if (pr) {
-    if (!phoneClient) prFields.append(document.createElement("br"), "Pull Request");
-    // The same words as the Mac inspector's PR status, in Title Case.
-    const word = (value, names = {}) => names[value] || (value ? value[0] + value.slice(1).toLowerCase() : "Unknown");
-    line("State", word(pr.state), prFields);
-    line("Checks", checkWords[pr.ci] ? checkWords[pr.ci][0].toUpperCase() + checkWords[pr.ci].slice(1) : word(pr.ci), prFields);
-    line("Mergeable", word(pr.mergeable, { MERGEABLE: "Yes", CONFLICTING: "Conflicts" }), prFields);
-    if (pr.unresolved > 0) line("Unresolved", pr.unresolved, prFields);
-    if (phoneClient) {
-      const timings = checkTimings(pr.checks);
-      if (timings) prFields.append(timings);
-    }
-  }
-  const parked = updateParkedPicker && session && online && !pane && view?.state === "parked";
-  $("attach").hidden = !session || (!canAttach(view) && !parked);
-  $("attach").disabled = !!parkedLaunch || switching;
-  if (phoneClient) {
-    const attach = $("attach");
-    const label = parked ? "Resume" : "Attach";
-    if (attach.textContent !== label) {
-      attach.textContent = label;
-      attach.setAttribute("aria-label", parked ? "Resume session" : "Attach terminal");
-    }
-  }
-  if (updateParkedPicker) updateParkedPicker(parked && !switching && !parkedLaunch ? session.id : null);
-  $("manage").hidden = !online || !session;
-  if (phoneClient) {
-    const { changes, review } = phoneGitActions(session);
-    const busy = phoneRequest?.navigation === phoneNavigation;
-    $("phone-git-actions").hidden = !session;
-    $("detail-review-hint").hidden = !session || canAttach(view);
-    if (phoneTag) updateDetailLinks(online && !switching ? session : null);
-    $("phone-detail-edits").hidden = !session || !online;
-    $("phone-detail-lifecycle").hidden = !session || !online;
-    $("detail-folder").lastElementChild.textContent = session?.folder || "None";
-    $("detail-pin").textContent = session?.pinned ? "Unpin" : "Pin to Top";
-    $("detail-protect").textContent = session?.protected ? "Unprotect" : "Protect from Deletion";
-    $("detail-delete").disabled = !!session?.protected;
-    updateDetailStatus(session, view);
-    $("detail-archive").textContent = session?.archived ? "Unarchive" : "Archive";
-    $("detail-park").disabled = !session || view?.state === "parked";
-    $("phone-changes").disabled = !changes || busy;
-    $("pane-changes").disabled = !changes || busy;
-    $("phone-review").disabled = !review || busy;
-  }
-  const hint = session && createHints.get(session.id);
-  $("create-hint").hidden = !hint;
-  $("create-hint-text").textContent = hint || "";
+      ["Created", creationDate(session.created_at)], ["Last opened", lastOpened(session.last_opened)]].filter(([, value]) => value) : [],
+    copyPath: !!session?.worktree_path,
+    timings: phoneTimings(phoneClient && session && view?.pr ? view.pr.checks : null),
+    hint: session && createHints.get(session.id) || "", canAttach: canAttach(view),
+    attach: { hidden: attachHidden, disabled: !!parkedLaunch || store.switching, parked: !!parked },
+    phoneGit: { changes, review, busy: phoneClient && phoneRequest?.navigation === phoneNavigation },
+  };
+  if (supportsParked) store.parkedPicker = parked && !store.switching && !parkedLaunch ? session.id : null;
+  // The Mac Actions button sits in the sidebar toolbar (Sidebar.vue), outside DetailPane's binding.
+  if (desktop) $("manage").hidden = !store.online || !session;
   // Projects are added on the computer; the phone's + stays off until one exists.
-  $("new").disabled = !online || noPhoneProjects();
+  $("new").disabled = !store.online || noPhoneProjects();
 }
 function noPhoneProjects() {
   return phoneClient && !!phoneProjects && Object.keys(phoneProjects).length === 0;
 }
 
 function draw() {
-  const connection = $("phone-connection");
-  if (connection) {
-    const state = online && !snapshot.err ? "Connected" : watchDisconnects || online ? "Connection issue" : "Connecting";
-    const healthy = state === "Connected";
-    const aside = connection.closest("aside");
-    if (connection.getAttribute("aria-label") !== state) {
-      // Connecting shows a spinner; its name stays in aria-label.
-      connection.textContent = state === "Connecting" ? "" : "⚠ Connection issue";
-      connection.classList.toggle("connecting", state === "Connecting");
-      // Connecting is said once, by the pill; a connection issue opens the status for its details.
-      aside.classList.toggle("show-status", state === "Connection issue");
-    }
-    if (healthy && document.activeElement === connection) $("computer").focus();
-    connection.hidden = healthy;
-    connection.setAttribute("aria-label", state);
-    connection.setAttribute("aria-expanded", String(aside.classList.contains("show-status")));
+  if (phoneListToolbar) {
+    const state = store.online && !store.snapshot.err ? "Connected" : watchDisconnects || store.online ? "Connection issue" : "Connecting";
+    // Connecting is said once, by the pill; a connection issue opens the status for its details.
+    if (store.connection !== state) store.statusShown = state === "Connection issue";
+    if (state === "Connected" && document.activeElement === $("phone-connection")) $("computer").focus();
+    store.connection = state;
   }
-  updateCoreSettings?.(online && !switching);
-  updatePhoneSettings?.();
-  updateDesktopConnection?.(online && !switching);
   details();
-  const query = $("search").value.trim().toLowerCase();
+  const query = store.search.trim().toLowerCase();
   const projects = new Map();
-  for (const s of snapshot.sessions || []) {
-    if (!matchesFilter(s, query, $("archived").checked)) continue;
+  for (const s of store.snapshot.sessions || []) {
+    if (!matchesFilter(s, query, store.archived)) continue;
     if (!projects.has(s.project)) projects.set(s.project, []);
-    const view = snapshot.views[s.id];
+    const view = store.snapshot.views[s.id];
     const badges = sessionBadges(s, view, supportsLenses, phoneClient);
     if (supportsLenses && s.archived && query) badges.push({text:"▤", title:"Archived"});
     projects.get(s.project).push({
       id: s.id, name: s.name, state: supportsLenses ? knownState(view?.state) : view?.state || "unknown",
       stateHelp: stateLabel(view), showDetails: phoneClient && canAttach(view),
-      pinned: Boolean(s.pinned), archived: Boolean(s.archived), subgroup: s.folder || "",
-      badges,
-      plain: phoneClient && phoneProjects?.[s.project]?.kind === "plain",
+      pinned: Boolean(s.pinned), subgroup: s.folder || "", badges,
     });
   }
-  lens.disabled = !supportsLenses || !snapshot.folder_rows?.length;
-  lens.checked = !lens.disabled && folderFirst;
-  folderProjects.disabled = phoneClient && !lens.checked;
+  const folderFirst = folderFirstOn();
   organization?.update?.();
   if (sessionEdit) sessionEdit.update();
-  const emptyFolders = lens.checked && !query ? folds.emptyFolders(snapshot.sessions || []) : [];
-  const orderedProjects = supportsLenses && !lens.checked ? projectGroupsInOrder(projects, folds.config) : projects;
-  const layout = sessionGroups(orderedProjects, supportsLenses && snapshot.rows, lens.checked && snapshot.folder_rows, emptyFolders, folderProjects.checked);
-  const groups = folds.prepare(layout, lens.checked, supportsLenses && !query);
-  updateListState({ online, failed: watchDisconnects > 0, sessionCount: snapshot.sessions?.length || 0,
-    hasRows: projects.size > 0, query, archived: $("archived").checked });
-  const signature = JSON.stringify([selected, groups, lens.checked, projectEmoji, online, folds.pending, !!query]);
-  if (signature === listSignature) {
-    macBatch?.refresh();
-    phoneBatch?.refresh();
-    updateSessionCommands?.();
-    if (desktop) refreshMacMenu();
+  const emptyFolders = folderFirst && !query ? folds.emptyFolders(store.snapshot.sessions || []) : [];
+  const orderedProjects = supportsLenses && !folderFirst ? projectGroupsInOrder(projects, folds.config) : projects;
+  const layout = sessionGroups(orderedProjects, supportsLenses && store.snapshot.rows, folderFirst && store.snapshot.folder_rows, emptyFolders, store.folderProjects);
+  const groups = folds.prepare(layout, folderFirst, supportsLenses && !query);
+  updateListState({ online: store.online, failed: watchDisconnects > 0, sessionCount: store.snapshot.sessions?.length || 0,
+    hasRows: projects.size > 0, query, archived: store.archived });
+  if (desktop) updateSidebarSteps(groups);
+  // A drag started on an older list must not commit: Vue keeps row nodes across updates, so node identity no longer shows a change.
+  const signature = JSON.stringify([store.selected, groups, folderFirst, projectEmoji, store.online, folds.pending, !!query]);
+  if (signature !== listSignature) {
+    listSignature = signature;
+    listRevision++;
+  }
+  // An identical snapshot must not re-render the list: a rebuilt row list rewrites layout and scroll offsets, which stops iOS momentum scrolling.
+  const lensDisabled = !folderFirstAvailable();
+  const unchanged = signature === listKey.signature && store.switching === listKey.switching && lensDisabled === listKey.lensDisabled;
+  if (unchanged && store.list) {
+    // Menus and batch selection read state beyond the rows (a pending move, say), so they still catch up.
+    store.listRendered?.();
     return;
   }
-  listSignature = signature;
-  if (desktop) updateSidebarSteps(groups);
-  const phoneGroups = phoneListToolbar && groups.length ? document.createElement("div") : null;
-  if (phoneGroups) {
-    phoneGroups.className = "phone-list-groups";
-    phoneGroups.classList.toggle("folder-first", lens.checked);
-  }
-  const items = phoneGroups || document.createDocumentFragment();
-  for (const { name: groupName, sessions, kind, folded, subkind, subgroups } of groups) {
-    const heading = document.createElement("h2");
-    heading.textContent = groupName;
-    if (supportsLenses && kind === "project") {
-      heading.draggable = desktop && online;
-      heading.dataset.dragProject = groupName;
-    }
-    if (kind === "project") addProjectEmoji(heading, groupName);
-    if (supportsLenses) folds.disclosure(heading, kind, groupName, "", folded, sessions.length, !online || !!query);
-    const header = folderHeader(heading, kind, groupName, "");
-    if (phoneClient && online && kind === "project") header.append(organization.reorderHandle(groupName));
-    items.append(header);
-    if (folded) continue;
-    let previousSubgroup = "";
-    let container = items;
-    for (const { id, name, state, stateHelp, showDetails, pinned, subgroup, badges } of sessions) {
-      // Keep separate runs separate: gathering all members would move rows.
-      if (subgroup !== previousSubgroup) {
-        previousSubgroup = subgroup;
-        container = items;
-        if (subgroup) {
-          container = document.createElement("div");
-          container.className = "session-folder";
-          if (kind === "folder") container.classList.add("in-folder");
-          container.setAttribute("role", "group");
-          container.setAttribute("aria-label", subgroup);
-          const title = document.createElement("h3");
-          title.textContent = subgroup;
-          if (lens.checked) addProjectEmoji(title, subgroup);
-          if (supportsLenses) folds.disclosure(title, subkind, subgroup, groupName, subgroups[subgroup].folded,
-            subgroups[subgroup].count, !online || !!query);
-          container.append(folderHeader(title, subkind, subgroup, groupName));
-          items.append(container);
-        }
-      }
-      if (subgroups[subgroup]?.folded) continue;
-      // A linked Mac row has separate, keyboard-operable controls for its
-      // name and links. Its background still selects and drags as before.
-      const linked = macDesktop && badges.some(badge => badge.url);
-      const row = document.createElement(linked ? "div" : "button");
-      if (linked) row.tabIndex = -1;
-      row.className = "row";
-      // Rows under a folder indent one column, so their icons sit under the folder's name.
-      if (kind === "folder" || (subgroup && subkind === "folder")) row.classList.add("in-folder");
-      if (supportsLenses && online) {
-        row.draggable = true;
-        row.dataset.sessionId = id;
-      }
-      row.setAttribute("aria-current", String(id === selected));
-      row.setAttribute("aria-label", `${name}: ${state}${pinned ? ", pinned" : ""}`);
-      const dot = supportsLenses ? stateIcon(state, stateHelp) : document.createElement("span");
-      if (!supportsLenses) dot.className = `dot ${state}`;
-      const label = document.createElement(linked ? "button" : "span");
-      label.className = "name";
-      label.textContent = name;
-      row.append(dot, label);
-      if (pinned) {
-        const pin = document.createElement("span");
-        pin.className = "row-pin";
-        pin.title = "Pinned";
-        row.append(pin);
-      }
-      if (desktop && online) {
-        row.setAttribute("aria-haspopup", "menu");
-        row.setAttribute("aria-keyshortcuts", "Shift+F10 ContextMenu");
-      }
-      row.onclick = event => {
-        // ⌘-click on the Mac, Ctrl-click elsewhere, adds a row to the selection.
-        const add = macDesktop ? event.metaKey : event.ctrlKey;
-        if (desktop && (add || event.shiftKey) && online) return macBatch.pick(id, event.shiftKey);
-        // A phone row is a direct request for its terminal when the session is live.
-        if (!(macDesktop && event.ctrlKey)) selectSession(id, { explicit: phoneClient });
-      };
-      // Swift's DoubleClickCatcher: attach a live session, or start a parked one.
-      if (desktop) row.ondblclick = event => {
-        if (event.metaKey || event.shiftKey || event.ctrlKey || macBatch.active || !online) return;
-        selectSession(id);
-        if (selected === id && !pane && !parkedLaunch) $("attach").click();
-      };
-      if (badges.length) row.setAttribute("aria-description", badges.map(badge => badge.label || badge.title).join(", "));
-      if (linked) {
-        for (const attr of ["aria-label", "aria-current", "aria-description", "aria-haspopup", "aria-keyshortcuts"]) {
-          if (row.hasAttribute(attr)) label.setAttribute(attr, row.getAttribute(attr));
-        }
-        row.onkeydown = event => {
-          if (event.target === row && ["Enter", " "].includes(event.key)) {
-            event.preventDefault();
-            row.click();
-          }
-        };
-      }
-      for (const badge of badges) row.append(drawBadge(badge, openRowTag));
-      if (phoneClient && online) {
-        const group = document.createElement("div");
-        group.className = "session-with-details";
-        group.append(row);
-        if (showDetails) {
-          const detailsButton = document.createElement("button");
-          detailsButton.className = "row-details";
-          detailsButton.textContent = "Details";
-          detailsButton.setAttribute("aria-label", `Details for ${name}`);
-          detailsButton.onclick = () => selectSession(id, { detailsOnly: true });
-          group.append(detailsButton);
-        }
-        group.append(organization.reorderHandle(name));
-        container.append(group);
-      } else {
-        container.append(row);
-      }
-    }
-  }
-  const focusedHeader = document.activeElement?.dataset.foldKey;
-  // WebKit drops the scroll offset when the list's children are replaced.
-  // Keep the first visible row where it was on screen.
-  const list = $("sessions"), scroll = list.scrollTop;
-  const keyed = () => [...list.querySelectorAll("[data-session-id], [data-fold-key]")];
-  const key = el => el.dataset.sessionId ?? el.dataset.foldKey;
-  const offset = el => el.getBoundingClientRect().top - list.getBoundingClientRect().top;
-  const anchor = list.clientHeight ? keyed().find(el => el.getBoundingClientRect().bottom > list.getBoundingClientRect().top) : null;
-  const anchorKey = anchor && key(anchor), anchorOffset = anchor && offset(anchor);
-  list.replaceChildren(items);
-  if (list.clientHeight) {
-    list.scrollTop = scroll;
-    const same = anchor && keyed().find(el => key(el) === anchorKey);
-    if (same) list.scrollTop += offset(same) - anchorOffset;
-  }
+  listKey = { signature, switching: store.switching, lensDisabled };
+  store.list = {
+    revision: listRevision,
+    groups, emoji: projectEmoji, folderFirst, wrap: phoneListToolbar && groups.length > 0,
+    online: store.online, actionable: store.online && !store.switching, searching: !!query, pending: folds.pending,
+    lensDisabled, lensChecked: folderFirst, folderProjectsDisabled: phoneClient && !folderFirst,
+  };
+}
+// SessionList.vue has rendered: the helpers that query its rows catch up.
+store.listRendered = () => {
   macBatch?.refresh();
   phoneBatch?.refresh();
   updateSessionCommands?.();
   if (desktop) refreshMacMenu();
-  if (focusedHeader) {
-    const match = [...$("sessions").querySelectorAll(".list-disclosure")].find(el => el.dataset.foldKey === focusedHeader);
-    match?.focus({ preventScroll: true });
-  }
-}
+  refreshPhoneRowMenu?.();
+};
+store.rowActions = {
+  click(event, id) {
+    // ⌘-click on the Mac, Ctrl-click elsewhere, adds a row to the selection.
+    const add = macDesktop ? event.metaKey : event.ctrlKey;
+    if (desktop && (add || event.shiftKey) && store.online) return macBatch.pick(id, event.shiftKey);
+    // A phone row is a direct request for its terminal when the session is live.
+    if (!(macDesktop && event.ctrlKey)) selectSession(id, { explicit: phoneClient });
+  },
+  // Swift's DoubleClickCatcher: attach a live session, or start a parked one.
+  dblclick(event, id) {
+    if (event.metaKey || event.shiftKey || event.ctrlKey || macBatch.active || !store.online) return;
+    selectSession(id);
+    if (store.selected === id && !store.pane && !parkedLaunch) $("attach").click();
+  },
+  details: id => selectSession(id, { detailsOnly: true }),
+  toggle: folds.toggle,
+  openTag: openRowTag,
+};
 
 async function watch() {
   const snapshots = new Channel();
@@ -1143,7 +907,7 @@ async function watch() {
   let readingConfig;
   let watching = true;
   refreshListConfig = async function refreshProjectConfig(force = false) {
-    if (!supportsLenses || (!force && (!snapshot.sessions?.length || Date.now() < nextConfigRefresh))) return;
+    if (!supportsLenses || (!force && (!store.snapshot.sessions?.length || Date.now() < nextConfigRefresh))) return;
     if (readingConfig) {
       if (!force) return;
       await readingConfig.catch(() => {});
@@ -1176,28 +940,28 @@ async function watch() {
       updateReleaseNotes?.(null);
       if (terminalColors) terminalColors.disconnect();
       phoneNavigation++;
-      online = false;
-      updateUsage?.(null);
+      store.online = false;
+      updateUsage(null);
       watchDisconnects++;
       phoneChanges?.connectionChanged();
-      $("status").textContent = `${computerLabel(activeComputer)} · Could not load sessions: ${next.err}`;
+      store.status = { text: `${computerLabel(store.activeComputer)} · Could not load sessions: ${next.err}` };
       draw();
       return;
     }
-    if (!online && terminalColors) terminalColors.reconnect();
-    online = true;
+    if (!store.online && terminalColors) terminalColors.reconnect();
+    store.online = true;
     phoneChanges?.connectionChanged();
-    snapshot = next;
-    if ((phoneClient || desktop) && host && !next.err) {
+    store.snapshot = next;
+    if ((phoneClient || desktop) && store.host && !next.err) {
       const sessions = (next.sessions || []).map(s => s.id);
       const signature = JSON.stringify(sessions);
       if (signature !== browserSessions) {
         browserSessions = signature;
-        sweepBrowsers(host, sessions).catch(() => { browserSessions = undefined; });
+        sweepBrowsers(store.host, sessions).catch(() => { browserSessions = undefined; });
       }
     }
     updateReleaseNotes?.(next);
-    updateUsage?.(next);
+    updateUsage(next);
     if (supportsLenses) folds.watch(next);
     if (macDesktop) next.sessions?.forEach(mergeRightAvailable);
     refreshListConfig();
@@ -1209,31 +973,30 @@ async function watch() {
       retained.awaitingLive = false;
       if (!next.views[id] || next.views[id].state === "parked") release(id, retained);
     }
-    if (chat && !canAttach(next.views[chat.id])) {
+    if (store.chat && !canAttach(next.views[store.chat.id])) {
       closeChat();
       if (phoneClient) details(); else updateInspector();
     }
-    chat?.state(next.views[chat.id]?.state);
     showSessionCount();
     focusCreatedSession();
     draw();
     phoneNotices?.resolve();
   };
   try {
-    await invoke("watch", { host, snapshots });
+    await invoke("watch", { host: store.host, snapshots });
   } catch (error) {
     watching = false;
     updateReleaseNotes?.(null);
     if (terminalColors) terminalColors.disconnect();
     themeCatalogue = undefined;
     phoneNavigation++;
-    online = false;
-    updateUsage?.(null);
+    store.online = false;
+    updateUsage(null);
     watchDisconnects++;
     phoneChanges?.connectionChanged();
-    const hint = (phoneClient || (desktop && activeComputer)) &&
-      phoneConnectionHint(error, computerName(activeComputer), answered, desktop ? (macDesktop ? "Mac" : "computer") : "phone");
-    $("status").textContent = hint || `${computerLabel(activeComputer)} disconnected · ${error}`;
+    const hint = (phoneClient || (desktop && store.activeComputer)) &&
+      phoneConnectionHint(error, computerName(store.activeComputer), answered, desktop ? (macDesktop ? "Mac" : "computer") : "phone");
+    store.status = { text: hint || `${computerLabel(store.activeComputer)} disconnected · ${error}` };
     draw();
     watchRetry = setTimeout(() => { watchRetry = 0; watch(); }, 2000);
   }
@@ -1242,8 +1005,8 @@ async function watch() {
 // Coming back to the foreground, the Watch socket may be dead without knowing
 // it yet. refresh_watch ends a dead one, so the retry above reconnects.
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden || switching) return;
-  invoke("refresh_watch", {host}).catch(error => {
+  if (document.hidden || store.switching) return;
+  invoke("refresh_watch", {host: store.host}).catch(error => {
     if (watchRetry && String(error).includes("No active session list")) {
       clearTimeout(watchRetry);
       watchRetry = 0;
@@ -1253,20 +1016,17 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function showSessionCount() {
-  const computer = document.createElement("span");
-  computer.textContent = `${computerLabel(activeComputer)} · `;
-  if (!snapshot.err) computer.className = "connection-host";
-  $("status").replaceChildren(computer, `${(snapshot.sessions || []).length} sessions`);
-  if (snapshot.err) $("status").append(` · ${snapshot.err}`);
+  const { err, sessions = [] } = store.snapshot;
+  store.status = { host: `${computerLabel(store.activeComputer)} · `, link: !err, text: `${sessions.length} sessions${err ? ` · ${err}` : ""}` };
 }
 
 function closePane() {
-  if (pane) release(selected, pane, false);
+  if (store.pane) release(store.selected, store.pane, false);
 }
 
-function detachPane(id = selected) {
+function detachPane(id = store.selected) {
   const retained = panes.get(id);
-  if (!retained && chat?.id !== id) return;
+  if (!retained && store.chat?.id !== id) return;
   manualAttach.add(id);
   manualDetach.add(id);
   if (retained) return release(id, retained, false);
@@ -1276,16 +1036,16 @@ function detachPane(id = selected) {
 }
 
 function release(id, retained, streamEnded = true) {
-  if (retained === pane && showingPaneDetails) {
-    showingPaneDetails = false;
+  if (retained === store.pane && store.showingPaneDetails) {
+    store.showingPaneDetails = false;
     resetPaneBackButton();
   }
   panes.delete(id);
   const { instance, dispose } = retained;
   dispose();
   invoke("detach", { instance }).catch(console.error);
-  if (retained !== pane) return;
-  pane = null;
+  if (retained !== store.pane) return;
+  store.pane = null;
   $("terminal").hidden = true;
   $("placeholder").hidden = false;
   $("detach").hidden = true;
@@ -1298,36 +1058,33 @@ function release(id, retained, streamEnded = true) {
   } else updateInspector();
 }
 
-const chatKey = id => `${host}|${id}`;
+const chatKey = id => `${store.host}|${id}`;
+// The selected session's chat, shown in place of its terminal, is store.chat: ChatView.vue draws it
+// while it is set, and its teardown ends the conversation stream.
 function closeChat() {
-  if (!chat) return;
-  chat.dispose();
-  chat = null;
-  $("chat").hidden = true;
-  $("chat").replaceChildren();
+  if (!store.chat) return;
+  store.chat = null;
   $("placeholder").hidden = !$("terminal").hidden;
   $("detach").hidden = $("pane-changes").hidden = true;
 }
 // Chat replaces the terminal: no tmux client stays attached behind it.
 function openChat() {
-  if (chat?.id === selected) return;
+  if (store.chat?.id === store.selected) return;
   closePane();
   closeChat();
   $("placeholder").hidden = true;
   $("terminal").hidden = true;
-  $("chat").hidden = false;
   // The terminal's header, with Terminal in place of Chat.
   $("detach").hidden = false;
   $("pane-changes").hidden = !phoneClient;
-  const root = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
+  const root = store.snapshot.sessions?.find(s => s.id === store.selected)?.worktree_path;
   const openUrl = url => iosClient && phoneTag ? phoneTag.open(url) : openWeb(url);
-  chat = mountChat($("chat"), { invoke, Channel, host, id: selected, root, openUrl, action: sessionAction, onTerminal: () => showChat(false) });
-  chat.state(snapshot.views?.[selected]?.state);
+  store.chat = markRaw({ invoke, Channel, host: store.host, id: store.selected, root, openUrl, action: sessionAction, onTerminal: () => showChat(false) });
   updateInspector();
 }
 function rememberChat(on) {
-  if (on) chatSessions.add(chatKey(selected));
-  else chatSessions.delete(chatKey(selected));
+  if (on) chatSessions.add(chatKey(store.selected));
+  else chatSessions.delete(chatKey(store.selected));
   localStorage.setItem("chatSessions", JSON.stringify([...chatSessions]));
 }
 function showChat(on) {
@@ -1336,27 +1093,27 @@ function showChat(on) {
   else { closeChat(); openPane(); }
 }
 function updateViewToggle() {
-  const session = snapshot.sessions?.find(s => s.id === selected);
+  const session = store.snapshot.sessions?.find(s => s.id === store.selected);
   const toggle = $("view-toggle");
   // A terminal action, like Detach: shown while the terminal or chat is. Every
   // agent gets it: the core checks the pane and refuses chat when claude isn't running there.
-  toggle.hidden = !session || showingPaneDetails ||
-    ($("terminal").hidden && !chat);
-  const label = chat ? "Terminal" : "Chat";
-  toggle.dataset.mode = chat ? "chat" : "terminal";
+  toggle.hidden = !session || store.showingPaneDetails ||
+    ($("terminal").hidden && !store.chat);
+  const label = store.chat ? "Terminal" : "Chat";
+  toggle.dataset.mode = store.chat ? "chat" : "terminal";
   toggle.setAttribute("aria-label", label);
   toggle.title = label;
   toggle.querySelector(".header-label").textContent = label;
-  toggle.querySelector("path").setAttribute("d", chat ? "M4 6l6 6-6 6m8 0h8" : "M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7l-5 4v-4a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z");
+  toggle.querySelector("path").setAttribute("d", store.chat ? "M4 6l6 6-6 6m8 0h8" : "M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7l-5 4v-4a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z");
 }
-$("view-toggle").onclick = () => showChat(!chat);
+$("view-toggle").onclick = () => showChat(!store.chat);
 
 function openPane({ justLaunched = false } = {}) {
   phoneNavigation++;
-  if (switching) return;
-  if (chat) { rememberChat(false); closeChat(); }
+  if (store.switching) return;
+  if (store.chat) { rememberChat(false); closeChat(); }
   closePane();
-  $("pane-error").textContent = "";
+  store.paneError = "";
   // getRandomValues is available even on WKWebView versions that do not
   // expose secure-context randomUUID() on a custom application URL scheme.
   const instance = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
@@ -1369,12 +1126,12 @@ function openPane({ justLaunched = false } = {}) {
   const bytes = new Channel();
   const reconnected = new Channel();
   const streamNotice = new Channel();
-  streamNotice.onmessage = message => { if (pane?.instance === instance) showNotice(message); };
+  streamNotice.onmessage = message => { if (store.pane?.instance === instance) showNotice(message); };
   let streamGeneration = 0;
   reconnected.onmessage = generation => { streamGeneration = generation; };
-  const id = selected;
+  const id = store.selected;
   // The phones raise the software keyboard on entry only for a session waiting for input.
-  const waiting = phoneClient && snapshot.views[id]?.state === "needs-input";
+  const waiting = phoneClient && store.snapshot.views[id]?.state === "needs-input";
   manualAttach.delete(id);
   const surface = document.createElement("div");
   surface.className = "terminal-surface";
@@ -1384,36 +1141,36 @@ function openPane({ justLaunched = false } = {}) {
   $("terminal").append(surface);
   const current = () => panes.get(id)?.instance === instance;
   let visibilityEpoch = 0;
-  const visible = () => current() && pane?.instance === instance && selected === id && !switching &&
-    !showingPaneDetails && !document.querySelector("dialog[open]");
-  const foreground = () => visible() && online;
+  const visible = () => current() && store.pane?.instance === instance && store.selected === id && !store.switching &&
+    !store.showingPaneDetails && !document.querySelector("dialog[open]");
+  const foreground = () => visible() && store.online;
   function capturePane() {
-    const epoch = visibilityEpoch, generation = streamGeneration, disconnects = watchDisconnects, originalHost = host;
-    return () => foreground() && originalHost === host && epoch === visibilityEpoch &&
+    const epoch = visibilityEpoch, generation = streamGeneration, disconnects = watchDisconnects, originalHost = store.host;
+    return () => foreground() && originalHost === store.host && epoch === visibilityEpoch &&
       generation === streamGeneration && disconnects === watchDisconnects;
   }
   const phoneGhostty = phoneGhosttyBridge && phoneUsesGhostty() ? phoneGhosttyBridge : null;
   const native = $("renderer").value === "native" || !!phoneGhostty;
-  const begin = (cols, rows) => !switching && invoke("attach", { request: {host, id, instance, cols, rows, native}, bytes, reconnected, streamNotice })
+  const begin = (cols, rows) => !store.switching && invoke("attach", { request: {host: store.host, id, instance, cols, rows, native}, bytes, reconnected, streamNotice })
     .catch(error => {
-      if (pane?.instance !== instance) return;
-      $("pane-error").textContent = String(error);
-      const deleted = deletingSession === id || !snapshot.sessions?.some(s => s.id === id);
+      if (store.pane?.instance !== instance) return;
+      store.paneError = String(error);
+      const deleted = deletingSession === id || !store.snapshot.sessions?.some(s => s.id === id);
       if (phoneClient && !deleted) showAlert(String(error)); // The screen closes next; keep the reason.
     })
     .finally(() => {
       if (!current()) return;
-      if (macDesktop && !host) manualAttach.add(id);
+      if (macDesktop && !store.host) manualAttach.add(id);
       release(id, panes.get(id));
     });
   // Serialize input and resize IPC calls so a paste cannot overtake a keystroke.
   let pending = Promise.resolve();
   const send = (method, args, stillCurrent) => {
     // A delayed IPC call can outlive both the outage and the next Watch tick.
-    const remoteKeys = host && method === "keys";
+    const remoteKeys = store.host && method === "keys";
     const watchAtInput = watchDisconnects;
     if (method === "keys") args.generation = streamGeneration;
-    if (remoteKeys && !online) return;
+    if (remoteKeys && !store.online) return;
     pending = pending.then(() => {
       if (current() && (!stillCurrent || stillCurrent()) && (!remoteKeys || watchAtInput === watchDisconnects)) {
         return invoke(method, { instance, ...args });
@@ -1422,13 +1179,13 @@ function openPane({ justLaunched = false } = {}) {
     return pending;
   };
   function selectMacWindow(delta) {
-    if (foreground() && canAttach(snapshot.views[id])) {
+    if (foreground() && canAttach(store.snapshot.views[id])) {
       sessionAction("SelectWindow", {id, delta}).catch(error => showAlert(String(error)));
     }
   }
   // A remote computer's dev server opens in the session browser, as on the phones (a window on every desktop).
   const browseMac = desktop && (url => {
-    if (!host || !isDevServer(url)) return false;
+    if (!store.host || !isDevServer(url)) return false;
     invoke("mac_browser", { instance, url }).catch(error => showAlert(String(error)));
     return true;
   });
@@ -1437,8 +1194,8 @@ function openPane({ justLaunched = false } = {}) {
   const readMacLink = desktop && macTerminalFileReader({
     capture: capturePane, read: path => sessionAction("ReadFile", { id, path }),
     preview: (path, reply) => openTerminalFile(id, path, reply),
-    openCopy: (name, data) => invoke("open_mac_terminal_binary", { host, instance, name, data }),
-    reveal: !host && (path => invoke("reveal_mac_terminal_file", { instance, id, path })),
+    openCopy: (name, data) => invoke("open_mac_terminal_binary", { host: store.host, instance, name, data }),
+    reveal: !store.host && (path => invoke("reveal_mac_terminal_file", { instance, id, path })),
     notice: showAlert,
   });
   const phoneLink = (iosClient || android) && {
@@ -1448,7 +1205,7 @@ function openPane({ justLaunched = false } = {}) {
         // The terminal honors "Open PRs in MergeRight" too, as on the iPhone.
         // A dev server opens in the in-app browser, through the computer, as on the iPhone.
         if (destination.web && isDevServer(destination.web.url)) {
-          return androidPreview({ browser: { host, session: id, url: destination.web.url } });
+          return androidPreview({ browser: { host: store.host, session: id, url: destination.web.url } });
         }
         const merge = destination.web && mergeRightLinks() && mergeRightURL(destination.web.url);
         if (merge && await androidPreview.mergeRightInstalled()) return androidPreview({ web: { url: merge } });
@@ -1466,11 +1223,11 @@ function openPane({ justLaunched = false } = {}) {
   };
   if (phoneGhostty) {
     let latestLink = 0;
-    pane = openPhoneGhostty(phoneGhostty, {
+    store.pane = openPhoneGhostty(phoneGhostty, {
       instance, surface, visible, send, begin, fontSize: savedPhoneTerminalSize(),
       colors: terminalColors,
       dismissNotice: notices.dismissNative,
-      getAgent: () => snapshot.sessions?.find(session => session.id === id)?.agent || "claude",
+      getAgent: () => store.snapshot.sessions?.find(session => session.id === id)?.agent || "claude",
       activateLink: text => {
         const request = ++latestLink;
         const current = capturePane();
@@ -1479,11 +1236,11 @@ function openPane({ justLaunched = false } = {}) {
       fileOptions: { capturePane, save: payload => sessionAction("SaveFile", payload),
         trigger: $("pane-attach-files"), notice: showAlert },
     });
-    pane.rendererLabel = "Ghostty";
-    panes.set(id, pane);
-    pane.awaitingLive = justLaunched && snapshot.views[id]?.state === "parked";
+    store.pane.rendererLabel = "Ghostty";
+    panes.set(id, store.pane);
+    store.pane.awaitingLive = justLaunched && store.snapshot.views[id]?.state === "parked";
     updateInspector();
-    pane.open({ keyboard: waiting });
+    store.pane.open({ keyboard: waiting });
     return;
   }
   if (native) {
@@ -1499,7 +1256,7 @@ function openPane({ justLaunched = false } = {}) {
     const place = op => {
       const rect = surface.getBoundingClientRect();
       if (rect.width && rect.height) handler.postMessage({
-        op, instance, remote: !!host, ...rect.toJSON(), viewportWidth: innerWidth, viewportHeight: innerHeight,
+        op, instance, remote: !!store.host, ...rect.toJSON(), viewportWidth: innerWidth, viewportHeight: innerHeight,
       });
     };
     const observer = new ResizeObserver(() => place("layout"));
@@ -1531,12 +1288,12 @@ function openPane({ justLaunched = false } = {}) {
     };
     let currentDrop;
     // No drop epoch here: the capturePane() guard covers a pane switch.
-    pane = { instance, renderer: "native", rendererLabel: "Ghostty", syncModal,
+    store.pane = { instance, renderer: "native", rendererLabel: "Ghostty", syncModal,
       pickFiles: () => pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
         text => handler.postMessage({op:"paste", instance, text}), showAlert),
       async drop(op, name, base64, epoch) {
       if (op === "begin") currentDrop = capturePane();
-      if (!host || !currentDrop?.()) return false;
+      if (!store.host || !currentDrop?.()) return false;
       if (op === "error") showAlert(name);
       if (op === "file") {
         const same = currentDrop;
@@ -1565,8 +1322,8 @@ function openPane({ justLaunched = false } = {}) {
       window.removeEventListener("ghostty-input", input);
       handler.postMessage({op: "close", instance});
     }};
-    panes.set(id, pane);
-    pane.awaitingLive = justLaunched && snapshot.views[id]?.state === "parked";
+    panes.set(id, store.pane);
+    store.pane.awaitingLive = justLaunched && store.snapshot.views[id]?.state === "parked";
     if (desktop && revealHints.delete(id)) infoInstance = instance;
     updateInspector();
     window.addEventListener("ghostty-input", input);
@@ -1621,7 +1378,7 @@ function openPane({ justLaunched = false } = {}) {
     // its size, start and end, so a command planted in output is seen before a paste.
     writeText(selection, text) {
       if (!text || !(selection === "" || selection.includes("c"))) return;
-      if (!current() || pane?.instance !== instance || surface.inert) return;
+      if (!current() || store.pane?.instance !== instance || surface.inert) return;
       return copyFromTerminal(text, invoke).then(() => showNotice(copyNotice(text)), () => {});
     },
   }));
@@ -1673,17 +1430,17 @@ function openPane({ justLaunched = false } = {}) {
   const disposeMacSwipe = macDesktop && installMacXtermSwipe(terminal, instance, foreground, selectMacWindow);
   // Windows and Ubuntu upload to a remote computer; Ubuntu types the paths of a local one.
   const dropOptions = {
-    openCode: snapshot.sessions?.find(session => session.id === id)?.agent === "opencode",
+    openCode: store.snapshot.sessions?.find(session => session.id === id)?.agent === "opencode",
     capture: capturePane, focus: () => terminal.focus(), paste: text => terminal.paste(text), notice: showAlert,
   };
   const save = payload => sessionAction("SaveFile", payload);
-  if (macDesktop || (desktop && host && !ubuntuDesktop)) installMacTerminalDrop(surface, {
-    ...dropOptions, remote: !!host, save,
+  if (macDesktop || (desktop && store.host && !ubuntuDesktop)) installMacTerminalDrop(surface, {
+    ...dropOptions, remote: !!store.host, save,
   });
   // Without Tauri's event API (an older bridge, or a test stub) there are no drop paths; the pane still opens.
-  else if (ubuntuDesktop && (host || window.moomuxLocalSocket) && window.__TAURI__?.event) installLocalPathDrop(surface, {
+  else if (ubuntuDesktop && (store.host || window.moomuxLocalSocket) && window.__TAURI__?.event) installLocalPathDrop(surface, {
     ...dropOptions, signal, listen: (name, handler) => window.__TAURI__.event.listen(name, handler),
-    upload: host && { save, read: path => invoke("read_dropped_file", { path }) },
+    upload: store.host && { save, read: path => invoke("read_dropped_file", { path }) },
   });
   const cancelLinks = phoneLink && installPhoneTerminalLinks(terminal, {
     ...phoneLink,
@@ -1695,11 +1452,11 @@ function openPane({ justLaunched = false } = {}) {
   // Observe before pinch takes ownership of a second finger.
   const disposeSwipe = phoneClient && installPhoneWindowSwipe(surface, terminal, capturePane, cancelLinks,
     delta => {
-      if (snapshot.sessions?.some(s => s.id === id) && canAttach(snapshot.views[id])) {
+      if (store.snapshot.sessions?.some(s => s.id === id) && canAttach(store.snapshot.views[id])) {
         sessionAction("SelectWindow", { id, delta }).catch(() => {});
       }
     }, () => {
-      if (history.state?.phoneSession === id && history.state.host === host) $("back").click();
+      if (history.state?.phoneSession === id && history.state.host === store.host) $("back").click();
     });
   const disposeSize = phoneClient && installPhoneTerminalSize(terminal, fit, surface);
   const disposeScroll = phoneClient && installPhoneTerminalScroll(surface, terminal);
@@ -1717,11 +1474,11 @@ function openPane({ justLaunched = false } = {}) {
     return androidKeys ? androidKeys(event) : true;
   });
   const keybar = installKeybar(terminal, ios || android
-    ? () => snapshot.sessions?.find(session => session.id === id)?.agent || "claude"
+    ? () => store.snapshot.sessions?.find(session => session.id === id)?.agent || "claude"
     : null, phoneClient ? {
       capturePane() {
-        const generation = streamGeneration, disconnects = watchDisconnects, originalHost = host;
-        return () => current() && pane?.instance === instance && originalHost === host && online && !switching &&
+        const generation = streamGeneration, disconnects = watchDisconnects, originalHost = store.host;
+        return () => current() && store.pane?.instance === instance && originalHost === store.host && store.online && !store.switching &&
           generation === streamGeneration && disconnects === watchDisconnects;
       },
       save: payload => sessionAction("SaveFile", payload),
@@ -1731,12 +1488,12 @@ function openPane({ justLaunched = false } = {}) {
     if (current()) terminal.write(new Uint8Array(buffer));
   };
   const observer = new ResizeObserver(() => { if (!surface.inert && surface.clientWidth) fit.fit(); });
-  pane = { instance, renderer: "web", get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
+  store.pane = { instance, renderer: "web", get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
     insertSnippet: (choice, agent) => insertSnippet(terminal, choice, agent),
     editSnippets: () => terminalSnippets().edit(terminal),
     pickFiles: keybar.pickFiles ?? (desktop ? () => {
       if (visible()) pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
-        text => terminal.paste(text), showAlert, { convert: !!host });
+        text => terminal.paste(text), showAlert, { convert: !!store.host });
     } : undefined), keyboardDismissed: keybar.keyboardDismissed, zoom(command) {
     if (!desktop || !visible()) return;
     const size = command === "zoom-reset" ? desktopFontSize :
@@ -1754,7 +1511,7 @@ function openPane({ justLaunched = false } = {}) {
   }, setScreenReader(enabled) {
     terminal.options.screenReaderMode = enabled;
   }, hide(hidden, { switchingSession = false } = {}) {
-    if (!hidden && showingPaneDetails) return;
+    if (!hidden && store.showingPaneDetails) return;
     if (hidden && switchingSession) dropWebgl();
     if (!hidden) startWebgl();
     if (hidden) visibilityEpoch++;
@@ -1779,8 +1536,8 @@ function openPane({ justLaunched = false } = {}) {
     terminal.dispose();
     surface.remove();
   } };
-  panes.set(id, pane);
-  pane.awaitingLive = justLaunched && snapshot.views[id]?.state === "parked";
+  panes.set(id, store.pane);
+  store.pane.awaitingLive = justLaunched && store.snapshot.views[id]?.state === "parked";
   if (desktop && revealHints.delete(id)) infoInstance = instance;
   updateInspector();
   begin(terminal.cols, terminal.rows);
@@ -1796,15 +1553,15 @@ function openPane({ justLaunched = false } = {}) {
 }
 
 if (macDesktop) window.moomuxGhosttyDrop = (instance, op, name, base64, epoch) =>
-  pane?.instance === instance && pane.drop ? pane.drop(op, name, base64, epoch) : false;
+  store.pane?.instance === instance && store.pane.drop ? store.pane.drop(op, name, base64, epoch) : false;
 
 async function launchParked(agent) {
-  const id = selected, navigation = phoneNavigation;
-  if (!updateParkedPicker || parkedLaunch || pane || !online || switching || snapshot.views[id]?.state !== "parked") return;
+  const id = store.selected, navigation = phoneNavigation;
+  if (!supportsParked || parkedLaunch || store.pane || !store.online || store.switching || store.snapshot.views[id]?.state !== "parked") return;
   parkedLaunch = id;
-  const current = () => selected === id && phoneNavigation === navigation && online && !switching &&
-    !pane && !document.querySelector("dialog[open]") && snapshot.sessions.some(session => session.id === id);
-  $("pane-error").textContent = "";
+  const current = () => store.selected === id && phoneNavigation === navigation && store.online && !store.switching &&
+    !store.pane && !document.querySelector("dialog[open]") && store.snapshot.sessions.some(session => session.id === id);
+  store.paneError = "";
   details();
   try {
     const reply = await sessionAction(agent ? "StartFresh" : "EnsureTmux", agent ? {id, agent} : {id});
@@ -1813,19 +1570,19 @@ async function launchParked(agent) {
     else createHints.delete(id);
     openPane({ justLaunched: true });
   } catch (error) {
-    if (current()) $("pane-error").textContent = agent && String(error).includes('unknown method "StartFresh"')
+    if (current()) store.paneError = agent && String(error).includes('unknown method "StartFresh"')
       ? "This core is too old to start a fresh conversation. Upgrade moomux on the selected computer." : String(error);
   } finally {
     parkedLaunch = null;
     details();
   }
 }
-$("attach").onclick = () => showingPaneDetails ? $("back").click() :
-  updateParkedPicker && snapshot.views[selected]?.state === "parked" ? launchParked() : openPane();
+$("attach").onclick = () => store.showingPaneDetails ? $("back").click() :
+  supportsParked && store.snapshot.views[store.selected]?.state === "parked" ? launchParked() : openPane();
 const renderer = $("renderer");
 const supportsGhostty = macDesktop && !!window.webkit?.messageHandlers?.moomuxGhostty;
 if (supportsGhostty) {
-  const dialogs = new MutationObserver(() => pane?.syncModal?.());
+  const dialogs = new MutationObserver(() => store.pane?.syncModal?.());
   dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
 }
 // xterm.js by default; Ghostty when chosen in Settings.
@@ -1836,9 +1593,8 @@ $("settings-renderer").textContent = supportsGhostty
   : "This build includes xterm.js only.";
 renderer.onchange = () => localStorage.setItem("macTerminalRenderer", renderer.value);
 $("detach").onclick = () => detachPane();
-$("search").oninput = draw;
 function focusSearch() {
-  if (desktop) desktopToolbar.showSidebar();
+  if (desktop) showSidebar();
   if (!$("search").getClientRects().length) document.body.classList.remove("selected");
   $("search").focus();
 }
@@ -1862,9 +1618,9 @@ if (desktop) {
 if (desktop && !macDesktop) document.addEventListener("keydown", event => {
   if (!event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
   const command = { "=": "zoom-in", "+": "zoom-in", "-": "zoom-out", "0": "zoom-reset" }[event.key];
-  if (!command || !pane?.zoom || document.querySelector("dialog[open]")) return;
+  if (!command || !store.pane?.zoom || document.querySelector("dialog[open]")) return;
   event.preventDefault();
-  pane.zoom(command);
+  store.pane.zoom(command);
 }, { capture: true });
 // Next and previous tmux window: Ctrl+PageDown and Ctrl+PageUp (⌘ on the Mac), the swipe's switch.
 // Windows and Ubuntu also get the Mac menu's commands as Ctrl shortcuts, outside the terminal and
@@ -1876,12 +1632,12 @@ const ctrlCommands = { r: "refresh", "shift+a": "show-archived", enter: "attach"
 if (desktop) document.addEventListener("keydown", event => {
   const modifier = macDesktop ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (!modifier || event.defaultPrevented || event.isComposing || event.repeat ||
-      document.querySelector("dialog[open], .mac-row-menu:not([hidden])")) return;
+      workspaceMenuOpen()) return;
   if ((event.key === "PageDown" || event.key === "PageUp") && !event.altKey && !event.shiftKey) {
     event.preventDefault();
     event.stopPropagation();
-    if (pane === panes.get(selected) && !switching && !$("terminal").hidden && canAttach(snapshot.views[selected])) {
-      sessionAction("SelectWindow", { id: selected, delta: event.key === "PageDown" ? 1 : -1 })
+    if (store.pane === panes.get(store.selected) && !store.switching && !$("terminal").hidden && canAttach(store.snapshot.views[store.selected])) {
+      sessionAction("SelectWindow", { id: store.selected, delta: event.key === "PageDown" ? 1 : -1 })
         .catch(error => showAlert(String(error)));
     }
     return;
@@ -1895,7 +1651,6 @@ if (desktop) document.addEventListener("keydown", event => {
   event.preventDefault();
   Promise.resolve(runSessionCommand(command, state?.id ?? null, actions[command])).catch(error => showAlert(String(error)));
 }, { capture: true });
-$("archived").onchange = draw;
 function returnToList() {
   phoneNavigation++;
   closePane();
@@ -1931,72 +1686,72 @@ function removeChangesHistory() {
   history.back();
 }
 function resetPaneBackButton() {
-  $("back").setAttribute("aria-label", showingPaneDetails ? "Back to terminal" : "‹ Sessions");
-  $("back").title = showingPaneDetails ? "Back to terminal" : "Back to sessions";
+  $("back").setAttribute("aria-label", store.showingPaneDetails ? "Back to terminal" : "‹ Sessions");
+  $("back").title = store.showingPaneDetails ? "Back to terminal" : "Back to sessions";
 }
 function setPaneDetails(show) {
-  showingPaneDetails = show;
+  store.showingPaneDetails = show;
   $("terminal").hidden = show;
   $("placeholder").hidden = !show;
   $("detach").hidden = show;
   $("pane-changes").hidden = show;
   resetPaneBackButton();
   if (show) $("placeholder").scrollTop = 0;
-  pane.hide(show);
+  store.pane.hide(show);
   details();
 }
 $("back").onclick = () => {
   if (!phoneClient || !history.state?.phoneSession) return returnToList();
   if (leavingPhonePane) return;
   // Restore keyboard focus inside the user's tap (WKWebView gesture requirement).
-  if (showingPaneDetails) {
+  if (store.showingPaneDetails) {
     phoneNavigation++;
     setPaneDetails(false);
   }
   goBackPhone();
 };
 if (phoneClient) {
-  $("detail-folder").onclick = () => organization.open(selected, $("detail-folder"));
+  $("detail-folder").onclick = () => organization.open(store.selected, $("detail-folder"));
   $("detail-copy-path").onclick = () => {
-    const path = snapshot.sessions?.find(s => s.id === selected)?.worktree_path;
+    const path = store.snapshot.sessions?.find(s => s.id === store.selected)?.worktree_path;
     if (path) copyText(path).then(() => showNotice("Copied worktree path"), e => showAlert(`Couldn’t copy: ${e}`));
   };
-  $("detail-rename").onclick = () => sessionEdit.open(selected);
-  $("detail-tags").onclick = () => sessionEdit.open(selected, true);
+  $("detail-rename").onclick = () => sessionEdit.open(store.selected);
+  $("detail-tags").onclick = () => sessionEdit.open(store.selected, true);
   window.addEventListener("moomux-browser-done", ({detail}) => {
-    if (pane?.instance === detail) pane.restoreBrowserFocus?.();
+    if (store.pane?.instance === detail) store.pane.restoreBrowserFocus?.();
   });
   // xterm: iOS raises the keyboard only for a user tap, so let the next tap
   // refocus. Ghostty's native view can take focus back right away.
   window.addEventListener("moomux-preview-done", () =>
-    pane?.keyboardDismissed ? pane.keyboardDismissed() : pane?.restoreBrowserFocus?.());
+    store.pane?.keyboardDismissed ? store.pane.keyboardDismissed() : store.pane?.restoreBrowserFocus?.());
   $("pane-browser").onclick = () => {
-    if (!pane || !$("manage-sheet").open) return;
-    const { instance } = pane;
+    if (!store.pane || !$("manage-sheet").open) return;
+    const { instance } = store.pane;
     $("manage-sheet").close();
-    const open = androidPreview ? androidPreview({ browser: { host, session: selected } })
+    const open = androidPreview ? androidPreview({ browser: { host: store.host, session: store.selected } })
       : invoke("phone_browser", { instance });
     open.catch(error => showAlert(String(error)));
   };
   $("pane-attach-files").onclick = () => {
-    if (!pane?.pickFiles || !$("manage-sheet").open) return;
+    if (!store.pane?.pickFiles || !$("manage-sheet").open) return;
     $("manage-sheet").close();
-    pane.hide(false);
+    store.pane.hide(false);
     // Opening the shared input must stay in the user's WebKit tap.
-    pane.pickFiles();
+    store.pane.pickFiles();
   };
   $("pane-computer").onclick = () => {
     $("manage-sheet").close();
-    chooseComputer();
+    chooseComputer($("manage"));
   };
   $("pane-detach").onclick = () => {
     $("manage-sheet").close();
     detachPane();
   };
   $("pane-details").onclick = () => {
-    if (!pane || !$("manage-sheet").open) return;
+    if (!store.pane || !$("manage-sheet").open) return;
     $("manage-sheet").close();
-    history.pushState({phoneSession:selected, host, paneDetails:pane.instance}, "");
+    history.pushState({phoneSession:store.selected, host: store.host, paneDetails:store.pane.instance}, "");
     phoneNavigation++;
     setPaneDetails(true);
   };
@@ -2016,15 +1771,15 @@ if (phoneClient) {
       return;
     }
     if (document.body.classList.contains("selected") && document.querySelector("dialog[open]")) {
-      history.pushState({phoneSession:selected, host, ...(showingPaneDetails && {paneDetails:pane.instance})}, "");
+      history.pushState({phoneSession:store.selected, host: store.host, ...(store.showingPaneDetails && {paneDetails:store.pane.instance})}, "");
       return;
     }
-    if (pane && state?.host === host && selected === state.phoneSession) {
+    if (store.pane && state?.host === store.host && store.selected === state.phoneSession) {
       phoneNavigation++;
-      setPaneDetails(state.paneDetails === pane.instance);
+      setPaneDetails(state.paneDetails === store.pane.instance);
       return;
     }
-    if (state?.host === host && snapshot.sessions?.some(s => s.id === state.phoneSession)) {
+    if (state?.host === store.host && store.snapshot.sessions?.some(s => s.id === state.phoneSession)) {
       // A forward gesture restores details without waking or attaching a pane.
       selectSession(state.phoneSession, { detailsOnly: true, autoAttach: false });
     } else returnToList();
@@ -2035,111 +1790,51 @@ function readComputers() {
   try { saved = JSON.parse(localStorage.getItem("computers")); } catch { saved = []; }
   const computers = new Set(Array.isArray(saved) ? saved.map(normalizeHost).filter(Boolean) : []);
   // The previous chooser stored only its active hostname.
-  if (activeComputer && !computers.has(activeComputer)) {
-    computers.add(activeComputer);
+  if (store.activeComputer && !computers.has(store.activeComputer)) {
+    computers.add(store.activeComputer);
     localStorage.setItem("computers", JSON.stringify([...computers]));
   }
   return computers;
 }
 const computers = readComputers();
 if (phoneListToolbar) {
-  const computerTitle = document.createElement("span");
-  computerTitle.id = "phone-computer-title";
-  $("computer").replaceChildren(computerTitle);
-  const aside = $("sessions").closest("aside");
-  aside.classList.add("phone-list");
-  const header = $("computer").parentElement;
-  const menu = document.createElement("button");
-  menu.setAttribute("aria-label", "List options");
-  const options = document.createElement("div");
-  options.id = "phone-list-options";
-  options.popover = "auto";
-  options.setAttribute("role", "group");
-  options.setAttribute("aria-label", "List filters");
-  options.addEventListener("beforetoggle", event => {
-    if (event.newState === "open")
-      options.style.setProperty("--phone-list-menu-top", `${menu.getBoundingClientRect().bottom}px`);
-  });
-  const recent = $("recent-messages");
-  options.append($("lens-control"), $("archived").parentElement, recent, $("about"));
-  recent.addEventListener("click", () => {
+  const menu = $("phone-list-menu"), options = $("phone-list-options");
+  store.phoneGhostty = !!phoneGhosttyBridge;
+  const settings = $("settings");
+  const usageAgents = $("usage-agent-settings");
+  usageAgents.hidden = false;
+  let settingsFromUsage = false;
+  settings.onclick = () => {
+    settingsFromUsage = false;
     options.hidePopover();
-    menu.focus();
+    store.phoneSettings = "root";
+  };
+  usageAgents.onclick = () => {
+    settingsFromUsage = true;
+    store.phoneSettings = "agents";
+  };
+  $("phone-settings").addEventListener("close", () => {
+    if (settingsFromUsage && $("phone-usage-sheet").open) usageAgents.focus();
+    else menu.focus();
+    focusCreatedSession();
   });
-  const folderProjectsLabel = folderProjects.closest("label");
-  folderProjectsLabel.replaceChildren(folderProjects, " Projects in Folders");
-  options.querySelector("#lens-control").after(folderProjectsLabel);
-  updatePhoneSettings = installPhoneSettings({ $, menu, options, aside, call: sessionAction,
-    ghosttyAvailable: !!phoneGhosttyBridge, mergeRightAvailable: iosClient || android,
-    connected: () => online && !switching, computer: () => computerName(activeComputer) || "the connected computer",
-    closed: focusCreatedSession, readThemes });
   $("about-sheet").addEventListener("close", () => menu.focus());
-  menu.popoverTargetElement = options;
-  const notes = $("phone-notes");
-  aside.querySelector("footer").after($("core-update"), $("mac-app-update"));
-  notes.append(aside.querySelector(".release-notes"));
-  const showNotes = document.createElement("button");
-  showNotes.textContent = "What’s New";
-  showNotes.setAttribute("aria-haspopup", "dialog");
-  showNotes.onclick = () => {
-    options.hidePopover();
-    // Asked for from the menu, so show the notes rather than a closed summary.
-    for (const panel of notes.querySelectorAll("details")) panel.open = true;
-    notes.showModal();
-  };
-  notes.onclose = () => menu.focus();
-  options.querySelector("#about").before(showNotes);
-  // The Mac workspace menu's order: Settings…, What’s New, Recent Messages…, About….
-  showNotes.after(recent);
-  options.addEventListener("change", () => { options.hidePopover(); menu.focus(); });
-  header.prepend(menu);
-  const trailing = document.createElement("div");
-  trailing.className = "phone-trailing";
-  const connection = document.createElement("button");
-  connection.id = "phone-connection";
-  connection.className = "connecting";
-  connection.setAttribute("aria-label", "Connecting");
-  connection.setAttribute("aria-describedby", "status");
-  connection.setAttribute("aria-controls", "status");
-  connection.setAttribute("aria-expanded", "false");
-  connection.onclick = () => {
-    const expanded = aside.classList.toggle("show-status");
-    connection.setAttribute("aria-expanded", String(expanded));
-  };
-  const usage = $("agent-usage");
-  trailing.append(usage);
-  header.append($("computer"), trailing, options);
-  header.after(connection, $("status").parentElement);
-  $("new").textContent = "+";
-  $("search").placeholder = "Search names";
-  aside.append($("search").parentElement);
-  const filters = $("search").parentElement;
-  filters.append($("new"));
-  phoneBatch = installSessionBatch({list: $("sessions"), phone: {options, menu, filters, trailing},
-    state: () => ({online: online && !switching && !snapshot.err, snapshot, folders: folds.config.folders}),
-    call: sessionAction, notice: showNotice, alert: showAlert, hidePane: hidden => pane?.hide?.(hidden)
+  $("phone-notes").onclose = () => menu.focus();
+  phoneBatch = installSessionBatch({list: $("sessions"), phone: {options, menu},
+    state: () => ({online: store.online && !store.switching && !store.snapshot.err, snapshot: store.snapshot, folders: folds.config.folders}),
+    call: sessionAction, notice: showNotice, alert: showAlert, hidePane: hidden => store.pane?.hide?.(hidden)
   });
-  installPullRefresh($("sessions"), () => refreshWorkspace());
-  // A visible sign that Archived Only is on; the Mac tints its toolbar button instead.
-  const archivedChip = document.createElement("button");
-  archivedChip.id = "phone-archived-chip";
-  archivedChip.textContent = "Archived ✕";
-  archivedChip.setAttribute("aria-label", "Archived Only is on. Turn off");
-  archivedChip.onclick = () => {
-    // Toggle quietly: a bubbling change would close the list options and focus its menu button.
-    $("archived").checked = false;
-    syncArchivedChip();
-    draw();
-    $("search").focus();
-  };
-  const syncArchivedChip = () => { archivedChip.hidden = !$("archived").checked; };
-  $("archived").addEventListener("change", syncArchivedChip);
-  syncArchivedChip();
-  $("sessions").before(archivedChip);
+  // Sidebar.vue draws the hint from store.pullHint.
+  bindPullRefresh($("sessions"), {
+    refresh: refreshWorkspace, isRefreshing: () => refreshingWorkspace,
+    onHint: ({ height, ready }) => {
+      store.pullHint = { height, text: height ? (ready ? "Release to refresh" : "Pull to refresh") : store.pullHint.text };
+    },
+  });
   updatePhoneComputerTitle();
 }
 function updatePhoneComputerTitle() {
-  if (phoneListToolbar) $("phone-computer-title").textContent = activeComputer ? computerName(activeComputer) : "Computers";
+  if (phoneListToolbar) store.computerTitle = store.activeComputer ? computerName(store.activeComputer) : "Computers";
 }
 function syncPhoneRefreshHosts() {
   if (phoneClient && window.moomuxPhoneRefresh) {
@@ -2148,157 +1843,136 @@ function syncPhoneRefreshHosts() {
   }
 }
 syncPhoneRefreshHosts();
+store.computerName = computerName;
+store.launchParked = launchParked;
+store.deviceDefaults = { autofocusNewSession, mergeRightLinks };
 function computerName(target) {
   return localStorage.getItem(`computer-nickname:${target}`) || localStorage.getItem(`computer-name:${target}`) || target;
 }
 function computerLabel(target) {
   const name = target && computerName(target);
-  return name && name !== target ? `${name} (${target})` : target || "Local computer";
+  return name && name !== target ? `${name} (${target})` : target || (window.moomuxWslCore ? "This PC (WSL)" : "Local computer");
 }
 function saveComputer(target) {
   if (computers.has(target)) return;
+  localStorage.setItem("computers", JSON.stringify([...computers, target]));
   computers.add(target);
-  localStorage.setItem("computers", JSON.stringify([...computers]));
   syncPhoneRefreshHosts();
 }
 function removeComputer(target) {
   if (phoneClient || desktop) sweepBrowsers(target, []).catch(error => showAlert(String(error)));
   localStorage.setItem("computers", JSON.stringify([...computers].filter(saved => saved !== target)));
   computers.delete(target);
-  syncPhoneRefreshHosts();
   localStorage.removeItem(`computer-name:${target}`);
   localStorage.removeItem(`computer-nickname:${target}`);
+  syncPhoneRefreshHosts();
+  syncComputersView();
 }
 async function switchComputer(target, forgotten, fromNotice = false) {
-  if (switching) return;
-  if (target === activeComputer) {
+  if (store.switching) return;
+  if (target && !computers.has(target)) return;
+  if (target === store.activeComputer) {
     dismissComputerMenu();
-    $("chooser").close();
+    computersView.close();
     return;
   }
   if (phoneClient && phoneBusy.length) {
     showAlert(`${phoneBusy[0]}… Switch computers when it finishes.`);
     return;
   }
-  switching = true;
+  store.switching = true;
+  computersView.setBusy(true);
+  if (phoneListToolbar) $("phone-computer-menu").setAttribute("aria-busy", "true");
   refreshManageActions?.();
   if (sessionEdit) sessionEdit.update();
   updateInspector();
-  for (const control of computerControls()) control.disabled = true;
   try {
+    const previousHost = localStorage.getItem("host");
     if (!fromNotice && phoneNotices) await phoneNotices.cancelPending();
     await invoke("switch_computer", {host: target});
     try {
       localStorage.setItem("host", target);
       if (forgotten) removeComputer(forgotten);
     } catch (error) {
-      await invoke("switch_computer", {host});
-      if (forgotten && localStorage.getItem("host") === target) localStorage.setItem("host", host);
-      watch();
+      await invoke("switch_computer", {host: store.host});
+      try {
+        if (localStorage.getItem("host") !== previousHost) {
+          if (previousHost === null) localStorage.removeItem("host");
+          else localStorage.setItem("host", previousHost);
+        }
+      } finally {
+        if (store.host || localCore) watch();
+      }
       throw error;
     }
     location.reload();
     return true;
   } catch (error) {
-    switching = false;
+    store.switching = false;
+    computersView.setBusy(false);
+    if (phoneListToolbar) $("phone-computer-menu").removeAttribute("aria-busy");
     updateInspector();
-    for (const control of computerControls()) control.disabled = false;
-    updateManualAddress();
     alert(`Could not switch computer: ${error}`);
     if (ios && !desktop) window.dispatchEvent(new Event("moomux-pairing-ready"));
   }
 }
-function computerControls() {
-  return document.querySelectorAll("#chooser :is(button, input), #phone-computer-menu button");
-}
-
 function dismissComputerMenu() {
   const menu = $("phone-computer-menu");
   if (!menu.matches(":popover-open")) return;
   menu.hidePopover();
   $("computer").focus({ preventScroll: true });
 }
-function editComputer(target, rename) {
-  const dialog = $("computer-action");
-  const nickname = $("computer-nickname");
-  $("computer-action-title").textContent = rename ? "Rename" : `Forget ${computerLabel(target)}?`;
-  $("nickname-label").hidden = !rename;
-  $("forget-help").hidden = rename;
-  $("computer-action-save").textContent = rename ? "Save" : "Forget";
-  $("computer-action-save").dataset.action = rename ? "rename" : "forget";
-  nickname.value = localStorage.getItem(`computer-nickname:${target}`) || "";
-  nickname.placeholder = localStorage.getItem(`computer-name:${target}`) || target;
-  $("computer-action-cancel").onclick = () => dialog.close();
-  dialog.querySelector("form").onsubmit = event => {
-    event.preventDefault();
-    dialog.close();
-    if (rename) {
-      localStorage.setItem(`computer-nickname:${target}`, nickname.value.trim());
-      syncPhoneRefreshHosts();
-      if (target === activeComputer && online) showSessionCount();
-    } else if (target === activeComputer) {
-      switchComputer([...computers].find(saved => saved !== target) || "", target);
-      return;
-    } else {
-      removeComputer(target);
+const computersView = mountComputers($("computers-root"), { edit: phoneClient || desktop, scan: canScanQR, link: iosClient || !!androidPreview }, {
+  normalizeAddress: normalizeHost,
+  confirm: confirmInDialog,
+  notice: showNotice,
+  switch: switchComputer,
+  hidePane: () => store.pane?.hide(true),
+  resumePane() {
+    if (!store.pane || store.switching || document.querySelector("dialog[open]")) return false;
+    store.pane.hide(false);
+    return true;
+  },
+  saveAddress(target) {
+    saveComputer(target);
+    syncComputersView();
+    // An attached terminal stays on its computer until the user selects a row.
+    return phoneClient && !store.pane;
+  },
+  rename(target, nickname) {
+    if (store.switching || !computers.has(target)) return;
+    localStorage.setItem(`computer-nickname:${target}`, nickname);
+    syncPhoneRefreshHosts();
+    if (target === store.activeComputer && store.online) showSessionCount();
+    syncComputersView();
+  },
+  forget(target) {
+    if (store.switching || !computers.has(target)) return;
+    if (target === store.activeComputer) {
+      return switchComputer([...computers].find(saved => saved !== target) || "", target);
     }
-    drawComputers();
-  };
-  dialog.showModal();
-  (rename ? nickname : $("computer-action-cancel")).focus();
-}
-function drawComputers() {
+    removeComputer(target);
+  },
+  scan: (current, reportError) => schedulePairing(() => readPairingScan(current, reportError)),
+  openTailscale: event => openWeb(event.currentTarget.href).catch(error => showAlert(String(error))),
+});
+if (ios || android) installPhoneDrawers();
+syncComputersView();
+
+function syncComputersView() {
   updatePhoneComputerTitle();
-  const items = document.createDocumentFragment();
-  for (const target of localSocket ? ["", ...computers] : computers) {
-    const row = document.createElement("button");
-    row.textContent = computerLabel(target);
-    row.dataset.host = target;
-    row.setAttribute("aria-label", row.textContent);
-    row.setAttribute("aria-current", String(target === activeComputer));
-    row.onclick = () => switchComputer(target);
-    // The local computer ("") has nothing to rename or forget.
-    if ((phoneClient || desktop) && target) {
-      const group = document.createElement("div");
-      group.className = "saved-computer";
-      group.append(row);
-      for (const action of ["Rename", "Forget"]) {
-        const control = document.createElement("button");
-        control.className = "computer-action";
-        control.textContent = action;
-        control.setAttribute("aria-label", `${action} ${row.textContent}`);
-        control.onclick = () => editComputer(target, action === "Rename");
-        group.append(control);
-      }
-      items.append(group);
-    } else items.append(row);
-  }
-  $("computers").replaceChildren(items);
+  const endpoints = localCore ? ["", ...computers] : [...computers];
+  computersView.update(endpoints.map(endpoint => ({
+    endpoint,
+    label: computerLabel(endpoint),
+    active: endpoint === store.activeComputer,
+    nickname: localStorage.getItem(`computer-nickname:${endpoint}`) || "",
+    advertisedName: localStorage.getItem(`computer-name:${endpoint}`) || endpoint,
+  })));
 }
-function openComputerChooser(page) {
-  pane?.hide(true);
-  const chooser = $("chooser");
-  chooser.dataset.phonePage = page;
-  const managing = page === "manage";
-  $("computers-title").textContent = page === "add" ? "Add computer" : "Computers";
-  $("computers").hidden = page === "add";
-  $("phone-computer-manage").hidden = !managing;
-  $("add-computer-heading").hidden = page !== "combined";
-  $("qr-scan").hidden = managing || !canScanQR;
-  $("connection").hidden = managing;
-  $("cancel").textContent = page === "add" ? "Cancel" : "Close";
-  $("scan-error").textContent = "";
-  $("connection").reset();
-  updateManualAddress();
-  drawComputers();
-  chooser.scrollTop = 0;
-  if (!chooser.open) chooser.showModal();
-  window.dispatchEvent(new Event("moomux-chooser-open"));
-  if (page === "add") $(canScanQR ? "scan-qr" : "host").focus({ preventScroll: true });
-}
-function chooseComputer() {
-  if (switching || document.querySelector("dialog[open]")) return;
-  openComputerChooser("combined");
+function chooseComputer(trigger) {
+  if (store.switching || document.querySelector("dialog[open]")) return;
+  return computersView.open("combined", trigger ?? $("mac-workspace-options") ?? document.activeElement);
 }
 // At launch, What's New can be up first (always, on a fresh install). Open the
 // chooser once every dialog has closed, unless a computer connected meanwhile.
@@ -2308,78 +1982,65 @@ function chooseComputerAfterDialogs() {
     queueMicrotask(() => {
       if (document.querySelector("dialog[open]")) return;
       document.removeEventListener("close", retry, true);
-      if (!online && !switching) chooseComputer();
+      if (!store.online && !store.switching) chooseComputer();
     });
   }, true);
 }
 if (phoneListToolbar) {
   const trigger = $("computer");
   const menu = $("phone-computer-menu");
-  trigger.popoverTargetElement = menu;
+  let unmount;
   menu.addEventListener("beforetoggle", event => {
-    if (event.newState !== "open") return;
-    if (switching) {
-      event.preventDefault();
+    if (event.newState === "open") {
+      if (store.switching) event.preventDefault();
+      else menu.style.setProperty("--computer-menu-top", `${trigger.getBoundingClientRect().top + 12}px`);
       return;
     }
-    menu.style.setProperty("--computer-menu-top", `${trigger.getBoundingClientRect().top + 12}px`);
-    const names = [...computers].map(computerName);
-    const duplicates = new Set(names.filter((name, index) => names.indexOf(name) !== index));
-    $("phone-computer-choices").replaceChildren(...[...computers].map(target => {
-      const row = document.createElement("button");
-      const name = computerName(target);
-      row.textContent = duplicates.has(name) ? computerLabel(target) : name;
-      row.dataset.host = target;
-      row.setAttribute("aria-current", String(target === activeComputer));
-      row.onclick = () => switchComputer(target);
-      return row;
-    }));
+    if (!unmount) return;
+    unmount();
+    unmount = undefined;
   });
-  $("manage-computers").onclick = () => {
+  menu.addEventListener("toggle", event => {
+    if (event.newState !== "open" || !menu.matches(":popover-open") || unmount) return;
+    const targets = [...computers];
+    const names = targets.map(computerName);
+    const duplicates = new Set(names.filter((name, index) => names.indexOf(name) !== index));
+    const items = targets.map((target, index) => ({
+      type: "checkbox", checked: target === store.activeComputer,
+      label: duplicates.has(names[index]) ? computerLabel(target) : names[index],
+      onSelect(event) {
+        // Keep the menu available when the write guard or the endpoint refuses.
+        event.preventDefault();
+        if (computers.has(target)) switchComputer(target);
+      },
+    }));
+    if (items.length) items.push({ type: "separator" });
+    items.push({
+      label: "Manage Computers…", class: "manage-computers",
+      glyph: '<svg viewBox="0 0 24 24"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6v2h2v1H8v-1h2v-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 2v9h16V7Z"/></svg>',
+      onSelect(event) {
+        event.preventDefault();
+        if (store.switching) return;
+        dismissComputerMenu();
+        computersView.open("manage", trigger);
+      },
+    });
+    unmount = mountPhoneRowMenu(menu, {
+      label: "Choose computer", items, onReady() {}, onClose: dismissComputerMenu,
+    });
+  });
+  if (window.moomuxAndroidBack) window.addEventListener("pagehide", () => menu.hidePopover());
+  menu.addEventListener("keydown", event => {
+    if (event.key !== "Tab") return;
+    event.stopPropagation();
     dismissComputerMenu();
-    openComputerChooser("manage");
-  };
-  $("add-computer").onclick = () => openComputerChooser("add");
-  $("close-computers").onclick = () => $("chooser").close();
+  }, true);
 } else {
-  $("computer").onclick = chooseComputer;
+  $("computer").onclick = () => chooseComputer(desktop ? $("mac-workspace-options") : $("computer"));
 }
-$("detail-computer").onclick = chooseComputer;
-$("chooser").addEventListener("cancel", event => { if (switching) event.preventDefault(); });
-$("chooser").addEventListener("close", () => {
-  if (pane) pane.hide(false);
-  else if (phoneListToolbar && $("chooser").dataset.phonePage !== "combined") {
-    $("computer").focus({ preventScroll: true });
-  }
-});
-$("cancel").onclick = () => $("chooser").close();
-function updateManualAddress() {
-  $("host").setCustomValidity("");
-  if (phoneClient) $("save-computer").disabled = !normalizeHost($("host").value);
-}
-$("host").oninput = updateManualAddress;
-$("connection").onsubmit = event => {
-  event.preventDefault();
-  const target = normalizeHost($("host").value);
-  if (!target) {
-    $("host").setCustomValidity("Enter a hostname or IP address, optionally with a port. Use [IPv6]:port for an IPv6 address with a port.");
-    $("host").reportValidity();
-    return;
-  }
-  saveComputer(target);
-  $("connection").reset();
-  updateManualAddress();
-  drawComputers();
-  // A live terminal stays attached until the user explicitly selects a row.
-  if (phoneClient && !pane) {
-    switchComputer(target);
-    return;
-  }
-  $("computers").querySelector(`[data-host="${CSS.escape(target)}"]`)?.focus();
-};
+$("detail-computer").onclick = () => chooseComputer($("detail-computer"));
 
 async function offerPairing(raw) {
-  const dialog = $("pairing");
   let link, title;
   try {
     link = parsePairingLink(raw);
@@ -2387,146 +2048,107 @@ async function offerPairing(raw) {
   } catch (error) { title = error.message; }
   const endpoint = link && (link.host.includes(":") ? `[${link.host}]:${link.port}` : `${link.host}:${link.port}`);
   const target = link && normalizeHost(endpoint);
-  $("pairing-title").textContent = title;
-  $("pairing-address").textContent = link ? (link.port === 45876 ? link.host : endpoint) : "";
-  $("pairing-connect").hidden = !target;
-  // The placeholder is what an empty name falls back to, as in the native app.
-  $("pairing-name-label").hidden = !target || !phoneClient;
-  $("pairing-name").value = "";
-  $("pairing-name").placeholder = link?.name || "";
-  $("pairing-dismiss").textContent = target ? "Cancel" : "OK";
-  dialog.returnValue = "";
-  const closed = new Promise(resolve => dialog.addEventListener("close", resolve, {once: true}));
-  const previousPane = pane;
+  const previousPane = store.pane;
   function resumeTerminal() {
-    if (pane === previousPane && !switching && !document.querySelector("dialog[open]")) pane?.hide(false);
+    if (store.pane === previousPane && !store.switching && !document.querySelector("dialog[open]")) store.pane?.hide(false);
   }
-  function dismiss(choice) {
-    dialog.close(choice);
-    if (choice === "connect" && target === activeComputer) $("chooser").close();
-    // WKWebView only reopens xterm's keyboard inside the dismissal gesture.
-    if (choice !== "connect" || target === activeComputer) resumeTerminal();
-  }
-  $("pairing-dismiss").onclick = () => dismiss("cancel");
-  $("pairing-connect").onclick = () => dismiss("connect");
-  dialog.oncancel = event => { event.preventDefault(); dismiss("cancel"); };
-  if (!document.querySelector("dialog[open]")) pane?.hide(true);
-  dialog.showModal();
-  await closed;
+  if (!document.querySelector("dialog[open]")) store.pane?.hide(true);
+  const answer = await computersView.offerPairing({
+    title, valid: Boolean(target), name: link?.name,
+    address: link ? (link.port === 45876 ? link.host : endpoint) : "",
+  }, connected => {
+    if (connected && target === store.activeComputer) computersView.close();
+    if (!connected || target === store.activeComputer) resumeTerminal();
+  });
   try {
-    if (target && dialog.returnValue === "connect") {
+    if (answer && !store.switching) {
       saveComputer(target);
-      localStorage.setItem(`computer-name:${target}`, $("pairing-name").value.trim() || link.name);
+      localStorage.setItem(`computer-name:${target}`, answer.name);
       syncPhoneRefreshHosts();
-      drawComputers();
-      if (target === activeComputer && online) showSessionCount();
+      syncComputersView();
+      if (target === store.activeComputer && store.online) showSessionCount();
       await switchComputer(target);
     }
   } finally {
     // A failed handoff returns to the previous terminal.
-    if (dialog.returnValue === "connect" && target !== activeComputer) resumeTerminal();
+    if (answer && target !== store.activeComputer) resumeTerminal();
   }
 }
 
-const pendingPairingKey = "pending-pairing-links";
-
 // A handoff reloads the page. Keep the unoffered part of a native batch
 // across that reload, and revalidate every link before presenting it.
-function pairingQueue() {
-  const key = pendingPairingKey;
-  let work = Promise.resolve();
-  return function schedule(readLinks) {
-    work = work.then(async () => {
-      if (switching) return;
-      const queue = JSON.parse(sessionStorage.getItem(key) || "[]");
-      queue.push(...await readLinks());
-      sessionStorage.setItem(key, JSON.stringify(queue));
-      while (!switching && queue.length) {
-        const raw = queue.shift();
-        sessionStorage.setItem(key, JSON.stringify(queue));
-        await offerPairing(raw);
-      }
-      if (!queue.length) sessionStorage.removeItem(key);
-    }).catch(console.error);
-    return work;
-  };
+const pendingPairingKey = "pending-pairing-links";
+let pairingWork = Promise.resolve();
+function schedulePairing(readLinks) {
+  pairingWork = pairingWork.then(async () => {
+    if (store.switching) return;
+    const queue = JSON.parse(sessionStorage.getItem(pendingPairingKey) || "[]");
+    queue.push(...await readLinks());
+    sessionStorage.setItem(pendingPairingKey, JSON.stringify(queue));
+    while (!store.switching && queue.length) {
+      const raw = queue.shift();
+      sessionStorage.setItem(pendingPairingKey, JSON.stringify(queue));
+      await offerPairing(raw);
+    }
+    if (!queue.length) sessionStorage.removeItem(pendingPairingKey);
+  }).catch(console.error);
+  return pairingWork;
+}
+
+// The native camera: a Tauri command on the iPhone, MainActivity's bridge on Android (null without it).
+const pairingScanner = iosClient ? () => invoke("scan_pairing_qr") : androidScan;
+async function readPairingScan(current, reportError) {
+  if (!current()) return [];
+  try {
+    const raw = (await pairingScanner())?.trim();
+    // A dismissed chooser cannot start pairing. A camera also reads unrelated codes: never open one.
+    if (!current() || !raw) return [];
+    if (/^moomux:\/\/connect(?:[/?#]|$)/i.test(raw)) return [raw];
+    reportError(notALink);
+  } catch (error) {
+    reportError(error?.message || error);
+  }
+  return [];
 }
 
 // Pairing links and the QR camera, on both phones: one queue, one set of checks,
 // one confirmation. Only the native ends are passed in: Tauri commands on the
 // iPhone, MainActivity's bridges on Android (android-scanner.js, android-links.js).
-function listenForPairing({ scanOnce, takeLinks, subscribeToLinks, webLinks }) {
-  const schedule = pairingQueue();
-  if (webLinks) {
-    $("tailscale-link").hidden = false;
-    $("tailscale-link").onclick = event => {
-      event.preventDefault();
-      openWeb(event.currentTarget.href).catch(error => showAlert(String(error)));
-    };
-  }
+function listenForPairing({ takeLinks, subscribeToLinks, scanOnce }) {
   // The iPhone collects links when told they are ready; Android pushes them,
   // and its first reply (possibly empty) is the launch batch.
   let launchLinks = takeLinks || (async () => []);
-  if (takeLinks) window.addEventListener("moomux-pairing-ready", () => schedule(takeLinks));
+  if (takeLinks) window.addEventListener("moomux-pairing-ready", () => schedulePairing(takeLinks));
   if (subscribeToLinks) {
     let first;
     const launched = new Promise(resolve => { first = resolve; });
     subscribeToLinks(links => {
-      if (first) { first(links); first = null; } else schedule(async () => links);
+      if (first) { first(links); first = null; } else schedulePairing(async () => links);
     });
     launchLinks = () => launched;
   }
-  if (!scanOnce) {
-    schedule(launchLinks);
-    return;
-  }
-  const scan = $("scan-qr");
-  $("qr-scan").hidden = false;
-  // A queued scan (the first-run one) may come due after the chooser closed or a
-  // switch began; it must not open the camera over a terminal.
-  async function readScan() {
-    if (!$("chooser").open || switching) return [];
-    try {
-      const raw = (await scanOnce())?.trim();
-      // A camera also reads unrelated codes. Only pass our own to the
-      // normal validation and confirmation path; never open a scanned URL.
-      if (raw && /^moomux:\/\/connect(?:[/?#]|$)/i.test(raw)) return [raw];
-      if (raw) $("scan-error").textContent = notALink; // Empty: cancelled.
-    } catch (error) {
-      $("scan-error").textContent = String(error?.message || error);
-    }
-    return [];
-  }
-  let busy = false;
-  scan.onclick = async () => {
-    if (busy || switching) return;
-    busy = scan.disabled = true;
-    $("scan-error").textContent = "";
-    await schedule(readScan);
-    busy = false;
-    scan.disabled = switching;
-  };
-  // First run opens the camera by itself, unless a launch link gets its own confirmation.
-  const firstRun = !computers.size && localStorage.getItem("host") === null;
-  scan.disabled = firstRun;
-  schedule(async () => {
+  // A cold-start URL gets its own confirmation instead of a camera sheet.
+  const firstRun = scanOnce && !computers.size && localStorage.getItem("host") === null;
+  if (!firstRun) return schedulePairing(launchLinks);
+  return schedulePairing(async () => {
     const links = await launchLinks();
-    if (!firstRun || links.length || sessionStorage.getItem(pendingPairingKey) || $("host").value) return links;
+    if (links.length || sessionStorage.getItem(pendingPairingKey) || computersView.hasAddress()) return links;
     // What's New may be up first; the chooser, and so the scan, follows it.
-    if (!$("chooser").open) await new Promise(resolve => window.addEventListener("moomux-chooser-open", resolve, { once: true }));
-    if ($("host").value) return [];
-    return readScan();
-  }).finally(() => { if (firstRun) scan.disabled = switching; });
+    if (!computersView.isOpen()) await new Promise(resolve => window.addEventListener("moomux-chooser-open", resolve, { once: true }));
+    if (computersView.hasAddress()) return [];
+    return await computersView.scan(readPairingScan) || [];
+  });
 }
 const phoneBusy = [];
 const busyLabels = { EnsureTmux: "Starting tmux", StartFresh: "Starting fresh", KillTmux: "Killing tmux",
   DeleteSession: "Deleting session", CreateSession: "Creating session", AddProject: "Add project",
   UpdateProject: "Update project", RemoveProject: "Remove project" };
+store.dispatch = sessionAction;
 function sessionAction(method, args) {
-  const work = invoke("session_action", { host, action: args ? {method, args} : {method} });
+  const work = invoke("session_action", { host: store.host, action: args ? {method, args} : {method} });
   // Slow writes and settings saves show a spinner in the Mac toolbar, as Swift's `busy` does.
   const label = desktop && (busyLabels[method] || (/^Set(?!Session|Folder|Project)/.test(method) && "Saving"));
-  if (label) { const end = desktopToolbar.busy(label); work.then(end, end); }
+  if (label) { const end = busy(label); work.then(end, end); }
   if (phoneClient && busyLabels[method]) {
     // Like the native app's `busy`: no computer switch while a write is in flight,
     // since a switch would drop its refusal and the form with it.
@@ -2545,20 +2167,23 @@ function sessionAction(method, args) {
   return work;
 }
 function showNotice(message, options) { notices.show(message, options); }
-$("recent-messages").hidden = !desktop && !phoneListToolbar;
 $("recent-messages").onclick = notices.open;
 let pendingCreated, attachWhenLive;
-const openDesktopSettings = desktop ? installDesktopSettings(hidden => pane?.hide(hidden), focusCreatedSession,
-  () => invoke("list_font_families"), () => {
-    updateCoreSettings(online && !switching);
-    updateDesktopConnection(online && !switching);
-  }, macDesktop ? updateWaitingMenuEmoji : null, !host && localSocket, () => mergeRightHandler) : null;
+// ProjectSheet and the phone's Settings read these hooks too, so every client installs them.
+const openSettings = installDesktopSettings({
+  onClose: focusCreatedSession, readThemes, applyPalette, orderedProjectNames, chooseComputer,
+  readFamilies: desktop ? () => invoke("list_font_families") : null,
+  chooseProjectFolder: desktop && !store.host && window.moomuxLocalSocket ? () => invoke("choose_project_folder") : null,
+  updateWaitingMenuEmoji: macDesktop ? updateWaitingMenuEmoji : null,
+  localDiffTool: desktop && !store.host && localSocket, mergeRightInstalled: () => mergeRightHandler,
+});
+const openDesktopSettings = desktop ? openSettings : null;
 function focusCreatedSession() {
   // The Create reply can beat the snapshot where tmux is up, so the new
   // session opens parked on details. Attach once it goes live, if still there.
-  if (attachWhenLive && (attachWhenLive !== selected || pane || switching ||
+  if (attachWhenLive && (attachWhenLive !== store.selected || store.pane || store.switching ||
       (phoneClient && !document.body.classList.contains("selected")))) attachWhenLive = null;
-  if (attachWhenLive && canAttach(snapshot.views[attachWhenLive])) {
+  if (attachWhenLive && canAttach(store.snapshot.views[attachWhenLive])) {
     attachWhenLive = null;
     openPane();
   }
@@ -2567,66 +2192,69 @@ function focusCreatedSession() {
   // A create started in a terminal may replace that terminal, while a
   // create started from the list should leave a terminal opened meanwhile alone.
   const shouldFocus = autofocusNewSession() &&
-    (origin ? pane === origin.pane && phoneNavigation === origin.navigation :
+    (origin ? store.pane === origin.pane && phoneNavigation === origin.navigation :
       desktop || (phoneClient && !document.body.classList.contains("selected")));
-  if (!shouldFocus || switching || (origin && document.querySelector("dialog[open]"))) {
+  if (!shouldFocus || store.switching || (origin && document.querySelector("dialog[open]"))) {
     pendingCreated = null;
     return;
   }
   // The watch can deliver the new row before or after the Create reply.
-  if ($("settings-sheet").open || $("phone-settings").open) return;
-  if (!snapshot.views[id]?.state || !snapshot.sessions?.some(s => s.id === id)) return;
+  if ($("settings-sheet").open || $("phone-settings")?.open) return;
+  if (!store.snapshot.views[id]?.state || !store.snapshot.sessions?.some(s => s.id === id)) return;
   pendingCreated = null;
   selectSession(id);
-  if (!pane && snapshot.views[id].state === "parked") attachWhenLive = id;
+  if (!store.pane && store.snapshot.views[id].state === "parked") attachWhenLive = id;
 }
 const { phoneChanges, openFile, openTerminalFile, showTerminalFile, askDelete, askKill } = installForms({
-  canCreate: () => online && !switching && !noPhoneProjects(),
-  reviewTarget: id => online && !switching && selected === id &&
-    snapshot.sessions?.find(s => s.id === id),
-  sessionById: id => online && !switching && snapshot.sessions?.find(s => s.id === id),
+  canCreate: () => store.online && !store.switching && !noPhoneProjects(),
+  reviewTarget: id => store.online && !store.switching && store.selected === id &&
+    store.snapshot.sessions?.find(s => s.id === id),
+  sessionById: id => store.online && !store.switching && store.snapshot.sessions?.find(s => s.id === id),
   onDeleting: id => { deletingSession = id; },
   onDeleted: id => {
-    localStorage.removeItem(draftKey(host, id));
-    if (phoneClient && selected === id) leavePhoneSession();
+    localStorage.removeItem(draftKey(store.host, id));
+    if (phoneClient && store.selected === id) leavePhoneSession();
   },
-  reviewLive: id => ["working", "needs-input", "background", "done"].includes(snapshot.views[id]?.state),
+  reviewLive: id => ["working", "needs-input", "background", "done"].includes(store.snapshot.views[id]?.state),
   phoneTag,
   onManageRefresh: refresh => { refreshManageActions = refresh; },
   sessionEdit, desktop, macDesktop,
   organization,
-  host,
+  host: store.host,
   prepareSessionCreated(fromPane) {
-    const origin = fromPane && { pane, navigation: phoneNavigation };
+    const origin = fromPane && { pane: store.pane, navigation: phoneNavigation };
     return (id, hint) => {
       if (hint) createHints.set(id, hint);
       pendingCreated = { id, origin };
       focusCreatedSession();
-      if (selected === id) details();
+      if (store.selected === id) details();
     };
   },
   inspectFiles: phoneClient,
   phoneGit: phoneClient && {
     available: phoneGitActions, run: runPhoneGit,
-    connection: () => online && !switching ? watchDisconnects : null,
+    connection: () => store.online && !store.switching ? watchDisconnects : null,
     changesOpened: pushChangesHistory, changesClosed: removeChangesHistory,
   },
   call: sessionAction,
-  hideSurface: hidden => pane?.hide?.(hidden),
+  hideSurface: hidden => store.pane?.hide?.(hidden),
   selection() {
-    const session = (snapshot.sessions || []).find(s => s.id === selected);
-    return session && {...session, state: snapshot.views[selected]?.state};
+    const session = (store.snapshot.sessions || []).find(s => s.id === store.selected);
+    return session && {...session, state: store.snapshot.views[store.selected]?.state};
   },
   notice: showNotice, alert: showAlert,
 });
 if (desktop) {
-  const openChanges = installDesktopChanges($,
-    !host && window.moomuxLocalSocket ? (id, request) => invoke("local_changes", { id, request }) : null,
-    sessionAction, hidden => pane?.hide?.(hidden), activeComputer, () => online ? watchDisconnects : null, openFile);
+  // DesktopChanges.vue reads these when it opens.
+  store.forms.desktopChanges = {
+    readLocal: !store.host && window.moomuxLocalSocket ? (id, request) => invoke("local_changes", { id, request }) : null,
+    connection: () => store.online ? watchDisconnects : null,
+    computer: store.activeComputer,
+  };
   $("desktop-changes-open").onclick = () => {
-    const session = snapshot.sessions?.find(s => s.id === selected);
-    if (online && !switching && hasChanges(session)) {
-      openChanges(session);
+    const session = store.snapshot.sessions?.find(s => s.id === store.selected);
+    if (store.online && !store.switching && hasChanges(session)) {
+      store.forms.desktopChangesSheet.open(session);
     }
   };
 }
@@ -2640,16 +2268,16 @@ function copyNotice(text) {
 }
 
 async function start() {
-  if (localSocket || host) {
+  if (localCore || store.host) {
     try {
-      await invoke("switch_computer", {host, restoring: true});
+      await invoke("switch_computer", {host: store.host, restoring: true});
       watch();
     } catch (error) {
-      $("status").textContent = `Could not open computer: ${error}`;
+      store.status = { text: `Could not open computer: ${error}` };
       chooseComputerAfterDialogs();
     }
   } else {
-    $("status").textContent = "Choose a computer to connect.";
+    store.status = { text: "Choose a computer to connect." };
     chooseComputerAfterDialogs();
   }
   if (phoneClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();
@@ -2657,42 +2285,42 @@ async function start() {
   if (window.moomuxAndroidNotices) addEventListener("moomux-android-notices", event => {
     window.moomuxAndroidNotices.postMessage(event.detail);
   });
-  if (ios && !desktop) listenForPairing({ scanOnce: () => invoke("scan_pairing_qr"),
-    takeLinks: () => invoke("take_pairing_links"), webLinks: true });
-  else if (androidScan || androidLinks) listenForPairing({ scanOnce: androidScan,
-    subscribeToLinks: androidLinks, webLinks: !!androidPreview });
+  if (ios && !desktop) listenForPairing({ scanOnce: pairingScanner,
+    takeLinks: () => invoke("take_pairing_links") });
+  else if (androidScan || androidLinks) listenForPairing({ scanOnce: pairingScanner,
+    subscribeToLinks: androidLinks });
 }
 
 function installPhoneNotices() {
   let pending, read = 0, lastVisible;
   function visible() {
-    const id = online && !switching && !document.hidden && document.body.classList.contains("selected") &&
-      pane && !$("terminal").hidden && !document.querySelector("dialog[open]") ? selected : null;
+    const id = store.online && !store.switching && !document.hidden && document.body.classList.contains("selected") &&
+      store.pane && !$("terminal").hidden && !document.querySelector("dialog[open]") ? store.selected : null;
     if (lastVisible === id) return;
     lastVisible = id;
-    invoke("set_phone_visible", {host: activeComputer, id}).catch(console.error);
+    invoke("set_phone_visible", {host: store.activeComputer, id}).catch(console.error);
   }
   async function resolve() {
-    if (!pending || switching) return;
+    if (!pending || store.switching) return;
     const route = pending;
-    if (computers.has(route.host) && route.host !== activeComputer && route.navigation === phoneNavigation) {
+    if (computers.has(route.host) && route.host !== store.activeComputer && route.navigation === phoneNavigation) {
       pending = null;
       // The destination reads the same native token after the switch barrier.
       if (await switchComputer(route.host, undefined, true)) return;
       await invoke("claim_phone_notice", {token:route.token});
       return resolve();
-    } else if (computers.has(route.host) && route.navigation === phoneNavigation && !online) {
+    } else if (computers.has(route.host) && route.navigation === phoneNavigation && !store.online) {
       return;
     }
     pending = null;
     if (!await invoke("claim_phone_notice", {token:route.token})) return;
-    if (route.host !== activeComputer || !computers.has(route.host) || switching || !online ||
+    if (route.host !== store.activeComputer || !computers.has(route.host) || store.switching || !store.online ||
         route.navigation !== phoneNavigation) return;
-    const session = snapshot.sessions?.find(s => s.id === route.id);
-    const state = snapshot.views[route.id]?.state;
+    const session = store.snapshot.sessions?.find(s => s.id === route.id);
+    const state = store.snapshot.views[route.id]?.state;
     if (!session || session.archived || !["needs-input", "working", "done", "background", "parked"].includes(state)) return;
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close("cancel");
-    if (state !== "parked" && pane && selected === route.id && !$("terminal").hidden) return;
+    if (state !== "parked" && store.pane && store.selected === route.id && !$("terminal").hidden) return;
     selectSession(route.id, { detailsOnly: state === "parked" });
   }
   async function receive() {
@@ -2717,11 +2345,7 @@ function installPhoneNotices() {
   return {visible, cancelPending, resolve: () => resolve().catch(console.error)};
 }
 // iOS status-bar tap (phone_navigation.m): scroll the pane under the screen centre to the top.
-window.addEventListener("statusbartap", () => {
-  let node = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-  while (node && !(node.scrollTop > 0)) node = node.parentElement;
-  node?.scrollTo({ top: 0, behavior: "smooth" });
-});
+installStatusBarTap();
 // A Swift import that wrote settings reloads the page, so start only after it.
 swiftImport.then(changed => { if (!changed) start(); });
 window.addEventListener("pagehide", () => {

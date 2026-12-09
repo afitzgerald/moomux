@@ -47,6 +47,13 @@ for (const desktop of [false, true]) {
     assert.deepEqual(await names(folders("Release").nth(1)), ["Review shipping"]);
     assert.deepEqual(await names(folders("Release").nth(2)), ["Check beta build"]);
     assert.ok(await folders("Release").first().getByRole("button", { name: "Review checkout: working, pinned" }).isVisible());
+    if (!desktop) {
+      // A folder header carries the same band and tab corners as its project's header.
+      const band = el => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopLeftRadius, s.borderBottomLeftRadius]; };
+      const project = await list.locator(".folder-action-header").filter({ has: page.getByRole("heading", { name: "Store" }) }).evaluate(band);
+      assert.deepEqual(await folders("Release").first().locator(".folder-action-header").evaluate(band), project);
+      assert.deepEqual(project.slice(1), ["12px", "0px"]);
+    }
     await page.evaluate(() => window.refile());
     assert.deepEqual(await names(folders("QA")), ["Review checkout"]);
     await setListFilter(page, "Archived Only", true);

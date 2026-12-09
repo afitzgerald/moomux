@@ -2,6 +2,7 @@
 workflow runs this on a GitHub windows-2025 runner after it builds the app.
 
     python -u tools/device-checks/windows/checks.py [out-dir]
+    python -u tools/device-checks/windows/checks.py [out-dir] --remote HOST:PORT
 
 A: the session browser goes through the proxy, keeps each session's cookies apart and drops
    ended sessions.
@@ -17,13 +18,20 @@ H: a registered mergeright: handler shows MergeRight, and its link reaches the h
 J: Ctrl shortcuts as real key presses.
 
 A demo core on 127.0.0.1 stands in for the remote computer. For E and H, handler.ps1 points
-the user's https, http, .png and mergeright: classes at a logging stub (opener.py). Coordinates
-for the toast and the Do not disturb toggle fit the runner's 1024x768 screen. Exits 1 if any
+the user's https, http, .png and mergeright: classes at a logging stub (opener.py). The toast click
+is placed from the screen size (Lima's console is 800x600, the runner's 1024x768). Exits 1 if any
 check fails.
+
+--remote HOST:PORT runs no check. It connects the app to a real or demo core at that address,
+selects session 0, types a marker, waits for its echo, detaches and prints `PASS: Windows
+watched ...` (the Mac's tests/mac_smoke.py --remote does the same). --remote this-pc instead
+expects a WSL core behind the bridge on 127.0.0.1:45876 (docs/windows-setup.md): the app opens
+"This PC (WSL)" at launch, with no saved computer.
 """
 import contextlib
 import ctypes
 from ctypes import wintypes
+import json
 import os
 from pathlib import Path
 import re
@@ -32,8 +40,16 @@ import sqlite3
 import subprocess
 import sys
 import time
+import uuid
 from urllib.request import urlopen
 import winreg
+
+# devcheck reads the output folder from argv[1], so take --remote out first.
+REMOTE = None
+if "--remote" in sys.argv:
+    at = sys.argv.index("--remote")
+    REMOTE = sys.argv[at + 1] if at + 1 < len(sys.argv) else sys.exit("Usage: checks.py [out-dir] --remote HOST:PORT")
+    del sys.argv[at:at + 2]
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from devcheck import (OPENER, PROXY_VARIABLES, Page, app_binary, check_a, check_e, check_f,  # noqa: E402
@@ -167,13 +183,16 @@ def turn_off_do_not_disturb():
     print(f"B: bell: {found}", flush=True)
     if not found or "Do not disturb on" not in found[0][0]:
         return
-    click(*centre(found[0][3]))
+    # Win+N opens the notification centre with the focus on its Do not disturb button, so Enter
+    # toggles it. A click at a fixed point depends on the screen size (Lima's console is 800x600).
+    user32.keybd_event(0x5B, 0, 0, 0)
+    user32.keybd_event(0x4E, 0, 0, 0)
+    user32.keybd_event(0x4E, 0, 2, 0)
+    user32.keybd_event(0x5B, 0, 2, 0)
     time.sleep(2)
     shot("b-notification-centre")
-    toggle = [e for e in elements("CoreWindow|Xaml|Notification|Shell")
-              if "Do not disturb" in e[0] and not e[2].startswith("SystemTray")]
-    # The toggle is the bell at the panel's top right (b-notification-centre.png).
-    click(*(centre(toggle[0][3]) if toggle else (983, 389)))
+    user32.keybd_event(0x0D, 0, 0, 0)
+    user32.keybd_event(0x0D, 0, 2, 0)
     time.sleep(1)
     shot("b-dnd-toggled")
     escape()
@@ -309,7 +328,8 @@ def check_bc(page, core_log, trigger, results):
     shot("b-second-toast")
     # The toast host shows no usable window rect (1x1), so click where b-flip-1s.png shows the
     # toast body: bottom right, above the taskbar.
-    click(760, 665)
+    # The toast is 362 px wide, 12 px from the right edge, and its body sits 103 px above the bottom.
+    click(user32.GetSystemMetrics(0) - 264, user32.GetSystemMetrics(1) - 103)
     time.sleep(2)
     shot("b-after-click")
     results["B toast click selects session 1"] = page.selected() == "1"
@@ -499,8 +519,47 @@ def run_bcd():
     return results
 
 
+def run_remote(address):
+    """The app, with no local core, watches the core at `address`: select a session, type, see the echo."""
+    app = App("remote")
+    try:
+        page = app.page
+        if address == "this-pc":
+            page.sessions_shown(row=None)
+            label = page.js("return document.querySelector('#computers [data-host=\"\"]')?.textContent.trim()")
+            assert label == "This PC (WSL)", f"the local entry reads {label!r}"
+        else:
+            page.connect(address, row=None)
+        page.select(page.js("return document.querySelector('#sessions .row').dataset.sessionId"))
+        marker = f"remote check {uuid.uuid4().hex[:8]}"
+        page.js(f"const data = new DataTransfer(); data.setData('text/plain', {json.dumps(marker)});"
+                "document.querySelector('.xterm-helper-textarea').dispatchEvent("
+                "new ClipboardEvent('paste', {bubbles: true, clipboardData: data}))")
+        wait("the echo round trip", lambda: page.js(
+            f"return document.querySelector('#terminal').textContent.includes({json.dumps(marker)})"))
+        shot("remote")
+        page.js("document.querySelector('#detach').click()")
+        assert page.js("return document.querySelector('#terminal').hidden"), "the terminal stayed open"
+        print(f"PASS: Windows watched {address}, attached, echoed {marker!r}, and detached. {OUT / 'remote.png'}",
+              flush=True)
+    finally:
+        app.close()
+
+
 def main():
+    # A fresh Windows 11 desktop can have the Start menu open, which takes the focus from the app.
+    escape()
+    if REMOTE:
+        try:
+            run_remote(REMOTE)
+        except Exception as error:  # noqa: BLE001
+            print(f"FAIL remote {REMOTE}: {error!r}", flush=True)
+            shot("remote-failed")
+            sys.exit(1)
+        return
     codes = []
+    time.sleep(1)
+    shot("start")
     for name, check in (("A", lambda: {"A": run_a()}), ("BCD", run_bcd)):
         try:
             found = check()

@@ -85,6 +85,45 @@ Browser-test notes:
 - Headless Chrome reports `navigator.webdriver`, so the app skips the WebGL renderer and xterm.js
   draws with the DOM. A test that needs WebGL sets `window.moomuxTestWebgl = true` first.
 
+### Native end-to-end scripts
+
+The scripts in `tests/` drive the real app. Each starts from state it sets itself, so their order does
+not matter.
+
+- **Mac** (`tests/mac_*.py`). Build the debug app with the WebDriver plugin and, for the native Ghostty
+  renderer, the `ghostty-trial` feature (it adds the renderer switch the scripts use):
+  `cargo build -p moomux-tauri --features desktop-webdriver,ghostty-trial`. Each run uses a scratch
+  `HOME` and resets the one saved window-frame key of the dev build (`moomux-tauri` defaults domain).
+  Keep the Mac unlocked and awake (`caffeinate -d`): a locked screen stops WebKit from painting, so the
+  scripts print `SKIP (needs a human)` and exit 77. Two checks need macOS permissions for the terminal you run them from: reading the native terminal
+  from a window screenshot (`mac_smoke.py --retention --ghostty`) needs Screen Recording, and the paint
+  benchmark (`--paint`) needs Screen Recording and Accessibility. Without them the script prints
+  `SKIP (needs a human)` and exits 77. Run those from a foreground terminal with the permissions granted
+  (System Settings > Privacy & Security). From a Moomux session, macOS checks the permissions against
+  **tmux** (`realpath $(command -v tmux)`), because the session runs in a tmux server the core started;
+  granting the terminal app or Moomux does not reach it. A grant applies only to a tmux server started
+  after it, and restarting the session's server ends every session. Run the two checks in a fresh tmux
+  server that launchd starts instead (keep the socket path short; Unix sockets allow about 100 characters):
+
+  ```sh
+  t=$(realpath "$(command -v tmux)"); s=/tmp/mmx-perm.sock
+  launchctl submit -l local.moomux.permcheck -- "$t" -S "$s" -D
+  "$t" -S "$s" new-session -d -s run "cd $PWD && python3 tests/mac_smoke.py --paint > .build/paint.log 2>&1"
+  launchctl remove local.moomux.permcheck; rm -f "$s"    # when done
+  ```
+- **iPhone** (`tests/iphone_*.py`). Use a throwaway simulator (iOS 27.2 offers only "iPhone Duo", so
+  screenshots use `--display=primary`). Build the app with the iOS command in the README, then run
+  `tests/iphone_fresh.sh --erase <udid>` once to erase and boot the simulator, then
+  `tests/iphone_fresh.sh <udid>` before each script: it resets only the app (uninstall, privacy and
+  keychain reset, install) and leaves the simulator booted. The
+  scripts allow the notification prompt and close What's New themselves. On the Duo the system's status
+  capsule covers a sheet's Done button and the details header's Actions… button, so the scripts close
+  sheets by dragging them down and use the buttons in the page body instead.
+- **Android** (`tests/android_*.py`). Use a throwaway emulator and pass its serial. Start it light and
+  headless, one emulator at a time:
+  `emulator -avd <name> -port 5584 -no-window -no-audio -no-boot-anim -no-snapshot-save -memory 2048 -cores 2`.
+  Kill it (`adb -s emulator-5584 emu kill`) before starting another.
+
 ## Screenshots for UI changes
 
 Capture a screenshot of each affected platform for visible UI changes. Show the affected screen
@@ -111,10 +150,19 @@ not change a published release.
 
 ## Dependencies
 
+[DEPENDENCIES.md](DEPENDENCIES.md) has the update steps and what is held back now, with the reasons.
+
 Nothing published less than 72 hours ago gets in: a crate that `Cargo.lock` adds or changes,
-or an action in a workflow. Pin actions to a commit SHA with the version as a trailing comment.
-CI runs `tools/dependency_age.sh`. An urgent security fix that cannot wait goes through with
-`MIN_AGE_HOURS=0`, said out loud in the pull request.
+an npm package that `package-lock.json` adds or changes, or an action in a workflow. Pin actions
+to a commit SHA with the version as a trailing comment. `.npmrc` sets `min-release-age=3`, so
+`npm install` skips newer releases itself; Cargo has no such setting, so run
+`tools/dependency_age.sh` after `cargo update`. CI runs it on every change. An urgent security
+fix that cannot wait goes through with `MIN_AGE_HOURS=0`, said out loud in the pull request.
+
+`tools/audit.sh` checks both lock files against the advisory databases (`cargo audit` and
+`npm audit`). CI runs it on every change and weekly (`.github/workflows/audit.yml`). Install the
+tool once with `cargo install cargo-audit --version 0.23.0 --locked`. An advisory you accept for
+now goes in `.cargo/audit.toml`, with the reason and the date it goes.
 
 ## Code and comments
 

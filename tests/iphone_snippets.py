@@ -30,7 +30,7 @@ def exercise(phone, core, address):
         phone.tap("Snippets")
         phone.wait_for(label)
         if label == "/clear":
-            simctl("io", phone.udid, "screenshot", str(SCRATCH / "menu.png"))
+            simctl("io", phone.udid, "screenshot", "--display=primary", str(SCRATCH / "menu.png"))
         phone.tap(label)
         expected += sent
         core.input(expected)
@@ -49,7 +49,8 @@ def exercise(phone, core, address):
                   str(round(height * 0.41)), "--end-y", str(round(height * 0.18)),
                   "--duration", "0.35")
     phone.tap("Edit Snippets…")
-    phone.tap("Done")
+    snapshot, _ = phone.wait_for("Add Snippet")
+    phone.drag_sheet_down(snapshot)
     phone.axe("type", "after")
     core.input(expected + "after")
     events = streams(core)

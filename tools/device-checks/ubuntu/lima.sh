@@ -16,7 +16,7 @@ repo=$(cd "$here/../../.." && pwd)
 out=${1:-$repo/.build/device-checks/ubuntu}
 
 if ! grep -qx "$vm" <<<"$(limactl list --quiet)"; then
-  limactl start --tty=false --name="$vm" --cpus=8 --memory=12 --disk=60 template://ubuntu-24.04
+  limactl start --tty=false --name="$vm" --vm-type=vz --rosetta --cpus=2 --memory=4 --disk=60 template://ubuntu-24.04
 elif [[ $(limactl list --format '{{.Status}}' "$vm") != Running ]]; then
   limactl start --tty=false "$vm"
 fi

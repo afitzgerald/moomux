@@ -1,7 +1,7 @@
 /* iOS-style drawer (phone-drawer.js): bottom sheet, large rounded top, grab handle. */
 .ios dialog.phone-drawer {
   overscroll-behavior: contain; overflow-x: hidden;
-  transition: translate .22s ease-out;
+  transition: translate var(--chrome-duration) var(--chrome-ease);
 }
 /* Sheets that were centered cards become bottom drawers. */
 .ios :is(#chooser, #about-sheet, #notice-history, #select-sheet).phone-drawer {
@@ -11,10 +11,10 @@
   border: 0; box-shadow: none; background: var(--phone-grouped); color: CanvasText;
 }
 .ios :is(#chooser, #about-sheet, #notice-history, #select-sheet, #phone-notes, #phone-usage-sheet, #phone-usage-settings).phone-drawer {
-  border-radius: 38px 38px 0 0;
+  border-radius: var(--sheet-radius-phone) var(--sheet-radius-phone) 0 0;
 }
-.ios :is(#phone-settings).phone-drawer { border-top-left-radius: 38px; border-top-right-radius: 38px }
-.ios :is(#about-sheet, #notice-history, #select-sheet).phone-drawer::backdrop { background: rgb(0 0 0 / 32%) }
+.ios :is(#phone-settings).phone-drawer { border-top-left-radius: var(--sheet-radius-phone); border-top-right-radius: var(--sheet-radius-phone) }
+.ios :is(#about-sheet, #notice-history, #select-sheet).phone-drawer::backdrop { background: var(--sheet-scrim-phone) }
 /* The handle sits on an opaque strip pinned to the drawer's top, so content
    scrolled up slides under it instead of showing above the sheet's header.
    The side shadows cover the sheet's horizontal padding. */
@@ -32,7 +32,7 @@
 .ios :is(#phone-notes, #phone-usage-sheet, #phone-usage-settings).phone-drawer header { top: 20px }
 /* These sheets drew their own smaller handle; the drawer handle replaces it. */
 .ios :is(#chooser, #manage-sheet).phone-drawer::before { content: none }
-.ios #manage-sheet.phone-drawer { border-radius: 38px 38px 0 0; padding-top: 0 }
+.ios #manage-sheet.phone-drawer { border-radius: var(--sheet-radius-phone) var(--sheet-radius-phone) 0 0; padding-top: 0 }
 /* Redundant with drag-down and the backdrop on touch (phone-drawer.js marks these).
    The full-screen Changes sheet has its header back chevron instead; the card
    shown for an empty diff has no chevron, so it keeps Close. */

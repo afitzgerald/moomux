@@ -55,7 +55,7 @@
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='12' cy='12' r='10.25' fill='none' stroke='black' stroke-width='2'/%3E%3Ccircle cx='7' cy='12' r='1.45'/%3E%3Ccircle cx='12' cy='12' r='1.45'/%3E%3Ccircle cx='17' cy='12' r='1.45'/%3E%3C/svg%3E") center / contain no-repeat;
   }
   & #diff-reader-more:active, &:has(#diff-reader-menu:popover-open) #diff-reader-more {
-    background: color-mix(in srgb, CanvasText 10%, Canvas);
+    background: linear-gradient(var(--chrome-pressed), var(--chrome-pressed)), Canvas;
   }
   & #diff-reader-menu {
     position: fixed;
@@ -231,7 +231,7 @@
     z-index: 4;
     display: flex;
     background: var(--reader-glass);
-    backdrop-filter: blur(16px);
+    backdrop-filter: var(--chrome-nofilter, blur(16px)); -webkit-backdrop-filter: var(--chrome-nofilter, blur(16px));
     font-variant-numeric: tabular-nums;
     font-weight: 500;
   }
@@ -257,7 +257,7 @@
     mask: var(--reader-chevron) center / contain no-repeat;
   }
   & #changed-files .reader-stepper .reader-previous::before { transform: rotate(180deg) }
-  & #changed-files .reader-stepper button:disabled { color: GrayText; opacity: .65 }
+  & #changed-files .reader-stepper button:disabled { color: GrayText; opacity: var(--chrome-disabled-opacity) }
   & #diff-refresh {
     margin-left: auto;
     width: 44px;
@@ -304,7 +304,7 @@
     color: var(--reader-blue);
     font: 17px system-ui, sans-serif;
   }
-  & .diff-find-steps button:disabled { color: GrayText; opacity: .65 }
+  & .diff-find-steps button:disabled { color: GrayText; opacity: var(--chrome-disabled-opacity) }
   & .diff-find-steps button:not(:last-child) { padding: 0; font-size: 0 }
   & .diff-find-steps button:not(:last-child)::before {
     content: "";

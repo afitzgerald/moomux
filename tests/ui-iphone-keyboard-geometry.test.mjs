@@ -28,7 +28,7 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   // Like the terminal-size test, use a stable origin for the reload check.
   // file: storage across navigations is browser-specific.
   const assets = new Map();
-  for (const [name, contentType] of [["index.html", "text/html"], ["app.js", "text/javascript"], ["app.css", "text/css"], ["platform.js", "text/javascript"]]) {
+  for (const [name, contentType] of [["index.html", "text/html"], ["app.js", "text/javascript"], ["app.css", "text/css"]]) {
     assets.set("/" + name, { contentType, body: await readFile(new URL(name, appUrl)) });
   }
   await page.route("http://phone.invalid/**", route => {

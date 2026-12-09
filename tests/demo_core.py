@@ -276,7 +276,8 @@ async def main(socket, measure, tmux_socket, keybar=False, host="127.0.0.1", por
     def needs_input():
         VIEWS["1"]["state"] = "needs-input"
         print("state:1:needs-input", flush=True)
-    asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, needs_input)
+    if hasattr(signal, "SIGUSR1"):  # Windows has no SIGUSR1; only tests/iphone_refresh.py sends it
+        asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, needs_input)
     async def connection(reader, writer):
         await serve(reader, writer, measure, tmux_socket, sizes, keybar, legacy_attach, omit_watch_view,
                     reject_resize, active_attachments, drop_capture)

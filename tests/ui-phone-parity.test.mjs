@@ -46,10 +46,10 @@ for (const [name, userAgent] of [["iPhone", "iPhone"], ["Android", android]]) {
     const sheet = page.locator("#phone-settings");
     const sort = sheet.getByLabel("Sort Sessions by Last Opened");
     const theme = sheet.getByLabel("Theme", { exact: true });
-    await page.waitForFunction(() => document.querySelector("#core-theme option[value=dusk]") && !document.querySelector("#sort-recent").disabled);
+    await page.waitForFunction(() => document.querySelector("#phone-core-theme option[value=dusk]") && !document.querySelector("#phone-sort-recent").disabled);
     if (shots) await page.screenshot({ path: `${shots}/${name.toLowerCase()}-settings.png` });
     await sort.check();
-    await page.waitForFunction(() => !document.querySelector("#sort-recent").disabled);
+    await page.waitForFunction(() => !document.querySelector("#phone-sort-recent").disabled);
     await theme.selectOption("dusk");
     await page.waitForFunction(() => !document.querySelector("#core-theme").disabled);
     assert.ok(await sort.isChecked());

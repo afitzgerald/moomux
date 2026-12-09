@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 
 from browser_fixture import PROXY_PORT, Proxy, Site, serve
 from iphone_computers import fixture
+from mac_smoke import dismiss_whats_new, reset_window_frame
 
 SCRATCH = Path(".build/mac-browser")
 
@@ -66,6 +67,7 @@ def main():
         home = str(Path(home).resolve())
         env = dict(os.environ, HOME=home, CFFIXED_USER_HOME=home, TAURI_WEBDRIVER_PORT=str(driver_port),
                    MOOMUX_SOCKET=str(Path(home) / "no-local-core.sock"))
+        reset_window_frame()
         app = subprocess.Popen([binary], env=env)
         try:
             def command(method, path, payload=None):
@@ -87,12 +89,20 @@ def main():
             wait("the app page", lambda: js("return document.readyState === 'complete'"), timeout=30)
             # Add the remote computer through the chooser's form, as a user would. A reload would
             # leave the WebDriver session waiting on the old page.
-            js(f"document.querySelector('#host').value = {json.dumps(computer)};"
+            wait("computer controls", lambda: js("return !!document.querySelector('#computer')?.onclick"))
+            dismiss_whats_new(js)
+            js("const chooser = document.querySelector('#chooser'); if (!chooser.open) document.querySelector('#computer').click()")
+            wait("computer chooser", lambda: js("return document.querySelector('#chooser').open"))
+            js(f"document.querySelector('#host').value = {json.dumps(computer)}; document.querySelector('#host').dispatchEvent(new Event('input'));"
                "document.querySelector('#connection').requestSubmit()")
             wait("the saved computer", lambda: js(
                 f"const row = document.querySelector('#computers [data-host=\"' + CSS.escape({json.dumps(computer)}) + '\"]');"
                 "row?.click(); return !!row"))
-            wait("the session list", lambda: js("return !!document.querySelector('#sessions .row[data-session-id=\"1\"]')"))
+            try:
+                wait("the session list", lambda: js("return !!document.querySelector('#sessions .row[data-session-id=\"1\"]')"), timeout=30)
+            except AssertionError:
+                print(js("return [innerWidth, [...document.querySelectorAll('dialog[open]')].map(d => d.id), document.body.innerText.slice(0, 600)]"))
+                raise
 
             def browse(session, set_cookie=None):
                 """Attaches the session, opens its browser and returns the cookie the page saw."""

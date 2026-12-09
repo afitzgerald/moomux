@@ -563,6 +563,11 @@ for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: projec
   await field("Prompt").fill("Check release");
   await page.clock.install();
   await submit.tap();
+  const toast = page.locator("#notice");
+  await toast.getByText("Creating session…", { exact: true }).waitFor();
+  await page.clock.runFor(6100);
+  assert.equal(await toast.textContent(), "Creating session…");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("moomuxRecentMessages")), null);
   const hint = "Session created, but the first prompt was not delivered.";
   await page.evaluate(hint => {
     publish({ sessions: [{ id: "s", name: "topic", project: "Repo" }], views: { s: { state: "parked" } } });

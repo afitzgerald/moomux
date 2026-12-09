@@ -289,6 +289,8 @@ test("Mac Session commands only open the current eligible selection’s editor",
   await page.keyboard.press("Escape");
   await enabled("One");
   await page.waitForFunction(() => document.activeElement.matches('.row[data-session-id="One"]'));
+  // The list keeps its row nodes, so the browser can restore focus before the sheet's close event runs.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve)));
   await route("edit");
   assert.equal(await sheet.getByLabel("Name").inputValue(), "One");
   await sheet.getByRole("button", { name: "Cancel" }).click();

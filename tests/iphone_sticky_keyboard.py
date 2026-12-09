@@ -31,7 +31,7 @@ def wait_for_keyboard(phone, shown):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--udid", required=True)
-    parser.add_argument("--display", default="internal", help="Simulator display to capture")
+    parser.add_argument("--display", default="primary", help="Simulator display to capture")
     args = parser.parse_args()
     phone = Phone(args.udid)
     scratch = Path(".build/iphone-sticky-keyboard")

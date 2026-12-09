@@ -111,7 +111,7 @@
   outline-offset: -3px;
 }
 .ios #manage-sheet.terminal-actions .manage-card > button:active {
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: var(--chrome-pressed);
 }
 .ios #manage-sheet.terminal-actions .manage-icon {
   display: block;

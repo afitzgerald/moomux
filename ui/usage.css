@@ -18,9 +18,9 @@
   background: var(--phone-grouped); color: CanvasText; font: 1.0625rem -apple-system, system-ui, sans-serif;
   font: -apple-system-body;
 }
-:is(#phone-usage-sheet, #phone-usage-settings)::backdrop { background: #0005 }
+:is(#phone-usage-sheet, #phone-usage-settings)::backdrop { background: var(--sheet-scrim-phone) }
 :is(#phone-usage-sheet, #phone-usage-settings) header {
-  display: grid; grid-template-columns: 1fr auto 1fr; padding: 8px 0; position: sticky; top: 0; background: var(--phone-grouped);
+  display: grid; grid-template-columns: 1fr auto 1fr; padding: 8px 0; position: sticky; top: 0; background: var(--phone-grouped); --scroll-edge-base: var(--phone-grouped);
 }
 :is(#phone-usage-sheet, #phone-usage-settings) header form { grid-column: 3; justify-self: end }
 :is(#phone-usage-sheet, #phone-usage-settings) button {

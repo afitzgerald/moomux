@@ -58,15 +58,20 @@ test("only explicit inspector web tags activate; opening can be retried after fa
   const opened = () => page.evaluate(() => window.opened);
   const pr = "https://code.example.invalid/demo/moomux/pull/17";
   const actions = page.locator("#mac-inspector-actions");
-  const copy = page.getByRole("menuitem", { name: "Copy Link" });
+  const menu = page.getByRole("menu", { name: "Link actions" });
+  const copy = menu.getByRole("menuitem", { name: "Copy Link", exact: true });
 
   await page.getByRole("button", { name: "Info", exact: true }).click();
   await links.filter({ hasText: pr }).waitFor();
   assert.ok(await actions.isHidden());
   assert.ok(await page.locator(".xterm-helper-textarea").evaluate(el => el === document.activeElement));
-  await links.focus();
-  await page.keyboard.press("Shift+F10");
+  assert.equal(await links.getAttribute("title"), "Open PR in Moomux");
+  assert.equal(await links.getAttribute("aria-keyshortcuts"), "Shift+F10 ContextMenu");
+  await links.press("Shift+F10");
   await copy.waitFor();
+  if (process.env.MAC_INSPECTOR_CAPTURE_DIR) {
+    await page.screenshot({ path: join(process.env.MAC_INSPECTOR_CAPTURE_DIR, "mac-inspector.png") });
+  }
   await page.keyboard.press("Escape");
   assert.ok(await copy.isHidden());
   assert.ok(await links.evaluate(link => link === document.activeElement));
@@ -95,6 +100,16 @@ test("only explicit inspector web tags activate; opening can be retried after fa
   await links.click();
   assert.equal(await page.locator("#pane-error").innerText(), "");
   const ticket = "http://127.0.0.1:8000/ticket/42?view=short#notes";
+  await links.click({ button: "right" });
+  await copy.waitFor();
+  await page.evaluate(([ticket, pr]) => tags(ticket, pr), [ticket, pr]);
+  await menu.waitFor({ state: "hidden" });
+  const ticketLink = links.getByText(ticket, { exact: true });
+  await ticketLink.press("ContextMenu");
+  await copy.waitFor();
+  await page.keyboard.press("Enter");
+  assert.deepEqual(await page.evaluate(() => copied), [pr, ticket]);
+  assert.ok(await ticketLink.evaluate(link => link === document.activeElement));
   await page.evaluate(ticket => tags(ticket, "17"), ticket);
   await links.focus();
   await page.keyboard.press("Enter");

@@ -54,7 +54,7 @@ test("Session menu targets the selected Watch row and rejects stale commands", a
     ["kill","KillTmux"], ["review","Review"]]) {
     assert.equal(await run(command), true);
     // Kill tmux asks first, like the phones.
-    if (command === "kill") await page.locator("#action-confirmation #confirm-action").click();
+    if (command === "kill") await page.locator("#action-confirmation [data-pilot-confirm-accept]").click();
     const args = { id: "B" };
     if (command === "pin" || command === "archive") args.on = false;
     assert.deepEqual(await last(), { method, args });
@@ -66,17 +66,19 @@ test("Session menu targets the selected Watch row and rejects stale commands", a
   const beforeDelete = await page.evaluate(() => requests.length);
   assert.equal(await run("delete"), true);
   const confirmation = page.locator("#action-confirmation");
-  assert.equal(await confirmation.locator("#action-title").textContent(), "Delete “B”?");
+  await confirmation.locator(".pilot-confirm").getByRole("heading", { name: "Delete “B”?" }).waitFor();
   const checks = await page.evaluate(start =>
     requests.slice(start).filter(r => ["WorktreeStatus", "ChangeSummary"].includes(r.method)), beforeDelete);
   assert.deepEqual(checks.map(r => r.args.id), ["B","B"]);
   if (process.env.MAC_COMMANDS_EVIDENCE) await page.screenshot({ path: `${process.env.MAC_COMMANDS_EVIDENCE}/delete.png` });
   assert.equal(await run("archive"), false);
   await page.evaluate(() => { rows.splice(1, 1); publish(); });
-  await confirmation.locator("#confirm-action").click();
-  assert.ok(await confirmation.locator("#confirm-action").isDisabled());
+  // The confirmation stays open after its session goes, and confirming is refused.
+  await confirmation.locator(".pilot-confirm").getByRole("button", { name: "Delete Session", exact: true }).click();
+  await confirmation.getByRole("alert").getByText("This session is no longer available for that action.").waitFor();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await confirmation.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => requests.some(r => r.method === "DeleteSession")), false);
-  await confirmation.locator("#cancel-action").click();
   await page.evaluate(() => disconnect());
   assert.equal(await run("next"), false);
   assert.equal(await run("diff"), false);

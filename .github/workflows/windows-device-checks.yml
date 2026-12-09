@@ -40,12 +40,7 @@ jobs:
       # policy adds it for this exe only.
       - name: Let WebDriver reach the app's WebView2
         shell: pwsh
-        run: |
-          foreach ($root in 'HKLM:', 'HKCU:') {
-            $key = "$root\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
-            New-Item -Path $key -Force | Out-Null
-            New-ItemProperty -Path $key -Name 'moomux-tauri.exe' -Value '--remote-debugging-port=0' -PropertyType String -Force | Out-Null
-          }
+        run: tools/device-checks/windows/policy.ps1
       - name: Checks A to J
         shell: pwsh
         run: |

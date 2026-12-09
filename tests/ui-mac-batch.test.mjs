@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
-import { appUrl, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
+
+async function capture(page, name) {
+  if (process.env.MOOMUX_BATCH_CAPTURE)
+    await page.screenshot({path: join(process.env.MOOMUX_BATCH_CAPTURE, `${name}.png`)});
+}
 
 const userAgents = {
   Mac: "Mozilla/5.0 (Macintosh; Apple Silicon Mac OS X)",
@@ -10,7 +16,7 @@ const userAgents = {
   Android: "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36",
 };
 
-async function fixture(t, platform = "Mac", colorScheme = "light") {
+async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0, native = false} = {}) {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const phone = platform === "iPhone" || platform === "Android";
@@ -20,15 +26,26 @@ async function fixture(t, platform = "Mac", colorScheme = "light") {
     isMobile: platform === "Android", hasTouch: platform === "Android",
   });
   page.setDefaultTimeout(15000);
-  await page.addInitScript(phone => {
+  await page.addInitScript(({phone, platform, extra, native}) => {
     window.moomuxDesktop = !phone;
     localStorage.setItem("host", "fixture.invalid");
-    const sessions = ["pane", "one", "two"].map(id => ({id, name:id, project:"Example", worktree_path:`/demo/${id}`}));
+    const ids = ["pane", "one", "two", ...Array.from({length: extra}, (_, i) => `session-${i + 3}`)];
+    const sessions = ids.map(id => ({id, name:id, project:"Example", worktree_path:`/demo/${id}`}));
     const views = Object.fromEntries(sessions.map(s => [s.id, {state:"working"}]));
     let order = ["Example", "Second"];
     views.one.pr = {state:"MERGED"};
     window.trace = [];
+    window.nativeMessages = [];
     window.copied = [];
+    if (native) {
+      localStorage.setItem("macTerminalRenderer", "native");
+      window.webkit = {messageHandlers: {moomuxGhostty: {postMessage(message) {
+        nativeMessages.push(message);
+        if (message.op === "open") queueMicrotask(() => dispatchEvent(new CustomEvent("ghostty-input", {
+          detail: {instance: message.instance, data: {cols: 80, rows: 24}},
+        })));
+      }}}};
+    }
     if (phone) {
       window.moomuxAndroidClipboard = /Android/.test(navigator.userAgent) ? {postMessage: text => copied.push(text)} : undefined;
       if (!window.moomuxAndroidClipboard) Object.defineProperty(navigator, "clipboard", {value: {writeText: async text => { copied.push(text); }}});
@@ -38,6 +55,7 @@ async function fixture(t, platform = "Mac", colorScheme = "light") {
       Object.assign(sessions.find(s => s.id === id), patch);
       publish();
     };
+    window.parkFixture = id => { views[id].state = "parked"; publish(); };
     window.__TAURI__ = {core:{Channel:class {}, async invoke(method, args) {
       if (method === "watch") {
         publish = () => args.snapshots.onmessage(structuredClone({sessions, views}));
@@ -46,7 +64,7 @@ async function fixture(t, platform = "Mac", colorScheme = "light") {
       }
       if (method === "attach") {
         trace.push(["attach", args.request.id]);
-        args.bytes.onmessage(new TextEncoder().encode("Fixture pane"));
+        if (!args.request.native) args.bytes.onmessage(new TextEncoder().encode("Fixture pane"));
         return new Promise(() => {});
       }
       if (method !== "session_action") return;
@@ -57,10 +75,14 @@ async function fixture(t, platform = "Mac", colorScheme = "light") {
       if (action === "Config") return {cfg:{projects:{Example:{}, Second:{}}, order, folders:{Inbox:{}}}};
       if (action === "MoveProject") order = [...order].reverse();
       if (action === "WorktreeStatus") {
+        if (window.deferCheck === id) await new Promise(resolve => { window.finishCheck = resolve; });
         if (id === "two") await window.pendingTwoCheck;
         return {ok:window.unknown !== id, dirty:id === "one"};
       }
-      if (action === "ChangeSummary") return {ok:true, files:id === "one" ? (window.fixtureFileCount || 2) : 0, commits:0};
+      if (action === "ChangeSummary") return {ok:true, files:id === "one" ? (window.fixtureFileCount || 2) : 0,
+        commits:id === "one" ? 3 : 0};
+      if (action === "DeleteSession" && id === window.deferDelete)
+        await new Promise(resolve => { window.finishDelete = resolve; });
       if (action === window.refuse && id === "two") throw Error("Fixture refusal");
       const flag = {SetSessionProtected:"protected", SetSessionArchived:"archived", SetSessionPinned:"pinned"}[action];
       if (flag) editFixture(id, {[flag]:data.on});
@@ -73,8 +95,8 @@ async function fixture(t, platform = "Mac", colorScheme = "light") {
       if (action === "DeleteSession") { sessions.splice(sessions.findIndex(s => s.id === id), 1); delete views[id]; publish(); }
       return {};
     }}};
-  }, phone);
-  await page.goto(appUrl);
+  }, {phone, platform, extra, native});
+  await gotoStoredApp(page, {csp: true});
   const row = id => page.locator(`#sessions .row[data-session-id="${id}"]`);
   if (phone) await page.getByRole("button", {name:"List options"}).click();
   else {
@@ -85,10 +107,13 @@ async function fixture(t, platform = "Mac", colorScheme = "light") {
   await page.getByRole("button", {name:/^select sessions$/i}).click();
   const bar = page.getByRole("region", {name:"Selected session actions"});
   const action = name => bar.getByRole("button", {name, exact:true});
-  const dialog = page.locator("dialog.mac-batch-confirm");
+  const fileDialog = page.locator("dialog.mac-batch-confirm");
+  const shell = page.locator("dialog.batch-delete-shell");
+  const dialog = shell.locator(".pilot-confirm");
+  const closed = () => page.locator("dialog.batch-delete-shell[open]").waitFor({state: "detached"});
   const trace = method => page.evaluate(method => window.trace.filter(([m]) => m === method), method);
   const markBoth = async () => { await row("one").click(); await row("two").click(); };
-  return {page, row, bar, action, dialog, trace, markBoth, phone};
+  return {page, row, bar, action, dialog, fileDialog, shell, closed, trace, markBoth, phone};
 }
 
 for (const platform of Object.keys(userAgents)) test(`${platform}: confirms and deletes two sessions while keeping the protected session`, async t => {
@@ -108,7 +133,7 @@ for (const platform of Object.keys(userAgents)) test(`${platform}: confirms and 
     window.pendingTwoCheck = new Promise(resolve => { window.finishTwoCheck = resolve; });
   });
   await activate(dialog.getByRole("button", {name:"Delete 2 Sessions", exact:true}));
-  assert.ok(await dialog.getByRole("button", {name:"Deleting…", exact:true}).isDisabled());
+  assert.ok(await dialog.getByRole("button", {name:"Delete 2 Sessions", exact:true}).isDisabled());
   assert.ok(await dialog.getByRole("button", {name:"Cancel", exact:true}).isDisabled());
   assert.deepEqual(await trace("DeleteSession"), []);
   await page.evaluate(() => window.finishTwoCheck());
@@ -181,8 +206,11 @@ for (const theme of ["light","dark"]) test(`iPhone ${theme}: selection replaces 
   const cancel = dialog.getByRole("button", {name:"Cancel"});
   const [sheet, list, risk, footer, button] = await Promise.all(
     [dialog, dialog.getByRole("list"), summary, warning, cancel].map(el => el.boundingBox()));
-  assert.ok(sheet.height > page.viewportSize().height * 0.9);
-  assert.ok(list.y + list.height <= risk.y && footer.y + footer.height <= button.y);
+  assert.ok(await dialog.evaluate(el => el.classList.contains("pilot-confirm-mobile")));
+  assert.ok(sheet.y > 0 && sheet.y + sheet.height <= page.viewportSize().height);
+  assert.ok(footer.y + footer.height <= list.y && list.y + list.height <= risk.y && risk.y + risk.height <= button.y);
+  assert.ok(await cancel.evaluate(el => el === document.activeElement));
+  if (theme === "light") await capture(page, "iphone");
   await cancel.click();
   assert.equal(await row("one").getAttribute("aria-pressed"), "true");
   assert.equal(await row("two").getAttribute("aria-pressed"), "true");
@@ -202,7 +230,7 @@ for (const theme of ["light","dark"]) test(`iPhone ${theme}: selection replaces 
 });
 
 test("Mac: marking and filing keeps the pane; flags reach each marked ID and partial failure leaves only unfinished work", async t => {
-  const {page, row, bar, action, dialog, trace, markBoth} = await fixture(t);
+  const {page, row, bar, action, fileDialog, trace, markBoth} = await fixture(t);
   await action("Select merged or closed").click();
   assert.equal(await row("one").getAttribute("aria-pressed"), "true");
   await row("two").click();
@@ -221,8 +249,8 @@ test("Mac: marking and filing keeps the pane; flags reach each marked ID and par
   await action("Unprotect").click();
   await markBoth();
   await action("File").click();
-  await dialog.getByRole("combobox").selectOption("Inbox");
-  await dialog.getByRole("button", {name:"File"}).click();
+  await fileDialog.getByRole("combobox").selectOption("Inbox");
+  await fileDialog.getByRole("button", {name:"File"}).click();
   await markBoth();
   await action("Archive").click();
   await row("two").waitFor({state:"hidden"});
@@ -234,7 +262,7 @@ test("Mac: marking and filing keeps the pane; flags reach each marked ID and par
 });
 
 test("Mac: batch delete reviews every target and refuses replacement IDs and protected targets", async t => {
-  const {page, row, action, dialog, trace, markBoth} = await fixture(t);
+  const {page, row, action, dialog, shell, closed, trace, markBoth} = await fixture(t);
   await markBoth();
   // Kill tmux asks first, like the phones; the worktree stays and Attach brings it back.
   await action("Park").click();
@@ -243,7 +271,7 @@ test("Mac: batch delete reviews every target and refuses replacement IDs and pro
   await dialog.getByRole("button", {name:"Kill tmux", exact:true}).click();
   await page.waitForFunction(() => trace.filter(r => r[0] === "KillTmux").length === 2);
   assert.deepEqual((await trace("KillTmux")).map(r => r[1]), ["one","two"]);
-  assert.equal(await dialog.evaluate(d => d.open), false);
+  assert.equal(await shell.evaluate(d => d.open), false);
   const cancel = () => dialog.getByRole("button", {name:"Cancel"}).click();
   const deleteButton = count => dialog.getByRole("button", {name:count === 1 ? "Delete Session" : `Delete ${count} Sessions`, exact:true});
   await markBoth();
@@ -256,20 +284,29 @@ test("Mac: batch delete reviews every target and refuses replacement IDs and pro
   const items = dialog.getByRole("listitem");
   await items.nth(0).getByText("⚠︎ 2 changed files").waitFor();
   await items.nth(1).getByText("Checking…", {exact:true}).waitFor();
-  await items.nth(1).getByText("Example", {exact:true}).waitFor();
+  await items.nth(1).getByText("Example · two").waitFor();
   await dialog.getByText("Checking for changed files and unpushed commits in 2 worktrees…").waitFor();
-  assert.ok(await deleteButton(2).isDisabled());
+  const accept = deleteButton(2);
+  assert.ok(await accept.isDisabled());
   await page.evaluate(() => window.finishTwoCheck());
   await items.nth(1).getByText("⚠︎ couldn't check").waitFor();
   const summary = dialog.getByText("⚠︎ 2 of them have work that goes with it.");
   await summary.waitFor();
-  assert.ok(await deleteButton(2).isEnabled());
+  assert.ok(await accept.isEnabled());
   const [sheet, list, footer, button] = await Promise.all(
-    [dialog, dialog.getByRole("list"), summary, deleteButton(2)].map(el => el.boundingBox()));
-  assert.ok(sheet.height >= 360 && list.height > sheet.height / 2);
+    [dialog, dialog.getByRole("list"), summary, accept].map(el => el.boundingBox()));
+  // The glass dialog sizes to its content (the scrollable-review test covers a long list).
+  assert.ok(list.y >= sheet.y && list.y + list.height <= sheet.y + sheet.height);
   assert.ok(list.y + list.height <= footer.y && footer.y + footer.height <= button.y);
-  await cancel();
   await page.evaluate(() => { window.unknown = ""; });
+  await cancel();
+  await action("Delete").click();
+  await dialog.getByText("2 changed files, 3 unpushed commits").waitFor();
+  await page.evaluate(() => { window.fixtureFileCount = 4; });
+  await accept.click();
+  await dialog.getByRole("alert").getByText(/one: worktree status changed/).waitFor();
+  assert.deepEqual(await trace("DeleteSession"), []);
+  await cancel();
   await action("Delete").click();
   await page.evaluate(() => editFixture("two", {protected:true}));
   await dialog.getByText(/two is protected from deletion/).waitFor();
@@ -283,14 +320,115 @@ test("Mac: batch delete reviews every target and refuses replacement IDs and pro
   assert.deepEqual(await trace("DeleteSession"), []);
   await action("Delete").click();
   await deleteButton(1).click();
+  await closed();
   assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one"]);
   assert.equal(await row("pane").getAttribute("aria-current"), "true");
   assert.deepEqual(await trace("attach"), [["attach","pane"]]);
 });
 
+test("Mac: a worktree the review could not check does not abort the batch when the re-check succeeds", async t => {
+  const {page, action, dialog, closed, trace, markBoth} = await fixture(t);
+  await markBoth();
+  await page.evaluate(() => { window.unknown = "two"; });
+  await action("Delete").click();
+  await dialog.getByRole("listitem").nth(1).getByText("⚠︎ couldn't check").waitFor();
+  await page.evaluate(() => { window.unknown = ""; });
+  await dialog.getByRole("button", {name:"Delete 2 Sessions", exact:true}).click();
+  await closed();
+  assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one","two"]);
+});
+
+test("Mac: complete scrollable review, native-pane lockdown, and one dispatch per target across partial failure", async t => {
+  const {page, row, action, dialog, closed, trace, markBoth} = await fixture(t, "Macintosh", "light", {extra: 10, native: true});
+  await markBoth();
+  for (let i = 3; i <= 12; i++) await row(`session-${i}`).click();
+  await page.evaluate(() => { window.unknown = "two"; window.deferCheck = "one"; });
+  await action("Delete").click();
+  const list = dialog.getByRole("list", {name: "Items to review"});
+  const accept = dialog.getByRole("button", {name: "Delete 12 Sessions"});
+  const cancel = dialog.getByRole("button", {name: "Cancel"});
+  await list.getByText("Example · session-12", {exact: true}).waitFor();
+  assert.equal(await list.getByRole("listitem").count(), 12);
+  assert.ok(await list.evaluate(el => el.scrollHeight > el.clientHeight));
+  assert.ok(await cancel.evaluate(el => el === document.activeElement));
+  assert.ok(await accept.isDisabled());
+  assert.ok(await page.evaluate(() => nativeMessages.findLast(m => m.op === "modal").blocked));
+  await page.waitForFunction(() => window.finishCheck);
+  await page.evaluate(() => { window.deferCheck = ""; finishCheck(); });
+  await dialog.getByText("2 changed files, 3 unpushed commits").waitFor();
+  await dialog.getByText("⚠︎ couldn't check").waitFor();
+  await dialog.getByText("⚠︎ 2 of them have work that goes with it.").waitFor();
+  await capture(page, "mac");
+  await page.keyboard.press("Escape");
+  await closed();
+  assert.ok(await action("Delete").evaluate(el => el === document.activeElement));
+  assert.ok(await page.evaluate(() => !nativeMessages.findLast(m => m.op === "modal").blocked));
+  assert.deepEqual(await trace("DeleteSession"), []);
+
+  await page.evaluate(() => { window.refuse = "DeleteSession"; window.deferDelete = "one"; });
+  await action("Delete").click();
+  await accept.waitFor();
+  await page.waitForFunction(() => !document.querySelector("[data-pilot-confirm-accept]")?.disabled);
+  await accept.evaluate(el => { el.click(); el.click(); });
+  await page.waitForFunction(() => window.finishDelete);
+  await page.keyboard.press("Escape");
+  assert.ok(await dialog.isVisible());
+  assert.ok(await cancel.isDisabled());
+  assert.ok(await accept.isDisabled());
+  assert.ok(await page.evaluate(() => nativeMessages.findLast(m => m.op === "modal").blocked));
+  assert.deepEqual(await trace("DeleteSession"), [["DeleteSession", "one", undefined]]);
+  await page.evaluate(() => finishDelete());
+  await closed();
+  await page.getByText(/Couldn't delete 1 of 12:.*two: Fixture refusal/s).waitFor();
+  assert.deepEqual((await trace("DeleteSession")).map(entry => entry[1]),
+    ["one", "two", ...Array.from({length: 10}, (_, i) => `session-${i + 3}`)]);
+});
+
+test("Android: Back cancels the review and stays locked during pending Delete", async t => {
+  const {page, row, action, dialog, closed, trace, markBoth} = await fixture(t, "Android", "dark");
+  await markBoth();
+  await page.evaluate(() => { window.unknown = "two"; });
+  await action("Delete (2)").tap();
+  const accept = dialog.getByRole("button", {name: "Delete 2 Sessions"});
+  const back = () => page.evaluate(() => window.moomuxAndroidBack());
+  await dialog.getByText("⚠︎ couldn't check").waitFor();
+  await capture(page, "android");
+  await back();
+  await closed();
+  assert.equal(await row("one").getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await trace("DeleteSession"), []);
+  await page.evaluate(() => { window.deferDelete = "one"; });
+  await action("Delete (2)").tap();
+  await accept.tap();
+  await page.waitForFunction(() => window.finishDelete);
+  await back();
+  assert.ok(await dialog.isVisible());
+  await page.evaluate(() => finishDelete());
+  await closed();
+  assert.deepEqual((await trace("DeleteSession")).map(entry => entry[1]), ["one", "two"]);
+});
+
+for (const platform of ["Mac", "iPhone", "Android"]) test(`${platform}: Kill tmux shows the error and disables Confirm when a session stops being live`, async t => {
+  const {page, action, dialog, closed, trace, markBoth, phone} = await fixture(t, platform);
+  const tap = locator => platform === "Android" ? locator.tap() : locator.click();
+  await markBoth();
+  if (phone) { await tap(page.getByRole("button", {name:"Actions", exact:true})); await tap(action("Kill tmux")); }
+  else await action("Park").click();
+  const confirm = dialog.getByRole("button", {name:"Kill tmux", exact:true});
+  await dialog.getByRole("heading", {name:"Kill tmux for 2 selected sessions?"}).waitFor();
+  assert.ok(await confirm.isEnabled());
+  await page.evaluate(() => parkFixture("one"));
+  await dialog.getByRole("alert").getByText(/one is no longer live/).waitFor();
+  assert.ok(await confirm.isDisabled());
+  assert.deepEqual(await trace("KillTmux"), []);
+  await tap(dialog.getByRole("button", {name:"Cancel"}));
+  await closed();
+  assert.deepEqual(await trace("KillTmux"), []);
+});
+
 const phones = ["iPhone", "Android"];
 for (const platform of phones) test(`${platform}: Select mode runs each batch action on two sessions and reports a refusal`, async t => {
-  const {page, row, bar, action, dialog, trace} = await fixture(t, platform);
+  const {page, row, bar, action, dialog, fileDialog, trace} = await fixture(t, platform);
   const tap = locator => platform === "Android" ? locator.tap() : locator.click();
   const mark = async () => { await tap(row("one")); await tap(row("two")); };
   const select = async () => {
@@ -338,9 +476,9 @@ for (const platform of phones) test(`${platform}: Select mode runs each batch ac
   await select(); await mark();
 
   await choose("Folder");
-  await dialog.getByRole("combobox").selectOption("Inbox");
-  await tap(dialog.getByRole("button", {name:"File", exact:true}));
-  await dialog.waitFor({state:"hidden"});
+  await fileDialog.getByRole("combobox").selectOption("Inbox");
+  await tap(fileDialog.getByRole("button", {name:"File", exact:true}));
+  await fileDialog.waitFor({state:"hidden"});
   assert.deepEqual(await trace("SetSessionFolder"), [["SetSessionFolder", "one", "Inbox"], ["SetSessionFolder", "two", "Inbox"]]);
   await select(); await mark();
 
@@ -361,4 +499,20 @@ for (const platform of phones) test(`${platform}: Select mode runs each batch ac
   assert.deepEqual(await ids("SetSessionArchived"), ["one", "two"]);
   await row("two").waitFor({state:"hidden"});
   assert.deepEqual(await trace("attach"), []);
+});
+
+for (const platform of phones) test(`${platform}: the File dialog keeps the phone sheet class and geometry`, async t => {
+  const {page, row, bar, action, fileDialog} = await fixture(t, platform);
+  const tap = locator => platform === "Android" ? locator.tap() : locator.click();
+  await tap(row("one"));
+  await tap(bar.getByRole("button", {name:"Actions", exact:true}));
+  await tap(action("Folder"));
+  await fileDialog.waitFor();
+  assert.ok(await fileDialog.evaluate(el => el.classList.contains("phone-batch-confirm") && !el.classList.contains("mac-compact-dialog")));
+  // Only the iPhone styles it as a full-height sheet; Android keeps its plain dialog.
+  if (platform === "iPhone") {
+    const box = await fileDialog.boundingBox();
+    assert.equal(await fileDialog.evaluate(el => getComputedStyle(el).position), "fixed");
+    assert.ok(box.width >= 389 && box.height > page.viewportSize().height - 4);
+  }
 });

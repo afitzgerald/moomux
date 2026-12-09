@@ -94,6 +94,14 @@ class ReconnectProxy:
         """Release the ACK for the next Attach after an explicitly held reconnect."""
         self._loop.call_soon_threadsafe(self._resume.set)
 
+    @staticmethod
+    def _as_working(snapshot):
+        value = json.loads(snapshot)
+        for view in (value.get("views") or {}).values():
+            if view.get("state") == "unknown":
+                view["state"] = "working"
+        return json.dumps(value).encode() + b"\n"
+
     async def _forward(self, front_reader, front):
         core = None
         pair = None
@@ -135,6 +143,9 @@ class ReconnectProxy:
                 output = front
             else:
                 if not self._sent_snapshot:
+                    # A tmux session with no agent is "unknown" to a real core, and the app offers
+                    # Kill tmux only for a working, background, done or needs-input session.
+                    first = self._as_working(first)
                     front.write(first)
                     self._sent_snapshot = True
                 output = None  # Consume all later Watch updates without publishing them.

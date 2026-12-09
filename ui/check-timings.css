@@ -16,5 +16,5 @@
   white-space: nowrap;
 }
 .mac-inspector .check-timings { max-inline-size: 48ch }
-#detail-pr-fields > .check-timings { padding-block: 8px }
+#detail-pr-fields .check-timings { padding-block: 8px }
 #detail-pr-fields .check-timings li { padding: 5px 16px }

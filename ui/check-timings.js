@@ -50,3 +50,14 @@ export function checkTimings(checks) {
   }
   return list.childElementCount ? list : null;
 }
+
+// Reuse the list while the checks are unchanged, so a snapshot does not rebuild it or reset its clocks.
+export function reuseCheckTimings() {
+  let last;
+  return checks => {
+    if (!Array.isArray(checks)) { last = null; return null; }
+    const key = JSON.stringify(checks);
+    if (last?.key !== key) last = { key, node: checkTimings(checks) };
+    return last.node;
+  };
+}

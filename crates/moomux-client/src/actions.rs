@@ -42,6 +42,11 @@ pub enum ChangeRequest {
     Commit {
         hash: String,
     },
+    /// The changes between two commits, in either order. The reader puts them old to new.
+    Range {
+        from: String,
+        to: String,
+    },
     Context {
         base: String,
         revision: Option<String>,
@@ -308,7 +313,7 @@ impl Endpoint {
             Action::Diff { .. } => result["truncated"] != true,
             // Changes truncates at file boundaries, so even a limited patch can be parsed.
             Action::Changes {
-                request: ChangeRequest::Working | ChangeRequest::Commit { .. },
+                request: ChangeRequest::Working | ChangeRequest::Commit { .. } | ChangeRequest::Range { .. },
                 ..
             } => result["hunkwork_files"].is_null(),
             _ => false,

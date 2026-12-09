@@ -1,5 +1,7 @@
-import { context } from "esbuild";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { build, mergeConfig, preview } from "vite";
+import { resolve } from "node:path";
+import config from "../vite.config.js";
+import { cp, mkdir, writeFile } from "node:fs/promises";
 import { installDemoBrowser } from "../tests/ui-demo-browser.mjs";
 
 // Serve only the throwaway preview, never the worktree or its native captures.
@@ -16,20 +18,12 @@ await installDemoBrowser({
     `);
   },
 }, { desktop });
-const preview = await context({
-  entryPoints: ["ui/app.js"], bundle: true, outdir, loader: { ".svg": "dataurl", ".ttf": "file" },
-  plugins: [{
-    name: "preview-html",
-    setup(build) {
-      build.onLoad({ filter: /\/ui\/app\.js$/ }, async ({ path }) => {
-        const html = await readFile("ui/index.html", "utf8");
-        await writeFile(`${outdir}/index.html`, html.replace('<script src="app.js">',
-          '<script src="fixture.js"></script><script src="app.js">'));
-        return { contents: await readFile(path, "utf8"), watchFiles: ["ui/index.html"] };
-      });
-    },
-  }],
-});
-await preview.watch();
-const { port } = await preview.serve({ host: "127.0.0.1", servedir: outdir });
-console.log(`${desktop ? "Mac" : "iPhone"} demo: http://127.0.0.1:${port} (refresh after edits)`);
+// Rebuild the app into the preview folder with the fixture script ahead of it; rerun after edits.
+await build(mergeConfig(config, {
+  configFile: false,
+  logLevel: "warn",
+  build: { outDir: resolve(outdir), emptyOutDir: false },
+  plugins: [{ name: "preview-fixture", transformIndexHtml: () => [{ tag: "script", attrs: { src: "fixture.js" }, injectTo: "head-prepend" }] }],
+}));
+const server = await preview({ configFile: false, build: { outDir: resolve(outdir) }, preview: { host: "127.0.0.1" } });
+console.log(`${desktop ? "Mac" : "iPhone"} demo: ${server.resolvedUrls.local[0]}`);

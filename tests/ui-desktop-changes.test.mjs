@@ -403,7 +403,11 @@ test("desktop review streams file diffs and reveals verified working-tree and co
   // A held arrow key loads only the commit where it stops.
   const commitReads = await page.evaluate(() => pendingCommit.length);
   await dialog.locator('.changes-commit[aria-current="true"]').focus();
-  for (let step = 0; step < 3; step++) await page.keyboard.press("ArrowUp");
+  // One task, as auto-repeat sends them: three separate presses can be over 150 ms apart on a busy CI runner.
+  await page.evaluate(() => {
+    for (let step = 0; step < 3; step++) document.activeElement.dispatchEvent(new KeyboardEvent("keydown",
+      { key: "ArrowUp", repeat: step > 0, bubbles: true, cancelable: true }));
+  });
   await page.waitForFunction(count => pendingCommit.length > count, commitReads);
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => pendingCommit.length), commitReads + 1);
@@ -434,6 +438,21 @@ test("desktop review streams file diffs and reveals verified working-tree and co
   assert.deepEqual(await page.evaluate(() => [
     Number(localStorage.getItem("desktopDiffFileListWidth")), Number(localStorage.getItem("desktopDiffHistoryHeight")),
   ]), [newWidth, newHeight]);
+  await fileDivider.press("Shift+ArrowRight");
+  assert.equal(await paneSize(fileDivider), newWidth + 40);
+  await fileDivider.press("Shift+ArrowLeft");
+  assert.equal(await paneSize(fileDivider), newWidth);
+  // A cancelled drag puts the size back and saves nothing.
+  await fileDivider.evaluate(el => {
+    const at = el.getBoundingClientRect(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+    const send = (type, dx) => el.dispatchEvent(new PointerEvent(type, { pointerId: 9, isPrimary: true, button: 0, clientX: x + dx, clientY: y, bubbles: true }));
+    el.setPointerCapture = el.releasePointerCapture = () => {};
+    send("pointerdown", 0);
+    send("pointermove", 50);
+    send("pointercancel", 50);
+  });
+  assert.equal(await paneSize(fileDivider), newWidth);
+  assert.equal(await page.evaluate(() => Number(localStorage.getItem("desktopDiffFileListWidth"))), newWidth);
   if (process.env.DESKTOP_CHANGES_CAPTURE) {
     await historyDivider.hover();
     await page.screenshot({ path: ".build/changes-splitters.png" });
@@ -449,7 +468,8 @@ test("desktop review streams file diffs and reveals verified working-tree and co
   assert.equal(await commitList.locator(".changes-commit").first().getAttribute("aria-current"), "true");
   await dialog.getByRole("button", { name: "Load older commits" }).click();
   await commitList.locator(".changes-commit").last().getByText("Add transport configuration").waitFor();
-  assert.equal(await commitScroll(), 0);
+  // The older page scrolls into view, so the click is not silent.
+  assert.ok(await commitScroll() > 0);
   await dragDivider(historyDivider, 0, newHeight - 90);
   if (process.env.DESKTOP_CHANGES_CAPTURE) {
     await page.evaluate(transportPatch => pendingCommit.at(-1)({
@@ -571,6 +591,8 @@ async function installRemoteChangesCore(page, { platform = "mac", legacy = false
         case "commit": return { ok: true, patch: request.hash === base ? notesPatch : transportPatch,
           truncated: false, base_commit: base, revision: request.hash, message: "Bound the delay between retries." };
         case "context": return context;
+        // A core older than the two-commit request refuses the unknown kind this way.
+        case "range": throw "Unknown changes request.";
         default: throw Error("Unexpected Changes request.");
       }
     } } };
@@ -637,6 +659,27 @@ test("remote Changes shows raw patches, paged history and context from the sessi
       assert.equal(await page.evaluate(() => remoteCore.reads.every(call => call.method === "Changes")), true);
     });
   }
+});
+
+test("remote Changes explains a core without two-commit compare and stops offering it", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "Macintosh", viewport: { width: 1260, height: 800 } });
+  await installRemoteChangesCore(page);
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+  await dialog.getByRole("button", { name: "History", exact: true }).click();
+  const rows = dialog.locator(".changes-commit");
+  await rows.nth(0).click();
+  await rows.nth(1).click({ modifiers: ["Meta"] });
+  const note = "The Moomux core on this computer can’t compare two commits yet. Update it there to use Compare commits.";
+  await dialog.getByText(note).first().waitFor();
+  assert.equal(await dialog.getByText("Unknown changes request.").count(), 0);
+  assert.equal(await dialog.locator("[data-compared]").count(), 0);
+  // The gesture is gone: another modified click reads the commit, not a range.
+  await rows.nth(2).click({ modifiers: ["Meta"] });
+  await dialog.getByText("Bound the delay between retries.").waitFor();
+  assert.equal((await page.evaluate(() => remoteCore.reads.at(-1))).args.request.kind, "commit");
 });
 
 test("remote Changes attributes ordinary Git errors and handles an unborn repository", async t => {

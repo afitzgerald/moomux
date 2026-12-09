@@ -19,11 +19,13 @@ for (const colorScheme of ["light", "dark"]) {
     const named = "100.64.0.2";
     const alternate = `${named}:8765`;
     const endpointChanges = [];
-    let refuseSwitch = true;
+    let refuseSwitch;
+    const refusal = new Promise((_, reject) => { refuseSwitch = reject; });
+    let pendingRefusal = true;
     await page.exposeFunction("switchFixture", (host, restoring) => {
       if (restoring) return;
       endpointChanges.push(host);
-      if (refuseSwitch) throw Error("fixture unavailable");
+      if (pendingRefusal) return refusal;
     });
     await page.addInitScript(({ current, named, alternate }) => {
       if (!localStorage.getItem("host")) {
@@ -47,10 +49,13 @@ for (const colorScheme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Review the mobile file list: parked" }).waitFor();
     const title = page.locator("#computer");
     assert.equal(await title.evaluate(el => getComputedStyle(el, "::after").flexShrink), "0");
-    const menu = page.locator("#phone-computer-menu");
+    const popover = page.locator("#phone-computer-menu");
+    const menu = page.getByRole("menu", { name: "Choose computer" });
     const chooser = page.locator("#chooser");
     const button = (root, name) => root.getByRole("button", { name, exact: true });
-    const manage = () => button(menu, "Manage Computers…").click();
+    const computers = menu.getByRole("menuitemcheckbox");
+    const selectedComputer = () => menu.getByRole("menuitemcheckbox", { checked: true }).innerText();
+    const manage = () => menu.getByRole("menuitem", { name: "Manage Computers…" }).click();
     const focusedTitle = () => page.waitForFunction(() => document.activeElement.id === "computer");
     async function capture(scene, surface) {
       const box = await surface.boundingBox();
@@ -63,17 +68,19 @@ for (const colorScheme of ["light", "dark"]) {
     await page.keyboard.press("Enter");
     await menu.waitFor();
     assert.equal(await chooser.isVisible(), false);
-    assert.equal((await menu.boundingBox()).y, (await title.boundingBox()).y + 12);
-    assert.deepEqual(await menu.locator("[data-host]").allTextContents(),
+    assert.equal((await popover.boundingBox()).y, (await title.boundingBox()).y + 12);
+    assert.deepEqual(await computers.allTextContents(),
       ["Demo Mac", `Studio (${named})`, `Studio (${alternate})`]);
-    assert.equal(await menu.locator("[aria-current=true]").getAttribute("data-host"), current);
-    await capture("quick-switch", menu);
-    await page.keyboard.press("Tab");
+    assert.equal(await selectedComputer(), "Demo Mac");
+    for (const item of await menu.locator("[data-slot=item]").all()) {
+      assert.ok((await item.boundingBox()).height >= 44);
+    }
+    await capture("quick-switch", popover);
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
     await focusedTitle();
     await title.tap();
-    await button(menu, "Demo Mac").tap();
+    await menu.getByRole("menuitemcheckbox", { name: "Demo Mac" }).tap();
     await menu.waitFor({ state: "hidden" });
     await focusedTitle();
     assert.deepEqual(endpointChanges, []);
@@ -107,20 +114,25 @@ for (const colorScheme of ["light", "dark"]) {
     assert.deepEqual(endpointChanges, []);
 
     await title.click();
-    const other = button(menu, `Studio (${alternate})`);
+    const other = menu.getByRole("menuitemcheckbox", { name: `Studio (${alternate})` });
     const refused = page.waitForEvent("dialog").then(async dialog => {
       assert.match(dialog.message(), /fixture unavailable/);
       await dialog.dismiss();
     });
     await other.tap();
+    await page.waitForFunction(() => document.querySelector("#phone-computer-menu").getAttribute("aria-busy") === "true");
+    await other.tap();
+    await manage();
+    assert.equal(await chooser.isVisible(), false);
+    assert.deepEqual(endpointChanges, [alternate]);
+    refuseSwitch(Error("fixture unavailable"));
     await refused;
-    assert.equal(await menu.locator("[aria-current=true]").getAttribute("data-host"), current);
-    assert.equal(await other.isEnabled(), true);
-    refuseSwitch = false;
+    assert.equal(await selectedComputer(), "Demo Mac");
+    pendingRefusal = false;
     await other.tap();
     await page.waitForFunction(() => document.querySelector("#computer")?.textContent === "Studio");
     await title.click();
-    assert.equal(await menu.locator("[aria-current=true]").getAttribute("data-host"), alternate);
+    assert.equal(await selectedComputer(), `Studio (${alternate})`);
     assert.deepEqual(endpointChanges, [alternate, alternate]);
 
     await manage();

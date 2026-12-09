@@ -1,6 +1,10 @@
 """Park a real, isolated core session while Settings is foreground on iPhone.
 
+    tests/iphone_fresh.sh <udid>
     python3 tests/iphone_foreground.py --udid <fresh-disposable-simulator>
+
+The parked session's details are recognised by their Resume button. The header's Actions… button
+sits under the iPhone Duo's status capsule, where AXe cannot see it.
 """
 import argparse
 import asyncio
@@ -11,7 +15,7 @@ import subprocess
 import tempfile
 import time
 
-from iphone_computers import Phone
+from iphone_computers import Phone, settle_first_launch
 from iphone_pairing import BUNDLE, remembered, simctl
 from real_core import real_core, tmux
 
@@ -30,6 +34,7 @@ def exercise(udid, port, sock, server, methods, data, launches):
     if any(remembered(udid)):
         raise ValueError("Use a fresh disposable simulator with no remembered computers")
     pid = int(simctl("launch", udid, BUNDLE).split(":")[-1])
+    settle_first_launch(udid)
     def record(stage):
         trace(stage)
         with (SCRATCH / "stages.jsonl").open("a") as out:
@@ -92,14 +97,17 @@ def exercise(udid, port, sock, server, methods, data, launches):
         wait_for_settings(settings_pid)
         record("parked, Settings still foreground")
         assert int(simctl("launch", udid, BUNDLE).split(":")[-1]) == pid
-        snapshot, _ = phone.wait_for("Actions…")
+        # The app returns to the session list or the parked session's details, depending on the route
+        # its history took when the terminal closed. Neither may show a terminal.
+        snapshot, _ = phone.wait_for("Resume session", "Terminal trial: parked")
         record("preview foreground")
         assert "Terminal input" not in phone.controls(snapshot)
         assert "Attach terminal" not in phone.controls(snapshot)
         phone.axe("key", "27")  # Hardware X, without tapping/refocusing a terminal.
-        phone.tap("‹ Sessions")
+        if "‹ Sessions" in phone.controls(phone.tree()):
+            phone.tap("‹ Sessions")
         phone.tap("Terminal trial: parked")
-        returned, _ = phone.wait_for("Actions…")
+        returned, _ = phone.wait_for("Resume session")
         record("parked row selected")
         assert not {"Terminal input", "Attach terminal"}.intersection(phone.controls(returned))
         assert [m for m in methods if m in ("AttachExisting", "Attach")] == attachments, methods

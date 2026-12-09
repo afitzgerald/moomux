@@ -61,7 +61,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.waitForFunction(() => calls.some(c => c.command === "scan_pairing_qr") || scans.length);
     await page.getByRole("button", { name: "Close", exact: true }).dispatchEvent("click"); // hidden on touch
     await page.locator("#computer").tap();
-    await page.getByRole("button", { name: "Manage Computers…", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "Manage Computers…", exact: true }).tap();
     await page.getByRole("button", { name: "Add computer", exact: true }).tap();
     assert.equal(await scanCount(page), firstScans);
     const input = page.getByLabel("Tailnet hostname");

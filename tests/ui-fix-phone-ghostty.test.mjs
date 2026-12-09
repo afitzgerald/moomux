@@ -96,6 +96,37 @@ test("Ghostty snippet titles and pasted text follow the agent, including OpenCod
   function bytes(text) { return [...Buffer.from(text)]; }
 });
 
+test("Ghostty snippet Restore Defaults updates the native accessory only on acceptance", async t => {
+  const initial = [{ id: "a", text: "disposable ", submit: false }];
+  const page = await openGhostty(t, { snippets: initial });
+  const editor = page.getByRole("dialog", { name: "Snippets", exact: true });
+  const restore = editor.getByRole("button", { name: "Restore Defaults", exact: true });
+  const confirm = page.getByRole("dialog", { name: "Restore Defaults", exact: true });
+  const titles = () => page.evaluate(() => posts.findLast(p => p.op === "snippets").titles);
+  const openEditor = () => page.evaluate(() => {
+    posts.length = 0;
+    emit({ accessory: "editSnippets" });
+  });
+  await openEditor();
+  await restore.tap();
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).tap();
+  await editor.getByRole("button", { name: "Done", exact: true }).tap();
+  assert.deepEqual(await titles(), ["disposable…"]);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.snippets)), initial);
+  assert.ok(await page.evaluate(() => posts.some(p => p.op === "focus")));
+  await openEditor();
+  await restore.tap();
+  await confirm.getByRole("button", { name: "Restore Defaults", exact: true }).tap();
+  await editor.getByRole("button", { name: "Done", exact: true }).tap();
+  assert.deepEqual(await titles(), ["/clear", "/compact", "/model", "/kill", "/tag", "/reseed", "/spawn…", "y", "continue"]);
+  assert.ok(await page.evaluate(() => posts.some(p => p.op === "focus")));
+  assert.deepEqual(await page.evaluate(() => keys), []);
+  await page.evaluate(() => { pasteReply = "echo"; });
+  await tapSnippet(page, 0);
+  await page.waitForFunction(() => keys.length === 1);
+  assert.deepEqual(await page.evaluate(() => keys), [[...bytes("/clear"), 13]]);
+});
+
 test("Ghostty Text Size row sets the live font size, follows native pinch, and persists", async t => {
   const page = await openGhostty(t);
   await page.getByRole("button", { name: "More", exact: true }).click();

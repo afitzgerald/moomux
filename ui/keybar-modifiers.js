@@ -4,29 +4,16 @@ const special = { Escape: "\x1b", Enter: "\r", Tab: "\t", Backspace: "\x7f" };
 // Ghostty's input/paste.zig replaces these clipboard controls in either mode.
 const pasteControls = /[\x00\x03-\x05\x08\x0f\x11-\x13\x15-\x17\x1a-\x1c\x7f]/g;
 
-export function installKeybarModifiers(bar, terminal, capturePane, options) {
-  const row = document.createElement("div");
-  row.className = "keybar-modifiers";
-  bar.append(row);
-  const modifiers = new Map();
+// The Ctrl, Alt and Paste buttons are TerminalKeys.vue's; `ui.mods` carries the modifiers' states to them.
+export function installKeybarModifiers(terminal, capturePane, options, ui) {
+  const modifiers = new Map([["Ctrl", { state: "inactive", lastTap: 0 }], ["Alt", { state: "inactive", lastTap: 0 }]]);
   let activePaste = 0;
-  for (const key of ["Ctrl", "Paste", "Alt"]) {
-    const button = document.createElement("button");
-    button.textContent = button.dataset.key = key;
-    row.append(button);
-    if (key !== "Paste") {
-      modifiers.set(key, { button, state: "inactive", lastTap: 0 });
-      button.setAttribute("aria-pressed", "false");
-    }
-  }
-  function set(mod, state) {
+  function set(name, mod, state) {
     mod.state = state;
-    mod.button.dataset.state = state;
-    mod.button.setAttribute("aria-pressed", String(state !== "inactive"));
-    mod.button.title = `${mod.button.dataset.key}: ${state}`;
+    ui.mods[name] = state;
   }
   function reset() {
-    for (const mod of modifiers.values()) set(mod, "inactive");
+    for (const [name, mod] of modifiers) set(name, mod, "inactive");
     activePaste++;
   }
   function send(key) {
@@ -50,7 +37,7 @@ export function installKeybarModifiers(bar, terminal, capturePane, options) {
       }
       if (alt) bytes = "\x1b" + bytes;
     }
-    for (const mod of modifiers.values()) if (mod.state === "armed") set(mod, "inactive");
+    for (const [name, mod] of modifiers) if (mod.state === "armed") set(name, mod, "inactive");
     terminal.input(bytes, true);
     return true;
   }
@@ -85,24 +72,19 @@ export function installKeybarModifiers(bar, terminal, capturePane, options) {
       }
     } catch {
       if (samePane() && request === activePaste) {
-        feedback.textContent = "Clipboard unavailable. Use the keyboard’s Paste command.";
-        feedback.hidden = false;
+        ui.pasteNote = "Clipboard unavailable. Use the keyboard’s Paste command.";
       }
     }
   }
-  const feedback = document.createElement("output");
-  feedback.className = "keybar-feedback";
-  feedback.hidden = true;
-  bar.before(feedback);
   return {
     press(key, showKeyboard) {
-      feedback.hidden = true;
+      ui.pasteNote = "";
       const mod = modifiers.get(key);
       if (mod) {
         const now = performance.now();
-        if (mod.state === "inactive") set(mod, "armed");
-        else if (mod.state === "armed" && now - mod.lastTap < 300) set(mod, "locked");
-        else set(mod, "inactive");
+        if (mod.state === "inactive") set(key, mod, "armed");
+        else if (mod.state === "armed" && now - mod.lastTap < 300) set(key, mod, "locked");
+        else set(key, mod, "inactive");
         mod.lastTap = now;
         if (mod.state === "inactive") terminal.focus();
         else showKeyboard();
@@ -114,7 +96,7 @@ export function installKeybarModifiers(bar, terminal, capturePane, options) {
       terminal.focus();
       return true;
     },
-    reset() { feedback.hidden = true; reset(); },
-    dispose() { reset(); feedback.remove(); },
+    reset() { ui.pasteNote = ""; reset(); },
+    dispose() { reset(); },
   };
 }

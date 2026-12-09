@@ -137,7 +137,7 @@ test("a computer switch is refused while a session write is running", async t =>
   await page.waitForFunction(() => calls.some(c => c.action === "EnsureTmux"));
   await page.locator("#back").tap();
   await page.locator("#computer").tap();
-  await page.locator("#phone-computer-choices button", { hasText: "b.example" }).tap();
+  await page.getByRole("menuitemcheckbox", { name: "b.example" }).tap();
   await dismissRefusal(page, /Starting tmux… Switch computers when it finishes\./);
   assert.equal(await count(page, "switch_computer"), 1, "only the startup restore");
 });

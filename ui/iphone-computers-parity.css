@@ -16,24 +16,27 @@
   .ios .phone-list #computer { padding-inline: 4px }
   .ios .phone-list #computer::after { margin-inline-start: 4px }
 }
-.ios #phone-computer-menu {
+#phone-computer-menu {
+  --menu-top: max(var(--computer-menu-top), env(safe-area-inset-top));
   position: fixed;
-  inset: var(--computer-menu-top) 0 auto;
+  inset: var(--menu-top) max(16px, env(safe-area-inset-right)) auto max(16px, env(safe-area-inset-left));
   box-sizing: border-box;
-  width: min(250px, calc(100vw - 32px));
-  max-height: calc(100dvh - var(--computer-menu-top) - 12px);
+  max-width: none;
+  width: min(250px, calc(100% - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))));
+  max-height: calc(var(--viewport-height, 100dvh) - var(--menu-top) - max(12px, env(safe-area-inset-bottom)));
   margin: 0 auto;
   padding: 5px;
   overflow-y: auto;
   color: CanvasText;
-  background: light-dark(rgb(250 250 255 / 68%), rgb(55 55 57 / 58%));
-  backdrop-filter: blur(12px) saturate(1.2);
-  border: 1px solid light-dark(#0001, #fff2);
+  background: light-dark(color-mix(in srgb, #fafaff var(--chrome-mix, 68%), transparent), color-mix(in srgb, #373739 var(--chrome-mix, 58%), transparent));
+  backdrop-filter: var(--chrome-nofilter, blur(12px) saturate(1.2)); -webkit-backdrop-filter: var(--chrome-nofilter, blur(12px) saturate(1.2));
+  border: 1px solid var(--chrome-edge, light-dark(#0001, #fff2));
   border-radius: 32px;
   box-shadow: 0 6px 26px #0002;
   font-size: 17px;
 }
-.ios #phone-computer-menu button,
+#phone-computer-menu [data-reka-popper-content-wrapper] { display: contents }
+#phone-computer-menu [data-slot="item"],
 .ios #phone-computer-manage button {
   display: flex;
   align-items: center;
@@ -50,32 +53,32 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
-.ios #phone-computer-menu button:is(:hover, :focus-visible) {
+#phone-computer-menu [data-highlighted] {
   background: color-mix(in srgb, CanvasText 8%, transparent);
 }
-.ios #phone-computer-menu button:disabled {
+#phone-computer-menu[aria-busy=true] [data-slot="item"] {
   opacity: .55;
 }
-.ios #phone-computer-choices button { justify-content: start; min-height: 44px }
-.ios #phone-computer-choices button::before {
-  content: "";
-  flex: 0 0 1em;
+#phone-computer-menu [data-slot="item"] {
+  box-sizing: border-box;
+  justify-content: start;
+  min-height: 44px;
+  cursor: pointer;
 }
-.ios #phone-computer-choices button[aria-current=true]::before {
+#phone-computer-menu [data-slot="itemTrailing"] { display: none }
+#phone-computer-menu .phone-row-menu-glyph { flex: 0 0 1em }
+#phone-computer-menu [aria-checked=true] .phone-row-menu-glyph::before {
   content: "✓" / "";
   font-weight: 600;
 }
-.ios #phone-computer-menu #manage-computers {
-  position: relative; justify-content: start; gap: 12px;
+#phone-computer-menu .manage-computers {
+  gap: 12px;
   padding: 16px 22px; border-radius: 0 0 24px 24px;
 }
-.ios #manage-computers svg { flex: none; width: 24px; height: 24px; fill: currentColor }
-.ios #manage-computers span { max-inline-size: 8em }
-.ios #phone-computer-choices:not(:empty) + #manage-computers {
-  margin-block-start: 8px;
-}
-.ios #phone-computer-choices:not(:empty) + #manage-computers::before {
-  content: ""; position: absolute; inset: 0 16px auto; border-top: 1px solid var(--edge);
+#phone-computer-menu .manage-computers svg { display: block; width: 24px; height: 24px; fill: currentColor }
+#phone-computer-menu [role="separator"] {
+  margin: 8px 16px 0;
+  border-top: 1px solid var(--edge);
 }
 .ios #phone-computer-manage {
   margin-top: 20px;
@@ -109,9 +112,9 @@
 }
 .ios dialog#chooser[data-phone-page="manage"] {
   --manage-cell: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 6%));
-  background: light-dark(rgb(235 235 239 / 86%), rgb(37 37 37 / 86%));
-  backdrop-filter: blur(24px);
-  box-shadow: inset 0 0 0 1px light-dark(#fff9, #fff2), 0 12px 40px #0003;
+  background: var(--sheet-fill);
+  backdrop-filter: var(--sheet-blur); -webkit-backdrop-filter: var(--sheet-blur);
+  box-shadow: inset 0 0 0 1px var(--chrome-edge, light-dark(#fff9, #fff2)), var(--sheet-shadow);
   overflow: hidden;
 }
 .ios dialog#chooser[data-phone-page="manage"][open] {
@@ -119,7 +122,7 @@
   flex-direction: column;
 }
 .ios dialog#chooser[data-phone-page="manage"]::backdrop {
-  background: rgb(0 0 0 / 22%);
+  background: var(--sheet-scrim-phone);
 }
 .ios dialog#chooser[data-phone-page="manage"] :is(#computers-title, #phone-computer-manage) {
   flex: none;

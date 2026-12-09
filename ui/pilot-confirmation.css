@@ -1,0 +1,16 @@
+dialog:is(#action-confirmation, #folder-controls, .batch-delete-shell).pilot-confirming {
+  overflow: visible;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+dialog:is(#action-confirmation, #folder-controls, .batch-delete-shell).pilot-confirming::backdrop { background: transparent }
+
+.batch-delete-shell {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.batch-delete-shell:not(.pilot-confirming)::backdrop { background: #0006 }

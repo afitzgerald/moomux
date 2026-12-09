@@ -1,4 +1,5 @@
 import "./iphone-editing.css";
+import { api, options } from "./components/OrganizeSheet.vue";
 import { sessionPlacement } from "./session-placement.js";
 import { moveDelta, orderedProjectNames } from "./mac-project-drag.js";
 
@@ -30,147 +31,10 @@ export function movedOrder(snapshot, session, delta, shown) {
 }
 
 export function installOrganization({ $, mac, phone, canDragOnPhone, state, call, notice, refreshConfig, hideSurface }) {
-  const list = $("sessions"), sheet = $("organize-sheet"), folder = $("organize-folder");
-  let target, dragId, pending = false;
-  const phoneMenu = $("phone-folder-menu"), newField = $("new-session-folder-field");
-  if (mac) newField.querySelector("span").textContent = "Name";
-  const awaitingWatch = new WeakMap();
-  const sessionFor = id => state().snapshot.sessions?.find(s => s.id === id);
-  function order(id, delta) {
-    const { online, folderFirst, snapshot, config, matches } = state();
-    const s = sessionFor(id);
-    if (!online || !s || !mac || folderFirst || config.sort_recent_first || (s.pinned && delta > 0)) return;
-    if (awaitingWatch.get(snapshot)?.has(s.project)) return;
-    return movedOrder(snapshot, s, delta, new Set(snapshot.sessions.filter(matches).map(s => s.id)));
-  }
-  function update() {
-    if (!sheet.open) return;
-    const { online } = state();
-    const s = sessionFor(target);
-    $("organize-file").disabled = pending || !online || !s || folder.value === (s.folder || "");
-    if (!mac) {
-      for (const button of phoneMenu.querySelectorAll("button")) {
-        button.disabled = pending || !online || !s || button.dataset.folder === (s?.folder || "");
-      }
-    }
-    if (!newField.hidden) $("organize-file").disabled = pending || !online || !s || !$("new-session-folder").value.trim();
-    $("move-up").disabled = pending || !order(target, -1);
-    $("move-down").disabled = pending || !order(target, 1);
-  }
-  async function run(action) {
-    if (pending || !state().online) return;
-    pending = true;
-    update();
-    try {
-      await action();
-      if (sheet.open) sheet.close();
-    } catch (error) {
-      if (sheet.open) $("organize-error").textContent = String(error);
-      else notice(String(error));
-    } finally { pending = false; update(); }
-  }
-  function file(id, name) {
-    const s = sessionFor(id);
-    if (!s || (s.folder || "") === name) return;
-    return run(async () => {
-      await call("SetSessionFolder", { id, name });
-      refreshConfig();
-    });
-  }
-  async function saveOrder(project, ids) {
-    await call("ReorderSessions", { ids });
-    // Watch and the ack use separate channels. A frame already showing the
-    // result is usable immediately; an in-flight status-only tick is not.
-    const { snapshot } = state();
-    const rows = snapshot.rows?.[project] ?? snapshot.sessions?.filter(s => s.project === project) ?? [];
-    const actual = rows.filter(row => row.id).map(row => row.id);
-    if (actual.length !== ids.length || !actual.every((id, i) => id === ids[i])) {
-      if (!awaitingWatch.has(snapshot)) awaitingWatch.set(snapshot, new Set());
-      awaitingWatch.get(snapshot).add(project);
-    }
-  }
-  function move(id, delta) {
-    const ids = order(id, delta);
-    if (ids) return run(() => saveOrder(sessionFor(id).project, ids));
-  }
-  function folderNames() {
-    const { config, snapshot } = state();
-    const folders = new Set([...Object.keys(config.folders || {}), ...snapshot.sessions.map(s => s.folder).filter(Boolean)]);
-    const rank = name => config.folders?.[name]?.order || Infinity;
-    return [...folders].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
-  }
-  function showNewFolder() {
-    sheet.classList.remove("folder-menu-open");
-    phoneMenu.hidden = true;
-    $("organize-title").textContent = "New Folder";
-    $("new-session-folder").value = "";
-    newField.hidden = $("organize-file").hidden = false;
-    $("organize-file").textContent = "Create";
-    $("organize-close").textContent = "Cancel";
-  }
-  function open(id, anchor, newFolder = false) {
-    const s = sessionFor(id);
-    if (!s || pending || !state().online) return;
-    const names = folderNames();
-    target = id;
-    sheet.toggleAttribute("data-new-folder", newFolder);
-    $("organize-title").textContent = `Organize ${s.name}`;
-    $("organize-error").textContent = "";
-    folder.replaceChildren(new Option("None (top level)", ""), ...names.map(name => new Option(name, name)));
-    folder.value = s.folder || "";
-    $("move-controls").hidden = !mac || newFolder;
-    folder.parentElement.hidden = !mac || newFolder;
-    newField.hidden = true;
-    $("organize-file").hidden = !mac;
-    $("organize-file").textContent = "Move to folder";
-    $("organize-close").textContent = "Close";
-    if (!mac) {
-      $("organize-title").textContent = "Folder";
-      phoneMenu.hidden = false;
-      phoneMenu.replaceChildren();
-      for (const dest of ["", ...names]) {
-        const button = document.createElement("button");
-        button.textContent = dest || "None";
-        button.dataset.folder = dest;
-        button.onclick = () => file(target, dest);
-        phoneMenu.append(button);
-      }
-      const add = document.createElement("button");
-      add.textContent = "New Folder…";
-      add.onclick = () => {
-        showNewFolder();
-        $("new-session-folder").focus();
-        update();
-      };
-      phoneMenu.append(add);
-    }
-    if (newFolder) showNewFolder();
-    hideSurface(true);
-    sheet.showModal();
-    if (newFolder) $("new-session-folder").focus();
-    if (!mac) {
-      sheet.classList.add("folder-menu-open");
-      const height = sheet.offsetHeight;
-      const viewport = window.visualViewport?.height || window.innerHeight;
-      const preferred = anchor ? anchor.getBoundingClientRect().top + 16 : (viewport - height) / 2;
-      sheet.style.setProperty("--folder-menu-top", `${Math.max(8, Math.min(preferred, viewport - height - 8))}px`);
-    }
-    update();
-  }
-  $("organize-close").onclick = () => sheet.close();
-  sheet.addEventListener("click", event => {
-    if (mac || pending || event.target !== sheet) return;
-    const box = sheet.getBoundingClientRect();
-    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) sheet.close();
-  });
-  sheet.addEventListener("close", () => {
-    if (!document.querySelector("dialog[open]")) hideSurface(false);
-  });
-  folder.onchange = update;
-  $("new-session-folder").oninput = update;
-  $("organize-file").onclick = () => file(target, newField.hidden ? folder.value : $("new-session-folder").value.trim());
-  $("move-up").onclick = () => move(target, -1);
-  $("move-down").onclick = () => move(target, 1);
+  options.value = { mac, state, call, notice, refreshConfig, hideSurface, movedOrder };
+  const list = $("sessions");
+  const { run, file, placeSession, sessionFor, awaitingWatch, isPending } = api;
+  let dragId;
   function slotElements() {
     return [...list.querySelectorAll("[data-fold-key], .row[data-session-id]")];
   }
@@ -185,30 +49,6 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
       const s = byId.get(el.dataset.sessionId);
       return {id:el.dataset.sessionId, project:s?.project, folder:s?.folder || ""};
     });
-  }
-  function placeSession(id, project, { folder: destinationFolder, ids }, host) {
-    return run(async () => {
-      if (destinationFolder !== undefined) {
-        await call("SetSessionFolder", {id, name:destinationFolder});
-        refreshConfig();
-      }
-      if (ids) {
-        const current = state();
-        const members = current.snapshot.sessions.filter(s => s.project === project);
-        const orderedIds = new Set(ids);
-        if (!current.online || current.host !== host || members.length !== ids.length ||
-            members.some(s => !orderedIds.has(s.id)))
-          throw Error("The project changed during the move. Check the latest order.");
-        await saveOrder(project, ids);
-      }
-    });
-  }
-  function reorderHandle(name) {
-    const handle = document.createElement("button");
-    handle.type = "button";
-    handle.className = "phone-reorder-handle";
-    handle.setAttribute("aria-label", `Reorder ${name}`);
-    return handle;
   }
   if (phone) {
     let drag, hold;
@@ -303,7 +143,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
     }
     list.addEventListener("pointerdown", event => {
       const handle = event.target.closest(".phone-reorder-handle");
-      if (!handle || drag || pending || event.button !== 0 || !canDragOnPhone() || !state().online) return;
+      if (!handle || drag || isPending() || event.button !== 0 || !canDragOnPhone() || !state().online) return;
       const source = handle.parentElement.querySelector(".list-disclosure, .row");
       if (start(source, handle, event.clientY, {pointer: event.pointerId})) handle.setPointerCapture(event.pointerId);
     });
@@ -320,7 +160,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
       hold = null;
     }
     list.addEventListener("touchstart", event => {
-      if (event.touches.length !== 1 || drag || pending || !canDragOnPhone() || !state().online ||
+      if (event.touches.length !== 1 || drag || isPending() || !canDragOnPhone() || !state().online ||
           event.target.closest(".actions-open")) return;
       const source = event.target.closest(`.row[data-session-id], [data-fold-key^='["project",']`);
       const control = event.target.closest("button, a");
@@ -329,7 +169,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
       const key = source.dataset.sessionId ?? source.dataset.foldKey;
       const timer = setTimeout(() => {
         const row = slotElements().find(el => (el.dataset.sessionId ?? el.dataset.foldKey) === key);
-        if (row && canDragOnPhone() && state().online && !pending)
+        if (row && canDragOnPhone() && state().online && !isPending())
           hold.lifted = start(row, row, clientY, {touch: true});
       }, 375);
       hold = {identifier, clientX, clientY, timer};
@@ -375,14 +215,14 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
       event.stopImmediatePropagation();
     }, true);
   }
-  let dragSlots, sourceIndex, indicator;
+  let dragSlots, dragRevision, sourceIndex, indicator;
   function clearIndicator() {
     if (indicator) delete indicator.dataset.dropEdge;
     indicator = null;
   }
   function rowDestination(event) {
     const row = event.target.closest(".row[data-session-id]");
-    if (!row || !dragSlots || !dragId || pending) return;
+    if (!row || !dragSlots || !dragId || isPending()) return;
     const {online, snapshot, config} = state();
     if (!online || awaitingWatch.get(snapshot)?.has(dragSlots[sourceIndex]?.project)) return;
     const index = dragSlots.findIndex(slot => slot.id === row.dataset.sessionId);
@@ -398,6 +238,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
     if (!dragId) return;
     if (mac) {
       dragSlots = visibleSlots();
+      dragRevision = state().revision;
       sourceIndex = dragSlots.findIndex(slot => slot.id === dragId);
     }
     event.dataTransfer.setData("text/plain", dragId);
@@ -406,7 +247,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
   function destination(event) {
     const key = event.target.closest("[data-fold-key]")?.dataset.foldKey;
     const s = sessionFor(dragId);
-    if (!key || !s || !state().online || pending) return;
+    if (!key || !s || !state().online || isPending()) return;
     const [kind, , name] = JSON.parse(key);
     if (kind === "folder" && s.folder !== name) return name;
     if (kind === "project" && s.project === name && s.folder) return "";
@@ -436,7 +277,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
     clearIndicator();
     const name = destination(event);
     event.target.closest("[data-fold-key]")?.classList.remove("file-target");
-    if (placement && event.dataTransfer.getData("text/plain") === dragId &&
+    if (placement && event.dataTransfer.getData("text/plain") === dragId && state().revision === dragRevision &&
         JSON.stringify(visibleSlots()) === JSON.stringify(dragSlots)) {
       event.preventDefault();
       const id = dragId, project = sessionFor(id).project;
@@ -454,6 +295,5 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
     dragId = undefined;
     list.querySelector(".file-target")?.classList.remove("file-target");
   });
-  return { open, update, move, file, folderNames, reorderHandle, openNewFolder: id => open(id, null, true),
-    moveOrder: (id, delta) => !pending && order(id, delta) };
+  return { ...api, openNewFolder: id => api.open(id, null, true) };
 }

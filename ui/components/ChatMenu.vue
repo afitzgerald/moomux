@@ -1,0 +1,100 @@
+<script setup>
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { readMenu } from "../chat-menu.js";
+
+// While the session needs input, read the pane and show its menu: one
+// button per option, each pressing that option's key.
+const props = defineProps({ chat: Object, needsInput: Boolean });
+const emit = defineEmits(["error", "visible"]);
+const { id, action, onTerminal } = props.chat;
+let live = true, polling, shown = "", serial = 0, fields = 0;
+const found = shallowRef(null);
+const hidden = ref(true);
+const busy = ref(false);
+// The field for a typed answer: { digit, n }; a new n is a new, empty field.
+const typing = ref(null);
+const field = useTemplateRef("field");
+watch(hidden, value => emit("visible", !value), { immediate: true });
+
+async function readPane() {
+  clearTimeout(polling);
+  if (!live || !props.needsInput) { hidden.value = true; shown = ""; return; }
+  const reply = await action("Capture", { ids: [id] }).catch(() => null);
+  if (!live || !props.needsInput) return;
+  showMenu(readMenu(reply?.screens?.[id]));
+  // Polls every 1.5 s while a menu waits; a key pressed in the terminal shows within that.
+  polling = setTimeout(readPane, 1500);
+}
+function showMenu(next) {
+  const key = JSON.stringify(next);
+  if (key === shown) return;
+  shown = key;
+  hidden.value = !next?.options.length;
+  if (hidden.value) return;
+  found.value = next;
+  busy.value = false;
+  typing.value = null;
+  serial++;
+}
+watch(() => props.needsInput, readPane, { immediate: true });
+
+// An option that asks for typed text takes it in a field here. The
+// arrows move Claude's cursor onto it (in a multi-select a digit only
+// ticks it), and SendText types the answer there and presses Enter.
+const typed = label => /^\d\. (\[.\] )?(Type something|Tell Claude what to change)/.test(label);
+const buttons = computed(() => {
+  const menu = found.value;
+  if (!menu) return [];
+  const pick = k => menu.preview ? [k, "Enter"] : [k];
+  const keys = k => () => answer(() => action("SendKeys", { id, keys: k }));
+  return [...menu.options.map(o => ({ label: o.label, run: typed(o.label) ? () => typeInto(o.key) : keys(pick(o.key)) })),
+    ...(menu.next ? [{ label: "Next", run: keys([menu.next]) }] : []), ...(menu.cancel ? [{ label: "Cancel", run: keys(["Escape"]) }] : [])];
+});
+// The menu may have changed since it was drawn, answered in the terminal
+// or followed by another: keys then go only to the menu shown now, after
+// it is drawn again.
+async function answer(send) {
+  const drawn = JSON.stringify(found.value);
+  busy.value = true;
+  const reply = await action("Capture", { ids: [id] }).catch(() => null);
+  if (!live) return;
+  const now = readMenu(reply?.screens?.[id]);
+  if (JSON.stringify(now) !== drawn) return showMenu(now);
+  await send().catch(e => { if (live) emit("error", String(e)); });
+  shown = "";
+  setTimeout(readPane, 300);
+}
+async function typeInto(digit) {
+  typing.value = null;
+  await nextTick();
+  typing.value = { digit, n: ++fields };
+  await nextTick();
+  field.value?.focus();
+}
+function submit() {
+  // A newline would press Enter in the field before the answer ends.
+  const text = field.value.value.replace(/\s+/g, " ").trim();
+  const { digit } = typing.value;
+  const menu = found.value;
+  if (text) answer(async () => {
+    const moves = Number(digit) - menu.cursor;
+    if (moves) await action("SendKeys", { id, keys: Array(Math.abs(moves)).fill(moves > 0 ? "Down" : "Up") });
+    await action("SendText", { id, key: digit, text }).catch(e => {
+      // An older core types only in the terminal; its cursor is on the field now.
+      if (!String(e).includes('unknown method "SendText"')) throw e;
+      onTerminal();
+    });
+  });
+}
+onBeforeUnmount(() => { live = false; clearTimeout(polling); });
+</script>
+
+<template>
+  <div class="chat-menu" :hidden="hidden">
+    <template v-if="found">
+      <pre v-if="found.text">{{ found.text }}</pre>
+      <div class="chat-menu-options"><button v-for="(b, i) in buttons" :key="`${serial}-${i}`" type="button" :disabled="busy" @click="b.run()">{{ b.label }}</button></div>
+      <form v-if="typing" :key="typing.n" class="chat-menu-answer" @submit.prevent="submit"><input ref="field" aria-label="Your answer" maxlength="1000" enterkeyhint="send"><button :disabled="busy">Answer</button></form>
+    </template>
+  </div>
+</template>

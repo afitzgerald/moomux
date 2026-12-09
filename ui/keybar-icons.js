@@ -7,8 +7,4 @@ const paths = {
   Keyboard: "M3 4h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M5 8h1m3 0h1m3 0h1m3 0h1 M6 12h12",
 };
 
-export function setKeybarIcon(button, key, keyboardHidden = false) {
-  const path = paths[key] + (key === "Keyboard" && !keyboardHidden ? " M8 19l4 3 4-3" : "");
-  button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
-}
+export const keybarPath = (key, keyboardHidden = false) => paths[key] + (key === "Keyboard" && !keyboardHidden ? " M8 19l4 3 4-3" : "");

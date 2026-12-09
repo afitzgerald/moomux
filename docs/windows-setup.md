@@ -18,7 +18,7 @@ flowchart TB
   end
   phone["iPhone or Android<br/><small>Moomux phone app</small>"]
   mac["Mac or another PC<br/><small>Moomux desktop app</small>"]
-  app -- "connects (Step 5)" --> core
+  app -- "This PC (WSL), Step 5" --> core
   wt -- attaches --> tmux
   core --> tmux
   tmux -- runs --> agents
@@ -186,8 +186,9 @@ that address to Windows.
    systemctl --user enable --now moomux-bridge.service
    ```
 
-4. In the Moomux app, choose **Computer…** and save `127.0.0.1`. The default port, 45876, is the
-   bridge's.
+4. The Moomux app opens **This PC (WSL)**, the core behind the bridge, when no other computer is
+   selected. To go back to it later, choose it under **Computer…**. Moomux 0.7 and earlier have no
+   such entry: save `127.0.0.1` there instead.
 
 The bridge is open to every program on this PC, not only your Linux user. This route was tested
 with WSL1 on a Windows 11 test VM; WSL2 forwards `127.0.0.1` to Windows the same way by default.

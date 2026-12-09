@@ -27,14 +27,17 @@
   border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 4px 16px #0003;
   background: Canvas; color: CanvasText;
 }
-#create-form #prompt-snippet-menu button {
-  display: block; width: 100%; min-height: 28px; padding: 4px 10px;
+#prompt-snippet-menu [data-reka-popper-content-wrapper] { display: contents }
+#prompt-snippet-menu [role=menuitem] {
+  box-sizing: border-box; display: flex; align-items: center; width: 100%; min-height: 28px; padding: 4px 10px;
   border: 0; border-radius: 6px; color: inherit; background: transparent;
   text-align: start; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-#create-form #prompt-snippet-menu button:is(:hover, :focus-visible) { background: color-mix(in srgb, CanvasText 10%, Canvas) }
-#create-form #prompt-snippet-menu button:not(:only-child):last-child { border-top: 1px solid var(--edge) }
-.phone-create #create-form #prompt-snippet-menu button { min-height: 44px }
+#prompt-snippet-menu [role=menuitem][data-highlighted] { background: color-mix(in srgb, CanvasText 10%, Canvas) }
+#prompt-snippet-menu [role=menuitem][data-disabled] { color: GrayText }
+#prompt-snippet-menu [role=separator] { border-top: 1px solid var(--edge) }
+#prompt-snippet-menu .phone-row-menu-glyph { display: none }
+.phone-create #prompt-snippet-menu [role=menuitem] { min-height: 44px }
 .mac-settings .snippet-editor {
   --sheet: light-dark(#fff, #292a2a); --group: var(--mac-compact-group);
   inset: 0; margin: auto; width: 420px; height: fit-content; max-height: min(520px, 85dvh);

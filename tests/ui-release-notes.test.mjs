@@ -56,6 +56,8 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
   } else {
     assert.ok(await sheet.isHidden());
     assert.equal(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), null);
+    // Vue ignores events stamped no later than a handler's attachment, which a frozen clock never advances.
+    await page.clock.resume();
     await page.locator("#mac-workspace-options").click();
     await page.locator("#about").click();
     await publish(initial);
@@ -63,7 +65,6 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
     await page.locator("#about-sheet button").click();
     await sheet.waitFor();
     assert.deepEqual(await sheet.getByRole("heading", { level: 3 }).allTextContents(), ["Moomux", "Core"]);
-    await page.clock.resume();
   }
   await publish(initial);
   assert.ok(await isOpen(coreNotes));

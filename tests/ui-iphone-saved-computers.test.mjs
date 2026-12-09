@@ -3,7 +3,7 @@ import test from "node:test";
 import { gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
-  test(`${platform} saved computer names, rescans and confirmed forgets follow the endpoint`, async t => {
+  test(`${platform} saved computer names, rescans and confirmed forgets follow the endpoint`, { timeout: 90000 }, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage({
@@ -13,9 +13,11 @@ for (const [platform, userAgent] of phoneUserAgents) {
     let refreshHosts;
     await page.exposeFunction("refreshFixture", hosts => { refreshHosts = hosts; });
     let failSwitch = false;
+    let blockSwitch;
     await page.exposeFunction("switchFixture", (host, restoring) => {
       calls.push(["switch", host, restoring]);
       if (failSwitch) throw Error("Busy");
+      return blockSwitch?.();
     });
     await page.exposeFunction("watchFixture", host => calls.push(["watch", host]));
     await page.addInitScript(android => {
@@ -48,7 +50,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     const button = (name, root = chooser) => root.getByRole("button", { name, exact: true });
     const open = async () => {
       await page.locator("#computer").tap();
-      await page.getByRole("button", { name: "Manage Computers…", exact: true }).tap();
+      await page.getByRole("menuitem", { name: "Manage Computers…", exact: true }).tap();
     };
     const add = () => button("Add computer").tap();
     const rows = chooser.locator("[data-host]");
@@ -69,8 +71,16 @@ for (const [platform, userAgent] of phoneUserAgents) {
       await button("Save", dialog).tap();
     }
     async function forget(label, action = "Forget") {
-      await button(`Forget ${label}`).tap();
-      await button(action, page.getByRole("dialog", { name: `Forget ${label}?`, exact: true })).tap();
+      const trigger = button(`Forget ${label}`);
+      await trigger.tap();
+      const confirmation = chooser.getByRole("dialog", { name: `Forget ${label}?`, exact: true });
+      const cancel = button("Cancel", confirmation);
+      await cancel.waitFor();
+      await page.waitForFunction(() => document.activeElement.hasAttribute("data-pilot-confirm-cancel"));
+      assert.equal(await confirmation.locator("[data-pilot-confirm-accept]").getAttribute("data-pilot-confirm-accept"), "destructive");
+      assert.equal(await page.locator("#computer-action").isVisible(), false);
+      await button(action, confirmation).tap();
+      if (action === "Cancel") assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
     }
 
     await scan(45876, "Studio");
@@ -117,16 +127,51 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.waitForFunction(() => !document.getElementById("cancel").disabled);
     assert.equal(await chooser.locator("[aria-current=true]").textContent(), "third.example");
     failSwitch = false;
+
+    // Once native has acknowledged the handoff, a failed persistence write must
+    // restore the old native endpoint and Watch without forgetting that computer.
+    await page.evaluate(() => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && key === "computers") {
+          Storage.prototype.setItem = setItem;
+          throw new DOMException("Fixture storage failure", "QuotaExceededError");
+        }
+        return setItem.call(this, key, value);
+      };
+    });
+    const beforeRollback = calls.length;
+    page.once("dialog", dialog => dialog.accept());
     await forget("third.example");
+    await page.waitForFunction(() => !document.getElementById("cancel").disabled);
+    assert.deepEqual(calls.slice(beforeRollback), [
+      ["switch", host, false], ["switch", "third.example", false], ["watch", "third.example"],
+    ]);
+    assert.equal(await page.evaluate(() => localStorage.getItem("host")), "third.example");
+    assert.deepEqual(refreshHosts, [host, `${host}:8765`, "third.example"]);
+    assert.deepEqual(await rows.allTextContents(), [updated, second, "third.example"]);
+
+    let signalSwitchStarted;
+    const switchStarted = new Promise(resolve => { signalSwitchStarted = resolve; });
+    blockSwitch = () => new Promise(resolve => { signalSwitchStarted(resolve); });
+    await forget("third.example");
+    const finishSwitch = await switchStarted;
+    blockSwitch = undefined;
+    assert.equal(await button("Forget third.example").isDisabled(), true);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.computers)), [host, `${host}:8765`, "third.example"]);
+    await page.keyboard.press("Escape");
+    assert.equal(await chooser.isVisible(), true);
+    finishSwitch();
     await status(updated);
     await open();
     assert.deepEqual(await rows.allTextContents(), [updated, second]);
     const before = calls.length;
     await forget(second);
     assert.deepEqual(await rows.allTextContents(), [updated]);
+    assert.equal(await button(updated).evaluate(el => el === document.activeElement), true);
     assert.equal(calls.length, before, "forgetting an inactive computer must not reconnect");
     // Its in-app browser data goes too: no session of a forgotten computer is live.
-    assert.deepEqual(await page.evaluate(() => sweeps.at(-1)), { host: `${host}:8765`, sessions: [] });
+    assert.deepEqual(await page.evaluate(h => sweeps.filter(s => s.host === h), `${host}:8765`), [{ host: `${host}:8765`, sessions: [] }]);
     await forget(updated);
     await page.getByText("Choose a computer to connect.", { exact: true }).waitFor();
     await chooser.waitFor();

@@ -54,7 +54,16 @@ for (const [platform, width] of [
       await page.evaluate(() => window.redraw());
       assert.deepEqual(await events(), ["attach:0"]);
       if (width === 393) await page.locator("#back").click();
-      else await openPhoneRowDetails(page, "First");
+      else {
+        // The wide phone layout keeps the list interactive alongside the terminal.
+        await button("Actions for First").click();
+        const actions = page.getByRole("menu", { name: "Actions for First", exact: true });
+        await actions.getByRole("menuitem", { name: "Details", exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        await actions.waitFor({ state: "hidden" });
+        await openPhoneRowDetails(page, "First");
+        assert.ok(await button("Attach terminal").isVisible());
+      }
       for (const label of ["Parked: parked", "Missing view: unknown"]) {
         await button(label).click();
         assert.equal(await page.getByRole("button", { name: "Resume session", exact: true }).isVisible(),

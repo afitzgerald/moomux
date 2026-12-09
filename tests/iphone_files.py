@@ -2,7 +2,8 @@
 
     python3 tests/iphone_files.py --udid <booted-fixture-simulator>
 
-Requires Xcode, AXe, Tesseract, and a loopback computer selected by pairing.
+Requires Xcode, AXe and Tesseract, and a free loopback listener (127.0.0.1, port 45876).
+The script saves that computer itself on a fresh simulator (tests/iphone_fresh.sh).
 """
 import argparse
 import json
@@ -11,8 +12,8 @@ import re
 import subprocess
 
 from demo_core import RECONNECT_PATH, RECONNECT_TEXT
-from iphone_computers import Phone, fixture, launch
-from iphone_pairing import BUNDLE, remembered, simctl
+from iphone_computers import A, Phone, fixture, launch_fixture
+from iphone_pairing import BUNDLE, simctl
 
 
 SCRATCH = Path(".build/iphone-files")
@@ -20,21 +21,17 @@ PARKED = "Restore connection after sleep: parked"
 
 
 def exercise(phone, core):
-    launch(phone.udid)
     try:
-        core.watch(1)
+        launch_fixture(phone, core, A)
+        # A parked session's details have View Changes themselves. The header's Actions… button sits
+        # under the iPhone Duo's status capsule, where AXe cannot reach it.
         phone.tap(PARKED)
-        phone.tap("Actions…")
-        snapshot, _ = phone.wait_for("Start Session")
-        if "View Changes" not in phone.controls(snapshot):
-            # Actions focuses the Name field; dismiss the iOS software keyboard.
-            phone.axe("tap", "--label", "Done")
         phone.tap("View Changes")
         phone.tap("Show diff for reconnect.txt")
         phone.tap("reconnect.txt")
         phone.wait_for("Back to diff")
         screenshot = SCRATCH / "file.png"
-        simctl("io", phone.udid, "screenshot", str(screenshot))
+        simctl("io", phone.udid, "screenshot", "--display=primary", str(screenshot))
         visible = subprocess.check_output(["tesseract", screenshot, "stdout"],
                                           stderr=subprocess.DEVNULL, text=True)
         # Blank lines may be inserted by OCR between UI regions. Preserve
@@ -70,12 +67,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--udid", required=True)
     args = parser.parse_args()
-    address, _ = remembered(args.udid)
-    match = re.fullmatch(r"(127\.0\.0\.1|::1|\[::1\])(?::([0-9]+))?", address)
-    if not match:
-        raise SystemExit("Pair this disposable simulator with a loopback fixture first")
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    with fixture(match[1].strip("[]"), "core", SCRATCH, port=int(match[2] or 45876)) as core:
+    with fixture(A, "core", SCRATCH) as core:
         exercise(Phone(args.udid), core)
 
 

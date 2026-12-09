@@ -45,9 +45,10 @@ follow the `mac-v` release on the same commit, so they list no changes.
 The version in `src-tauri/tauri.conf.json` is a floor. Each release ships the highest
 `mac-vX.Y.Z` tag on `origin` with its patch component incremented, or the configured version
 when that is higher. The first release, 0.7.0, shipped the configured version because no
-`mac-v` tag existed. It took over from the Swift app, whose last release was v0.0.210. The
-next release ships 0.7.1. Bump the configured version, for example
-to 0.8.0, for a minor or major step. `MAC_VERSION=X.Y.Z` picks a version instead. Every
+`mac-v` tag existed. It took over from the Swift app, whose last release was v0.0.210. Patch
+releases followed up to 0.7.5. The configured version is now 0.8.0, which is newer than every
+tag, so the next release ships 0.8.0 as written. Bump the configured version for a minor or
+major step. `MAC_VERSION=X.Y.Z` picks a version instead. Every
 package, the cask, and the GitHub releases use that version. The release stamps it into
 `tauri.conf.json` (and the iPhone `Info.plist`) for the build and puts the files back on exit.
 

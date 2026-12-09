@@ -239,6 +239,11 @@ async fn changes_requests_and_replies_cross_the_action_boundary() {
         (
             json!({"kind":"commit","hash":head}),
             json!({"result":commit}),
+            commit.clone(),
+        ),
+        (
+            json!({"kind":"range","from":base,"to":head}),
+            json!({"result":commit}),
             commit,
         ),
         (

@@ -1,0 +1,161 @@
+<template>
+  <!-- On the Mac the toolbar teleports the whole summary into a header; the phone's list code moves it itself. -->
+  <Teleport :to="usageHeader" :disabled="!desktop" defer>
+    <details id="agent-usage" ref="root" :hidden="!agents.length" @toggle="onToggle">
+      <summary aria-label="Agent usage" ref="summary" :aria-description="description" :aria-haspopup="mac ? null : 'dialog'"
+        @click="onSummary">
+        <span id="usage-line">
+          <template v-for="a in agents" :key="a.agent">
+            <span v-if="mac" class="mac-quota-agent" :title="a.agent">
+              <span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>
+              <span v-if="a.signedOut || !a.inline.length">{{ a.signedOut ? "Signed out" : "Tokens" }}</span>
+              <template v-if="!a.signedOut">
+                <span v-for="w in a.inline" :key="w.label" :class="`quota-window quota-${a.old ? 'old' : w.level}`"
+                  :style="{ '--quota': `${Math.max(0, Math.min(100, w.percent))}%` }"><span class="quota-label">{{ w.label }}</span> <span class="quota-value">{{ w.percent }}%</span></span>
+              </template>
+              <small v-if="a.old && !a.signedOut">Last known</small>
+            </span>
+            <span v-else class="quota-agent">
+              <span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>
+              <span v-if="a.signedOut" title="Signed out">⚠</span>
+              <template v-else-if="headline(a)">
+                <span :class="`quota-${a.old ? 'old' : headline(a).level}`">{{ headline(a).kind === "session" ? "5h " : "" }}{{ headline(a).percent }}%</span>
+                <small v-if="a.old" title="Last known">◷</small>
+                <small v-else-if="a.inline.some(w => !w.headline)" class="quota-warn">!</small>
+              </template>
+              <span v-else-if="!a.resetSummary" :title="a.tokens ? 'Tokens' : 'Last known'">{{ a.tokens ? "#" : "!" }}</span>
+              <small v-if="a.resetSummary" :class="headline(a) ? 'wide-reset' : ''">{{ a.resetSummary }}</small>
+            </span>
+          </template>
+        </span>
+      </summary>
+      <div v-if="mac" id="usage-detail" ref="detail" popover="auto" @toggle="onDetailToggle">
+        <template v-for="a in agents" :key="a.agent">
+          <h3>{{ a.agent }} · {{ store.freeQuota ? "free" : "used" }}</h3>
+          <p v-for="line in a.lines" :key="line">{{ line }}</p>
+        </template>
+      </div>
+    </details>
+  </Teleport>
+  <!-- The phone's sheets sit beside the sidebar, as they did before. -->
+  <Teleport v-if="!mac" to="main" defer>
+    <dialog id="phone-usage-sheet" ref="sheet" aria-label="Usage" @close="expanded.clear()">
+      <DrawerGrabber />
+      <header class="chrome-scroll-edge"><h2>Usage</h2><form method="dialog"><button data-close>Done</button></form></header>
+      <div id="usage-detail">
+        <section v-for="a in agents" :key="a.agent">
+          <h3>
+            <button v-if="a.tokens" type="button" :aria-expanded="String(expanded.has(a.agent))" @click="toggleTokens(a.agent)"><span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>{{ a.agent }}</button>
+            <template v-else><span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>{{ a.agent }}</template>
+          </h3>
+          <div v-for="w in blocks(a)" :key="w.label" class="quota-block">
+            <div class="quota-row"><span>{{ rowName(w) }}</span><span>{{ w.percent }}% {{ store.freeQuota ? "free" : "used" }}</span></div>
+            <template v-if="w.kind === 'weekly_all'">
+              <div v-for="m in a.rows.filter(row => row.kind === 'weekly_scoped')" :key="m.label" class="quota-scoped">
+                <div class="quota-row"><span>{{ rowName(m) }}</span><span>{{ m.percent }}% {{ store.freeQuota ? "free" : "used" }}</span></div>
+                <small v-if="m.reset !== w.reset && m.reset">{{ resetText(m) }}</small>
+              </div>
+            </template>
+            <small v-if="w.reset">{{ resetText(w) }}</small>
+          </div>
+          <p v-for="line in a.resetLines" :key="line">{{ line }}</p>
+          <p v-if="a.problem">{{ a.problem }}</p>
+          <div v-if="a.tokens" :hidden="!expanded.has(a.agent)">
+            <p>Local tokens ({{ a.tokens.window_days }} days)</p>
+            <div v-for="[key, label] in tokenKinds" :key="key" class="quota-row"><span>{{ label }}</span><span>{{ a.tokens[key].toLocaleString() }}</span></div>
+          </div>
+        </section>
+      </div>
+      <label id="phone-quota-pref"><input type="checkbox" id="phone-free-quota" :checked="store.freeQuota" @change="setFreeQuota($event.target.checked)"> Show free quota</label>
+      <button id="open-usage-settings" type="button" @click="store.usageSettingsOpen = true">Usage Settings</button>
+      <button id="usage-agent-settings" type="button" hidden>Manage Agents &amp; Models</button>
+    </dialog>
+    <dialog id="phone-usage-settings" ref="settings" aria-label="Usage Settings" @close="store.usageSettingsOpen = false">
+      <DrawerGrabber />
+      <header class="chrome-scroll-edge"><h2>Usage Settings</h2><form method="dialog"><button data-close>Done</button></form></header>
+      <h3>Display on This Device</h3>
+      <label><input id="settings-free-quota" type="checkbox" :checked="store.freeQuota" @change="setFreeQuota($event.target.checked)"> Show Free Quota</label>
+      <h3 id="phone-usage-host">Claude Usage on {{ computer }}</h3>
+      <p id="phone-usage-advice">{{ online ? usageAdvice.status : `Connect to ${computer} to check usage setup.` }}</p><code id="phone-usage-command">{{ online ? usageAdvice.command : "" }}</code>
+    </dialog>
+  </Teleport>
+</template>
+
+<script setup>
+import DrawerGrabber from "./DrawerGrabber.vue";
+import { computed, onUnmounted, reactive, useTemplateRef, watch, watchEffect } from "vue";
+import { desktop } from "../platform.js";
+import { store } from "../store.js";
+import { agents, now, setFreeQuota, usageAdvice } from "../usage.js";
+import { anchorPopover, layout } from "../mac-toolbar.js";
+
+const mac = desktop;
+const root = useTemplateRef("root");
+const summary = useTemplateRef("summary");
+const detail = useTemplateRef("detail");
+const sheet = useTemplateRef("sheet");
+const settings = useTemplateRef("settings");
+const expanded = reactive(new Set());
+const tokenKinds = [["input", "Input"], ["output", "Output"], ["cache_read", "Cache read"], ["cache_write", "Cache write"]];
+// The Mac shows usage in whichever toolbar is over the workspace; the phone's own list code places it.
+const usageHeader = computed(() => layout.wide || layout.selected ? "#detail > header" : "main > aside > header");
+const computer = computed(() => store.computerName?.(store.activeComputer) || "the connected computer");
+const online = computed(() => store.online && !store.switching);
+const description = computed(() => agents.value.map(a =>
+  `${a.agent} (${store.freeQuota ? "free" : "used"}): ${mac ? a.lines.join("; ") : a.description}`).join(". "));
+
+function headline(a) {
+  const session = a.rows.find(w => w.headline && w.kind === "session");
+  return session && session.level !== "ok" ? session :
+    a.rows.find(w => w.headline && w.kind === "weekly_all") ?? session ?? a.rows.find(w => w.headline);
+}
+// Scoped weekly rows nest under the weekly row.
+const blocks = a => a.rows.filter(w => !(w.kind === "weekly_scoped" && a.rows.some(row => row.kind === "weekly_all")));
+const rowName = w => w.kind === "weekly_all" ? "Weekly" : w.kind === "session" ? "5-hour" : w.name ?? w.kind;
+const resetText = w => w.reset.replace(/^r/, "R");
+function toggleTokens(agent) {
+  if (expanded.has(agent)) expanded.delete(agent); else expanded.add(agent);
+}
+
+// The reset countdowns change every minute.
+let timer;
+watchEffect(() => {
+  clearTimeout(timer);
+  if (agents.value.length) timer = setTimeout(() => { now.value = Date.now(); }, 60000 - Date.now() % 60000);
+});
+watch(() => agents.value.length, count => {
+  if (count) return;
+  root.value.open = false;
+  if (sheet.value?.open) sheet.value.close();
+});
+watch(usageHeader, () => { if (mac) root.value.open = false; });
+
+// The Mac's detail is a popover tied to the summary's open state.
+function onToggle() {
+  const popover = detail.value;
+  if (!popover) return;
+  if (root.value.open && !root.value.hidden) popover.showPopover();
+  else if (popover.matches(":popover-open")) popover.hidePopover();
+}
+function onDetailToggle() {
+  if (!detail.value.matches(":popover-open")) root.value.open = false;
+}
+function onSummary(event) {
+  if (mac) return;
+  event.preventDefault();
+  sheet.value.showModal();
+}
+let stopAnchor;
+watch(detail, popover => {
+  stopAnchor?.();
+  stopAnchor = popover && anchorPopover(popover, summary.value, 6);
+}, { flush: "post" });
+onUnmounted(() => stopAnchor?.());
+
+watch(() => store.usageSettingsOpen, open => {
+  const dialog = settings.value;
+  if (!dialog) return;
+  if (open && !dialog.open) dialog.showModal();
+  else if (!open && dialog.open) dialog.close();
+}, { flush: "sync" });
+</script>

@@ -1,0 +1,331 @@
+<script setup>
+import { inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
+import { store } from "../store.js";
+import { draftKey, thumbData } from "../chat-draft.js";
+import { uploadDroppedFile } from "../mac-terminal-drop.js";
+import { attachmentPayload } from "../prepare-attachment.js";
+import { android, desktop, ios } from "../platform-info.js";
+import ChatMenu from "./ChatMenu.vue";
+
+// Below the messages: the working line with Stop, the menu Claude waits on, and the composer.
+const props = defineProps({ chat: Object });
+const { host, id, invoke, action } = props.chat;
+let live = true;
+const box = useTemplateRef("box");
+const foot = useTemplateRef("foot");
+const file = useTemplateRef("file");
+const error = ref("");
+// The core says what is missing for voice input; the line that tells how to set it up has a link.
+const setup = ref("");
+const say = message => { if (live) { setup.value = ""; error.value = message; } };
+const clearError = () => { error.value = ""; setup.value = ""; };
+const sentList = inject("chatSent");
+defineExpose({ focus: () => box.value.focus({ preventScroll: true }), submit: prompt => submit(prompt) });
+
+// --- The working line. While Claude works a line says so, with the time, so a long turn doesn't
+// look stuck. A sent message counts as work until the session's state catches up, since its
+// snapshot can lag the send.
+let current = "", sentAt = 0, since = Date.now(), ticking;
+const sending = ref(false);
+const busyShown = ref(false), busyText = ref("");
+const justSent = () => sentAt && Date.now() - sentAt < 8000;
+function showBusy() {
+  clearTimeout(ticking);
+  busyShown.value = live && (sending.value || current === "working" || (justSent() && current !== "needs-input"));
+  if (!busyShown.value) return;
+  const s = Math.floor((Date.now() - since) / 1000);
+  busyText.value = sending.value ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
+  ticking = setTimeout(showBusy, 1000);
+}
+// The session's state from each snapshot: "working" shows the busy line, "needs-input" its menu.
+// A sync watcher, so two snapshots in one tick are both seen.
+const needsInput = ref(false);
+watch(() => store.snapshot.views?.[id]?.state, value => {
+  if (value === "working" && current !== "working") {
+    if (!justSent()) since = Date.now();
+    sentAt = 0;
+  }
+  current = value;
+  needsInput.value = value === "needs-input";
+  showBusy();
+}, { flush: "sync", immediate: true });
+
+// Stop presses Escape, for a phone without a keyboard.
+function interrupt() {
+  action("SendKeys", { id, keys: ["Escape"] }).catch(e => say(String(e)));
+}
+// Escape interrupts Claude, as it does in the terminal, unless a popup or
+// dialog took it first. Only while Claude works or shows a menu: idle, a
+// second Escape would open the pane's rewind list out of sight.
+const menuShown = ref(false);
+const onKey = event => {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat ||
+      (!busyShown.value && !menuShown.value) || document.querySelector("dialog[open]") ||
+      (!foot.value.closest("#chat").contains(event.target) && event.target !== document.body)) return;
+  event.preventDefault();
+  interrupt();
+};
+
+// --- The message box. The draft stays with its session.
+const draft = draftKey(host, id);
+const text = ref(localStorage.getItem(draft) || "");
+const keep = () => text.value ? localStorage.setItem(draft, text.value) : localStorage.removeItem(draft);
+const grow = () => {
+  const b = box.value;
+  if (!b) return;
+  b.style.height = "auto";
+  b.style.height = `${Math.min(b.scrollHeight, 160)}px`;
+};
+watch(text, grow, { flush: "post" });
+const phone = () => matchMedia("(pointer: coarse)").matches;
+function typed(event) { text.value = event.target.value; keep(); }
+// Enter sends, Shift+Enter is a new line. A phone has no Shift: there
+// Enter is a new line and Send sends.
+function enter(event) {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing || phone()) return;
+  event.preventDefault();
+  event.target.form.requestSubmit();
+}
+const sendDisabled = ref(false);
+// Sends the message box, or a command Claude named in its reply.
+async function submit(prompt = text.value) {
+  if (!prompt.trim() || sendDisabled.value) return;
+  const mine = sentList.add(prompt);
+  // The box empties at once too; its draft and thumbnails wait for the send.
+  const fromBox = text.value === prompt;
+  if (fromBox) text.value = "";
+  sendDisabled.value = sending.value = true;
+  clearError();
+  showBusy();
+  try {
+    await action("SendPrompt", { id, prompt });
+    sentAt = Date.now();
+    if (current !== "working") since = sentAt;
+    // Sent, so the draft goes, unless typed on since (here or in this session's chat opened again).
+    if (localStorage.getItem(draft) === prompt) localStorage.removeItem(draft);
+  } catch (e) {
+    say(String(e));
+    // It stays, marked, and its text goes back in the box to send again.
+    sentList.fail(mine);
+    if (fromBox && live && !text.value) text.value = prompt;
+  } finally {
+    sendDisabled.value = sending.value = false;
+    syncThumbs();
+    showBusy();
+  }
+}
+// Text goes in at the cursor.
+function insertAt(words) {
+  const at = box.value.selectionEnd ?? text.value.length;
+  text.value = text.value.slice(0, at) + words + text.value.slice(at);
+  return at;
+}
+
+// --- Attached images show as thumbnails above the box until sent or their path is taken out of the message.
+const thumbs = reactive([]);
+let thumbCount = 0;
+const addThumb = (src, alt) => { const thumb = reactive({ id: ++thumbCount, src, alt, path: undefined }); thumbs.push(thumb); return thumb; };
+const dropThumb = thumb => { thumbData.delete(thumb.path); thumbs.splice(thumbs.indexOf(thumb), 1); };
+for (const [path, src] of thumbData) if (text.value.includes(path)) addThumb(src, path.split("/").pop()).path = path;
+const syncThumbs = () => { for (const t of [...thumbs]) if (t.path && !text.value.includes(t.path)) dropThumb(t); };
+// While a send is out, the thumbnails stay: a failed send puts the message back.
+watch(text, () => { if (!sending.value) syncThumbs(); });
+// A file goes up through SaveFile and its path into the message, as a
+// file dropped on the terminal does. An image shows dimmed while it uploads.
+async function attachFiles(files) {
+  for (const f of files) {
+    let thumb;
+    if (f.type.startsWith("image/")) {
+      // A data: URL: the app's CSP loads images from data: but not blob:.
+      const src = await new Promise(done => {
+        const reader = new FileReader();
+        reader.onloadend = () => done(reader.result || "");
+        reader.readAsDataURL(f);
+      });
+      thumb = addThumb(src, f.name);
+    }
+    await uploadDroppedFile(f, () => live, payload => action("SaveFile", payload), pasted => {
+      insertAt(pasted);
+      if (thumb) thumbData.set(thumb.path = pasted.trim(), thumb.src);
+      keep();
+    }).catch(e => say(String(e)));
+    if (thumb && !thumb.path) dropThumb(thumb);
+  }
+}
+async function picked() {
+  await attachFiles(Array.from(file.value.files));
+  file.value.value = "";
+}
+// Cmd+V / Ctrl+V of an image, or of files copied in the file manager.
+function paste(event) {
+  const files = Array.from(event.clipboardData?.files ?? []);
+  if (!files.length) return;
+  event.preventDefault();
+  attachFiles(files);
+}
+
+// --- The mic: the clip goes to the core's Transcribe and the words into the box
+// at the cursor, to edit and send. No audio reaches Claude.
+// A phone holds the mic to talk; a computer clicks it to start and again to stop.
+const micLabel = recording => desktop ? (recording ? "Click to stop" : "Click to talk") : "Hold to talk";
+const holdHint = "Hold the mic to talk, and let go to stop.";
+const recording = ref(false), micDisabled = ref(false), placeholder = ref("Message Claude");
+let talk = null;
+const micOff = t => t.stream?.getTracks().forEach(track => track.stop());
+// A tap under the finger as the mic starts and stops listening, as messaging apps do.
+// The Mac has no haptics.
+const buzz = kind => {
+  if (android) window.moomuxAndroidHaptic?.postMessage(kind);
+  else if (ios) invoke("haptic", { release: kind === "release" }).catch(() => {});
+};
+async function hold() {
+  if (talk || micDisabled.value) return;
+  const t = talk = { chunks: [] };
+  clearError();
+  try {
+    // The microphone opens per hold, so it is off between clips; the first word may clip on a slow device.
+    t.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    t.recorder = new MediaRecorder(t.stream);
+  } catch (e) {
+    micOff(t);
+    talk = null;
+    return say(e?.name === "NotAllowedError" ? `Microphone access is off. Allow it for Moomux in Settings, then ${desktop ? "click" : "hold"} the mic again.`
+      : e?.name === "NotFoundError" ? "No microphone found." : `Can't record here: ${e?.message || e}`);
+  }
+  // Let go (or clicked again) before the microphone opened: a tap, or a permission prompt in between.
+  if (t.released || !live) {
+    micOff(t);
+    talk = null;
+    if (!desktop && !t.cancelled) say(holdHint);
+    return;
+  }
+  t.recorder.ondataavailable = event => t.chunks.push(event.data);
+  t.recorder.onstop = () => { micOff(t); transcribe(t); };
+  t.recorder.start();
+  t.at = Date.now();
+  buzz("press");
+  recording.value = true;
+  placeholder.value = "Listening…";
+  // The core stops a clip at 2 minutes.
+  t.limit = setTimeout(letGo, 120000);
+}
+function letGo() {
+  const t = talk;
+  if (!t || t.released) return;
+  t.released = true;
+  clearTimeout(t.limit);
+  if (t.at) { t.recorder.stop(); buzz("release"); }
+}
+// Slide left or Esc: the clip is dropped, nothing goes to Transcribe.
+function cancel() {
+  const t = talk;
+  if (!t || t.released) return;
+  t.cancelled = true;
+  letGo();
+}
+async function transcribe(t) {
+  talk = null;
+  recording.value = false;
+  placeholder.value = "Message Claude";
+  if (!live || t.cancelled) return;
+  if (!desktop && Date.now() - t.at < 300) return say(holdHint);
+  micDisabled.value = true;
+  placeholder.value = "Transcribing…";
+  try {
+    const { data } = await attachmentPayload(new File(t.chunks, "Voice clip", { type: t.recorder.mimeType }), false);
+    const reply = await action("Transcribe", { data });
+    if (reply?.code === "voice_setup") setupNote(String(reply.err || "").replace(/^Transcribe: /, ""));
+    // Silence comes back as no text: nothing to insert, nothing to say.
+    else insert(reply?.text || "");
+  } catch (e) {
+    say(String(e).includes('unknown method "Transcribe"') ? "Voice input needs a newer moomux on the computer running your sessions."
+      : String(e).replace(/^Transcribe: /, "The clip didn't transcribe: "));
+  } finally {
+    micDisabled.value = false;
+    placeholder.value = "Message Claude";
+  }
+}
+// The core says what is missing on its computer and how to set it up there. An
+// older core says only what is missing: the README has the steps for each OS.
+function setupNote(note) {
+  if (!live) return;
+  note = note.charAt(0).toUpperCase() + note.slice(1);
+  if (/\n|https?:\/\//.test(note)) return say(note);
+  error.value = "";
+  setup.value = note;
+}
+async function insert(words) {
+  words = words.trim();
+  // Nothing said. An older core passes on whisper's notes for it, like [BLANK_AUDIO].
+  if (!live || /^(\[[^\]]*\]|\([^)]*\)|\s)*$/.test(words)) return;
+  const el = box.value;
+  const at = el.selectionEnd ?? text.value.length;
+  const before = text.value.slice(0, at), after = text.value.slice(at);
+  const spaced = (/\S$/.test(before) ? " " : "") + words + (/^\S/.test(after) ? " " : "");
+  text.value = before + spaced + after;
+  keep();
+  await nextTick();
+  el.selectionStart = el.selectionEnd = at + spaced.length;
+}
+// Esc while recording drops the clip, and Claude keeps working: this runs before
+// the interrupt above and takes the key.
+const onMicKey = event => {
+  if (event.key !== "Escape" || !talk || event.defaultPrevented) return;
+  event.preventDefault();
+  cancel();
+};
+// A computer: a click starts and a second click stops. Space and Enter on the
+// focused mic click it too. A phone holds. Pointer events cover touch; the capture keeps the release on the
+// mic when a finger slides off. No default, so focus and the keyboard stay put.
+let slideFrom = 0;
+const micEvents = desktop ? { click: () => talk ? letGo() : hold() } : {
+  pointerdown(event) {
+    if (event.button) return;
+    event.preventDefault();
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+    slideFrom = event.clientX;
+    hold();
+  },
+  // Sliding the finger left, as messaging apps do, drops the clip.
+  pointermove(event) { if (talk && slideFrom - event.clientX > 80) cancel(); },
+  pointerup: letGo,
+  pointercancel: letGo,
+  contextmenu: event => event.preventDefault(),
+  keydown(event) {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    if (!event.repeat) hold();
+  },
+  keyup(event) { if (event.key === " " || event.key === "Enter") letGo(); },
+};
+
+onMounted(() => {
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("keydown", onMicKey, true);
+  grow();
+});
+onBeforeUnmount(() => {
+  live = false;
+  document.removeEventListener("keydown", onKey);
+  document.removeEventListener("keydown", onMicKey, true);
+  letGo();
+  clearTimeout(ticking);
+});
+</script>
+
+<template>
+  <div ref="foot" class="chat-foot">
+    <div class="chat-busy" :hidden="!busyShown"><span role="status">{{ busyText }}</span><button type="button" class="chat-stop" :hidden="sending" @click="interrupt">Stop</button></div>
+    <ChatMenu :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
+    <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
+    <div class="chat-thumbs" :style="sending ? { display: 'none' } : null"><span v-for="t in thumbs" :key="t.id" class="chat-thumb" :data-path="t.path"><img :src="t.src" :alt="t.alt"></span></div>
+    <p class="chat-mic-hint" :hidden="!recording">{{ desktop ? "Esc to cancel" : "‹ Slide to cancel" }}</p>
+    <form class="chat-compose" @submit.prevent="submit()">
+      <button type="button" class="chat-attach" aria-label="Attach" title="Attach a file" @click="file.click()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+      <textarea ref="box" rows="1" :placeholder="placeholder" aria-label="Message" :value="text" @input="typed" @keydown="enter" @paste="paste"></textarea>
+      <button type="button" :class="['chat-mic', { recording }]" :aria-label="micLabel(recording)" :title="micLabel(recording)" :disabled="micDisabled" v-on="micEvents"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button type="submit" class="chat-send" aria-label="Send" title="Send (Enter)" :disabled="sendDisabled"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      <input ref="file" type="file" multiple hidden @change="picked">
+    </form>
+  </div>
+</template>

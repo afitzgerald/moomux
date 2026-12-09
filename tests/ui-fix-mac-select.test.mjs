@@ -52,6 +52,7 @@ async function fixture(t, { empty = false } = {}) {
       if (method === "WorktreeStatus") return { ok: true };
       if (method === "ChangeSummary") return { ok: true, files: 0, commits: 0 };
       if (window.refuse === method) throw Error("Fixture refusal");
+      if (method === "CreateSession" && window.refuseCreate) throw Error(window.refuseCreate);
       if (window.held[method]) await new Promise(resolve => { window.held[method] = resolve; });
       const flag = { SetSessionProtected: "protected", SetSessionPinned: "pinned", SetSessionArchived: "archived" }[method];
       if (flag) editFixture(id, { [flag]: data.on });
@@ -233,12 +234,20 @@ test("Mac: slow writes show a spinner and refused actions raise an alert", async
 
 test("Mac: a refused base branch is outlined, and Settings has a Keyboard section", async t => {
   const { page, callsOf, route } = await fixture(t);
-  await page.evaluate(() => {
-    document.querySelector("#create-sheet .error").textContent = "fix the base branch field: unknown revision";
-  });
-  await page.waitForFunction(() => document.querySelector('#create-sheet input[name="BaseBranch"]').ariaInvalid === "true");
-  await page.evaluate(() => { document.querySelector("#create-sheet .error").textContent = ""; });
-  await page.waitForFunction(() => !document.querySelector('#create-sheet input[name="BaseBranch"]').hasAttribute("aria-invalid"));
+  const sheet = page.locator("#create-sheet");
+  const base = sheet.locator('input[name="BaseBranch"]');
+  const create = async message => {
+    await page.evaluate(message => { window.refuseCreate = message; }, message);
+    if (!await sheet.isVisible()) await page.getByRole("button", { name: "New session" }).click();
+    await sheet.getByRole("button", { name: "Create session" }).click();
+    await sheet.getByRole("alert").filter({ hasText: message }).waitFor();
+  };
+  await create("fix the base branch field: unknown revision");
+  assert.equal(await base.getAttribute("aria-invalid"), "true");
+  assert.ok(await base.evaluate(el => document.activeElement === el), "the refused field takes focus");
+  await create("Fixture refusal elsewhere");
+  assert.equal(await base.getAttribute("aria-invalid"), null);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
   await route("settings");
   await page.getByRole("button", { name: "General" }).click();
   await page.getByRole("button", { name: "Open Keyboard settings" }).click();

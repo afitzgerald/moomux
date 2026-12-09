@@ -142,19 +142,36 @@ class Page:
     def js(self, script):
         return self.command("POST", self.prefix + "/execute/sync", {"script": script, "args": []})
 
-    def connect(self, computer):
+    def connect(self, computer, row="1"):
         """Adds the computer through the chooser's form, as a user would, and opens it."""
-        self.js(f"document.querySelector('#host').value = {json.dumps(computer)};"
+        # As a user would: close a first-launch sheet (What's New), open the chooser, then fill in its form.
+        # The app only takes an address while the chooser is open.
+        self.js("for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();"
+                "if (!document.querySelector('#chooser').open) document.querySelector('#computer').click();")
+        wait("the computer chooser", lambda: self.js("return document.querySelector('#chooser').open"))
+        # The field is bound with v-model, which reads the value on `input`, as typing sends it.
+        self.js(f"const host = document.querySelector('#host'); host.value = {json.dumps(computer)};"
+                "host.dispatchEvent(new Event('input', { bubbles: true }));"
                 "document.querySelector('#connection').requestSubmit()")
-        wait("the saved computer", lambda: self.js(
-            f"const row = document.querySelector('#computers [data-host=\"' + CSS.escape({json.dumps(computer)}) + '\"]');"
-            "row?.click(); return !!row"))
-        self.sessions_shown()
+        try:
+            wait("the saved computer", lambda: self.js(
+                f"const row = document.querySelector('#computers [data-host=\"' + CSS.escape({json.dumps(computer)}) + '\"]');"
+                "row?.click(); return !!row"))
+        except AssertionError:
+            print("connect state:", self.js(
+                "return JSON.stringify({ chooser: document.querySelector('#chooser')?.open,"
+                " dialogs: [...document.querySelectorAll('dialog[open]')].map(d => d.id),"
+                " host: document.querySelector('#host')?.value, saved: localStorage.getItem('computers'),"
+                " rows: [...document.querySelectorAll('#computers [data-host]')].map(r => r.dataset.host) })"), flush=True)
+            raise
+        self.sessions_shown(row)
 
-    def sessions_shown(self):
+    def sessions_shown(self, row="1"):
         """Waits for the session list. A local core opens it at launch, without connect()."""
-        wait("the session list", lambda: self.js(
-            "return !!document.querySelector('#sessions .row[data-session-id=\"1\"]')"), timeout=30)
+        # row=None: any session row, for a real core, whose session ids are not the demo core's.
+        selector = f'#sessions .row[data-session-id="{row}"]' if row else "#sessions .row"
+        wait("the session list", lambda: self.js(f"return !!document.querySelector({json.dumps(selector)})"),
+             timeout=30)
         time.sleep(1)
         # A first launch opens What's New, a modal that would catch clicks and drops.
         self.js("document.querySelectorAll('dialog[open]').forEach(d => d.close())")
@@ -163,7 +180,18 @@ class Page:
         """Closes open dialogs, such as an alert, which make the pane inert, then clicks the
         session's row. Returns the visible pane's instance once it is attached."""
         self.js("document.querySelectorAll('dialog[open]').forEach(d => d.close())")
+        self.dismiss_alerts()
         self.js(f"document.querySelector('#sessions .row[data-session-id={json.dumps(session)}]').click()")
+        try:
+            return self._attached(session)
+        except AssertionError as error:
+            state = self.js("return JSON.stringify({current: document.querySelector('#sessions .row[aria-current=true]')?.dataset.sessionId,"
+                            " panes: [...document.querySelectorAll('.terminal-surface')].map(p => [p.dataset.instance, p.hasAttribute('inert')]),"
+                            " dialogs: [...document.querySelectorAll('dialog[open]')].map(d => d.id || d.className),"
+                            " inert: [...document.querySelectorAll('[inert]')].map(e => e.id || e.className).slice(0, 8)})")
+            raise AssertionError(f"{error}: {state}") from None
+
+    def _attached(self, session):
         return wait(f"session {session} attached", lambda: self.js(
             "const pane = document.querySelector('.terminal-surface:not([inert])');"
             f"return pane && document.querySelector('#sessions .row[aria-current=true]')?.dataset.sessionId === {json.dumps(session)}"
@@ -210,8 +238,16 @@ class Page:
             "using": "css selector", "value": ".terminal-surface:not([inert]) .xterm-helper-textarea"})
         self.command("POST", f"{self.prefix}/element/{next(iter(element.values()))}/value", {"text": text})
 
+    def dismiss_alerts(self):
+        """Presses OK on the shared alert (a Reka dialog, not a native <dialog>). Closing it any other
+        way leaves the terminal pane hidden, because the alert's own close hands the pane back."""
+        self.js("document.querySelectorAll('[role=dialog], [role=alertdialog]').forEach(d => "
+                "[...d.querySelectorAll('button')].find(b => b.textContent.trim() === 'OK')?.click())")
+        wait("the alerts closed", lambda: self.js(
+            "return !document.querySelector('[role=dialog], [role=alertdialog]')"), timeout=5)
+
     def alert_text(self):
-        return self.js("return [...document.querySelectorAll('dialog[open], .alert, [role=alert]')]"
+        return self.js("return [...document.querySelectorAll('dialog[open], .alert, [role=alert], [role=dialog], [role=alertdialog]')]"
                        ".map(e => e.textContent.trim()).filter(Boolean).join(' | ')")
 
 
