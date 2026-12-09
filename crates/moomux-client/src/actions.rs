@@ -264,6 +264,10 @@ pub enum Action {
         id: String,
         keys: Vec<String>,
     },
+    /// The chat's Stop: the core presses Escape once, only while Claude works.
+    Interrupt {
+        id: String,
+    },
     /// A menu option's own text field: the answer typed into the option
     /// `key` names, then Enter.
     SendText {
@@ -381,6 +385,7 @@ mod chat_tests {
         for wire in [
             json!({"method":"SendPrompt","args":{"id":"p:a","prompt":"fix it"}}),
             json!({"method":"SendKeys","args":{"id":"p:a","keys":["2","Tab"]}}),
+            json!({"method":"Interrupt","args":{"id":"p:a"}}),
             json!({"method":"SendText","args":{"id":"p:a","key":"3","text":"2 days"}}),
             json!({"method":"Capture","args":{"ids":["p:a"]}}),
             json!({"method":"Transcribe","args":{"data":"Y2xpcA=="}}),

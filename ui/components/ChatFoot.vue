@@ -50,20 +50,23 @@ watch(() => store.snapshot.views?.[id]?.state, value => {
   showBusy();
 }, { flush: "sync", immediate: true });
 
-// Stop presses Escape, for a phone without a keyboard.
+// Stop, for a phone without a keyboard: the core presses Escape once, and only
+// while Claude works (SendKeys refuses while Claude's input box shows).
 function interrupt() {
-  action("SendKeys", { id, keys: ["Escape"] }).catch(e => say(String(e)));
+  action("Interrupt", { id }).catch(e => say(String(e)));
 }
 // Escape interrupts Claude, as it does in the terminal, unless a popup or
 // dialog took it first. Only while Claude works or shows a menu: idle, a
-// second Escape would open the pane's rewind list out of sight.
+// second Escape would open the pane's rewind list out of sight. A menu takes
+// Escape as a key, to cancel it; Interrupt refuses there.
 const menuShown = ref(false);
 const onKey = event => {
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat ||
       (!busyShown.value && !menuShown.value) || document.querySelector("dialog[open]") ||
       (!foot.value.closest("#chat").contains(event.target) && event.target !== document.body)) return;
   event.preventDefault();
-  interrupt();
+  if (menuShown.value) action("SendKeys", { id, keys: ["Escape"] }).catch(e => say(String(e)));
+  else interrupt();
 };
 
 // --- The message box. The draft stays with its session.

@@ -953,30 +953,32 @@ test("a sent message shows Sending, then Working before the session's state catc
   await busy.waitFor({ state: "hidden" });
 });
 
-// Escape reaches the pane as it does from the terminal. A phone without a
-// keyboard taps Stop, which presses the same key.
+// Escape stops Claude as it does from the terminal. A phone without a
+// keyboard taps Stop. Both ask the core to Interrupt, which presses Escape
+// only while Claude works: SendKeys refuses while Claude's input box shows.
 for (const [platform, device] of [["Mac", mac], ...phones]) {
   test(`${platform}: Escape or Stop interrupts Claude while it works`, async t => {
     const page = await openApp(t, { device });
     await openChat(page);
     const box = page.getByRole("textbox", { name: "Message" });
-    const keys = () => sent(page, "SendKeys").then(list => list.map(a => a.args));
-    const escape = { id: "7", keys: ["Escape"] };
+    const stops = () => sent(page, "Interrupt").then(list => list.map(a => a.args));
+    const stop = { id: "7" };
     await page.evaluate(() => window.publish("done"));
     await page.locator("#chat .chat-busy").waitFor({ state: "hidden" });
     // Idle, a second Escape would open the pane's rewind list out of sight.
     await box.press("Escape");
-    assert.deepEqual(await keys(), []);
+    assert.deepEqual(await stops(), []);
     await page.evaluate(() => window.publish("working"));
     // A popup that takes Escape keeps it.
     await page.evaluate(() => document.addEventListener("keydown", e => e.preventDefault(), { capture: true, once: true }));
     await box.press("Escape");
-    assert.deepEqual(await keys(), []);
+    assert.deepEqual(await stops(), []);
     await box.press("Escape");
-    assert.deepEqual(await keys(), [escape]);
+    assert.deepEqual(await stops(), [stop]);
     await press(page, button(page, "Stop"));
-    await page.waitForFunction(() => window.actions.filter(a => a.method === "SendKeys").length === 2);
-    assert.deepEqual(await keys(), [escape, escape]);
+    await page.waitForFunction(() => window.actions.filter(a => a.method === "Interrupt").length === 2);
+    assert.deepEqual(await stops(), [stop, stop]);
+    assert.deepEqual(await sent(page, "SendKeys"), [], "no keys pressed while Claude works");
     await page.evaluate(() => window.publish("done"));
     await button(page, "Stop").waitFor({ state: "hidden" });
   });
@@ -990,6 +992,7 @@ test("Escape cancels a menu the session waits on, as in the terminal", async t =
   await button(page, "Cancel").waitFor();
   await page.getByRole("textbox", { name: "Message" }).press("Escape");
   assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["Escape"] } }]);
+  assert.deepEqual(await sent(page, "Interrupt"), [], "Interrupt refuses while a menu shows");
 });
 
 // A question whose options have previews: Claude Code draws the focused
@@ -1466,13 +1469,13 @@ for (const [name, device] of desktops) {
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !window.mic.recording);
     assert.deepEqual(await sent(page, "Transcribe"), []);
-    assert.deepEqual(await sent(page, "SendKeys"), [], "Claude is not interrupted");
+    assert.deepEqual(await sent(page, "Interrupt"), [], "Claude is not interrupted");
     assert.equal(await page.locator("#chat .chat-mic-hint").isHidden(), true);
     assert.equal(await page.evaluate(() => window.mic.opened - window.mic.closed), 0, "the microphone is off");
     assert.equal(await button(page, "Click to talk").isEnabled(), true);
     // Not recording, Esc interrupts Claude again.
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendKeys"));
+    await page.waitForFunction(() => (window.actions || []).some(a => a.method === "Interrupt"));
   });
 }
 
