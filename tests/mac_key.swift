@@ -1,9 +1,15 @@
+// Usage: mac_key.swift <pid> [image] [--capture-only]
+// Posts an "a" key to the app's pid, then captures its window to [image]. Exit 1: no app or
+// window. Exit 2: the key went out but the window capture failed. Exit 3: no permission to post a key.
 import AppKit
 
 let pid = pid_t(CommandLine.arguments[1])!
 guard let app = NSRunningApplication(processIdentifier: pid),
       app.executableURL?.lastPathComponent == "moomux-tauri" else { exit(1) }
 if !CommandLine.arguments.contains("--capture-only") {
+    // CGEvent.postToPid is silently dropped without Accessibility permission. Exit 3 lets a
+    // caller use tests/mac_post_key.m instead.
+    guard CGPreflightPostEventAccess() else { exit(3) }
     let source = CGEventSource(stateID: .hidSystemState)
     for down in [true, false] {
         CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)?.postToPid(pid)
@@ -19,5 +25,10 @@ if let window = windows.first(where: {
     capture.arguments = ["-x", "-l", "\(id)", output]
     try capture.run()
     capture.waitUntilExit()
-    exit(capture.terminationStatus)
+    // Without Screen Recording permission screencapture fails. The key was already posted, so
+    // exit 2 lets a caller tell "no picture" from "no key".
+    if capture.terminationStatus != 0 {
+        FileHandle.standardError.write(Data("screencapture failed: grant Screen Recording to the terminal running this script\n".utf8))
+        exit(2)
+    }
 } else { exit(1) }

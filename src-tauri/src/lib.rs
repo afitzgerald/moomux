@@ -105,7 +105,14 @@ fn endpoint(host: &str) -> Result<Endpoint, String> {
             .ok_or("No home directory; set MOOMUX_SOCKET")?;
         Ok(Endpoint::Unix(path))
     }
-    #[cfg(not(all(unix, not(any(target_os = "ios", target_os = "android")))))]
+    // Windows has no tmux, so "This PC" is a core in WSL behind the socat bridge that
+    // docs/windows-setup.md sets up on the default port.
+    #[cfg(windows)]
+    return Ok(Endpoint::Tcp {
+        host: "127.0.0.1".into(),
+        port: 45876,
+    });
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     Err("Enter the tailnet hostname of your core".into())
 }
 
@@ -783,6 +790,8 @@ pub fn run() {
     };
     #[cfg(target_os = "linux")]
     let builder = builder.append_invoke_initialization_script("window.moomuxLocalSocket = true;");
+    #[cfg(windows)]
+    let builder = builder.append_invoke_initialization_script("window.moomuxWslCore = true;");
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
     #[cfg(target_os = "linux")]

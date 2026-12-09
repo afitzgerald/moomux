@@ -16,7 +16,7 @@ settingGroups:
     base:
       PRODUCT_NAME: Moomux
       # tools/release.sh passes both for a release; Info.plist reads them.
-      MARKETING_VERSION: 0.7.0
+      MARKETING_VERSION: 0.8.0
       CURRENT_PROJECT_VERSION: "1"
       PRODUCT_BUNDLE_IDENTIFIER: app.moomux.Moomux
 targetTemplates:

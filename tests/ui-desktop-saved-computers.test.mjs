@@ -94,3 +94,16 @@ for (const [name, userAgent, device] of platforms) {
       { exact: true }).waitFor();
   });
 }
+
+test("Mac Save computer stays enabled for an address that does not parse, and explains why", async t => {
+  const { page } = await desktop(t, "Macintosh");
+  await page.locator("#mac-workspace-options").click();
+  await page.getByRole("button", { name: "Settings…", exact: true }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Change core…", exact: true }).click();
+  await page.locator("#host").fill("not a host");
+  const save = page.locator("#save-computer");
+  assert.equal(await save.isEnabled(), true);
+  await save.click();
+  assert.match(await page.locator("#host").evaluate(el => el.validationMessage), /Enter a hostname or IP address/);
+});

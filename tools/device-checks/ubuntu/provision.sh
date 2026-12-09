@@ -13,7 +13,7 @@ sudo apt-get update
 # The CI job's build dependencies, then the display, notification and tray tools, then
 # snixembed's build dependencies (it is not packaged for noble).
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-  build-essential cmake file pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+  build-essential cmake file pkg-config libwebkit2gtk-4.1-dev libssl-dev \
   libayatana-appindicator3-dev librsvg2-dev libfontconfig1-dev curl git xz-utils \
   xvfb dbus webkit2gtk-driver dunst stalonetray xdotool imagemagick libglib2.0-bin tmux xclip xdg-utils \
   python3-gi gir1.2-gtk-3.0 \

@@ -17,7 +17,7 @@
 .ios.docked-keyboard #create-sheet.phone-create {
   inset-block-start: calc(var(--sheet-top) + var(--viewport-top, 0px));
 }
-.phone-create::backdrop { background: rgb(0 0 0 / .24) }
+.phone-create::backdrop { background: var(--sheet-scrim-phone) }
 .phone-create #create-form { height: 100%; display: flex; flex-direction: column; gap: 0 }
 .phone-create :is(#create-title, .prompt-caption, .prompt-pickers span, #branches legend) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);

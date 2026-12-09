@@ -147,3 +147,15 @@ for (const [platform, userAgent] of [["Mac", "Macintosh"], ["iPhone", "iPhone"]]
     await notice.waitFor({ state: "hidden" });
   });
 }
+
+test("iPhone: the native notice rect is the new text's box, measured after it renders", async t => {
+  const page = await openTerminal(t, { userAgent: "iPhone", phone: true, native: true });
+  await page.evaluate(text => emitNotice(text), message);
+  await page.waitForFunction(() => window.nativeNotice);
+  const { rect, box } = await page.evaluate(() => {
+    const { x, y, width, height } = document.querySelector("#notice").getBoundingClientRect();
+    return { rect: nativeNotice.rect, box: { x, y, width, height } };
+  });
+  assert.ok(rect.width > 0 && rect.height > 0);
+  assert.deepEqual({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, box);
+});

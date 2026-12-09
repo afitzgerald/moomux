@@ -29,7 +29,7 @@ export function moveDelta(slots, source, to, order) {
   return position < 0 ? 0 : position - order.indexOf(name);
 }
 
-export function installProjectDrag({ list, enabled, config, call, refresh, notice }) {
+export function installProjectDrag({ list, enabled, config, call, refresh, notice, revision }) {
   let drag, indicator, pending = false;
   function clearIndicator() {
     if (indicator) delete indicator.dataset.projectDropEdge;
@@ -45,12 +45,12 @@ export function installProjectDrag({ list, enabled, config, call, refresh, notic
       event.preventDefault();
       return;
     }
-    drag = { source, order, slots: [...list.querySelectorAll(slotSelector)] };
+    drag = { source, order, revision: revision(), slots: [...list.querySelectorAll(slotSelector)] };
     event.dataTransfer.setData(transferType, source.dataset.dragProject);
     event.dataTransfer.effectAllowed = "move";
   });
   function destination(event) {
-    if (!drag || !enabled() || !list.contains(drag.source) || !event.dataTransfer.types.includes(transferType)) return;
+    if (!drag || !enabled() || drag.revision !== revision() || !list.contains(drag.source) || !event.dataTransfer.types.includes(transferType)) return;
     const target = event.target.closest(slotSelector) || event.target.closest(".folder-action-header")?.querySelector("h2,h3");
     const index = drag.slots.indexOf(target);
     if (index < 0 || target === drag.source) return;

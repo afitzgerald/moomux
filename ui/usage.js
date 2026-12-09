@@ -1,6 +1,8 @@
-import "./usage.css";
+// usage.css is imported by app.js so it keeps its place in the stylesheet order.
+import { computed, ref } from "vue";
+import { store } from "./store.js";
 
-const install = "brew install afitzgerald/agent-usage/agent-usage && brew services start agent-usage";
+export const install = "brew install afitzgerald/agent-usage/agent-usage && brew services start agent-usage";
 const setupAdvice = new Map([
   ["not_installed", ["Not set up. Claude usage comes from agent-usage, a separate tool — install it on the Mac running moomux serve and allow Keychain access when asked.", install]],
   ["unreadable", ["agent-usage's file can't be read. Its log is ~/Library/Logs/agent-usage.log."]],
@@ -84,184 +86,31 @@ function reading(block, agent, free, now) {
     resetSummary: block.status === "ok" && inventory?.count > 0 ? inventory.summary : "" };
 }
 
-export function installUsage($, mac, connection) {
-  let latest = {}, signature, timer;
-  let free = localStorage.getItem("showFreeQuota") === "true";
-  const root = $("agent-usage"), summary = root.querySelector("summary");
-  const expanded = new Set();
-  function element(tag, text, parent) {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    parent.append(el);
-    return el;
-  }
-  function agentMark(agent) {
-    const mark = document.createElement("span");
-    mark.className = `agent-brand brand-${agent.toLowerCase()}`;
-    mark.setAttribute("aria-hidden", "true");
-    return mark;
-  }
-  function phoneAgent(a) {
-    const group = element("span", "", $("usage-line"));
-    group.className = "quota-agent";
-    group.append(agentMark(a.agent));
-    const session = a.rows.find(w => w.headline && w.kind === "session");
-    const window = session && session.level !== "ok" ? session :
-      a.rows.find(w => w.headline && w.kind === "weekly_all") ?? session ?? a.rows.find(w => w.headline);
-    if (a.signedOut) element("span", "⚠", group).title = "Signed out";
-    else if (window) {
-      element("span", `${window.kind === "session" ? "5h " : ""}${window.percent}%`, group).className = `quota-${a.old ? "old" : window.level}`;
-      if (a.old) element("small", "◷", group).title = "Last known";
-      else if (a.inline.some(w => !w.headline)) element("small", "!", group).className = "quota-warn";
-    } else if (!a.resetSummary) element("span", a.tokens ? "#" : "!", group).title = a.tokens ? "Tokens" : "Last known";
-    if (a.resetSummary) element("small", a.resetSummary, group).className = window ? "wide-reset" : "";
+// Minute tick for the reset countdowns; AgentUsage.vue schedules it while any agent shows.
+export const now = ref(Date.now());
+export const readings = computed(() => {
+  const free = store.freeQuota, at = now.value;
+  return { claude: reading(store.usage.usage, "Claude", free, at), codex: reading(store.usage.codex_usage, "Codex", free, at) };
+});
+export const agents = computed(() => [readings.value.claude, readings.value.codex].filter(Boolean));
+// What the Mac's Settings and the phone's Usage Settings say about the Claude reading.
+export const usageAdvice = computed(() => {
+  const [status, command] = readings.value.claude ? ["Showing in the toolbar."] : (setupAdvice.get(store.usage.usage_setup) ??
+    ["Not showing. Claude usage needs agent-usage running beside a current moomux.", install]);
+  return { status, command: command || "" };
+});
 
-    const section = element("section", "", $("usage-detail"));
-    const title = element("h3", "", section);
-    let tokenButton;
-    if (a.tokens) {
-      tokenButton = element("button", a.agent, title);
-      tokenButton.type = "button";
-    } else title.textContent = a.agent;
-    (tokenButton ?? title).prepend(agentMark(a.agent));
-    const weekly = a.rows.find(w => w.kind === "weekly_all");
-    function quotaRow(w, parent) {
-      const row = element("div", "", parent);
-      row.className = "quota-row";
-      element("span", w.kind === "weekly_all" ? "Weekly" : w.kind === "session" ? "5-hour" : w.name ?? w.kind, row);
-      element("span", `${w.percent}% ${free ? "free" : "used"}`, row);
-    }
-    function resetText(w, parent) {
-      if (w.reset) element("small", w.reset.replace(/^r/, "R"), parent);
-    }
-    for (const w of a.rows) {
-      if (weekly && w.kind === "weekly_scoped") continue;
-      const block = element("div", "", section);
-      block.className = "quota-block";
-      quotaRow(w, block);
-      if (w === weekly) for (const model of a.rows.filter(row => row.kind === "weekly_scoped")) {
-        const scoped = element("div", "", block);
-        scoped.className = "quota-scoped";
-        quotaRow(model, scoped);
-        if (model.reset !== w.reset) resetText(model, scoped);
-      }
-      resetText(w, block);
-    }
-    for (const line of a.resetLines) element("p", line, section);
-    if (a.problem) element("p", a.problem, section);
-    if (tokenButton) {
-      const totals = element("div", "", section);
-      element("p", `Local tokens (${a.tokens.window_days} days)`, totals);
-      for (const [key, label] of [["input", "Input"], ["output", "Output"], ["cache_read", "Cache read"], ["cache_write", "Cache write"]]) {
-        const row = element("div", "", totals);
-        row.className = "quota-row";
-        element("span", label, row);
-        element("span", a.tokens[key].toLocaleString(), row);
-      }
-      function disclose() {
-        totals.hidden = !expanded.has(a.agent);
-        tokenButton.setAttribute("aria-expanded", String(!totals.hidden));
-      }
-      tokenButton.onclick = () => {
-        if (expanded.has(a.agent)) expanded.delete(a.agent); else expanded.add(a.agent);
-        disclose();
-      };
-      disclose();
-    }
-  }
-  function render() {
-    const now = Date.now();
-    const claude = reading(latest.usage, "Claude", free, now);
-    const agents = [claude, reading(latest.codex_usage, "Codex", free, now)].filter(Boolean);
-    root.hidden = !agents.length;
-    if (!agents.length) root.open = false;
-    if (!agents.length && $("phone-usage-sheet").open) $("phone-usage-sheet").close();
-    $("usage-line").replaceChildren();
-    const detail = $("usage-detail");
-    const focusedAgent = detail.contains(document.activeElement) ? document.activeElement.textContent : null;
-    detail.replaceChildren();
-    for (const a of agents) {
-      if (!mac) { phoneAgent(a); continue; }
-      const { agent, signedOut, old, inline, lines } = a;
-      const group = element("span", "", $("usage-line"));
-      group.className = "mac-quota-agent";
-      group.title = agent;
-      group.append(agentMark(agent));
-      if (signedOut || !inline.length) element("span", signedOut ? "Signed out" : "Tokens", group);
-      if (!signedOut) for (const { label, level, percent } of inline) {
-        const el = element("span", "", group);
-        el.className = `quota-window quota-${old ? "old" : level}`;
-        element("span", label, el).className = "quota-label";
-        el.append(" ");
-        element("span", `${percent}%`, el).className = "quota-value";
-        el.style.setProperty("--quota", `${Math.max(0, Math.min(100, percent))}%`);
-      }
-      if (old && !signedOut) element("small", "Last known", group);
-      element("h3", `${agent} · ${free ? "free" : "used"}`, $("usage-detail"));
-      for (const line of lines) element("p", line, $("usage-detail"));
-    }
-    if (focusedAgent) Array.from(detail.querySelectorAll("h3 button")).find(b => b.textContent === focusedAgent)?.focus();
-    summary.setAttribute("aria-description", agents.map(a => `${a.agent} (${free ? "free" : "used"}): ${mac ? a.lines.join("; ") : a.description}`).join(". "));
-    if (mac || $("phone-usage-settings").open) {
-      const [status, command] = claude ? ["Showing in the toolbar."] : (setupAdvice.get(latest.usage_setup) ??
-        ["Not showing. Claude usage needs agent-usage running beside a current moomux.", install]);
-      if (mac) {
-        $("usage-advice").textContent = status;
-        $("usage-install").hidden = !command;
-        $("usage-command").textContent = command || "";
-      } else {
-        const { name, online } = connection();
-        $("phone-usage-host").textContent = `Claude Usage on ${name}`;
-        $("phone-usage-advice").textContent = online ? status : `Connect to ${name} to check usage setup.`;
-        $("phone-usage-command").textContent = online ? command || "" : "";
-      }
-    }
-    clearTimeout(timer);
-    if (agents.length) timer = setTimeout(render, 60000 - now % 60000);
-  }
-  function preference(value) {
-    free = value;
-    localStorage.setItem("showFreeQuota", String(value));
-    $("phone-free-quota").checked = $("settings-free-quota").checked = value;
-    render();
-  }
-  $("phone-quota-pref").hidden = mac;
-  $("phone-free-quota").checked = free;
-  $("phone-free-quota").onchange = e => preference(e.target.checked);
-  if (!mac) {
-    $("settings-free-quota").checked = free;
-    $("settings-free-quota").onchange = e => preference(e.target.checked);
-    for (const id of ["open-usage-settings", "list-usage-settings"]) $(id).onclick = () => {
-      $("phone-usage-settings").showModal();
-      render();
-    };
-    const sheet = $("phone-usage-sheet");
-    sheet.querySelector("header").after($("usage-detail"), $("phone-quota-pref"));
-    summary.setAttribute("aria-haspopup", "dialog");
-    summary.onclick = e => { e.preventDefault(); sheet.showModal(); };
-    sheet.onclose = () => { expanded.clear(); render(); };
-  }
-  if (mac) {
-    $("usage-settings").hidden = false;
-    $("quota-display").value = free ? "free" : "used";
-    $("quota-display").onchange = e => preference(e.target.value === "free");
-    $("copy-usage-command").onclick = async () => {
-      try { await navigator.clipboard.writeText($("usage-command").textContent); }
-      catch {
-        const range = document.createRange();
-        range.selectNodeContents($("usage-command"));
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-      }
-    };
-  }
-  render();
-  return snapshot => {
-    if (!snapshot) { if ($("phone-usage-settings").open) render(); return; }
-    const next = JSON.stringify([snapshot.usage, snapshot.codex_usage, snapshot.usage_setup]);
-    if (next === signature && !$("phone-usage-settings").open) return;
-    signature = next;
-    latest = { usage: snapshot.usage, codex_usage: snapshot.codex_usage, usage_setup: snapshot.usage_setup };
-    render();
-  };
+export function setFreeQuota(value) {
+  store.freeQuota = value;
+  localStorage.setItem("showFreeQuota", String(value));
+}
+
+let signature;
+export function updateUsage(snapshot) {
+  if (!snapshot) return;
+  const next = JSON.stringify([snapshot.usage, snapshot.codex_usage, snapshot.usage_setup]);
+  if (next === signature) return;
+  signature = next;
+  now.value = Date.now();
+  store.usage = { usage: snapshot.usage, codex_usage: snapshot.codex_usage, usage_setup: snapshot.usage_setup };
 }

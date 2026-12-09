@@ -33,6 +33,14 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
     await page.locator(".phone-list").evaluate(el => getComputedStyle(el).backgroundColor));
   const groups = page.locator("#sessions .phone-list-groups");
   assert.equal(await groups.count(), 1);
+  assert.equal(await groups.evaluate(el => getComputedStyle(el).borderTopLeftRadius), "22px");
+  // The selected highlight spans the row's More button too: it is on the row's wrapper.
+  assert.deepEqual(await page.locator('#sessions [data-session-id="1"]').evaluate(row => {
+    row.setAttribute("aria-current", "true");
+    const colors = [getComputedStyle(row.parentElement).backgroundColor, getComputedStyle(row).backgroundColor];
+    row.removeAttribute("aria-current");
+    return colors.map(color => color === "rgba(0, 0, 0, 0)");
+  }), [false, true]);
   const bands = groups.locator(":scope > .folder-action-header");
   assert.equal(await bands.count(), 2);
   const [firstBand, nextBand, last] = await Promise.all([
@@ -44,8 +52,9 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
   // The band must not be a positioned layer: WebKit draws that over the scroll indicator.
   assert.deepEqual(await bands.first().evaluate(el => {
     const style = getComputedStyle(el);
-    return [style.backgroundColor, style.position, style.isolation, getComputedStyle(el, "::before").content];
-  }), ["rgb(229, 229, 234)", "static", "auto", "none"]);
+    return [style.backgroundColor, style.position, style.isolation, getComputedStyle(el, "::before").content,
+      style.borderTopLeftRadius, style.borderBottomLeftRadius];
+  }), ["rgb(229, 229, 234)", "static", "auto", "none", "12px", "0px"]);
   assert.ok([left, middle, right, field].every(r => r.height >= 44 && r.width >= 44));
   if (dir) await page.screenshot({ path: `${dir}/safe.png` });
   const archived = page.getByRole("checkbox", { name: "Archived Only" });
@@ -53,7 +62,7 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
   await options.focus();
   await page.keyboard.press("Enter");
   await archived.waitFor();
-  const filterMenu = await page.getByRole("group", { name: "List filters" }).boundingBox();
+  const filterMenu = await page.getByRole("group", { name: "List options", exact: true }).boundingBox();
   assert.ok(Math.abs(filterMenu.y - (left.y + left.height)) <= 1, `menu opens below List options at ${filterMenu.y}`);
   assert.equal(filterMenu.x, left.x);
   assert.equal(filterMenu.width, 252);
@@ -103,3 +112,29 @@ for (const [label, userAgent] of phoneUserAgents) {
     }), ["rgb(44, 44, 46)", "static", "auto", "none"]);
   });
 }
+
+test("iPhone list: an identical Watch snapshot does not re-render the list", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 402, height: 874 } });
+  await installDemoBrowser(page);
+  // A re-render restores the scroll offset, so count the writes to the list's scrollTop.
+  await page.addInitScript(() => {
+    window.scrollWrites = 0;
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    Object.defineProperty(Element.prototype, "scrollTop", { ...own, set(value) {
+      if (this.id === "sessions") window.scrollWrites++;
+      own.set.call(this, value);
+    } });
+  });
+  await gotoStoredApp(page);
+  await page.locator('#sessions [data-session-id="0"]').waitFor();
+  const writes = () => page.evaluate(() => window.scrollWrites);
+  const before = await writes();
+  await page.evaluate(() => window.__TAURI__.core.invoke("refresh_watch", {}));
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
+  assert.equal(await writes(), before, "the same snapshot leaves the list alone");
+  // Control: a real change does re-render, so the counter can fire.
+  await page.getByRole("searchbox").fill("Compare");
+  await page.waitForFunction(count => window.scrollWrites > count, before);
+});

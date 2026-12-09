@@ -68,11 +68,12 @@ for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: Kill t
   assert.deepEqual(await calls(), []);
   await button("Kill tmux").click();
   await page.evaluate(() => window.publish(["other", "original"]));
-  const confirm = page.locator("#action-confirmation").getByRole("button", { name: "Kill tmux", exact: true });
+  const confirm = page.locator(".pilot-confirm").getByRole("button", { name: "Kill tmux", exact: true });
   await confirm.click();
   await page.keyboard.press("Escape");
-  assert.ok(await confirm.isDisabled());
-  await confirm.dispatchEvent("click");
+  const pending = page.locator("[data-pilot-confirm-cancel]");
+  assert.ok(await pending.isDisabled());
+  await pending.dispatchEvent("click");
   assert.deepEqual(await calls(), [["KillTmux", "original"]]);
   await page.evaluate(() => window.complete());
   await page.locator("#manage-sheet").waitFor({ state: "hidden" });
@@ -80,15 +81,16 @@ for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: Kill t
 
 test("iPhone: Delete warns, cancels, and never removes a same-name replacement", async t => {
   const { page, button, calls } = await actions(t, { parked: true });
+  const confirmation = page.locator(".pilot-confirm");
   const preflight = [["WorktreeStatus", "original"], ["ChangeSummary", "original"]];
   await button("Delete Session…").click();
-  await page.getByText(/2 changed files.*3 unpushed commits/).waitFor();
+  await confirmation.getByText(/2 changed files.*3 unpushed commits/).waitFor();
   await page.keyboard.press("Escape");
   assert.deepEqual(await calls(), preflight);
   await button("Delete Session…").click();
-  await page.getByText(/2 changed files.*3 unpushed commits/).waitFor();
+  await confirmation.getByText(/2 changed files.*3 unpushed commits/).waitFor();
   await page.evaluate(() => window.publish(["other"]));
-  await button("Delete Session").click();
+  await confirmation.getByRole("button", { name: "Delete Session", exact: true }).click();
   await page.getByText("This session is no longer available for that action.").waitFor();
   assert.deepEqual(await calls(), [...preflight, ...preflight]);
 });
@@ -97,19 +99,22 @@ test("a cancelled status reply cannot replace a new warning; double confirmation
   const { page, button, calls } = await actions(t);
   await page.evaluate(() => { window.pauseStatus = true; });
   await button("Delete Session…").click();
-  const confirm = button("Delete Session");
+  const pending = page.locator("[data-pilot-confirm-cancel]");
+  const confirm = page.locator(".pilot-confirm").getByRole("button", { name: "Delete Session", exact: true });
   assert.ok(await confirm.isDisabled());
+  assert.ok(await pending.isEnabled());
   await button("Cancel").click();
   await page.evaluate(() => { window.pauseStatus = false; });
   await button("Delete Session…").click();
-  await page.getByText(/2 changed files.*3 unpushed commits/).waitFor();
+  const confirmation = page.locator(".pilot-confirm");
+  await confirmation.getByText(/2 changed files.*3 unpushed commits/).waitFor();
   await page.evaluate(() => window.finishStatus({ ok: true }));
-  await page.getByText(/2 changed files.*3 unpushed commits/).waitFor();
+  await confirmation.getByText(/2 changed files.*3 unpushed commits/).waitFor();
   await page.evaluate(() => window.publish(["other", "original"]));
-  await confirm.click();
-  await confirm.dispatchEvent("click");
+  await confirmation.getByRole("button", { name: "Delete Session", exact: true }).click();
+  await pending.dispatchEvent("click");
   await page.keyboard.press("Escape");
-  assert.ok(await confirm.isDisabled());
+  assert.ok(await pending.isDisabled());
   const preflight = [["WorktreeStatus", "original"], ["ChangeSummary", "original"]];
   assert.deepEqual(await calls(), [...preflight, ...preflight, ["DeleteSession", "original"]]);
   await page.evaluate(() => window.complete());
@@ -129,7 +134,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
       const { page, button } = await actions(t, { userAgent, fromTerminal: true });
       await button("Delete Session…").click();
       await button("Delete Session").click();
-      await page.getByText("Deleting session…", { exact: true }).waitFor();
+      await page.getByText("Working…", { exact: true }).waitFor();
 
       if (watchFirst) await page.evaluate(() => window.publish(["remaining"]));
       await page.evaluate(() => window.complete());
@@ -157,7 +162,7 @@ for (const [platform, userAgent] of [
     const { page, button } = await actions(t, { desktop: true, userAgent, parked: true });
     await button("Delete Session…").click();
     await button("Delete Session").click();
-    await page.getByText("Deleting session…", { exact: true }).waitFor();
+    await page.getByText("Working…", { exact: true }).waitFor();
     await page.evaluate(() => {
       window.publish(["remaining"]);
       window.complete();

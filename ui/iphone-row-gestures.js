@@ -13,6 +13,27 @@ export function installRowActions(list, { lookup, details, gitActions, runGit, c
     opened.group.style.removeProperty("--row-drag");
     opened = null;
   }
+  async function setFlag(id, method, on) {
+    if (pending.has(id)) return;
+    pending.add(id);
+    try { await call(method, { id, on }); }
+    catch (error) { notice(String(error)); }
+    finally { pending.delete(id); }
+  }
+  function actionsFor(session) {
+    const { id, pinned, archived } = session;
+    const trailing = [
+      { label: "Details", run: () => details(id) },
+      { label: pinned ? "Unpin" : "Pin", run: () => setFlag(id, "SetSessionPinned", !pinned) },
+      { label: archived ? "Unarchive" : "Archive", run: () => setFlag(id, "SetSessionArchived", !archived) },
+    ];
+    const { changes, review } = gitActions(session);
+    const leading = [
+      ...(changes ? [{ label: "Changes", group: "git", run: () => runGit(id, "Diff") }] : []),
+      ...(review ? [{ label: "Review", group: "git", run: () => runGit(id, "Review") }] : []),
+    ];
+    return { trailing, leading };
+  }
   function reveal(row, leading) {
     if (opened?.row === row && opened.leading === leading) return;
     close();
@@ -35,25 +56,10 @@ export function installRowActions(list, { lookup, details, gitActions, runGit, c
       tray.append(b);
       return b;
     }
-    async function setFlag(method, on) {
-      if (pending.has(id)) return;
-      pending.add(id);
-      try { await call(method, { id, on }); }
-      catch (error) { notice(String(error)); }
-      finally { pending.delete(id); }
-    }
-    let primary;
-    if (leading) {
-      const { changes, review } = gitActions(session);
-      if (!changes) return;
-      primary = button("Changes", () => runGit(id, "Diff"));
-      if (review) button("Review", () => runGit(id, "Review"));
-    } else {
-      button("Details", () => details(id));
-      button(session.pinned ? "Unpin" : "Pin", () => setFlag("SetSessionPinned", !session.pinned));
-      primary = button(session.archived ? "Unarchive" : "Archive",
-        () => setFlag("SetSessionArchived", !session.archived));
-    }
+    const actions = actionsFor(session)[leading ? "leading" : "trailing"];
+    if (!actions.length) return;
+    const buttons = actions.map(({ label, run }) => button(label, run));
+    const primary = leading ? buttons[0] : buttons.at(-1);
     primary.classList.add("swipe-primary");
     group.append(tray);
     group.classList.add("actions-open");
@@ -118,4 +124,8 @@ export function installRowActions(list, { lookup, details, gitActions, runGit, c
     }
     gesture = null;
   }, { passive: false });
+  return session => {
+    const { trailing, leading } = actionsFor(session);
+    return [...trailing, ...leading];
+  };
 }

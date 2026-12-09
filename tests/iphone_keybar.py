@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from iphone_computers import Core, Phone, SESSION, launch
+from iphone_computers import Core, Phone, SESSION, launch_fixture
 
 
 def exercise(phone, log):
@@ -68,12 +68,17 @@ def exercise(phone, log):
     screenshot = log.parent / "terminal.png"
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        phone.axe("screenshot", "--output", str(screenshot))
+        subprocess.run(["xcrun", "simctl", "io", phone.udid, "screenshot", "--display=primary", str(screenshot)],
+                       check=True, capture_output=True)
         text = subprocess.check_output(["tesseract", screenshot, "stdout"], text=True, stderr=subprocess.DEVNULL)
-        if "application cursor mode" in text.lower():
+        # The open arrow pad covers the end of the line, so the word "cursor" is cut.
+        if "application cu" in text.lower():
             break
     else:
-        raise SystemExit("No visible application cursor mode acknowledgment")
+        kept = Path(".build/iphone-keybar-failure.png")
+        kept.parent.mkdir(exist_ok=True)
+        kept.write_bytes(screenshot.read_bytes())
+        raise SystemExit(f"No visible application cursor mode acknowledgment (screen: {kept}; OCR read {text!r})")
     for label in [*arrows, "Backspace"]:
         tap(label)
     taps = b"\x1b\x1b[D\x1b[B\x1b[A\x1b[C\t\x1bOD\x1bOB\x1bOA\x1bOC\x7f"
@@ -127,25 +132,8 @@ def main():
                 core = Core(log, process)
                 core.expect("listener ready", lambda lines: "ready" in lines)
                 phone = Phone(args.udid)
-                launch(phone.udid)
-                snapshot, screen = phone.wait_for(SESSION, "Tailnet hostname", "Choose computer")
-                if screen == "Choose computer":
-                    phone.tap(screen)
-                    _, choice = phone.wait_for(address, "Manage Computers…")
-                    phone.tap(choice)
-                    if choice == "Manage Computers…":
-                        snapshot, choice = phone.wait_for(address, "Add computer")
-                        phone.tap(choice)
-                        if choice == "Add computer":
-                            snapshot, screen = phone.wait_for("Tailnet hostname")
-                if screen == "Tailnet hostname":
-                    if address in phone.controls(snapshot):
-                        phone.tap(address)
-                    else:
-                        phone.tap(screen)
-                        phone.axe("type", address)
-                        phone.tap("Save computer")
-                core.watch(1)
+                launch_fixture(phone, core, address)
+                phone.set_ghostty(True)
                 phone.tap(SESSION)
                 core.expect("session 0 attached", lambda lines: "attach:0" in lines)
                 exercise(phone, log)

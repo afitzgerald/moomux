@@ -1,6 +1,10 @@
+@import "glass-controls/tokens.css";
 :root { color-scheme: light dark; font: 14px -apple-system, system-ui, sans-serif; --edge: color-mix(in srgb, CanvasText 17%, transparent); --muted: color-mix(in srgb, CanvasText 65%, Canvas); }
 * { box-sizing: border-box }
 body { margin: 0; color: CanvasText; background: Canvas }
+/* A select picked with the mouse (glass-controls markPointerSelects) shows no ring; a key press
+   brings it back. Important, so it beats every app ring rule and the UA default at once. */
+select[data-pointer]:focus-visible { outline: none !important }
 main { height: var(--viewport-height, 100dvh); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); display: grid; grid-template-columns: clamp(250px, 30vw, 375px) 1fr }
 aside, #detail { min-width: 0; min-height: 0; display: flex; flex-direction: column }
 aside { background: color-mix(in srgb, CanvasText 4%, Canvas); border-right: 1px solid var(--edge) }
@@ -39,10 +43,9 @@ button:disabled { cursor: default }
 #phone-connection.connecting { display: grid; place-items: center; min-width: 44px; padding: 0; color: inherit }
 #phone-connection.connecting::before {
   content: ""; width: 18px; height: 18px; border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-top-color: currentColor; border-radius: 50%; box-sizing: border-box; animation: phone-spin .8s linear infinite;
+  border-top-color: currentColor; border-radius: 50%; box-sizing: border-box; animation: phone-spin calc(var(--chrome-spin-duration) * .8) linear infinite;
 }
 @keyframes phone-spin { to { transform: rotate(360deg) } }
-@media (prefers-reduced-motion: reduce) { #phone-connection.connecting::before { animation-duration: 3s } }
 .phone-list > footer { flex: none; min-height: 0; padding: 4px 16px; border: 0 }
 .phone-list:not(.show-status) > footer {
   position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%);
@@ -134,8 +137,8 @@ h1 { font-size: 21px } p { color: var(--muted) }
   border: 1px solid #ffffff24;
   border-radius: calc(22px * var(--pad-scale));
   background: linear-gradient(#080809df, #000e);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: var(--chrome-nofilter, blur(6px));
+  backdrop-filter: var(--chrome-nofilter, blur(6px));
   box-shadow: inset 0 1px #ffffff12;
   -webkit-tap-highlight-color: transparent;
   pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
@@ -183,8 +186,8 @@ h1 { font-size: 21px } p { color: var(--muted) }
 .terminal-keybar button { min-width: 0; flex: 1; min-height: 44px; padding: 0; border: 1px solid var(--edge); border-radius: 6px; color: CanvasText; background: Canvas; touch-action: none }
 .terminal-keybar button:active { background: color-mix(in srgb, Highlight 24%, Canvas) }
 #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(button, select) { min-height: 24px }
-.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(button, select) { min-height: 44px; min-width: 44px }
-.snippet-menu { position: absolute; z-index: 2; right: 4px; bottom: 4px; max-height: calc(100% - 8px); overflow: auto; width: min(210px, 90%); border: 1px solid var(--edge); border-radius: 10px; background: Canvas; box-shadow: 0 3px 15px #0004 }
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(button, select) { min-height: var(--chrome-hit-target); min-width: var(--chrome-hit-target) }
+.snippet-menu { position: absolute; z-index: 2; right: 4px; bottom: 4px; max-height: calc(100% - 8px); overflow: auto; width: min(210px, 90%); border: 1px solid var(--edge); border-radius: var(--popover-radius); background: Canvas; box-shadow: 0 3px 15px #0004 }
 .snippet-menu button { width: 100%; display: block; min-height: 44px; padding: 7px 14px; text-align: start; overflow-wrap: anywhere; border: 0; border-bottom: 1px solid var(--edge); background: transparent; color: inherit }
 .snippet-menu button:last-child { border: 0; color: LinkText }
 .snippet-editor header { padding: 0 0 8px; touch-action: none; user-select: none }
@@ -205,7 +208,17 @@ dialog { width: min(460px, 94vw); max-height: 85dvh; padding: 18px }
 #computers button:hover { background: color-mix(in srgb, CanvasText 5%, Canvas) }
 .saved-computer { display: flex }
 #computers .computer-action { flex: none; width: auto; color: LinkText }
-#computer-action-title { overflow-wrap: anywhere }
+.computers-content:not([hidden]) { display: contents }
+/* Keep the native modal's inert background while the shared confirmation is open. */
+#chooser.pilot-confirming[open]:modal {
+  overflow: visible;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#chooser.pilot-confirming[open]:modal::before { content: none }
+#chooser.pilot-confirming[open]:modal::backdrop { background: transparent }
 dialog h2 { margin: 0 0 10px }
 #pairing { overflow-wrap: anywhere }
 dialog label { display: block }
@@ -217,7 +230,7 @@ dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin: 8p
 #action-confirmation #hazards { font-weight: 600 }
 #action-confirmation #hazards:empty { display: none }
 :where(#action-confirmation, .mac-batch-confirm) .buttons button { min-height: 32px }
-:where(#action-confirmation, .mac-batch-confirm[data-action="Delete"], .mac-batch-confirm[data-action="Park"]) .buttons button:last-child:enabled {
+:where(#action-confirmation) .buttons button:last-child:enabled {
   color: light-dark(#b62329, #ff8085);
 }
 .wrap { flex-wrap: wrap }
@@ -235,7 +248,6 @@ dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin: 8p
 :root:not(:has(dialog:modal)) #notice[data-native-notice] { opacity: 0; pointer-events: none }
 #notice-history h2 { margin-bottom: 10px }
 #notice-history ol { list-style: none; max-height: 50dvh; overflow: auto; margin: 0 0 12px; padding: 0 }
-#notice-history ol:empty { display: none }
 #notice-history li { padding: 8px 0 }
 #notice-history li + li { border-top: 1px solid var(--edge) }
 #notice-history :is(time, .notice-history-empty) { color: var(--muted) }

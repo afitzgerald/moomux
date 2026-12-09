@@ -47,7 +47,7 @@ for (const [phone, userAgent] of [["iPhone", "iPhone"], ["Android", androidUserA
     await confirmation.getByText(/unpushed commit/).waitFor();
     await confirmation.getByRole("button", { name: "Delete Session", exact: true }).tap();
     await page.waitForFunction(() => !document.body.classList.contains("selected"));
-    assert.equal(await page.locator(".refusal-alert").evaluate(d => d.open), false);
+    assert.equal(await page.getByRole("alertdialog").count(), 0);
     assert.equal(await page.locator('.row[data-session-id="1"]').count(), 0);
   });
 }

@@ -1,5 +1,8 @@
+import { nextTick } from "vue";
+import { store } from "./store.js";
 import "./mac-batch.css";
 import { copyText } from "./clipboard.js";
+import { confirmInDialog } from "./pilot-confirmation.js";
 
 const cleanWorktree = "No changed files or unpushed commits";
 const unchecked = "couldn't check";
@@ -14,64 +17,24 @@ const phoneLabels = { File: "Folder", Park: "Kill tmux", Copy: "Copy Paths" };
 const live = state => ["working", "background", "needs-input", "done"].includes(state);
 
 export function installSessionBatch({ list, state, call, notice, alert, hidePane, modeChanged, phone }) {
-  const toggle = document.createElement("button");
-  toggle.textContent = "Select";
-  toggle.setAttribute("aria-label", "Select sessions");
-  const done = document.createElement("button");
-  done.textContent = "Done";
-  if (phone) {
-    toggle.classList.add("phone-select-sessions");
-    phone.options.querySelector("#archived").closest("label").after(toggle);
-    phone.trailing.append(done);
-  } else {
-    document.getElementById("mac-workspace-menu")?.prepend(toggle);
-  }
-  const bar = document.createElement("section");
-  bar.className = "mac-batch";
-  bar.setAttribute("aria-label", "Selected session actions");
-  bar.innerHTML = `<strong role="status"></strong><button type="button">Select merged or closed</button>
-    <div class="mac-batch-actions"></div>`;
-  list.before(bar);
-  const [count, finished, buttons] = bar.children;
-  // The Mac app's menu bar hides the toolbar menu that holds the toggle, so the bar has its own way out.
-  if (!phone) finished.after(done);
-  if (phone) {
-    phone.filters.after(bar);
-    bar.className = "phone-selection-bar";
-    buttons.removeAttribute("class");
-    finished.textContent = "Merged or Closed";
-    count.className = "selection-count";
-  }
-  // The phone's list-options popover pattern, opened from the bar.
-  const sheet = document.createElement("div"), menuButton = document.createElement("button");
-  if (phone) {
-    sheet.id = "phone-batch-actions";
-    sheet.popover = "auto";
-    sheet.setAttribute("role", "group");
-    sheet.setAttribute("aria-label", "Actions for selected sessions");
-    menuButton.textContent = "Actions";
-    menuButton.setAttribute("aria-haspopup", "true");
-    menuButton.popoverTargetElement = sheet;
-    sheet.addEventListener("beforetoggle", event => {
-      if (event.newState === "open")
-        sheet.style.setProperty("--phone-batch-menu-bottom", `${innerHeight - menuButton.getBoundingClientRect().top + 8}px`);
-    });
-    buttons.append(menuButton);
-    bar.append(sheet);
-  }
-  const dialog = document.createElement("dialog");
-  dialog.className = phone ? "mac-batch-confirm phone-batch-confirm" : "mac-batch-confirm mac-compact-dialog";
-  dialog.setAttribute("aria-labelledby", "mac-batch-title");
-  dialog.innerHTML = `<h2 id="mac-batch-title"></h2><p></p><ul></ul><p class="batch-risk-summary" role="status" hidden></p>
-    <label>Folder <select></select></label><p role="alert"></p>
-    <div class="buttons"><button autofocus>Cancel</button><button>Confirm</button></div>`;
-  document.body.append(dialog);
-  const [title, description, risks, riskSummary, folderLabel, error] = dialog.children;
-  const folder = folderLabel.firstElementChild;
-  const [cancel, confirm] = dialog.querySelectorAll("button");
+  // The bar and both dialogs render from `view` (SessionBatch.vue): the bar in the sidebar, the dialogs under <body>.
+  const kinds = phone ? ["File", "Pin", "Protect", "Archive", "Copy", "Park", "Delete"] : Object.keys(actions);
+  const view = store.batch;
+  const dialog = document.querySelector("dialog.mac-batch-confirm"), deleteShell = document.querySelector("dialog.batch-delete-shell");
+  Object.assign(view.on, {
+    finished: () => selectMerged(),
+    begin: kind => begin(kind),
+    cancel: () => dialog.close(),
+    confirm: () => { if (review && !view.confirmDisabled) execute(review); },
+    dialogCancel: event => { if (busy) event.preventDefault(); },
+    dialogClose: () => { review = null; if (!document.querySelector("dialog[open]")) hidePane(false); refresh(); },
+    toggle,
+    copy: () => copyPaths(),
+  });
 
   const marked = new Map();
-  let active = false, busy = false, review, anchor;
+  let active = false, busy = false, review, anchor, buttonsSignature;
+  const reviewing = () => dialog.open || deleteShell.open;
   function available() {
     const { online, snapshot } = state();
     return new Map((online ? snapshot.sessions || [] : []).map(s => [s.id, s]));
@@ -96,18 +59,9 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     return s;
   }
   function refresh() {
-    toggle.disabled = busy || (!active && (!state().online || !list.querySelector(".row")));
-    toggle.textContent = phone || !active ? "Select Sessions" : "Done";
-    toggle.setAttribute("aria-label", phone ? "Select Sessions" : active ? "Finish selecting sessions" : "Select sessions");
-    if (!phone) toggle.title = toggle.getAttribute("aria-label");
-    toggle.setAttribute("aria-pressed", String(active));
-    bar.hidden = !active;
-    done.disabled = busy;
-    if (phone) {
-      toggle.hidden = active;
-      done.hidden = !active;
-      list.closest("aside").classList.toggle("selecting-sessions", active);
-    }
+    view.disabled = busy || (!active && (!state().online || !list.querySelector(".row")));
+    view.busy = busy;
+    view.active = active;
     if (!active) return;
     const availableNow = available();
     for (const [id, key] of marked) {
@@ -115,38 +69,45 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     }
     const selection = targets();
     const protectedCount = selection.filter(s => s.protected).length;
-    count.textContent = `${selection.length} selected${protectedCount ? ` · ${protectedCount} protected` : ""}`;
+    view.count = `${selection.length} selected${protectedCount ? ` · ${protectedCount} protected` : ""}`;
     for (const row of list.querySelectorAll(".row[data-session-id]")) {
       row.setAttribute("aria-pressed", String(marked.has(row.dataset.sessionId)));
     }
-    menuButton.disabled = busy || !selection.length;
-    for (const button of [...sheet.children, ...buttons.querySelectorAll("[data-action]")]) {
-      const kind = button.dataset.action;
-      if (kind === "Copy") {
-        button.textContent = phoneLabels.Copy;
-        button.disabled = busy || !selection.some(s => s.worktree_path);
-        continue;
-      }
+    view.menuDisabled = busy || !selection.length;
+    const buttons = kinds.map(kind => {
+      if (kind === "Copy") return { kind, label: phoneLabels.Copy, title: "", disabled: busy || !selection.some(s => s.worktree_path) };
       const [, flag, offLabel] = actions[kind];
-      button.textContent = phoneLabels[kind] && phone ? phoneLabels[kind] : flag && selection.length && selection.every(s => s[flag]) ? offLabel : kind;
       const protectedNames = kind === "Delete" ? selection.filter(s => s.protected).map(s => s.name) : [];
-      button.title = protectedNames.length ? `Protected, will be skipped: ${protectedNames.join(", ")}` : "";
-      button.disabled = busy || !selection.length || (kind === "Delete" && protectedNames.length === selection.length) ||
-        (kind === "Park" && !selection.some(s => live(state().snapshot.views?.[s.id]?.state)));
+      const button = {
+        kind, label: phoneLabels[kind] && phone ? phoneLabels[kind] : flag && selection.length && selection.every(s => s[flag]) ? offLabel : kind,
+        title: protectedNames.length ? `Protected, will be skipped: ${protectedNames.join(", ")}` : "",
+        disabled: busy || !selection.length || (kind === "Delete" && protectedNames.length === selection.length) ||
+          (kind === "Park" && !selection.some(s => live(state().snapshot.views?.[s.id]?.state))),
+      };
       if (phone && kind === "Delete") {
         const eligible = selection.length - protectedCount;
-        button.textContent = `Delete (${eligible})`;
+        button.label = `Delete (${eligible})`;
         button.disabled = busy || !eligible;
       }
-    }
-    finished.disabled = busy || !finishedSessions(availableNow).length;
-    finished.title = "Select unprotected sessions with merged or closed pull requests, including archived sessions.";
-    if (review && !busy && dialog.open) {
+      return button;
+    });
+    // Assign only a changed list: a new array re-renders the bar on every snapshot.
+    const signature = JSON.stringify(buttons);
+    if (signature !== buttonsSignature) { buttonsSignature = signature; view.buttons = buttons; }
+    view.finishedDisabled = busy || !finishedSessions(availableNow).length;
+    view.finishedTitle = "Select unprotected sessions with merged or closed pull requests, including archived sessions.";
+    if (review && !busy && reviewing()) {
       try { review.sessions.forEach(s => check(review, s)); }
-      catch (e) { error.textContent = e.message; confirm.disabled = true; review.invalid = true; }
+      catch (e) { invalidate(review, e.message); }
     }
   }
-  toggle.onclick = () => {
+
+  function invalidate(plan, message) {
+    plan.invalid = message;
+    if (plan.kind === "Delete" || plan.kind === "Park") plan.update?.({error: message, disabled: true});
+    else { view.error = message; view.confirmDisabled = true; }
+  }
+  async function toggle() {
     if (busy) return;
     if (phone) phone.options.hidePopover();
     active = !active;
@@ -154,9 +115,11 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     if (!active) for (const row of list.querySelectorAll(".row[aria-pressed]")) row.removeAttribute("aria-pressed");
     refresh();
     modeChanged?.();
-    if (phone) (active ? done : phone.menu).focus();
-  };
-  done.onclick = toggle.onclick;
+    if (phone) {
+      await nextTick();
+      (active ? document.getElementById("phone-select-done") : phone.menu).focus();
+    }
+  }
   function startSelecting() {
     if (active) return;
     active = true;
@@ -164,10 +127,10 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     anchor = state().selected;
     modeChanged?.();
   }
-  finished.onclick = () => {
+  function selectMerged() {
     for (const s of finishedSessions(available())) mark(s);
     refresh();
-  };
+  }
   // Command-click toggles and Shift-click extends from the anchor, as in a
   // Swift List selection. The first one starts the same Select mode, seeded
   // with the session that is open.
@@ -230,8 +193,8 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     if (busy || plan.invalid) return;
     busy = true;
     if (dialog.open) {
-      confirm.disabled = cancel.disabled = true;
-      confirm.textContent = plan.kind === "Delete" ? "Deleting…" : plan.kind === "Park" ? "Killing tmux…" : "Moving…";
+      view.confirmDisabled = view.cancelDisabled = true;
+      view.confirmLabel = "Moving…";
     }
     refresh();
     let completed = 0;
@@ -251,7 +214,7 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
           const s = check(plan, target);
           const args = {id: s.id};
           if (flag) args.on = plan.on;
-          if (plan.kind === "File") args.name = folder.value;
+          if (plan.kind === "File") args.name = view.folder;
           if (!(flag && !!s[flag] === plan.on) && !(plan.kind === "File" && (s.folder || "") === args.name))
             await call(method, args);
           marked.delete(s.id);
@@ -276,102 +239,104 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
       if (dialog.open) dialog.close();
     } catch (e) {
       const message = `${plan.kind}: ${completed} of ${plan.sessions.length} processed. ${e.message || e}`;
-      if (dialog.open) { error.textContent = message; plan.invalid = true; }
+      if (["Delete", "Park"].includes(plan.kind) && deleteShell.open) {
+        plan.invalid = message;
+        throw Error(message);
+      }
+      if (dialog.open) invalidate(plan, message);
       else alert(message);
     } finally {
       busy = false;
-      cancel.disabled = false;
-      if (dialog.open) confirm.textContent = plan.label;
+      view.cancelDisabled = false;
+      view.confirmLabel = "File";
       refresh();
     }
   }
+  async function prepareDelete(plan, update) {
+    const items = plan.sessions.map(s => ({label: `${s.project} · ${s.name}`, detail: "Checking…"}));
+    const publish = changes => update({items: [...items], ...changes});
+    plan.update = update;
+    const worktrees = `${plan.sessions.length} ${plan.sessions.length === 1 ? "worktree" : "worktrees"}`;
+    publish({status: `Checking for changed files and unpushed commits in ${worktrees}…`, error: plan.invalid || ""});
+    try {
+      for (const [index, session] of plan.sessions.entries()) {
+        check(plan, session);
+        const hazard = await inspect(session);
+        if (review !== plan || !deleteShell.open) return;
+        plan.hazards.set(session.id, hazard);
+        items[index] = {...items[index], detail: hazard === cleanWorktree ? "" : `⚠︎ ${hazard}`,
+          warning: hazard !== cleanWorktree};
+        publish();
+      }
+      plan.sessions.forEach(s => check(plan, s));
+      const risky = items.filter(item => item.warning).length;
+      publish({disabled: !!plan.invalid, status: risky === 0 ? "Nothing uncommitted or unpushed."
+        : `⚠︎ ${risky} of them ${risky === 1 ? "has" : "have"} work that goes with it.`});
+    } catch (e) {
+      invalidate(plan, e.message);
+      publish({items: items.map(item => item.detail === "Checking…"
+        ? {...item, detail: "Not checked", warning: true} : item), status: "Review the selection and try again."});
+    }
+  }
+
+  function parkReview(plan, update) {
+    // Keep `update` so a selection that changes while the dialog is open shows the error and disables Confirm.
+    plan.update = update;
+    update({items: plan.sessions.map(s => ({label: `${s.project} · ${s.name}`})), error: plan.invalid || "", disabled: !!plan.invalid});
+  }
   async function begin(kind) {
-    if (busy || dialog.open) return;
+    if (busy || reviewing() || review) return;
     let sessions = targets();
     if (kind === "Delete") sessions = sessions.filter(s => !s.protected);
     if (kind === "Park") sessions = sessions.filter(s => live(state().snapshot.views?.[s.id]?.state));
     if (!sessions.length) return;
     const [, flag] = actions[kind];
     const plan = {kind, sessions, on: flag && !sessions.every(s => s[flag])};
-    const skipped = kind === "Delete" ? targets().filter(s => s.protected).map(s => s.name) : [];
     // Kill tmux asks first everywhere, as owner-decided for parity; the worktree stays.
     if (flag) return execute(plan);
     review = plan;
-    dialog.dataset.action = kind;
-    const deleting = kind === "Delete";
-    const sessionCount = `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
-    riskSummary.hidden = !deleting;
-    folderLabel.hidden = kind !== "File";
-    if (deleting) {
-      title.textContent = `Delete ${sessionCount}?`;
-      riskSummary.textContent = `Checking for changed files and unpushed commits in ${sessions.length} ${sessions.length === 1 ? "worktree" : "worktrees"}…`;
-      description.textContent = "Kills their tmux, removes their worktrees, and deletes the branches moomux made.";
-      if (skipped.length) description.textContent += skipped.length === 1
-        ? `\n\n“${skipped[0]}” is protected and stays.`
+    const countLabel = `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
+    if (kind === "Delete" || kind === "Park") {
+      const deleting = kind === "Delete";
+      const skipped = deleting ? targets().filter(s => s.protected).map(s => s.name) : [];
+      const prompt = deleting ? `Delete ${countLabel}?` : `Kill tmux for ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
+      let description = deleting ? "Kills their tmux, removes their worktrees, and deletes the branches moomux made."
+        : "Their tmux sessions end. The worktrees and branches stay. Attach starts them again.";
+      if (skipped.length) description += skipped.length === 1 ? `\n\n“${skipped[0]}” is protected and stays.`
         : `\n\n${skipped.length} protected sessions stay.`;
-      risks.after(riskSummary, description);
-      plan.hazards = new Map();
-    } else if (kind === "Park") {
-      title.textContent = `Kill tmux for ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
-      description.textContent = "Their tmux sessions end. The worktrees and branches stay. Attach starts them again.";
-      risks.before(description);
-    } else {
-      title.textContent = `File ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
-      description.textContent = "Choose a destination.";
-      risks.before(description);
-      const names = new Set([...Object.keys(state().folders || {}), ...[...available().values()].map(s => s.folder).filter(Boolean)]);
-      folder.replaceChildren(new Option("None (top level)", ""), ...[...names].sort().map(n => new Option(n, n)));
-    }
-    error.textContent = "";
-    risks.replaceChildren();
-    const riskLabels = sessions.map(s => {
-      const item = document.createElement("li");
-      risks.append(item);
-      if (!deleting) {
-        item.textContent = `${s.project} · ${s.name}`;
-        return null;
+      const trigger = document.activeElement;
+      if (deleting) plan.hazards = new Map();
+      deleteShell.setAttribute("aria-label", prompt);
+      hidePane(true);
+      deleteShell.showModal();
+      try {
+        await confirmInDialog(deleteShell, {title: prompt, description, trigger,
+          confirmLabel: deleting ? sessions.length === 1 ? "Delete Session" : `Delete ${sessions.length} Sessions` : "Kill tmux",
+          destructive: true, presentation: phone ? "mobile" : "desktop",
+          review: update => deleting ? prepareDelete(plan, update)
+            : parkReview(plan, update),
+          onConfirm: () => execute(plan)});
+      } catch (e) { alert(String(e.message || e)); }
+      finally {
+        if (deleteShell.open) deleteShell.close();
+        review = null;
+        if (!document.querySelector("dialog[open]")) hidePane(false);
+        refresh();
+        if (phone && !active) phone.menu.focus({preventScroll: true});
       }
-      const name = document.createElement("span");
-      name.className = "batch-session-name";
-      name.textContent = s.name;
-      const project = document.createElement("small");
-      project.textContent = s.project;
-      const risk = document.createElement("span");
-      risk.className = "batch-session-risk";
-      risk.textContent = "Checking…";
-      item.append(name, project, risk);
-      return risk;
-    });
-    plan.label = deleting ? sessions.length === 1 ? "Delete Session" : `Delete ${sessions.length} Sessions`
-      : kind === "Park" ? "Kill tmux" : kind;
-    confirm.textContent = plan.label;
-    confirm.disabled = true;
+      return;
+    }
+
+    view.title = `File ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
+    view.error = "";
+    view.items = sessions.map(s => `${s.project} · ${s.name}`);
+    const names = new Set([...Object.keys(state().folders || {}), ...[...available().values()].map(s => s.folder).filter(Boolean)]);
+    view.folders = [...names].sort();
+    view.folder = "";
+    view.confirmDisabled = false;
     hidePane(true);
     dialog.showModal();
-    try {
-      if (deleting) {
-        for (const [index, s] of sessions.entries()) {
-          check(plan, s);
-          const hazard = await inspect(s);
-          if (review !== plan || !dialog.open) return;
-          plan.hazards.set(s.id, hazard);
-          const risk = riskLabels[index];
-          risk.hidden = hazard === cleanWorktree;
-          risk.textContent = risk.hidden ? "" : `⚠︎ ${phone ? hazard.replace(", ", "\n") : hazard}`;
-          risk.toggleAttribute("data-risk", !risk.hidden);
-        }
-        const risky = [...plan.hazards.values()].filter(hazard => hazard !== cleanWorktree).length;
-        riskSummary.textContent = risky === 0 ? "Nothing uncommitted or unpushed."
-          : `⚠︎ ${risky} of them ${risky === 1 ? "has" : "have"} work that goes with it.`;
-      }
-      sessions.forEach(s => check(plan, s));
-      confirm.disabled = !!plan.invalid;
-    } catch (e) {
-      if (review === plan && dialog.open) {
-        if (deleting) riskSummary.textContent = "Could not check the selected worktrees.";
-        error.textContent = String(e.message || e);
-      }
-    }
+    refresh();
   }
   async function copyPaths() {
     const paths = targets().map(s => s.worktree_path).filter(Boolean);
@@ -380,25 +345,11 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
       notice(`Copied ${paths.length} ${paths.length === 1 ? "path" : "paths"}.`);
     } catch (e) { alert(`Couldn't copy paths. ${e.message || e}`); }
   }
-  for (const kind of phone ? ["File", "Pin", "Protect", "Archive", "Copy", "Park", "Delete"] : Object.keys(actions)) {
-    const button = document.createElement("button");
-    button.dataset.action = kind;
-    button.onclick = () => {
-      if (phone) sheet.hidePopover();
-      return kind === "Copy" ? copyPaths() : begin(kind);
-    };
-    // Phones keep Delete on the bar and list the rest in the Actions menu.
-    (phone && kind !== "Delete" ? sheet : buttons).append(button);
-  }
-  cancel.onclick = () => dialog.close();
-  confirm.onclick = () => { if (review && !confirm.disabled) execute(review); };
-  dialog.oncancel = event => { if (busy) event.preventDefault(); };
-  dialog.onclose = () => { review = null; if (!document.querySelector("dialog[open]")) hidePane(false); refresh(); };
   refresh();
   const shortcuts = { archive: "Archive", kill: "Park", delete: "Delete" };
-  const control = command => buttons.querySelector(`[data-action="${shortcuts[command]}"]:enabled`);
+  const control = command => view.buttons.find(button => button.kind === shortcuts[command] && !button.disabled);
   const flags = { pin: "pinned", protect: "protected", archive: "archived" };
-  return {refresh, toggle: () => toggle.click(), get active() { return active; },
+  return {refresh, toggle: () => { if (!view.disabled) toggle(); }, get active() { return active; },
     pick, act: begin,
     // What a row menu acts on: the whole selection when the row is in it.
     targetsFor(id) {
@@ -408,18 +359,18 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     selectFinished() {
       if (busy || !finishedSessions(available()).length) return;
       startSelecting();
-      finished.onclick();
+      selectMerged();
     },
     get hasFinished() { return !busy && finishedSessions(available()).length > 0; },
-    get canReorder() { return !busy && !dialog.open; },
+    get canReorder() { return !busy && !reviewing(); },
     shortcutActions: () => Object.fromEntries(Object.keys(shortcuts).filter(control).map(command => [command, true])),
     // Pin and Protect show their toggled title like Swift's menu: a mixed batch offers "on".
     toggleActions() {
       const sessions = targets();
-      if (!sessions.length || busy || dialog.open) return {};
+      if (!sessions.length || busy || reviewing()) return {};
       return Object.fromEntries(Object.entries(flags).map(([command, flag]) =>
         [command, sessions.every(s => s[flag]) ? "off" : "on"]));
     },
-    runShortcut: command => control(command)?.click(),
-    get canToggle() { return !toggle.disabled; }};
+    runShortcut: command => { const button = control(command); if (button) begin(button.kind); },
+    get canToggle() { return !view.disabled; }};
 }

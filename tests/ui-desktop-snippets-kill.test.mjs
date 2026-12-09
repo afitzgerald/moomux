@@ -61,6 +61,8 @@ for (const [platform, userAgent] of platforms) test(`${platform} row menu insert
   await item("Snippets").hover();
   await page.getByRole("menuitem", { name: "Edit Snippets…" }).waitFor();
   if (shots) await page.screenshot({ path: `${shots}/${platform.toLowerCase()}-snippets.png` });
+  // The first Escape closes the submenu, the second the menu.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
 

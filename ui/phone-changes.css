@@ -28,17 +28,32 @@
   max-width: calc(100% - 32px);
   padding: 4px;
   margin: 0;
-  border: 1px solid var(--edge);
-  border-radius: 16px;
-  background: Canvas;
-  color: CanvasText;
+  /* The shared popover role, so both phones draw the same glass menu (solid under the accessibility settings). */
+  border: .5px solid var(--popover-border);
+  border-radius: var(--popover-radius);
+  background: var(--popover-fill);
+  -webkit-backdrop-filter: var(--popover-blur);
+  backdrop-filter: var(--popover-blur);
+  box-shadow: var(--popover-shadow);
+  color: var(--popover-fg);
 }
 
-#diff-compare-branch {
-  min-height: 44px;
+/* Plain text buttons in the tint colour: WebKit and Android's WebView otherwise draw their own default buttons. */
+:is(#diff-compare-branch, #phone-diff-compare, #phone-diff-older) {
+  appearance: none;
   padding: 8px 12px;
   border: 0;
   border-radius: 12px;
+  background: transparent;
+  color: var(--phone-tint, LinkText);
+}
+:is(#diff-compare-branch, #phone-diff-compare, #phone-diff-older):enabled:active { background: var(--chrome-pressed) }
+:is(#diff-compare-branch, #phone-diff-compare, #phone-diff-older):disabled { color: GrayText }
+
+#diff-compare-branch {
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
   font: inherit;
 }
 
@@ -111,6 +126,17 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+#phone-diff-compare {
+  min-height: 44px;
+  margin: 4px 0 8px;
+  font: inherit;
+  font-size: .88em;
+}
+
+#phone-diff-commits button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--phone-tint, LinkText) 13%, Canvas);
 }
 
 #phone-diff-older {

@@ -9,7 +9,7 @@ import sys
 import tempfile
 from urllib.request import Request, urlopen
 
-from mac_smoke import wait
+from mac_smoke import dismiss_whats_new, reset_window_frame, wait
 from reconnect_proxy import ReconnectProxy
 
 
@@ -33,6 +33,7 @@ def exercise(binary):
             port = probe.getsockname()[1]
         env = dict(os.environ, HOME=str(root.resolve()), CFFIXED_USER_HOME=str(root.resolve()),
                    MOOMUX_SOCKET=str(front), MOOMUX_STREAM_LOCAL="1", TAURI_WEBDRIVER_PORT=str(port))
+        reset_window_frame()
         app = subprocess.Popen([binary], env=env)
         stack.callback(app.wait)
         stack.callback(app.terminate)
@@ -60,6 +61,8 @@ def exercise(binary):
             return b"".join(bytes.fromhex(line[6:]) for line in trace.read_text().splitlines()
                             if line.startswith("input:"))
 
+        wait("app page", lambda: js("localStorage.setItem('xtermWebgl', 'false'); return true"))  # DOM rows, so the script can read terminal text
+        dismiss_whats_new(js)
         wait("live rows", lambda: js("return document.querySelectorAll('.row').length === 4"))
         js("document.querySelectorAll('.row')[1].click()")
         wait("first stream", lambda: "attach:1" in trace.read_text())

@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-ui/ (vanilla JS, esbuild)  <->  Tauri 2 bridge (src-tauri)  <->  crates/moomux-client  <->  moomux serve
+ui/ (JS + Vue, Vite)  <->  Tauri 2 bridge (src-tauri)  <->  crates/moomux-client  <->  moomux serve
                                      |
                                      +-- native adapters (Objective-C and Swift on Apple, Kotlin on Android)
                                      +-- native/ghostty (Swift renderer, Mac and iPhone)
@@ -12,7 +12,7 @@ ui/ (vanilla JS, esbuild)  <->  Tauri 2 bridge (src-tauri)  <->  crates/moomux-c
   streamed `Attach` handshake and `AttachExisting`.
 - **`src-tauri`.** The Tauri 2 host. It exposes the client to the UI as
   commands and events. It also holds the generated Apple and Android hosts.
-- **`ui/`.** Vanilla JavaScript, bundled by esbuild into `dist/`. There is no
+- **`ui/`.** Vanilla JavaScript with Vue screens, bundled by Vite into `dist/`. There is no
   UI framework. `tools/build-about.mjs` and `tools/build-mermaid.mjs` add the
   About page and diagram support to the bundle.
 - **Native adapters.** On Apple platforms, Objective-C and Swift cover menus,

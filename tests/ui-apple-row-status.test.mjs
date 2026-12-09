@@ -8,7 +8,7 @@ let browser;
 before(async () => { browser = await launchBrowser(); });
 after(async () => { await browser?.close(); });
 
-test("iPhone portrait row spans the width and exposes Details on keyboard focus", async t => {
+test("iPhone portrait row spans the inset card and exposes Details on keyboard focus", async t => {
   // The native fixture is 1206 × 2622 physical pixels at 3×.
   const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 402, height: 874 }, colorScheme: "light" });
   t.after(() => page.close());
@@ -17,17 +17,28 @@ test("iPhone portrait row spans the width and exposes Details on keyboard focus"
   const first = page.locator('#sessions [data-session-id="0"]');
   const next = page.locator('#sessions [data-session-id="1"]');
   const details = page.getByRole("button", { name: "Details for Compare terminal renderers", exact: true });
+  const group = await first.locator("..").boundingBox();
   const row = await first.boundingBox();
-  assert.ok(Math.abs(row.x) <= 1 && Math.abs(row.width - 402) <= 1, "the list spans the screen");
+  assert.ok(Math.abs(group.x - 16) <= 1 && Math.abs(group.width - 370) <= 1, "the row group spans the inset card");
   assert.ok(Math.abs((await next.boundingBox()).y - row.y - 54.5) <= 1);
   const mark = await first.locator(".agent-state").boundingBox();
   assert.equal(mark.x - row.x, 16);
   assert.equal((await first.locator(".name").boundingBox()).x, mark.x + mark.width + 5);
-  assert.ok(await first.locator(".name").evaluate(el => el.scrollWidth <= el.clientWidth));
-  assert.equal(row.width, (await first.locator("..").boundingBox()).width);
+  assert.ok(await next.locator(".name").evaluate(el => el.scrollWidth <= el.clientWidth));
+  const more = page.getByRole("button", { name: "Actions for Compare terminal renderers", exact: true });
+  const action = await more.boundingBox();
+  assert.ok(row.width >= 44 && row.height >= 44);
+  assert.ok(action.width >= 44 && action.height >= 44);
+  assert.equal(row.x, group.x);
+  assert.equal(row.x + row.width, action.x);
+  assert.equal(action.x + action.width, group.x + group.width);
+  assert.ok(await more.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.right - 12, r.y + r.height / 2));
+  }));
   assert.ok(await first.evaluate(el => {
     const r = el.getBoundingClientRect();
-    return r.height >= 44 && el.contains(document.elementFromPoint(r.right - 12, r.y + r.height / 2));
+    return el.contains(document.elementFromPoint(r.right - 12, r.y + r.height / 2));
   }));
   await first.focus();
   await page.keyboard.press("Tab");

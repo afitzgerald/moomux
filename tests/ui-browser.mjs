@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 export const appUrl = process.env.MOOMUX_DIST ? new URL(`file://${process.env.MOOMUX_DIST}/index.html`).href : new URL("../dist/index.html", import.meta.url).href;
 const appConfig = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
 export const appCsp = appConfig.app.security.csp;
+export const appVersion = appConfig.version;
 export const chromeLaunchOptions = process.env.CHROME_BIN
   ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" };
 
@@ -42,6 +43,10 @@ export async function gotoStoredApp(page, { csp = false } = {}) {
   await page.goto(`${origin}/index.html`);
 }
 
+// Resolves once every animation under the element has finished (a no-op under reduced motion).
+export const settled = locator => locator.evaluate(el =>
+  Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)));
+
 // Use an installed browser; running the UI suite needs no native app, SDK,
 // emulator, or downloaded Playwright browser.
 export async function launchBrowser({ firstLaunch = false, swiftImport = false, showScrollbars = false } = {}) {
@@ -56,7 +61,9 @@ export async function launchBrowser({ firstLaunch = false, swiftImport = false, 
     close: () => browser.close(),
     contexts: () => browser.contexts(),
     async newPage(options) {
-      const page = await browser.newPage(options);
+      // Menus and sheets animate open (glass-controls motion tokens). Reduced motion lands them at once,
+      // so geometry checks see final positions; the package's own contracts cover the animation.
+      const page = await browser.newPage({ reducedMotion: "reduce", ...options });
       // MOOMUX_CPU_THROTTLE=4 slows the page like a busy CI runner, to reproduce timing races.
       if (process.env.MOOMUX_CPU_THROTTLE) {
         const cdp = await page.context().newCDPSession(page);

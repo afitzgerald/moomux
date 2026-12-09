@@ -2,21 +2,9 @@ import { attachmentPayload } from "./prepare-attachment.js";
 
 let focusSequence = 0;
 
-export function installPaneFiles(anchor, terminal, { capturePane, save, trigger, notice, setPicking }, options) {
-  if (!trigger) {
-    trigger = document.createElement("button");
-    trigger.dataset.key = "Attach";
-    trigger.setAttribute("aria-label", "Attach");
-    trigger.textContent = "📎";
-    anchor.append(trigger);
-  }
-  const feedback = notice ? null : document.createElement("output");
-  if (feedback) {
-    feedback.setAttribute("role", "status");
-    feedback.hidden = true;
-    anchor.before(feedback);
-  }
-  const clearFeedback = () => { if (feedback) feedback.hidden = true; };
+// The caller renders the trigger button and reports problems either through `notice` or into its own `feedback(message)` line.
+export function installPaneFiles(anchor, terminal, { capturePane, save, trigger, notice, feedback, setPicking }, options) {
+  const clearFeedback = () => feedback?.("");
   let picker, pendingFocus;
   function resetPicker() {
     if (picker) setPicking?.(false);
@@ -89,11 +77,7 @@ export function installPaneFiles(anchor, terminal, { capturePane, save, trigger,
         }
         if (current() && errors.length) {
           const message = errors.join("; ");
-          if (notice) notice(message);
-          else {
-            feedback.textContent = message;
-            feedback.hidden = false;
-          }
+          (notice ?? feedback)(message);
         }
       } finally {
         if (picker === input) resetPicker();
@@ -106,6 +90,6 @@ export function installPaneFiles(anchor, terminal, { capturePane, save, trigger,
     pick,
     restoreFocus,
     reset() { reset(); clearFeedback(); },
-    dispose() { reset(); feedback?.remove(); },
+    dispose() { reset(); },
   };
 }

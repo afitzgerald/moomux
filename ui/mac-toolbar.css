@@ -54,7 +54,7 @@ html.mac-settings { overscroll-behavior: none }
   content: ""; position: absolute; inset: auto auto 0 0; width: var(--quota); height: 3px;
   border-radius: 999px; background: var(--meter-fill);
 }
-.mac-settings #usage-line .quota-label { font-size: 11px; color: var(--muted) }
+.mac-settings #usage-line .quota-label { font-size: var(--chrome-font-caption); color: var(--muted) }
 .mac-settings #usage-line .quota-value { font-weight: 500 }
 .mac-settings #usage-line :is(.quota-warn, .quota-critical) .quota-value { font-weight: 600 }
 .mac-settings :is(#usage-detail, #mac-workspace-menu):popover-open {
@@ -64,9 +64,9 @@ html.mac-settings { overscroll-behavior: none }
 }
 .mac-settings #usage-detail:popover-open {
   box-sizing: border-box; width: max-content;
-  padding: 8px 12px; border: 1px solid var(--mac-hairline); border-radius: 14px;
-  background: var(--mac-glass-material);
-  color: CanvasText; box-shadow: 0 6px 20px #0003; backdrop-filter: var(--mac-glass-filter);
+  padding: 8px 12px; border: 1px solid var(--popover-border); border-radius: var(--popover-radius);
+  background: var(--popover-fill); color: var(--popover-fg); box-shadow: var(--popover-shadow);
+  backdrop-filter: var(--popover-blur); -webkit-backdrop-filter: var(--popover-blur);
 }
 .mac-settings #detail > header:has(> #agent-usage:not([hidden])) > :is(#title, #selected-quip) { flex: 0 1 auto }
 .mac-settings #detail > header #selected-quip {
@@ -82,25 +82,27 @@ html.mac-settings { overscroll-behavior: none }
 }
 .mac-settings #selected-quip span {
   padding: 4px 10px 4px 8px; border-radius: 999px; clip-path: none;
-  background: var(--quip-fill); font-size: 13px; line-height: 15px;
+  background: var(--quip-fill); font-size: var(--chrome-font-label); line-height: 15px;
   white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
 .mac-settings #detail > header:has(> #agent-usage:not([hidden])) > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: 0 }
+/* Each action group (and the sidebar toggle) is one control group from glass-controls/tokens.css, backed once.
+   The terminal actions nested inside the workspace group share its backing. */
 .mac-settings header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions),
 .mac-settings :is(main > aside, #detail) > header #mac-toggle-sidebar {
   display: inline-flex; align-items: center; justify-content: center;
-  flex: none; border-radius: 20px; height: 36px;
-  border: 1px solid color-mix(in srgb, CanvasText 6%, transparent);
-  background: var(--toolbar-platter, light-dark(#efefef, #373b3c));
-}
-.mac-settings #detail:has(:is(#terminal, #chat):not([hidden])) > header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) {
-  --toolbar-platter: light-dark(#efefef, #393b3c);
-}
-.mac-settings main > aside > header #mac-toggle-sidebar {
-  --toolbar-platter: light-dark(#e9e9ea, #363a3e);
-  color: light-dark(#535456, #c0c3c4);
+  flex: none; height: var(--chrome-toolbar-height);
+  border: .5px solid var(--control-group-border); border-radius: var(--control-group-radius);
+  background: var(--control-group-fill); color: var(--control-group-fg);
+  box-shadow: var(--control-group-shadow);
+  -webkit-backdrop-filter: var(--control-group-blur); backdrop-filter: var(--control-group-blur);
 }
 .mac-settings :is(main > aside, #detail) > header #mac-toggle-sidebar { width: 36px; padding: 0 }
+/* Teleported parts arrive in the order they mount. This sets the order they show in. */
+.mac-settings #detail > header > #mac-toggle-sidebar { order: -1 }
+.mac-settings :is(main > aside, #detail) > header > #agent-usage { order: 1 }
+.mac-settings :is(main > aside, #detail) > header > .mac-toolbar-actions { order: 2 }
+.mac-settings :is(main > aside, #detail) > header > .mac-toolbar-terminal-actions { order: 3 }
 .mac-settings #mac-toggle-sidebar::before,
 .mac-settings :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) button::before {
   display: block; content: ""; width: 17px; height: 17px;
@@ -138,7 +140,7 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings .mac-toolbar-terminal-actions :is(.header-label, .phone-glyph) { display: none }
 .mac-settings #mac-workspace-menu {
   min-width: min(190px, calc(100vw - 16px));
-  padding: 5px; border-radius: 10px; border: 1px solid var(--mac-hairline);
+  padding: 5px; border-radius: var(--popover-radius); border: 1px solid var(--mac-hairline);
   background: var(--mac-sheet); color: CanvasText; box-shadow: 0 6px 20px #0003;
 }
 .mac-settings #mac-workspace-menu:popover-open { display: grid }
@@ -151,9 +153,10 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings :is(main > aside, #detail) > header :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) :is(button, input[type="checkbox"]) {
   display: flex; align-items: center; justify-content: center; height: 34px; margin: 0;
   padding: 0; font-size: 0; border: 0; box-shadow: none; border-radius: 16px;
-  background-color: transparent; color: light-dark(#535456, #c0c3c4);
+  background-color: transparent; color: var(--control-group-fg);
 }
 .mac-settings .mac-toolbar-actions > button,
+.mac-settings .mac-toolbar-actions #mac-refresh,
 .mac-settings .mac-toolbar-actions > label > #archived { width: 36px }
 .mac-settings .mac-toolbar-actions > label > #folder-first { width: 38px }
 .mac-settings .mac-toolbar-actions > label > :is(#folder-first, #archived)::before { width: 20px; height: 20px }
@@ -162,9 +165,9 @@ html.mac-settings { overscroll-behavior: none }
 }
 .mac-settings .mac-toolbar-actions label { font-size: 0 }
 .mac-settings :is(main > aside, #detail) > header :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) :is(input:checked, button[aria-pressed=true], #terminal-info[aria-expanded=true]) {
-  color: var(--mac-accent); background-color: color-mix(in srgb, var(--mac-accent) 16%, transparent);
+  color: var(--mac-accent); background-color: var(--control-group-selected);
 }
-.mac-settings :is(main > aside, #detail) > header :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) :is(button, input):enabled:hover { background-color: var(--mac-hairline) }
+.mac-settings :is(main > aside, #detail) > header :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) :is(button, input):enabled:hover { background-color: var(--chrome-hover) }
 .mac-settings #detail > header .mac-toolbar-terminal-actions button:disabled { color: GrayText }
 .mac-settings :is(main > aside, #detail) > header { overflow: hidden }
 .mac-settings #detail:has(:is(#terminal, #chat):not([hidden])) > header #title { min-width: 0 }
@@ -182,13 +185,12 @@ html.mac-settings { overscroll-behavior: none }
 
 .mac-settings #mac-busy {
   display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin-inline-end: 6px;
-  color: var(--muted); font-size: 11px; white-space: nowrap;
+  color: var(--muted); font-size: var(--chrome-font-caption); white-space: nowrap;
 }
 .mac-settings #mac-busy[hidden] { display: none }
 .mac-settings #mac-busy span:last-child { overflow: hidden; text-overflow: ellipsis; max-width: 160px }
 .mac-spinner {
   flex: none; width: 10px; height: 10px; border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-top-color: currentColor; border-radius: 50%; animation: mac-spin .8s linear infinite;
+  border-top-color: currentColor; border-radius: 50%; animation: mac-spin calc(var(--chrome-spin-duration) * .8) linear infinite;
 }
 @keyframes mac-spin { to { transform: rotate(360deg) } }
-@media (prefers-reduced-motion: reduce) { .mac-spinner { animation-duration: 3s } }

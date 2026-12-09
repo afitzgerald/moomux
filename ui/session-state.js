@@ -8,21 +8,6 @@ const states = new Map([
 export const knownState = value => states.has(value) ? value : "unknown";
 export const stateLabel = view => view?.label || states.get(knownState(view?.state));
 
-export function stateIcon(state, label) {
-  const icon = document.createElement("span");
-  icon.className = `agent-state state-${state}`;
-  icon.setAttribute("aria-hidden", "true");
-  icon.title = label;
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  const use = document.createElementNS(ns, "use");
-  use.setAttribute("href", `#glyph-${state}`);
-  svg.append(use);
-  icon.append(svg);
-  return icon;
-}
-
 const systemColors = new Map([["accent", "AccentColor"], ["green", "#34a853"], ["teal", "#188e92"],
   ["orange", "#d47900"], ["secondary", "GrayText"]]);
 

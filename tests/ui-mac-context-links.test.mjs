@@ -70,10 +70,13 @@ test("Mac row menu keeps its target across Watch moves without selecting or atta
   ]);
   assert.equal(await menu.getByRole("separator").count(), 3);
   assert.ok(await item("Open in Diff Tool").isDisabled());
-  const anchor = await row("0").boundingBox();
-  const popup = await menu.boundingBox();
-  const anchoredY = Math.min(anchor.y + anchor.height / 2, 650 - popup.height - 4);
-  assert.ok(Math.abs(popup.y - anchoredY) < 2, "menu follows its reordered row or clamps to the window edge");
+  // Live positioning may settle a frame after Watch redraws the row.
+  await page.waitForFunction(([target, menu]) => {
+    const anchor = target.getBoundingClientRect();
+    const popup = menu.getBoundingClientRect();
+    const anchoredY = Math.min(anchor.y + anchor.height / 2, innerHeight - popup.height - 4);
+    return Math.abs(popup.y - anchoredY) < 2;
+  }, [await row("0").elementHandle(), await menu.elementHandle()]);
   const evidence = process.env.MAC_CONTEXT_CAPTURE_DIR;
   if (evidence) await page.screenshot({path:`${evidence}/menu.png`});
   await item("Ticket").click();

@@ -86,21 +86,6 @@ export function listFolds(call, draw, notice, refresh) {
     finally { pending = false; draw(); }
   }
 
-  function disclosure(heading, kind, name, parent, folded, count, disabled) {
-    const button = document.createElement("button");
-    button.className = "list-disclosure";
-    button.dataset.foldKey = JSON.stringify([kind, parent, name]);
-    button.setAttribute("aria-label", name);
-    button.setAttribute("aria-expanded", String(!folded));
-    if (folded) {
-      button.dataset.count = count;
-      button.setAttribute("aria-description", `${count} ${count === 1 ? "session" : "sessions"} hidden`);
-    }
-    button.disabled = disabled || (pending && kind !== "subheader");
-    button.onclick = () => toggle(kind, name, parent, !folded);
-    button.append(...heading.childNodes);
-    heading.append(button);
-  }
-  return { watch, setConfig(value) { config = value; }, get config() { return config; }, emptyFolders, prepare, disclosure,
+  return { watch, setConfig(value) { config = value; }, get config() { return config; }, emptyFolders, prepare, toggle,
     get pending() { return pending; } };
 }

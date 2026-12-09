@@ -119,8 +119,8 @@ focus, camera decoding, or the real Rust bridge.
 For visual work without a native build:
 
 ```sh
-npm run build && node tools/iphone-preview.mjs        # phone layout, 402 x 874
-npm run build && node tools/iphone-preview.mjs --mac  # Mac layout
+node tools/iphone-preview.mjs        # phone layout, 402 x 874
+node tools/iphone-preview.mjs --mac  # Mac layout
 ```
 
 It serves the built UI with the fixture core from `tests/demo_core.py`.

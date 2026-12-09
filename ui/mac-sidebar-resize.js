@@ -1,56 +1,31 @@
+import { bindSeparator } from "glass-controls";
+
+// The divider element is rendered by Sidebar.vue; this adds the pointer and keyboard resizing.
 export function installSidebarResize(sidebar) {
   const main = sidebar.parentElement;
-  const grip = document.createElement("div");
-  grip.className = "sidebar-divider";
-  grip.tabIndex = 0;
-  grip.setAttribute("role", "separator");
-  grip.setAttribute("aria-label", "Session sidebar width");
-  grip.setAttribute("aria-orientation", "vertical");
-  grip.setAttribute("aria-controls", "sessions");
-  grip.setAttribute("aria-valuemin", "240");
-  sidebar.append(grip);
+  const grip = sidebar.querySelector(".sidebar-divider");
 
-  let preferred, drag;
+  let preferred;
   const right = () => document.documentElement.classList.contains("sidebar-right");
   // Leave the detail at least the space it had at the narrowest split layout.
   const maximum = () => Math.min(main.clientWidth - 411, right() ? 520 : Infinity);
-  const bounded = width => Math.max(240, Math.min(maximum(), width));
+  const apply = () => {
+    if (preferred !== undefined) main.style.setProperty("--sidebar-width", `${Math.max(240, Math.min(maximum(), preferred))}px`);
+  };
+  const sync = bindSeparator(grip, {
+    get: () => sidebar.getBoundingClientRect().width,
+    set: width => { preferred = width; apply(); },
+    min: 240, max: maximum,
+    direction: () => right() ? -1 : 1,
+    valueText: width => `${width} points`,
+  });
+  // Keep handled keys away from the app's shortcuts.
+  grip.addEventListener("keydown", event => { if (event.defaultPrevented) event.stopPropagation(); });
   function update() {
     if (!grip.getClientRects().length) return;
-    if (preferred !== undefined) main.style.setProperty("--sidebar-width", `${bounded(preferred)}px`);
-    const width = Math.round(sidebar.getBoundingClientRect().width);
-    grip.setAttribute("aria-valuenow", String(width));
-    grip.setAttribute("aria-valuetext", `${width} points`);
-    grip.setAttribute("aria-valuemax", String(maximum()));
+    apply();
+    sync();
   }
-  function resize(width) {
-    preferred = bounded(width);
-    update();
-  }
-  grip.onpointerdown = event => {
-    if (event.button !== 0 || !event.isPrimary) return;
-    drag = { id: event.pointerId, x: event.clientX, width: sidebar.getBoundingClientRect().width };
-    grip.setPointerCapture(event.pointerId);
-    grip.focus();
-    event.preventDefault();
-  };
-  grip.onpointermove = event => {
-    if (drag?.id === event.pointerId) resize(drag.width + (event.clientX - drag.x) * (right() ? -1 : 1));
-  };
-  grip.onlostpointercapture = () => { drag = undefined; };
-  grip.onkeydown = event => {
-    const direction = right() ? -1 : 1;
-    const width = sidebar.getBoundingClientRect().width;
-    switch (event.key) {
-      case "ArrowLeft": resize(width - 10 * direction); break;
-      case "ArrowRight": resize(width + 10 * direction); break;
-      case "Home": resize(240); break;
-      case "End": resize(maximum()); break;
-      default: return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-  };
   new ResizeObserver(update).observe(main);
   return update;
 }

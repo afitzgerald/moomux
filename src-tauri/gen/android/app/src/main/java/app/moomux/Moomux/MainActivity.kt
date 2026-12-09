@@ -21,6 +21,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
@@ -71,6 +73,20 @@ class MainActivity : TauriActivity() {
     // Before the page loads: its first computer sync writes the refresh store.
     PhoneRefresh.schedule(this)
     super.onCreate(savedInstanceState)
+    // An edge-to-edge window does not resize for the keyboard, so the page sat under it and its key bar
+    // was hidden. While the keyboard is up, its height is the one bottom inset: pad the content by it
+    // and hand the page the system bars with their bottom removed, so nothing is padded twice. Every
+    // dispatch recomputes this, so it also holds after the app returns from the background.
+    ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { view, insets ->
+      val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+      val keyboard = ime > bars.bottom
+      view.setPadding(0, 0, 0, if (keyboard) ime else 0)
+      if (!keyboard) insets
+      else WindowInsetsCompat.Builder(insets)
+        .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(bars.left, bars.top, bars.right, 0))
+        .build()
+    }
     // The launch intent, then every later one. The listener avoids overriding
     // onNewIntent, which the generated TauriActivity owns.
     queuePairingLink(intent)
@@ -120,7 +136,7 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     // Added after WryActivity's history callback, so it runs first. The page
-    // closes its top sheet (ui/android-back.js); otherwise the old Back runs.
+    // closes its open menu or top sheet (ui/android-back.js); otherwise the old Back runs.
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         webView.evaluateJavascript("window.moomuxAndroidBack?.() === true") { handled ->

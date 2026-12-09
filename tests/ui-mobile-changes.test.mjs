@@ -68,7 +68,15 @@ let browser;
 before(async () => { browser = await launchBrowser(); });
 after(async () => { await browser?.close(); });
 
-async function openPhone(t, platform, { legacy = false, cleanAhead = false, manyFiles = false, wide = false } = {}) {
+async function openPhone(t, platform, { legacy = false, cleanAhead = false, manyFiles = false, wide = false, merged = false } = {}) {
+  // After a merge the list (topo order) and the dates disagree: rows 1 and 3 are unrelated and row 1 is the older by date.
+  const day = n => String(Date.UTC(2026, 0, n) / 1000);
+  const listed = !merged ? recent : recent.map((row, i) => ({ ...row, ...[
+    { parents: [recent[1].hash, recent[3].hash] },
+    { parents: [recent[2].hash], timestamp: day(3) },
+    { parents: [recent[4].hash], timestamp: day(2) },
+    { parents: [recent[4].hash], timestamp: day(5) },
+  ][i] }));
   const page = await browser.newPage({ ...phones[platform], hasTouch: true, isMobile: true, colorScheme: "dark", locale: "en-US" });
   t.after(() => page.close());
   await page.clock.setFixedTime(new Date("2026-12-05T12:00:00Z"));
@@ -127,6 +135,8 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
       }
       if (unsupported) throw 'unknown method "Changes"';
       if (request.kind === core.fail) throw readError;
+      // A core older than the two-commit request.
+      if (request.kind === "range" && core.noRange) throw "Unknown changes request.";
       if (core.empty.includes(request.kind)) return request.kind === "working"
         ? { ok: true, patch: "" } : { commits: [], more: false };
       switch (request.kind) {
@@ -142,6 +152,22 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
         case "commit":
           if (request.hash !== revision) throw Error("Commit unavailable.");
           return { ok: true, patch: historyPatch, truncated: false, revision, base_commit: base, message: commitMessage };
+        case "range":
+          if (![request.from, request.to].every(hash => /^[0-9a-f]{40}$/.test(hash))) throw Error("Invalid commit ID.");
+          // Order the pair as the core does: ancestry first, then committer date. Never echo the request.
+          const byHash = new Map([...recent, historical].map(row => [row.hash, row]));
+          const descends = (old, next) => {
+            const todo = [next];
+            while (todo.length) {
+              const hash = todo.pop();
+              if (hash === old) return true;
+              todo.push(...(byHash.get(hash)?.parents ?? []));
+            }
+            return false;
+          };
+          const { from, to } = request;
+          const swapped = descends(from, to) ? false : descends(to, from) ? true : Number(byHash.get(to).timestamp) < Number(byHash.get(from).timestamp);
+          return { ok: true, patch: historyPatch, truncated: false, base_commit: swapped ? to : from, revision: swapped ? from : to };
         case "context":
           if (request.path !== guide || request.old_path !== guide || request.base !== base) throw Error("Context unavailable.");
           return { before: fileBefore, after: request.revision === revision ? fileAfter : workingBytes };
@@ -150,7 +176,7 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
       }
     } } };
   }, {
-    root, guide, head, revision, base, recent, historical, older, historyPatch, commitMessage, fileBefore, fileAfter,
+    root, guide, head, revision, base, recent: listed, historical, older, historyPatch, commitMessage, fileBefore, fileAfter,
     workingBytes, legacy, cleanAhead, readError,
     working: manyFiles ? { patch: null, hunkwork_files: busyFiles } : wide ? { patch:
       oneLinePatch(workingFile, "Draft outline", wideLine) + oneLinePatch(comparisonFile, "Short outline", "Outline") } :
@@ -342,6 +368,108 @@ for (const platform of Object.keys(phones)) {
     await sheet.waitFor({ state: "hidden" });
     assert.ok(await focused(actions));
     assert.deepEqual(await reads(), fileReads);
+  });
+}
+
+for (const platform of Object.keys(phones)) {
+  test(`${platform}: Compare commits reads the changes between two commits, oldest first`, async t => {
+    const { page, sheet, button, open, reads } = await openPhone(t, platform);
+    await open();
+    await button("History").tap();
+    await button("Compare commits").tap();
+    await sheet.getByText("Choose two commits to compare.", { exact: true }).waitFor();
+    // Tap the newer commit first: the request keeps the tap order and the core's reply orders the pair.
+    await sheet.getByRole("button", { name: /Add a printable route map/ }).tap();
+    await sheet.getByText("Choose the second commit.", { exact: true }).waitFor();
+    if (platform === "ios") { await page.emulateMedia({ colorScheme: "light" }); await capture(page, "ios-picking"); }
+    await sheet.getByRole("button", { name: /Check the bus timetable/ }).tap();
+    await button(fileRow(guide)).waitFor();
+    assert.deepEqual((await reads()).at(-1), changes({ kind: "range", from: recent[0].hash, to: recent[4].hash }));
+    await sheet.getByText(`${recent[4].hash.slice(0, 12)} to ${recent[0].hash.slice(0, 12)}`).waitFor();
+    await page.emulateMedia({ colorScheme: "light" });
+    await capture(page, `${platform}-compare`);
+    // Back returns to the list, still comparing; Back again leaves the mode and a tap opens one commit.
+    await button("Back to commits").tap();
+    await button("Cancel compare").waitFor();
+    await button("Back from changes").tap();
+    await button("Compare commits").waitFor();
+    await sheet.getByRole("button", { name: /Fix the trailhead coordinates/ }).tap();
+    await sheet.getByRole("heading", { name: "Fix the trailhead coordinates" }).waitFor();
+    assert.equal((await reads()).at(-1).args.request.kind, "commit");
+  });
+}
+
+for (const platform of Object.keys(phones)) {
+  test(`${platform}: Compare commits after a merge follows the core's order, not the list's`, async t => {
+    const { sheet, button, open, reads } = await openPhone(t, platform, { merged: true });
+    await open();
+    await button("History").tap();
+    await button("Compare commits").tap();
+    // Row 3 is listed after row 1, yet it is the newer commit by date.
+    await sheet.getByRole("button", { name: /Note the winter gate hours/ }).tap();
+    await sheet.getByRole("button", { name: /Fix the trailhead coordinates/ }).tap();
+    await button(fileRow(guide)).waitFor();
+    assert.deepEqual((await reads()).at(-1), changes({ kind: "range", from: recent[3].hash, to: recent[1].hash }));
+    await sheet.getByText(`${recent[1].hash.slice(0, 12)} to ${recent[3].hash.slice(0, 12)}`).waitFor();
+    assert.equal(await sheet.getByText(/did not confirm the requested commit/).count(), 0);
+  });
+}
+
+for (const platform of Object.keys(phones)) {
+  test(`${platform}: a core without two-commit compare explains it and hides Compare commits`, async t => {
+    const { page, sheet, button, open } = await openPhone(t, platform);
+    await open();
+    await page.evaluate(() => { changesCore.noRange = true; });
+    await button("History").tap();
+    await button("Compare commits").tap();
+    await sheet.getByRole("button", { name: /Add a printable route map/ }).tap();
+    await sheet.getByRole("button", { name: /Check the bus timetable/ }).tap();
+    await sheet.getByText("The Moomux core on this computer can’t compare two commits yet. Update it there to use Compare commits.").waitFor();
+    assert.equal(await sheet.getByText("Unknown changes request.").count(), 0);
+    await button("Back to commits").tap();
+    await sheet.getByRole("button", { name: /Fix the trailhead coordinates/ }).waitFor();
+    assert.equal(await button("Compare commits").count(), 0);
+    assert.equal(await button("Cancel compare").count(), 0);
+  });
+}
+
+for (const platform of Object.keys(phones)) {
+  test(`${platform}: Compare branch from History shows the branch comparison, not a commit list`, async t => {
+    const { page, sheet, button, open } = await openPhone(t, platform);
+    await open();
+    await button("History").tap();
+    await sheet.getByRole("button", { name: /Add a printable route map/ }).waitFor();
+    await button("More").tap();
+    await button("Compare branch").tap();
+    await button(fileRow(comparisonFile)).waitFor();
+    await sheet.getByRole("heading", { name: "Compare branch", exact: true }).waitFor();
+    assert.equal(await sheet.getByRole("button", { name: /Add a printable route map/ }).isVisible(), false);
+    assert.equal(await button(fileRow(workingFile)).count(), 0);
+    assert.equal(await sheet.locator('[data-phone-source][aria-pressed="true"]').count(), 0);
+  });
+}
+
+for (const platform of Object.keys(phones)) {
+  test(`${platform}: Compare branch chosen while History is still loading opens the comparison`, async t => {
+    const { page, sheet, button, open } = await openPhone(t, platform);
+    await page.evaluate(() => { changesCore.holdSource = "history"; });
+    await open();
+    await button(fileRow(workingFile)).waitFor();
+    await button("More").tap();
+    await button("Compare branch").tap();
+    await button(fileRow(comparisonFile)).waitFor();
+    await sheet.getByRole("heading", { name: "Compare branch", exact: true }).waitFor();
+    // The late History read must not replace the comparison.
+    await page.evaluate(() => changesCore.releaseSource());
+    await page.waitForFunction(() => !document.querySelector("#diff-refresh").disabled);
+    await button(fileRow(comparisonFile)).waitFor();
+    assert.equal(await button(fileRow(workingFile)).count(), 0);
+    await sheet.getByRole("heading", { name: "Compare branch", exact: true }).waitFor();
+    // The reads that finished meanwhile still feed the source buttons, and Refresh keeps them.
+    await sheet.getByRole("navigation", { name: "Review source" }).getByRole("button", { name: "History" }).waitFor();
+    await button("Refresh Changes").tap();
+    await button(fileRow(comparisonFile)).waitFor();
+    await sheet.getByRole("navigation", { name: "Review source" }).getByRole("button", { name: "History" }).waitFor();
   });
 }
 

@@ -676,6 +676,17 @@ test("iPhone shows a truncation footer when even the first file exceeded the cap
   }
 });
 
+test("iPhone lists the parsed files of a truncated reply that carries no patch text", async t => {
+  const path = "bench/render.toml";
+  const file = { path, status: "modified", additions: 1, deletions: 0, patch: "@@ -1 +1,2 @@\n frames = 60\n+frames = 120" };
+  const { page } = await openChanges(t, { base: "HEAD", patch: "", truncated: true, hunkwork_files: [file], uncommitted: [path] },
+    { openPatch: false });
+  const sheet = page.locator("#diff-sheet");
+  await sheet.locator(`[data-list-path="${path}"]`).waitFor();
+  assert.ok(await sheet.getByText("Too large to send whole — the files after these were left out.").isVisible());
+  assert.equal(await sheet.getByText("Too large to send — the first file alone is over the limit.").count(), 0);
+});
+
 test("iPhone bounds rendering work for large patches while preserving a verified truncated file list", async t => {
   const patch = `diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -1 +1,3000 @@\n-before\n${"+after\n".repeat(3000)}`;
   const { page, button } = await openChanges(t, { patch, truncated: true });

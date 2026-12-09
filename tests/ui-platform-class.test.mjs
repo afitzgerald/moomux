@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
 
-// The layout class must be on <html> before app.js runs: Android paints the parsed page first.
-test("phone and desktop layout classes are set before app.js runs", async t => {
+// The layout class must be on <html> before the page first shows content: Android paints the parsed page first.
+// Vue renders the whole page, so the classes must be there when #app first gets a child.
+test("phone and desktop layout classes are set before the page renders", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   for (const [userAgent, desktop, expected] of [
@@ -12,10 +13,19 @@ test("phone and desktop layout classes are set before app.js runs", async t => {
     ["Mozilla/5.0 (Macintosh)", true, ["mac-settings", "mac-desktop"]],
   ]) {
     const page = await browser.newPage({ userAgent });
-    if (desktop) await page.addInitScript(() => { window.moomuxDesktop = true; });
-    await page.route(/\/app\.js$/, route => route.abort());
+    await page.addInitScript(desktop => {
+      if (desktop) window.moomuxDesktop = true;
+      document.addEventListener("DOMContentLoaded", () => {
+        const app = document.getElementById("app");
+        const record = () => { window.classesAtFirstRender ??= [...document.documentElement.classList]; };
+        if (app.firstChild) record();
+        else new MutationObserver(record).observe(app, { childList: true });
+      });
+    }, desktop);
     await page.goto(appUrl);
-    const classes = await page.evaluate(() => [...document.documentElement.classList]);
+    await page.waitForFunction(() => window.classesAtFirstRender);
+    // Settings also sets its appearance classes while rendering; only the layout classes matter here.
+    const classes = (await page.evaluate(() => window.classesAtFirstRender)).filter(name => name !== "hide-project-emoji");
     assert.deepEqual(classes.sort(), expected.sort(), userAgent);
     await page.close();
   }

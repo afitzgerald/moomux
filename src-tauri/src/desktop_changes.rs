@@ -373,6 +373,39 @@ fn commit_patch(root: &Path, hash: &str) -> Result<Value, String> {
     Ok(result)
 }
 
+// The diff between two commits, always old to new. One that descends from the
+// other is the newer; unrelated commits go by committer date.
+fn range_patch(root: &Path, first: &str, second: &str) -> Result<Value, String> {
+    if !valid_hash(first) || !valid_hash(second) {
+        return Err("Invalid commit ID.".into());
+    }
+    let find = |hash: &str| resolve(root, &format!("{hash}^{{commit}}")).ok_or("Commit unavailable.");
+    let (a, b) = (find(first)?, find(second)?);
+    if a == b {
+        return Err("Choose two different commits.".into());
+    }
+    let descends = |old: &str, new: &str| {
+        output(git(root).args(["merge-base", "--is-ancestor", old, new])).is_ok()
+    };
+    let time = |hash: &str| -> i64 {
+        output(git(root).args(["log", "-1", "--no-show-signature", "--format=%ct", hash, "--"]))
+            .ok()
+            .and_then(|bytes| String::from_utf8_lossy(&bytes).trim().parse().ok())
+            .unwrap_or(0)
+    };
+    let swapped = if descends(&a, &b) {
+        false
+    } else if descends(&b, &a) {
+        true
+    } else {
+        time(&b) < time(&a)
+    };
+    let (from, to) = if swapped { (b, a) } else { (a, b) };
+    let mut patch = Vec::new();
+    let truncated = append_patch(patch_command(root).args([&from, &to, "--"]), &mut patch)?;
+    Ok(patch_response(patch, truncated, &from, Some(&to)))
+}
+
 fn context_blob(root: &Path, object: &str) -> Result<Vec<u8>, String> {
     let size = output(git(root).args(["cat-file", "-s", object]))?;
     let size = String::from_utf8_lossy(&size)
@@ -490,6 +523,7 @@ pub async fn local_changes(
                 commits(root, offset, false, head.as_deref(), None)
             }
             ChangeRequest::Commit { hash } => commit_patch(root, &hash),
+            ChangeRequest::Range { from, to } => range_patch(root, &from, &to),
             ChangeRequest::Context {
                 base,
                 revision,
@@ -611,6 +645,14 @@ mod tests {
             local_patch["message"],
             "Keep slower connections from timing out."
         );
+        // A range reads old to new whichever way round the two commits are given.
+        for (first, second) in [(&seed, &local), (&local, &seed)] {
+            let range = range_patch(root, first, second).unwrap();
+            assert_eq!((range["base_commit"].as_str(), range["revision"].as_str()), (Some(seed.as_str()), Some(local.as_str())));
+            assert!(patch_text(&range).contains("-timeout = 10\n+timeout = 20"));
+        }
+        assert!(range_patch(root, &local, &local).is_err());
+        assert!(range_patch(root, "HEAD", &seed).is_err());
         assert_eq!(
             context(root, &seed, Some(&local), "config.toml", "config.toml").unwrap(),
             json!({ "before": "timeout = 10\n", "after": "timeout = 20\n" })

@@ -16,34 +16,3 @@
 .mac-batch-confirm { max-width: min(32rem, 90vw); }
 .mac-batch-confirm ul { padding-left: 1.4em; max-height: 35vh; overflow-y: auto; }
 .mac-batch-confirm [role="alert"]:empty { display: none; }
-
-.mac-settings .mac-batch-confirm[data-action="Delete"][open] {
-  display: flex; flex-direction: column; gap: 12px;
-  width: 480px; height: 420px;
-}
-.mac-settings .mac-batch-confirm[data-action="Delete"] > ul {
-  flex: 1 1 auto; min-height: 0; max-height: none; margin: 0; padding: 0;
-  list-style: none; border: 1px solid var(--mac-hairline); border-radius: 5px;
-  background: var(--mac-compact-field);
-}
-.mac-settings .mac-batch-confirm[data-action="Delete"] li {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
-  column-gap: 8px; row-gap: 1px; align-items: center; padding: 6px 8px;
-}
-.mac-settings .mac-batch-confirm[data-action="Delete"] li + li {
-  border-top: 1px solid var(--mac-hairline);
-}
-.mac-settings .mac-batch-confirm[data-action="Delete"] li > :is(span, small) {
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-}
-.mac-settings .mac-batch-confirm[data-action="Delete"] li small { grid-column: 1; color: var(--muted) }
-.mac-settings .mac-batch-confirm[data-action="Delete"] .batch-session-risk {
-  grid-column: 2; grid-row: 1 / span 2; justify-self: end; max-width: 100%;
-  color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase;
-}
-.mac-settings .mac-batch-confirm[data-action="Delete"] .batch-session-risk[data-risk] {
-  color: light-dark(#ad5100, #ff9e3d);
-}
-.mac-settings .mac-batch-confirm[data-action="Delete"] > p {
-  margin: 0; white-space: pre-line; line-height: 1.35;
-}

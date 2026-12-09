@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
   async function openEditor(t, snippets = [{ id: "first", text: "first", submit: true }]) {
@@ -12,6 +12,10 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.addInitScript(snippets => {
       localStorage.setItem("host", "fixture.example");
       localStorage.setItem("snippets", JSON.stringify(snippets));
+      window.violations = [];
+      window.addEventListener("securitypolicyviolation", event => {
+        violations.push([event.violatedDirective, event.blockedURI]);
+      });
       window.sent = [];
       window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
         if (method === "watch") args.snapshots.onmessage({
@@ -22,13 +26,14 @@ for (const [platform, userAgent] of phoneUserAgents) {
         if (method === "keys") sent.push(...args.data);
       } } };
     }, snippets);
-    await page.goto(appUrl);
+    await gotoStoredApp(page, { csp: true });
+    const assertCsp = () => page.evaluate(() => violations).then(list => assert.deepEqual(list, []));
     const button = name => page.getByRole("button", { name, exact: true });
     await button("Trial: working").tap();
     await button("Snippets").tap();
     await button("Edit Snippets…").tap();
     const dialog = page.getByRole("dialog", { name: "Snippets" });
-    return { page, button, dialog };
+    return { page, button, dialog, assertCsp };
   }
 
   test(`${platform} snippet editor saves a downward dismissal without sending input`, async t => {
@@ -58,7 +63,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
   });
 
   test(`${platform} snippet manager: add, drag to reorder, delete, and confirm or cancel restore`, async t => {
-    const { page, button, dialog } = await openEditor(t);
+    const { page, button, dialog, assertCsp } = await openEditor(t);
     const inputs = dialog.getByRole("textbox", { name: "Text" });
     const values = () => inputs.evaluateAll(fields => fields.map(field => field.value));
     for (const name of ["second", "third"]) {
@@ -84,8 +89,17 @@ for (const [platform, userAgent] of phoneUserAgents) {
     assert.deepEqual(await values(), ["second", "third", "first"]);
     await drag(1, 0, "touchEnd");
     await button("Delete snippet").nth(1).tap();
-    await button("Restore Defaults").tap();
-    await button("Cancel").tap();
+    const restore = dialog.getByRole("button", { name: "Restore Defaults", exact: true });
+    const confirm = page.getByRole("dialog", { name: "Restore Defaults", exact: true });
+    await restore.tap();
+    const cancel = confirm.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.waitFor();
+    if (process.env.PROMPT_SNIPPET_SHOTS) await page.screenshot({
+      path: `${process.env.PROMPT_SNIPPET_SHOTS}/${platform.toLowerCase()}-terminal-restore.png`,
+    });
+    await cancel.tap();
+    await confirm.waitFor({ state: "hidden" });
+    assert.ok(await restore.evaluate(el => document.activeElement === el));
     assert.deepEqual(await values(), ["third", "first"]);
     await button("Done").tap();
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("snippets")));
@@ -100,12 +114,14 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await button("Snippets").tap();
     assert.deepEqual(await page.locator(".snippet-menu button").allTextContents(), ["Edit Snippets…"]);
     await button("Edit Snippets…").tap();
-    await button("Restore Defaults").tap();
-    await button("Restore Defaults").tap();
+    await restore.tap();
+    await confirm.getByRole("button", { name: "Restore Defaults", exact: true }).tap();
+    await confirm.waitFor({ state: "hidden" });
     await button("Done").tap();
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("snippets")).map(s => s.text)),
       ["/clear", "/compact", "/model", "/kill", "/tag", "/reseed", "/spawn ", "y", "continue"]);
     assert.deepEqual(await page.evaluate(() => sent), []);
+    await assertCsp();
   });
 
   test(`${platform} snippet drag can reach rows initially outside the sheet viewport`, async t => {

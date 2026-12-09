@@ -1,26 +1,17 @@
+import { store } from "./store.js";
+
 // Watch has no project inventory. Only ask Config when an empty snapshot
 // makes that distinction visible; ignore replies from an earlier connection.
 // `addProject` is set on the Mac, which can open Settings; the phone cannot.
-export function sessionListState(element, readConfig, redraw, addProject) {
+export function sessionListState(readConfig, redraw, addProject) {
   let lookup;
   let checkedAt = 0;
   let noProjects = false;
 
+  // ListState.vue draws store.listNotice. Swift's "No projects yet" state adds one action to get out of it.
   function show(message, button = false) {
-    element.hidden = !message;
-    const key = `${message}\0${button}`;
-    if (element.dataset.shown === key) return;
-    element.dataset.shown = key;
-    if (!button) {
-      element.textContent = message;
-      return;
-    }
-    // Swift's "No projects yet" empty state: one action that gets you out of it.
-    const add = document.createElement("button");
-    add.type = "button";
-    add.textContent = "Add a project…";
-    add.onclick = addProject;
-    element.replaceChildren(message, document.createElement("br"), add);
+    const shown = store.listNotice;
+    if (shown.message !== message || shown.button !== button) store.listNotice = { message, button, add: addProject };
   }
 
   return ({ online, failed, sessionCount, hasRows, query, archived }) => {

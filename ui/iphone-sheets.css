@@ -26,8 +26,8 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
   font: 1rem -apple-system, system-ui, sans-serif;
   font: -apple-system-body;
 }
-.ios :is(#chooser, #manage-sheet)::backdrop { background: rgb(0 0 0 / 32%) }
-.ios :is(#chooser, #manage-sheet) h2 {
+.ios :is(#chooser, #manage-sheet)::backdrop { background: var(--sheet-scrim-phone) }
+.ios :is(#chooser #computers-title, #manage-sheet h2) {
   margin: 4px 0 18px; text-align: center; font: inherit; font-weight: 650;
   overflow-wrap: anywhere;
 }
@@ -70,7 +70,7 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
 .ios #computer-action .buttons #computer-action-save[data-action="forget"]:enabled {
   background: var(--phone-cell); color: var(--phone-destructive);
 }
-.ios #chooser button:disabled { color: var(--muted); opacity: .65 }
+.ios #chooser button:disabled { color: var(--muted); opacity: var(--chrome-disabled-opacity) }
 .ios #manage-sheet .buttons, .ios #manage-sheet .pane-actions {
   display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch;
   gap: 0; margin: 10px 0;
@@ -101,19 +101,17 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
   box-shadow: 0 12px 50px #0003; font: 1.15rem -apple-system, system-ui, sans-serif;
   font: -apple-system-body; text-align: center; overflow-wrap: anywhere;
 }
-.ios #action-confirmation::backdrop { background: #0005 }
+.ios #action-confirmation::backdrop { background: var(--sheet-scrim-phone) }
 .ios #action-title { margin: 0 0 .5em; font: inherit; font-weight: 650 }
-.ios #action-confirmation p { font-size: .88em; line-height: 1.4; margin: 0 }
-.ios #action-confirmation p + p:not(:empty) { margin-top: .65em }
+.ios #action-status { color: inherit; font-size: .88em; line-height: 1.4; margin: 0 }
+.ios #action-status:empty { display: none }
 .ios #action-confirmation .buttons {
   margin: 16px 0 0; flex-wrap: wrap; gap: 6px;
 }
-.ios #action-confirmation button {
-  flex: 1 1 auto; min-height: 44px; padding: 8px 12px;
+.ios #action-confirmation .buttons button {
+  flex: 1 0 auto; max-width: 100%; min-height: 44px; padding: 8px 12px;
   border: 0; border-radius: 20px; font: inherit; color: var(--phone-tint); background: var(--phone-cell);
 }
-.ios #action-confirmation #confirm-action:enabled { color: var(--phone-destructive); font-weight: 650 }
-.ios #action-confirmation button:disabled { color: var(--muted) }
 .phone-list .filters { position: relative }
 .phone-list .filters::before {
   content: ""; position: absolute; left: 43px; top: calc(50% - 9px);
@@ -187,7 +185,7 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   background: light-dark(white, var(--phone-grouped)); color: CanvasText;
   font: -apple-system-body;
 }
-.ios .phone-batch-confirm::backdrop { background: light-dark(#0003, #000b) }
+.ios .phone-batch-confirm::backdrop { background: var(--sheet-scrim-phone) }
 .ios .phone-batch-confirm h2 { margin: 0; font: -apple-system-headline; line-height: 1.2 }
 .ios .phone-batch-confirm ul {
   flex: 1 1 auto; min-height: 65px; max-height: none; margin: 0;
@@ -200,18 +198,7 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   border-radius: 24px; background: var(--phone-cell);
 }
 .ios .phone-batch-confirm li + li { margin-top: 2px }
-.ios .phone-batch-confirm .batch-session-name {
-  grid-column: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-}
-.ios .phone-batch-confirm li small { grid-column: 1; color: var(--muted); font: -apple-system-caption1 }
-.ios .phone-batch-confirm .batch-session-risk {
-  grid-column: 2; grid-row: 1 / span 2; width: min(145px, 36vw);
-  font: -apple-system-caption1; color: var(--muted); text-transform: uppercase;
-}
-.ios .phone-batch-confirm .batch-session-risk:not(:empty) { white-space: pre-line; overflow-wrap: anywhere; font-weight: 600 }
-.ios .phone-batch-confirm .batch-session-risk[data-risk] { color: light-dark(#ad5100, #ff9e3d) }
 .ios .phone-batch-confirm p { margin: 0; color: CanvasText; white-space: pre-line; font-size: .95em; line-height: 1.31 }
-.ios .phone-batch-confirm .batch-risk-summary { margin-block-end: 8px }
 .ios .phone-batch-confirm .buttons { margin: -7px 0 0 }
 .ios .phone-batch-confirm .buttons button {
   position: relative; isolation: isolate; min-width: 44px; min-height: 44px;
@@ -222,11 +209,7 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   content: ""; position: absolute; z-index: -1; inset: 5px 0;
   border-radius: 24px; background: var(--phone-tint);
 }
-.ios .phone-batch-confirm:is([data-action="Delete"], [data-action="Park"]) .buttons button:last-child {
-  color: var(--phone-destructive); font-weight: 650;
-}
-.ios .phone-batch-confirm:is([data-action="Delete"], [data-action="Park"]) .buttons button:last-child::before { background: var(--phone-cell) }
-.ios .phone-batch-confirm .buttons button:disabled { opacity: .55 }
+.ios .phone-batch-confirm .buttons button:disabled { opacity: var(--chrome-disabled-opacity) }
 .phone-selection-bar .selection-count {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
@@ -269,13 +252,19 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   content: "✓"; color: white; background: var(--phone-tint); border-color: transparent; font: 600 16px system-ui;
 }
 @media (max-width: 650px) {
-  .ios .phone-list #sessions { padding-block-start: 10px; padding-inline: 0; --phone-row-gap: 5px }
-  /* One full-width grouped list, as wide as the terminal. Project headers draw
-     a tertiary band on the same secondary surface as their rows. */
+  .ios .phone-list #sessions { padding-block-start: 10px; --phone-row-gap: 5px }
+  /* One inset grouped card with rounded corners. Project headers draw a
+     tertiary band on the same secondary surface as their rows. */
   .phone-list-groups {
     overflow: clip;
+    border-radius: 22px;
     background: light-dark(#fff, #1c1c1e);
   }
+  /* The selected highlight spans the whole row, under its More button too. */
+  .ios #sessions .phone-list-groups .session-with-details:has(> .row[aria-current=true]) {
+    background: color-mix(in srgb, Highlight 23%, transparent);
+  }
+  .ios #sessions .phone-list-groups .session-with-details > .row[aria-current=true] { background: transparent }
   /* The group card rounds its own corners; a row must not, or the selected
      highlight rounds under the project header. The :is() matches the
      specificity of the first-row rule in session-state.css. */
@@ -287,14 +276,21 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   }
   /* Paint the band on the header itself. A positioned layer here draws over
      WebKit's scroll indicator, which then vanishes behind every header. */
-  .phone-list-groups > .folder-action-header:has([data-fold-key^='["project",']) {
+  /* SessionViews.swift's band: a tab on its group, tertiary on the secondary
+     card, with rounded top corners while its sessions sit under it. Folders,
+     inside a project or at the top level, get the same band as projects. */
+  .phone-list-groups .folder-action-header {
     background-color: light-dark(#e5e5ea, #2c2c2e);
+    border-radius: 12px 12px 0 0;
   }
-  .phone-list-groups > .folder-action-header:has([data-fold-key^='["project",'][aria-expanded=false]) {
-    box-shadow: inset 0 2px light-dark(#fff, #1c1c1e), inset 0 -2px light-dark(#fff, #1c1c1e);
+  /* Collapsed, nothing sits under it: it closes all four corners and steps in
+     2px, so neighbouring projects do not fuse. The negative margin keeps its height. */
+  .phone-list-groups .folder-action-header:has([aria-expanded=false]) {
+    border-block: 2px solid transparent; margin-block: -2px; border-radius: 12px;
+    background-clip: padding-box;
   }
   .ios #sessions .phone-list-groups h2 { margin-block: 0; color: inherit }
-  .ios #sessions .phone-list-groups h3 { margin: 0 7px 0 21px }
+  .ios #sessions .phone-list-groups h3 { margin: 0 7px 0 21px; color: inherit; font-weight: 600 }
   .ios #sessions .phone-list-groups .list-disclosure { min-height: 52px }
   .phone-list-groups .list-disclosure[data-count]::after { content: none }
 }
@@ -361,8 +357,8 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   max-height: calc(100dvh - var(--phone-list-menu-top, env(safe-area-inset-top)) - env(safe-area-inset-bottom) - 8px);
   overflow: auto; padding: 5px;
   border-radius: 24px; box-shadow: 0 6px 26px #0002;
-  background: color-mix(in srgb, var(--phone-cell) 88%, transparent);
-  backdrop-filter: blur(12px) saturate(1.2);
+  background: color-mix(in srgb, var(--phone-cell) var(--chrome-mix, 88%), transparent);
+  backdrop-filter: var(--popover-blur); -webkit-backdrop-filter: var(--popover-blur);
 }
 .ios :is(#phone-list-options, #phone-batch-actions) :is(label,button) {
   width: 100%; padding: 7px 12px; text-align: start; font: inherit;
@@ -402,9 +398,9 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
   max-height: calc(100dvh - env(safe-area-inset-top) - 12px); padding: 0 0 env(safe-area-inset-bottom); border: 0;
   border-radius: 20px 20px 0 0; background: var(--phone-grouped); color: CanvasText;
 }
-.ios #phone-notes::backdrop { background: #0005 }
+.ios #phone-notes::backdrop { background: var(--sheet-scrim-phone) }
 .ios #phone-notes header {
-  position: sticky; top: 0; justify-content: space-between; background: var(--phone-grouped);
+  position: sticky; top: 0; justify-content: space-between; background: var(--phone-grouped); --scroll-edge-base: var(--phone-grouped);
 }
 .ios #phone-notes h2 { margin: 0; font-size: 1.2em }
 .ios #phone-notes button {
@@ -467,18 +463,4 @@ html.ios body:not(.selected):has(.phone-list) { background: light-dark(#f2f2f7, 
 }
 .ios .phone-list #sessions .session-folder.in-folder h3 {
   margin-inline-start: calc(21px + var(--phone-mark-size) + var(--phone-row-gap, 7px));
-}
-/* The refusal alert: a centred card on both phones, reusing the sheet surface and tint. */
-.ios .refusal-alert[open] {
-  position: fixed; inset: 0; margin: auto; width: min(calc(100% - 48px), 20rem); max-width: none;
-  display: flex; flex-direction: column; gap: 10px; padding: 18px 16px 8px;
-  border: 0; border-radius: 24px; background: light-dark(white, var(--phone-grouped)); color: CanvasText;
-  font: -apple-system-body;
-}
-.ios .refusal-alert::backdrop { background: light-dark(#0003, #000b) }
-.ios .refusal-alert h2 { margin: 0; font: -apple-system-headline; line-height: 1.2; text-align: center }
-.ios .refusal-alert p { margin: 0; overflow-wrap: anywhere; text-align: center; line-height: 1.31 }
-.ios .refusal-alert .buttons { display: flex; margin: 0 }
-.ios .refusal-alert .buttons button {
-  flex: 1; min-height: 44px; border: 0; background: none; color: var(--phone-tint); font: inherit; font-weight: 600;
 }

@@ -136,7 +136,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await kill.tap();
     await page.getByRole("heading", { name: `Kill tmux for ${name}?` }).waitFor();
     await shot("confirm");
-    await page.locator("#confirm-action").tap();
+    await page.locator("#action-confirmation [data-pilot-confirm-accept]").tap();
     await button("‹ Sessions").tap();
     await button(`${name}: parked`).waitFor();
     await shot("parked");

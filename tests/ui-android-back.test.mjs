@@ -24,6 +24,16 @@ test("Android Back closes the top sheet, honours a busy sheet, then falls throug
   const back = () => page.evaluate(() => window.moomuxAndroidBack());
   const isOpen = id => page.evaluate(id => document.getElementById(id).open, id);
 
+  // An open menu closes first and leaves the sheet under it open.
+  await page.evaluate(() => {
+    const menu = Object.assign(document.createElement("div"), { id: "back-menu", popover: "auto" });
+    document.getElementById("phone-notes").append(menu);
+    menu.showPopover();
+  });
+  assert.equal(await back(), true, "Back is handled while a menu is open");
+  assert.equal(await page.evaluate(() => document.getElementById("back-menu").matches(":popover-open")), false, "Back closes the menu");
+  assert.equal(await isOpen("phone-notes"), true, "the sheet under the menu stays open");
+
   await page.evaluate(() => { document.getElementById("phone-notes").oncancel = e => e.preventDefault(); });
   assert.equal(await back(), true, "Back is handled while a busy sheet refuses to close");
   assert.equal(await isOpen("phone-notes"), true, "a busy sheet stays open");

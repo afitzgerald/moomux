@@ -1,0 +1,61 @@
+import { reactive, shallowReactive } from "vue";
+import { normalizeHost } from "./host.js";
+
+const host = (localStorage.getItem("host") || "").trim();
+
+// UI state that more than one region reads. app.js owns the writes for now.
+export const store = shallowReactive({
+  host,                                            // the computer this page talks to; "" is the local one
+  activeComputer: normalizeHost(host) || host,
+  snapshot: { sessions: [], views: {} },           // latest Watch snapshot
+  online: false,                                   // the Watch stream is up
+  switching: false,                                // a computer switch is in flight
+  selected: null,                                  // selected session id
+  pane: null,                                      // the attached terminal pane for `selected`
+  showingPaneDetails: false,                       // the phone shows details over a live pane
+  folderFirst: localStorage.getItem("folderFirst") === "true",
+  file: { back: "", title: "", status: "", content: "" }, // what the file sheet shows
+  phoneSettings: null,                             // asks the phone Settings screen to open: "root" or "agents"
+  phoneGhostty: false,                             // the phone has the native Ghostty renderer
+  deviceDefaults: null,                            // { autofocusNewSession, mergeRightLinks } from mac-settings.js; importing it here would reorder the CSS
+  computerName: null,                              // computerName(target), set by app.js
+  forms: shallowReactive({}),                      // installForms options plus the create and manage sheets' controllers, filled by forms.js and the sheets
+  listNotice: { message: "", button: false },      // the session list's empty/offline notice; list-state.js writes it, ListState.vue shows it
+  usage: {},                                       // { usage, codex_usage, usage_setup } from the latest snapshot (usage.js)
+  freeQuota: localStorage.getItem("showFreeQuota") === "true", // show quota left instead of used
+  usageSettingsOpen: false,                        // asks the phone Usage Settings sheet to open (UsageSheets.vue)
+  notes: reactive({ app: null, core: null, update: "" }), // release-note panels: { subject, releases, open } or null, plus the core update text
+  whatsNew: { version: undefined, releases: [] },  // the Mac What's New sheet's input (grouped core releases), replaced on every snapshot (MacNotesSheet.vue)
+  appUpdate: null,                                 // { text, page } when a newer Mac app exists (app-update.js)
+  aboutOpen: false,                                // asks the About sheet to open (AboutSheet.vue)
+  sidebarCollapsed: false,                         // the Mac toolbar's sidebar toggle (mac-toolbar.js)
+  busy: [],                                        // running writes shown in the Mac toolbar: { label }
+  refreshWorkspace: null,                          // app.js's refreshWorkspace, for the Mac toolbar's refresh button
+  detail: null,                                    // what the detail pane shows, assembled by app.js details() (see DetailPane.vue)
+  detailStatus: { text: "", shown: false },        // the phone's worktree change summary row
+  detailLinks: { ticket: "", pr: "", merge: "", open: null }, // the phone's ticket, pull request and MergeRight links
+  inspector: null,                                 // { session, view, connected, force } for the Mac inspector; a new object per update
+  inspectorTools: null,                            // calls the Mac inspector needs from app.js (set once by app.js)
+  chat: null,                                      // the open chat: { host, id, root, invoke, Channel, openUrl, action, onTerminal } (markRaw), drawn by ChatView.vue; app.js opens and closes it
+  paneError: "",                                   // the detail pane's alert text
+  search: "",                                      // the session list's find box
+  archived: false,                                 // Archived Only
+  folderProjects: localStorage.getItem("showFolderProjects") === "true", // Projects in Folders
+  list: { groups: [], emoji: {}, folderFirst: false, wrap: false, online: false, actionable: false, searching: false,
+    pending: false, lensDisabled: true, lensChecked: false, folderProjectsDisabled: false }, // what the session list shows, rebuilt by app.js draw() (SessionList.vue)
+  rowActions: null,                                // { click, dblclick, details, toggle, openTag } for list rows and headings, set by app.js
+  listRendered: null,                              // app.js hook run after SessionList updates, for DOM-based row helpers
+  computerTitle: "",                               // the phone list's title: the active computer's name (app.js)
+  status: { host: "", link: false, text: "Connecting…" }, // the sidebar status line, replaced whole (app.js)
+  connection: "Connecting",                        // the phone connection pill: Connecting, Connected or Connection issue (app.js draw())
+  statusShown: false,                              // the phone list shows its status line; the pill toggles it
+  phoneEmoji: localStorage.getItem("showProjectEmoji") === "true", // the phone list shows project emoji (PhoneSettings.vue)
+  pullHint: { height: 0, text: "" },               // the phone list's pull-to-refresh hint, replaced whole (bindPullRefresh in app.js)
+  selectSheet: { title: "", groups: [] },          // what the Android select sheet shows, replaced whole (android-select-sheet.js, SelectSheet.vue)
+  parkedPicker: null,                              // id of the parked session whose "Start fresh with…" picker shows (app.js details())
+  launchParked: null,                              // app.js's launchParked(agent)
+  // Select Sessions mode: written by session-batch.js, read by SessionBatch.vue and the Select toggle and Done button.
+  batch: reactive({ active: false, disabled: true, busy: false, count: "", finishedDisabled: true, finishedTitle: "", buttons: [],
+    title: "", items: [], folders: [], folder: "", error: "", confirmDisabled: false, confirmLabel: "File", menuDisabled: true, cancelDisabled: false, on: {} }),
+  dispatch: null,                                  // sessionAction(method, args), set by app.js
+});

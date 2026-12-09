@@ -1,35 +1,42 @@
+import { createApp, reactive } from "vue";
+import TerminalKeys from "./components/TerminalKeys.vue";
 import { installSnippets } from "./snippets.js";
 import { installPaneFiles } from "./pane-files.js";
 import { installKeybarModifiers } from "./keybar-modifiers.js";
 import { installKeyboardToggle } from "./keybar-keyboard.js";
-import { installArrowPad } from "./arrow-pad.js";
-import { setKeybarIcon } from "./keybar-icons.js";
 
 const arrows = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D" };
 const keys = { Escape: "\x1b", Tab: "\t", Backspace: "\x7f", Enter: "\r", ClearLine: "\x15" };
 
 export function installKeybar(terminal, getAgent, attachmentOptions) {
   const template = document.getElementById("terminal-keys");
-  const bar = template.content.firstElementChild.cloneNode(true);
-  template.after(bar);
+  const ui = reactive({ modifiers: !!attachmentOptions, snippets: !!getAgent, attach: !!attachmentOptions, mods: {}, keyboardHidden: false,
+    padOpen: false, filesNote: "", pasteNote: "", menu: { open: false, anchor: "", items: [] } });
+  // The bar, its notes, the snippet menu and the Arrow Pad are TerminalKeys.vue's; this wires the key handling onto them.
+  const keybarApp = createApp(TerminalKeys, { ui, host: terminal.element.closest("#terminal"), press, repeat: startRepeat, stop });
+  const container = document.createElement("div");
+  const parts = keybarApp.mount(container);
+  template.after(...container.childNodes);
+  const bar = parts.bar;
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
-  const snippets = getAgent && installSnippets(bar, terminal, getAgent, options);
-  const files = attachmentOptions && installPaneFiles(bar, terminal, attachmentOptions, options);
-  const modifiers = attachmentOptions && installKeybarModifiers(bar, terminal, attachmentOptions.capturePane, options);
+  const snippets = getAgent && installSnippets(parts, terminal, getAgent, options, ui);
+  const files = attachmentOptions && installPaneFiles(bar, terminal, {
+    ...attachmentOptions, trigger: bar.querySelector('[data-key="Attach"]'), feedback: message => { ui.filesNote = message; } }, options);
+  const modifiers = attachmentOptions && installKeybarModifiers(terminal, attachmentOptions.capturePane, options, ui);
   const row = bar.querySelector(".keybar-modifiers");
-  const pad = modifiers && installArrowPad(row, terminal, { press, repeat: startRepeat, stop });
-  const keyboard = modifiers && installKeyboardToggle(bar, terminal, modifiers, attachmentOptions.capturePane, pad.close, files.restoreFocus);
-  if (modifiers) {
-    const order = ["Ctrl", "Escape", "Tab", "ArrowPad", "Snippets", "Paste", "Attach", "Alt"];
-    row.replaceChildren(...order.map(key => bar.querySelector(`[data-key="${key}"]`)));
-    for (const button of bar.querySelectorAll(":scope > button:not([data-key=Keyboard])")) button.remove();
-    for (const key of ["Snippets", "Attach", "Paste", "ArrowPad"]) {
-      const button = bar.querySelector(`[data-key="${key}"]`);
-      if (key === "Paste") button.setAttribute("aria-label", "Paste");
-      setKeybarIcon(button, key);
-    }
-  }
+  const pad = modifiers && {
+    toggle() {
+      if (parts.pad.isOpen()) { this.close(); return; }
+      parts.pad.open();
+      ui.padOpen = true;
+    },
+    close() {
+      parts.pad.close();
+      ui.padOpen = false;
+    },
+  };
+  const keyboard = modifiers && installKeyboardToggle(bar, terminal, modifiers, attachmentOptions.capturePane, pad.close, ui, files.restoreFocus);
   let held = null;
   let touchId = null;
   let timer;
@@ -150,6 +157,6 @@ export function installKeybar(terminal, getAgent, attachmentOptions) {
     keyboardDismissed() { keyboard?.dismissed(); },
     focusHidden() { if (keyboard) keyboard.focusHidden(); else terminal.focus(); },
     hide(hidden) { stop(); if (hidden) { pad?.close(); keyboard?.cancel(); modifiers?.reset(); snippets?.hide(); files?.reset(); } bar.hidden = hidden; },
-    dispose() { stop(); pad?.dispose(); keyboard?.cancel(); keyboard?.dispose(); modifiers?.dispose(); snippets?.dispose(); files?.dispose(); listeners.abort(); bar.remove(); },
+    dispose() { stop(); pad?.close(); keyboard?.cancel(); keyboard?.dispose(); modifiers?.dispose(); snippets?.dispose(); files?.dispose(); listeners.abort(); keybarApp.unmount(); },
   };
 }

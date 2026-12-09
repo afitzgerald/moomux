@@ -1,0 +1,37 @@
+<script setup>
+import { useTemplateRef } from "vue";
+import { store } from "../store.js";
+import ChatSession from "./ChatSession.vue";
+
+// The selected session's chat, shown in place of its terminal. app.js opens it by setting store.chat
+// ({ host, id, root, invoke, Channel, openUrl, action, onTerminal }) and closes it by clearing it.
+// #chat stays in the page, hidden, while no chat is open: the header's CSS looks for it.
+const session = useTemplateRef("session");
+
+// The Mac's right-click menu offers Open Link, which would load the page in the app.
+const contextmenu = event => { if (event.target.closest?.("a[href]")) event.preventDefault(); };
+// A click in the chat puts the cursor in the message box, so typing needs
+// no aim. Links, controls and the menu keep their click, and a drag that
+// selected text keeps it. On a touch screen focus raises the keyboard over
+// the chat, so only a tap on empty space does.
+// Every link in the chat (Markdown in messages and plans, and the links calls
+// made) opens in the system browser, never in the app's webview.
+function click(event) {
+  const t = event.target;
+  const a = t.closest("a[href]");
+  if (a) {
+    event.preventDefault();
+    Promise.resolve(store.chat?.openUrl?.(a.href)).catch(() => {});
+    return;
+  }
+  if (t.closest("a, button, input, textarea, select, summary, img, [tabindex], .chat-menu") || !getSelection().isCollapsed) return;
+  if (matchMedia("(pointer: coarse)").matches && !t.matches("#chat, .chat-scroll, .chat-list, .chat-sent, .chat-foot, .chat-compose")) return;
+  session.value?.focus();
+}
+</script>
+
+<template>
+  <div id="chat" :hidden="!store.chat" @click="click" @contextmenu="contextmenu">
+    <ChatSession v-if="store.chat" :key="`${store.chat.host}|${store.chat.id}`" ref="session" :chat="store.chat" />
+  </div>
+</template>

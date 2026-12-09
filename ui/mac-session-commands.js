@@ -1,5 +1,6 @@
 // AppKit owns the key equivalents. Never register a second DOM key handler.
-const menuBlocked = () => document.querySelector("dialog[open], .mac-row-menu:not([hidden])");
+export const workspaceMenuOpen = () =>
+  document.querySelector("dialog[open], .pilot-row-menu[data-state=open]");
 function workspaceHasFocus() {
   const focus = document.activeElement;
   return !focus?.closest("input, textarea, select, #terminal, iframe") && !focus?.isContentEditable;
@@ -17,7 +18,7 @@ function dialogOwner() {
   return top && dialogCommands.get(top);
 }
 export function sessionShortcutAllowed() {
-  return !menuBlocked() && workspaceHasFocus();
+  return !workspaceMenuOpen() && workspaceHasFocus();
 }
 
 // The inspector's Tags and Edit buttons, on every desktop.
@@ -40,7 +41,7 @@ export function installMacSessionCommands(getState, getPane, run, notice, worksp
   function state() {
     const owned = dialogOwner();
     if (owned) return { actions: Object.fromEntries(Object.keys(owned).map(command => [command, true])) };
-    if (busy || menuBlocked()) return { actions: {} };
+    if (busy || workspaceMenuOpen()) return { actions: {} };
     const current = getState();
     const pane = getPane();
     const workspace = workspaceActions();

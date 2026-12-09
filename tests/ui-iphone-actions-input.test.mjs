@@ -39,16 +39,22 @@ test("iPhone Actions restores terminal input within the dismissal event", async 
     assert.equal(await page.evaluate(() => window.dismissalFocus), true);
     await page.keyboard.type(key);
   }
-  await page.waitForFunction(() => calls.filter(c => c.method === "keys").flatMap(c => c.data).length >= 3);
+  await actions.tap();
+  await sheet.getByRole("button", { name: "Kill tmux", exact: true }).tap();
+  await page.locator(".pilot-confirm").getByRole("button", { name: "Cancel" }).tap();
+  await sheet.getByRole("button", { name: "Done" }).dispatchEvent("click");
+  assert.ok(await page.locator(".xterm-helper-textarea").evaluate(el => el === document.activeElement));
+  await page.keyboard.type("c");
+  await page.waitForFunction(() => calls.filter(c => c.method === "keys").flatMap(c => c.data).length >= 4);
   const traffic = await page.evaluate(() => calls.filter(c => ["attach", "detach", "keys"].includes(c.method)));
   assert.deepEqual(traffic.filter(c => c.method !== "keys").map(c => c.method), ["attach"]);
-  assert.deepEqual(traffic.filter(c => c.method === "keys").flatMap(c => c.data), [120, 122, 115]);
+  assert.deepEqual(traffic.filter(c => c.method === "keys").flatMap(c => c.data), [120, 122, 115, 99]);
 });
 
-test("iPhone Session Actions groups live controls and keeps destructive requests behind confirmation", async t => {
+for (const platform of ["iPhone", "Android"]) test(`${platform} Session Actions groups live controls and keeps destructive requests behind confirmation`, async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
-  const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 320, height: 568 }, hasTouch: true });
+  const page = await browser.newPage({ userAgent: platform, viewport: { width: 320, height: 568 }, hasTouch: true });
   await page.addInitScript(fixture => {
     localStorage.setItem("host", "demo.invalid");
     window.mutations = [];
@@ -97,6 +103,7 @@ test("iPhone Session Actions groups live controls and keeps destructive requests
   await action("Tags…").tap();
   await page.locator("#cancel-session-edit").tap();
 
+  const confirmation = page.locator("#action-confirmation .pilot-confirm");
   const stop = page.getByRole("dialog", { name: /^Kill tmux for / });
   await action("Protect from Deletion").tap();
   await action("Unprotect").waitFor();
@@ -107,9 +114,17 @@ test("iPhone Session Actions groups live controls and keeps destructive requests
   await stop.getByText(/Attach starts it again/).waitFor();
   await stop.getByRole("button", { name: "Cancel" }).tap();
   await action("Delete Session…").tap();
-  const confirmation = page.locator("#action-confirmation");
   await confirmation.getByText(/2 changed files.*2 unpushed commits/).waitFor();
   await confirmation.getByRole("button", { name: "Cancel" }).tap();
+  await action("Delete Session…").tap();
+  await confirmation.getByText(/2 changed files.*2 unpushed commits/).waitFor();
+  if (process.env.MOOMUX_CONFIRM_CAPTURE) await page.screenshot({
+    path: `${process.env.MOOMUX_CONFIRM_CAPTURE}/${platform.toLowerCase()}-delete.png`,
+  });
+  await page.touchscreen.tap(6, 12);
+  assert.ok(await confirmation.isVisible());
+  await page.keyboard.press("Escape");
+  await confirmation.waitFor({ state: "hidden" });
   assert.deepEqual(await page.evaluate(() => mutations), [
     ["SetSessionProtected", { id: "0", on: true }],
     ["SetSessionProtected", { id: "0", on: false }],
@@ -118,7 +133,7 @@ test("iPhone Session Actions groups live controls and keeps destructive requests
   await action("Done").dispatchEvent("click"); // hidden on touch
   await page.getByRole("button", { name: "More", exact: true }).tap();
   await action("Kill tmux").tap();
-  await stop.getByRole("button", { name: "Kill tmux", exact: true }).tap();
+  await confirmation.getByRole("button", { name: "Kill tmux", exact: true }).tap();
   await sheet.waitFor({ state: "hidden" });
   // Killing tmux ends the pane, which closes the terminal screen back to the list.
   await row("1").tap();

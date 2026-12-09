@@ -11,7 +11,7 @@ import tempfile
 import threading
 from urllib.request import Request, urlopen
 
-from mac_smoke import wait
+from mac_smoke import dismiss_whats_new, reset_window_frame, wait
 
 
 def exercise():
@@ -55,6 +55,8 @@ def exercise():
                     result = {"cfg": {}}
                 elif method == "Themes":
                     result = {"themes": []}
+                elif method in ("WorktreeStatus", "ChangeSummary", "GhosttyConfig"):
+                    result = {}  # The detail pane reads these when a row is selected.
                 elif method == "Capture":
                     id, = args["ids"]
                     live = id not in parked
@@ -105,6 +107,7 @@ def exercise():
             port = probe.getsockname()[1]
         env = dict(os.environ, HOME=str(root.resolve()), CFFIXED_USER_HOME=str(root.resolve()),
                    TAURI_WEBDRIVER_PORT=str(port), MOOMUX_STREAM_LOCAL="1", MOOMUX_SOCKET=address)
+        reset_window_frame()
         app = subprocess.Popen([os.getenv("MAC_SMOKE_BINARY", "target/debug/moomux-tauri")], env=env)
         stack.callback(app.wait, 8)
         stack.callback(app.terminate)
@@ -123,6 +126,9 @@ def exercise():
             return command("POST", "/session/" + session["sessionId"] + "/execute/sync",
                            {"script": script, "args": []})
 
+        # DOM rows, so the script can read terminal text. The page may still be loading.
+        wait("app page", lambda: js("localStorage.setItem('xtermWebgl', 'false'); return true"))
+        dismiss_whats_new(js)
         for id in cases:
             row = f'.row[aria-label="{id}: working"]'
             wait(row, lambda: js(f"return !!document.querySelector('{row}')"))

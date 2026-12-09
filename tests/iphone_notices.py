@@ -2,7 +2,7 @@
 
     python3 tests/iphone_notices.py --udid <booted-fixture-simulator>
 
-Requires the debug simulator app with Settings → Use Ghostty enabled, AXe and Tesseract.
+Requires the debug simulator app, AXe and Tesseract. The script turns Settings → Use Ghostty on.
 """
 import argparse
 import csv
@@ -30,6 +30,7 @@ def find_notice(shot):
 
 def exercise(phone, core, address):
     launch_fixture(phone, core, address)
+    phone.set_ghostty(True)
     phone.tap(SESSION)
     core.expect("session 0 attached", lambda lines: "attach:0" in lines)
     # The fixture refuses to resize an existing attachment. Changing text size makes

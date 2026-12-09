@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { launchBrowser } from "./ui-browser.mjs";
+import { appVersion, launchBrowser } from "./ui-browser.mjs";
 
 for (const [name, reply, shown, sandboxed] of [["newer tag", { tag_name: "v99.0.0" }, true], ["newer Mac tag", { tag_name: "mac-v99.0.0" }, true],
-  ["same tag", { tag_name: "v0.7.0" }, false], ["older tag", { tag_name: "mac-v0.0.210" }, false],
+  ["same tag", { tag_name: `v${appVersion}` }, false], ["older tag", { tag_name: "mac-v0.0.210" }, false],
   ["not found", null, false], ["App Store build", { tag_name: "v99.0.0" }, false, true]]) test(`Mac update notice: ${name}`, async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
@@ -24,7 +24,7 @@ for (const [name, reply, shown, sandboxed] of [["newer tag", { tag_name: "v99.0.
   const notice = page.locator("#mac-app-update");
   if (shown) {
     await notice.locator("summary").waitFor();
-    assert.match(await notice.locator("summary").textContent(), /0\.7\.0 → 99\.0\.0/);
+    assert.ok((await notice.locator("summary").textContent()).includes(`${appVersion} → 99.0.0`));
     assert.match(await notice.locator("p").textContent(), /brew upgrade/);
     assert.equal(await notice.locator("a").getAttribute("href"),
       `https://github.com/afitzgerald/moomux-tauri/releases/tag/${reply.tag_name}`);

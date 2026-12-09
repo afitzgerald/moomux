@@ -53,20 +53,40 @@ async function open(t, desktop, userAgent = desktop ? "Macintosh" : "iPhone") {
   return page;
 }
 
-test("Mac: row-menu Delete confirms for a row that is not selected, and survives a failed status check", async t => {
+test("Mac: row-menu Delete cancels or confirms once for the nonselected row after a failed status check", async t => {
   const page = await open(t, true);
   const row = id => page.locator(`[data-session-id="${id}"].row`);
-  const confirm = page.locator("#confirm-action");
+  const shell = page.locator("#action-confirmation");
+  const dialog = shell.locator(".pilot-confirm");
+  const confirm = dialog.getByRole("button", { name: "Delete Session", exact: true });
+  const deletes = () => page.evaluate(() => window.calls.filter(c => c[0] === "DeleteSession"));
+  async function ask() {
+    await row("b").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete Session…" }).click();
+    await dialog.getByText(/Couldn’t check.*work may be lost/).waitFor();
+  }
   await row("a").click();
-  await page.evaluate(() => { window.statusFails = true; });
-  await row("b").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Delete Session…" }).click();
-  await page.locator("#hazards").getByText(/Couldn’t check.*work may be lost/).waitFor();
+  await page.evaluate(() => { window.statusFails = true; window.pauseDelete = true; });
+  await ask();
+  assert.ok(await dialog.getByRole("button", { name: "Cancel" }).evaluate(el => el === document.activeElement));
+  if (process.env.MOOMUX_CONFIRM_CAPTURE) await page.screenshot({ path: `${process.env.MOOMUX_CONFIRM_CAPTURE}/session.png` });
+  await page.keyboard.press("Escape");
+  await shell.waitFor({ state: "hidden" });
+  assert.ok(await row("b").evaluate(el => el === document.activeElement));
+  assert.deepEqual(await deletes(), []);
+  await ask();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await shell.waitFor({ state: "hidden" });
+  assert.deepEqual(await deletes(), []);
+  await ask();
   assert.ok(await confirm.isEnabled());
-  await confirm.click();
-  await page.locator("#action-confirmation").waitFor({ state: "hidden" });
-  const calls = await page.evaluate(() => window.calls.filter(c => c[0] === "DeleteSession"));
-  assert.deepEqual(calls, [["DeleteSession", "b"]]);
+  await confirm.evaluate(el => { el.click(); el.click(); });
+  await page.waitForFunction(() => window.finishDelete);
+  await page.keyboard.press("Escape");
+  assert.ok(await shell.isVisible());
+  assert.deepEqual(await deletes(), [["DeleteSession", "b"]]);
+  await page.evaluate(() => window.finishDelete());
+  await shell.waitFor({ state: "hidden" });
 });
 
 test("iPhone: a successful delete returns to the session list", async t => {
@@ -74,7 +94,7 @@ test("iPhone: a successful delete returns to the session list", async t => {
   await page.locator('[data-session-id="a"].row').click();
   await page.locator("#manage").click();
   await page.locator("#delete").click();
-  await page.locator("#confirm-action").click();
+  await page.locator(".pilot-confirm").getByRole("button", { name: "Delete Session", exact: true }).click();
   await page.locator("#action-confirmation").waitFor({ state: "hidden" });
   await page.waitForFunction(() => !document.body.classList.contains("selected"));
 });
@@ -112,7 +132,7 @@ for (const [platform, userAgent, desktop = false] of deletePlatforms) {
       await page.screenshot({ path: `${process.env.DELETE_SESSION_SHOTS}/delete-${platform.toLowerCase()}.png` });
 
     await confirm.click();
-    await status.getByText("Deleting session…").waitFor();
+    await status.getByText("Working…").waitFor();
     assert.ok(await confirm.isDisabled());
     assert.ok(await cancel.isDisabled());
     if (platform === "Android") await page.evaluate(() => window.moomuxAndroidBack());
@@ -124,7 +144,7 @@ for (const [platform, userAgent, desktop = false] of deletePlatforms) {
     assert.ok(await cancel.isEnabled());
 
     await confirm.click();
-    await status.getByText("Deleting session…").waitFor();
+    await status.getByText("Working…").waitFor();
     await page.evaluate(() => window.finishDelete(false));
     await dialog.waitFor({ state: "hidden" });
     await row("b").waitFor({ state: "hidden" });

@@ -41,7 +41,7 @@ terminal for the inspector.
 | F: clipboard | An OSC 52 copy from the terminal reaches the system clipboard. The core sends it when the terminal sends Enter. | `xclip` (Ubuntu) or `Get-Clipboard` (Windows) reads the copied text. Evidence only: what Ctrl+Shift+V and Ctrl+V send to the core after the script puts text on the clipboard. |
 | G: font list | The native font list (`desktop_fonts.rs`, font-kit) reads the system's fonts. | The list has DejaVu Sans Mono (Ubuntu) or Consolas (Windows). |
 | H: MergeRight | A `mergeright:` handler is registered before the app starts. The inspector shows the MergeRight button, and the button opens the link. | The button shows. The opener stub receives `mergeright://open?url=<the PR>`. Windows' opener adds a `/` before the `?`, so the rule compares the parts. |
-| I: local core (Ubuntu only) | The demo core serves a Unix socket as the local core. Session 0 names a real tmux session. | The app attaches its own tmux client (`tmux list-clients`), typed keys reach the tmux pane, a Ctrl-click on a path too large to preview sends its folder to the opener stub, a real drag of a file onto the terminal types its path into the tmux pane, and Settings > Projects > Add > Choose opens the GTK folder picker, which fills the repository field with the folder typed into it. |
+| I: local core (Ubuntu only; Windows has no local core, see the remote run below) | The demo core serves a Unix socket as the local core. Session 0 names a real tmux session. | The app attaches its own tmux client (`tmux list-clients`), typed keys reach the tmux pane, a Ctrl-click on a path too large to preview sends its folder to the opener stub, a real drag of a file onto the terminal types its path into the tmux pane, and Settings > Projects > Add > Choose opens the GTK folder picker, which fills the repository field with the folder typed into it. |
 | J: shortcuts | Real key presses in the real webview. | Ctrl+= in the terminal zooms it. With the session list focused, Ctrl+, opens Settings, and Ctrl+R does not reload the page. Ctrl+PageDown in the terminal sends `SelectWindow` with delta 1 to the core (the demo core then shows an "unknown method" alert). |
 
 The opener stub ([opener.py](../tools/device-checks/opener.py)) stands in for the browser and
@@ -74,7 +74,7 @@ tools/device-checks/ubuntu/lima.sh            # results in .build/device-checks/
 
 `lima.sh` does these steps:
 
-1. It creates the VM `moomux-ubuntu` on first use (8 CPUs, 12 GB memory, 60 GB disk), or
+1. It creates the VM `moomux-ubuntu` on first use (2 CPUs, 4 GB memory, 60 GB disk, with Rosetta on so amd64 binaries run), or
    starts it when it is stopped. Set `LIMA_VM` to use another name.
 2. It copies the working tree into `~/src` in the VM with `tar`. It copies tracked and
    untracked files, not ignored ones.
@@ -100,9 +100,97 @@ session it starts dunst, stalonetray and snixembed. Then it runs `checks.py`, wh
 then B to H and J in one app, then I. It stops everything it started. Each check starts the app under tauri-driver
 with a scratch `HOME`, so it never touches real Moomux data.
 
+## Windows: a Lima VM
+
+The main way to run the Windows checks is a Windows 11 Arm64 VM under [Lima](https://lima-vm.io)
+on an Apple Silicon Mac. It uses Lima's experimental `windows-11` template (QEMU and swtpm).
+The Mac builds the app. The VM only runs it.
+
+Set up once:
+
+```sh
+brew install qemu swtpm llvm lld
+rustup target add aarch64-pc-windows-msvc
+cargo install cargo-xwin --version '=0.24.1' --locked
+```
+
+Download the Arm64 ISO, English (United States), from
+[Microsoft](https://www.microsoft.com/en-us/software-download/windows11arm64). Compare its
+SHA-256 with the hash on that page, then run the checks:
+
+```sh
+export WINDOWS_ISO=~/Downloads/Win11_25H2_English_Arm64.iso   # the file you downloaded
+shasum -a 256 "$WINDOWS_ISO"                                  # compare with the page
+WINDOWS_ISO_SHA256=<hash from the page> tools/device-checks/windows/lima.sh
+# results in .build/device-checks/windows/
+```
+
+`lima.sh` checks the ISO against `WINDOWS_ISO_SHA256` when you set it. Only the first run needs
+`WINDOWS_ISO`. Later runs reuse the VM. The first boot runs Windows Setup and can take 45
+minutes. To watch the installer, run `limactl screenshot moomux-windows -o /tmp/setup.png` from
+another terminal. Keep host disk free for the ISO and the growing 64 GB guest disk.
+
+`lima.sh` does these steps:
+
+1. It creates the VM `moomux-windows` on first use (2 CPUs, 4 GB memory, 64 GB disk: the
+   minimum for Windows 11; raise it only when a check needs more), or starts it when it is
+   stopped. Set `LIMA_VM` to use another name.
+2. It builds on the Mac: `npm run build` and `cargo xwin build -p moomux-tauri --target
+   aarch64-pc-windows-msvc`. The first build downloads the Windows SDK. It also cross-builds
+   tauri-driver 2.2.0, once, into `.build/device-checks/windows-cache/`.
+3. It copies the exe, tauri-driver, `tests/` and `tools/device-checks/` into `~/moomux` in the
+   guest with `limactl copy --backend=scp`. Windows guests use Lima's plain mode.
+4. It runs `provision.ps1` in the guest. The script installs the Visual C++ Redistributable
+   (Arm64) and Python 3.13, the msedgedriver that matches the WebView2 Runtime
+   (`edgedriver.ps1`), and the WebView2 policy (`policy.ps1`). It skips what is already there.
+   These are the steps of the GitHub workflow below.
+5. It runs `task.ps1`, which starts `checks.py` as a scheduled task and waits for it.
+6. It copies the screenshots and logs back, stops the VM, and exits 1 if a check failed.
+   Set `KEEP_VM=1` to leave the VM running.
+
+Lima's template signs the user in once, at first boot. `provision.ps1` turns on AutoAdminLogon
+with the password Lima keeps in `~\password.txt`, so the console is signed in again after a
+reboot.
+
+The guest's SSH shell is `cmd.exe`, and `limactl shell` single-quotes its arguments, which
+`cmd` passes on literally. Run `powershell -File script.ps1`, never `-Command '...'`. The
+console is 800x600, not the runner's 1024x768.
+
+### A remote core from Windows
+
+`REMOTE=HOST:PORT tools/device-checks/windows/lima.sh` (or `checks.py --remote HOST:PORT`) runs
+no check A to J. The app connects to the core at that address with no local core, selects the
+first session, types a marker, waits for its echo, detaches and prints `PASS: Windows watched
+...`. It is the Windows counterpart of `python3 tests/mac_smoke.py --remote HOST:PORT`.
+
+The app connects only to a loopback or Tailscale address (`crates/moomux-client/src/tailnet.rs`),
+and the guest has no Tailscale. So a core on the Mac, `python3 tests/demo_core.py --loopback
+--port 45990`, goes through a reverse tunnel to the guest's loopback:
+
+```sh
+ssh -F ~/.lima/moomux-windows/ssh.config -N -R 127.0.0.1:45990:127.0.0.1:45990 lima-moomux-windows
+REMOTE=127.0.0.1:45990 KEEP_VM=1 tools/device-checks/windows/lima.sh
+```
+
+The real core runs in WSL (WSL1: WSL2 needs nested virtualization, which QEMU on Apple Silicon
+does not give the guest). Install it in the distro with tmux and socat, put a project in
+`~/.config/moomux/config.toml`, start `moomux serve`, and bridge its Unix socket to loopback
+with `socat TCP-LISTEN:45991,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:<socket>`. WSL1 stops
+every process when the last `wsl.exe` session ends, so run them from one long `wsl.exe` session,
+for example a scheduled task. Then `REMOTE=127.0.0.1:45991`.
+
+The UI checks need the signed-in desktop session: a process that SSH starts has no desktop.
+`task.ps1` runs `checks.py` as a scheduled task with "Run only when user is logged on", so it
+starts in that session. It stops with an error when nobody is signed in. Check the console with
+`limactl screenshot`.
+
+Windows on Arm runs x64 programs under its own emulation, so an x64 build also runs in this VM.
+Rosetta does not reach Windows guests, as it does Linux ones. The VM tests the native Arm64
+build, which is what a Windows on Arm user runs.
+
 ## Windows: a GitHub runner
 
-The Windows checks run on a GitHub `windows-2025` runner. The workflow
+The Windows checks also run on a GitHub `windows-2025` runner (x64). The workflow
 [windows-device-checks.yml](../.github/workflows/windows-device-checks.yml) runs only when
 you start it. It never runs on pull requests or pushes. Start it on a branch:
 
@@ -171,7 +259,11 @@ Checks E to J found no app bug. They found these facts:
   notification and tray code is not exercised.
 - Windows check E proves that the image's temporary copy reaches `rundll32`, not that an image
   app opens it. The web link goes the whole way, through `ShellExecute` to the stub.
-- Check I runs on Ubuntu only. Windows has no local core.
+- Check I runs on Ubuntu only. The Windows app has no local core: with no address, its
+  `endpoint()` in `src-tauri/src/lib.rs` returns "Enter the tailnet hostname of your core", and
+  `desktop_changes` (local Git reads) and the Unix socket exist only on Unix. A core in WSL is
+  reachable only as a remote computer at `127.0.0.1:PORT`, so the Windows app uploads dropped
+  files to it and cannot attach its own tmux client. Use the remote run below for it.
 - Neither platform runs these checks in CI. Run them when a change touches the session
   browser, notifications, the tray, drag and drop, terminal links, the clipboard, fonts,
   MergeRight, shortcuts or the local core on Ubuntu or Windows.

@@ -111,11 +111,29 @@ for (const desktop of [true, false]) {
     await setListFilter(page, "Group by Folder", false);
     await search.fill("Match"); // Delete is global even when invoked under Store.
     await button("Folder actions for Shipping").click();
-    await button("Delete folder").click();
-    assert.equal(await page.evaluate(() => writes.some(w => w.method === "DeleteFolder")), false);
-    await sheet.getByRole("heading", { name: "Delete folder “Shipping”?" }).waitFor();
-    await sheet.getByText("4 sessions lose this folder, across every project", { exact: false }).waitFor();
-    await sheet.getByRole("button", { name: "Delete", exact: true }).click();
+    const confirmation = sheet.locator(".pilot-confirm");
+    const folderDeleted = () => page.evaluate(() => writes.some(w => w.method === "DeleteFolder"));
+    async function askDelete() {
+      await button("Delete folder").click();
+      assert.equal(await folderDeleted(), false);
+      await confirmation.getByRole("heading", { name: "Delete folder “Shipping”?" }).waitFor();
+      await confirmation.getByText("4 sessions lose this folder, across every project", { exact: false }).waitFor();
+    }
+    await askDelete();
+    if (process.env.MOOMUX_CONFIRM_CAPTURE) await page.screenshot({
+      path: `${process.env.MOOMUX_CONFIRM_CAPTURE}/${desktop ? "folder" : "iphone-folder"}.png`,
+    });
+    await page.keyboard.press("Escape");
+    await closed();
+    assert.equal(await folderDeleted(), false);
+    await button("Folder actions for Shipping").click();
+    await askDelete();
+    await confirmation.getByRole("button", { name: "Cancel" }).click();
+    await closed();
+    assert.equal(await folderDeleted(), false);
+    await button("Folder actions for Shipping").click();
+    await askDelete();
+    await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
     await closed();
     assert.deepEqual(await page.evaluate(() => store.map(s => [s.id, s.folder, s.pinned])), [
       ["1", "", false], ["2", "", true], ["3", "", false], ["4", "", false], ["5", "Other", false], ["6", "", false],

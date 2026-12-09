@@ -18,6 +18,7 @@ async function launch(t, platform, userAgent) {
   page.setDefaultTimeout(8000);
   await page.addInitScript(desktop => {
     localStorage.setItem("host", "fixture");
+    window.refusals = 0;
     if (desktop) { window.moomuxDesktop = window.moomuxLocalSocket = true; localStorage.setItem("macTerminalRenderer", "web"); }
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
       if (cmd === "take_pairing_links") return [];
@@ -29,8 +30,9 @@ async function launch(t, platform, userAgent) {
       if (cmd === "attach") return new Promise(() => {});
       if (cmd !== "session_action") return [];
       const { method } = args.action;
-      if (method === "SetSessionPinned" || method === "SetProjectCollapsed") throw Error("Fixture refusal");
+      if (method === "SetSessionPinned" || method === "SetProjectCollapsed") throw Error(window.refusals++ ? "Fixture refusal again" : "Fixture refusal");
       if (method === "Config") return { cfg: { projects: { Demo: {} } } };
+      if (method === "CreateSession" && window.refuseCreate) throw Error(window.refuseCreate);
       if (method === "AgentOptions") return { agents: [{ name: "claude" }] };
       return {};
     } } };
@@ -68,10 +70,20 @@ for (const [platform, userAgent] of platforms) {
     }
     await dismissRefusal(page, "Fixture refusal");
 
-    await page.evaluate(() => { document.querySelector("#create-sheet .error").textContent = "fix the base branch field: unknown revision"; });
-    await page.waitForFunction(() => document.querySelector('#create-sheet input[name="BaseBranch"]').ariaInvalid === "true");
-    await page.evaluate(() => { document.querySelector("#create-sheet .error").textContent = ""; });
-    await page.waitForFunction(() => !document.querySelector('#create-sheet input[name="BaseBranch"]').hasAttribute("aria-invalid"));
+    const sheet = page.locator("#create-sheet");
+    const base = sheet.locator('input[name="BaseBranch"]');
+    const create = async message => {
+      await page.evaluate(message => { window.refuseCreate = message; }, message);
+      if (!await sheet.isVisible()) await page.getByRole("button", { name: "New session" }).click();
+      if (!desktop) await sheet.getByLabel("Project", { exact: true }).selectOption("Demo");
+      await sheet.getByRole("button", { name: "Create session" }).click();
+      await sheet.getByRole("alert").filter({ hasText: message }).waitFor();
+    };
+    await create("fix the base branch field: unknown revision");
+    assert.equal(await base.getAttribute("aria-invalid"), "true");
+    assert.ok(await base.evaluate(el => document.activeElement === el), "the refused field takes focus");
+    await create("Fixture refusal elsewhere");
+    assert.equal(await base.getAttribute("aria-invalid"), null);
   });
 
   // The folder, organization and fold writes share one refusal path with the other converted areas.
@@ -83,3 +95,20 @@ for (const [platform, userAgent] of platforms) {
     assert.ok(await page.locator("#notice").isHidden());
   });
 }
+
+test("a second refusal raised right after OK keeps its message while the first alert closes", async t => {
+  const { page } = await launch(t, "Windows", desktops[1][1]);
+  await page.locator('#sessions .row[data-session-id="a"]').waitFor();
+  const fold = page.locator(".list-disclosure", { hasText: "Demo" }).first();
+  await fold.click();
+  const alert = page.getByRole("alertdialog");
+  await alert.getByText("Fixture refusal").waitFor();
+  // OK and the second refusal run in one task: the closing first alert must not swallow the second.
+  await page.evaluate(() => {
+    document.querySelector("[role=alertdialog] [data-pilot-confirm-accept]").click();
+    document.querySelector(".list-disclosure").click();
+  });
+  await alert.getByText("Fixture refusal again").waitFor();
+  await page.waitForTimeout(100);
+  assert.equal(await alert.getByText("Fixture refusal again").count(), 1);
+});

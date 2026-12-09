@@ -101,6 +101,11 @@ for (const [platform, userAgent] of [...desktopPlatforms, ...phoneUserAgents]) {
     await page.clock.setFixedTime(new Date("2026-12-06T03:24:01Z"));
     await timings.getByText("16s running", { exact: true }).waitFor();
     assert.equal(await build.locator(".check-elapsed").textContent(), "1m 30s");
+    // A snapshot that leaves the checks as they were keeps the same list rather than rebuilding it.
+    await timings.evaluate(element => { element.dataset.sameList = ""; });
+    await page.evaluate(checks => window.updateChecks(checks, "PENDING"), checks);
+    await page.waitForTimeout(100);
+    assert.equal(await timings.getAttribute("data-same-list"), "");
     if (process.env.CHECK_TIMING_SHOTS) {
       await timings.evaluate(element => element.scrollIntoView({ block: "center" }));
       await page.screenshot({ path: `${process.env.CHECK_TIMING_SHOTS}/checks-${platform.toLowerCase()}.png` });

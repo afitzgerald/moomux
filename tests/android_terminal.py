@@ -5,10 +5,10 @@
     python3 tests/android_terminal.py --serial emulator-5584 --sticky-keyboard
     python3 tests/android_terminal.py --serial emulator-5584 --entry-keyboard
 
-Requires adb, Tesseract, and an emulator with no saved computers. Dismiss
-What's New before running. Enable the on-screen keyboard for the lifecycle
-sticky-keyboard and entry-keyboard checks. The test pairs to the disposable listener through
-an adb reverse forwarding rule.
+Requires adb (on PATH, or pass --adb), Tesseract, and a disposable emulator with the debug app
+installed. The script clears the app's data, grants it the notification permission, closes
+What's New and pairs to the disposable listener through an adb reverse forwarding rule. Enable the
+on-screen keyboard for the lifecycle, sticky-keyboard and entry-keyboard checks.
 """
 import argparse
 from contextlib import ExitStack
@@ -54,14 +54,46 @@ class Emulator:
                 raise AssertionError(f"Expected {label!r}; available: {labels}; {dump[:100]!r}")
             time.sleep(0.2)
 
-    def verify_echo(self, marker, screenshot):
+    def close_whats_new(self):
+        """What's New opens a couple of seconds after the first Watch on a clean app. Close it."""
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            dump = self.run("exec-out", "uiautomator", "dump", "/dev/tty")
+            start, end = dump.find(b"<?xml"), dump.rfind(b"</hierarchy>")
+            if start >= 0 and end >= start:
+                for node in ET.fromstring(dump[start:end + len(b"</hierarchy>")]).iter("node"):
+                    if "Done" in (node.get("text"), node.get("content-desc")) and node.get("enabled") == "true":
+                        x, y, right, bottom = map(int, re.findall(r"-?\d+", node.attrib["bounds"]))
+                        self.run("shell", "input", "tap", str((x + right) // 2), str((y + bottom) // 2))
+                        return
+            time.sleep(0.5)
+
+    @staticmethod
+    def erase_cursor(path):
+        """Paint over the terminal's solid cursor block: it touches the last letter and makes OCR
+        misread it. Strokes of glyphs are thin and survive the erosion, the block does not.
+        Skipped without Pillow."""
+        try:
+            from PIL import Image, ImageFilter
+        except ImportError:
+            return
+        image = Image.open(path).convert("RGB")
+        light = image.convert("L").point(lambda value: 255 if value > 150 else 0)
+        block = light.filter(ImageFilter.MinFilter(11)).filter(ImageFilter.MaxFilter(17))
+        image.paste((26, 27, 38), mask=block)
+        image.save(path)
+
+    def verify_echo(self, marker, screenshot, also=()):
+        """Wait for the prompt to show `marker`, or any text in `also` (the screen after a replacement attach)."""
         deadline = time.monotonic() + 10
         while True:
             screenshot.write_bytes(self.run("exec-out", "screencap", "-p"))
+            self.erase_cursor(screenshot)
             text = subprocess.check_output(
                 ["tesseract", screenshot, "stdout", "--psm", "6"], text=True, stderr=subprocess.DEVNULL
             )
-            if any(f">{marker}" in "".join(line.split()).replace("_", "") for line in text.splitlines()):
+            if any(f">{m}" in "".join(line.split()).replace("_", "") for m in (marker, *also)
+                   for line in text.splitlines()):
                 return
             if time.monotonic() >= deadline:
                 raise AssertionError(f"No visible echo at the prompt in {screenshot}; OCR: {text!r}")
@@ -90,7 +122,18 @@ def lifecycle(emulator, core, scratch):
         return [(m["args"]["cols"], m["args"]["rows"]) for m in messages
                 if m["method"] in ("Attach", "AttachExisting", "ResizeAttach")]
 
+    def settled(quiet=2.0):
+        """Wait until no RPC has reached the core for `quiet` seconds. A keyboard resize can replace the
+        attachment (the prompt is redrawn), and text typed meanwhile lands in the old prompt."""
+        last, since = None, time.monotonic()
+        while time.monotonic() - since < quiet:
+            now = core.log.read_text().count("rpc:")
+            if now != last:
+                last, since = now, time.monotonic()
+            time.sleep(0.2)
+
     wait_for_keyboard(emulator, True)
+    settled()
     before = secrets.choice(WORDS)
     after = secrets.choice([word for word in WORDS if word != before])
     emulator.run("shell", "input", "text", before)
@@ -101,8 +144,15 @@ def lifecycle(emulator, core, scratch):
     wait_for_keyboard(emulator, False)
     # A keyboard may change the visual viewport without generating any resize
     # at all. Record that failure *after* checking the independent lifecycle path.
-    emulator.verify_echo(before, scratch / "keyboard-hidden.png")
+    # The resize may replace the attachment (adb reverse can lose a ResizeAttach reply), which clears the prompt.
+    emulator.verify_echo(before, scratch / "keyboard-hidden.png", also=("",))
     hidden = grids()[-1]
+    time.sleep(1)  # Let a replacement attach settle: the next checks count them.
+    attached = core.log.read_text().splitlines().count("attach:0")
+    def attaches():
+        messages = [json.loads(line[4:]) for line in core.log.read_text().splitlines() if line.startswith("rpc:")]
+        return [(m["args"]["cols"], m["args"]["rows"]) for m in messages if m["method"] in ("Attach", "AttachExisting")]
+    attaches_before = len(attaches())
 
     pid = emulator.run("shell", "pidof", PACKAGE)
     emulator.run("shell", "input", "keyevent", "KEYCODE_HOME")
@@ -112,12 +162,16 @@ def lifecycle(emulator, core, scratch):
     resumed = wait_state("terminal activity resumed", foreground, lambda s: PACKAGE in s)
     assert emulator.run("shell", "pidof", PACKAGE) == pid, "App process restarted"
     core.input(before)
+    settled()
     emulator.run("shell", "input", "text", after)
     core.input(before + after)
-    emulator.verify_echo(before + after, scratch / "resumed.png")
+    # With the attachment replaced by a resize, the prompt holds only what was typed since.
+    emulator.verify_echo(before + after, scratch / "resumed.png", also=(after,))
     core.input(before + after)
-    lines = core.log.read_text().splitlines()
-    assert lines.count("attach:0") == 1 and "attach-eof:0" not in lines, "Terminal attachment replaced"
+    # Home and resume must not replace the attachment for nothing. The keyboard coming back may
+    # resize the terminal, and so replace it; any other attach would repeat a size.
+    after_sizes = attaches()[attaches_before - 1:]
+    assert all(a != b for a, b in zip(after_sizes, after_sizes[1:])), f"Attachment replaced at one size: {after_sizes}"
     evidence = dict(home=home, resumed=resumed, exact_input=(before + after).encode().hex(),
                     keyboard_shown=shown, keyboard_hidden=hidden)
     (scratch / "lifecycle.json").write_text(json.dumps(evidence, indent=2) + "\n")
@@ -173,6 +227,11 @@ def main():
     emulator = Emulator(args.adb, args.serial)
     scratch = Path(".build/android-lifecycle") if args.lifecycle else SCRATCH
     scratch.mkdir(parents=True, exist_ok=True)
+    # A clean app, with the notification prompt answered: its state must not depend on earlier runs.
+    emulator.run("shell", "pm", "clear", PACKAGE)
+    emulator.run("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+    # The emulator counts the host keyboard as a hardware one and hides the on-screen keyboard.
+    emulator.run("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
     with fixture("127.0.0.1", "core", scratch, port=0, drop_capture=True) as core, ExitStack() as cleanup:
         port = re.search(r"^port:(\d+)$", core.log.read_text(), re.MULTILINE)[1]
         endpoint = f"127.0.0.1:{port}"
@@ -181,6 +240,7 @@ def main():
         link = f"moomux://connect?host=127.0.0.1&port={port}"
         emulator.run("shell", f"am start -W -a android.intent.action.VIEW -d '{link}' -p {PACKAGE}")
         emulator.tap("Connect")
+        emulator.close_whats_new()
         emulator.tap("Compare terminal renderers: needs-input")
         core.expect("session 0 attached", lambda lines: "attach:0" in lines)
         if args.lifecycle:

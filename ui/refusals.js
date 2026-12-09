@@ -1,33 +1,14 @@
+import { store } from "./store.js";
+
 // A refused action is an alert on every client (Swift `actionError` on the Mac), not a
 // toast that vanishes after six seconds before the reason can be read.
-export function installRefusalAlert(hidePane, record) {
-  const dialog = document.createElement("dialog");
-  dialog.className = "mac-compact-dialog refusal-alert";
-  dialog.setAttribute("role", "alertdialog");
-  dialog.setAttribute("aria-labelledby", "mac-alert-title");
-  dialog.innerHTML = `<h2 id="mac-alert-title">Something went wrong</h2><p></p>
-    <form method="dialog" class="buttons"><button autofocus>OK</button></form>`;
-  document.body.append(dialog);
-  dialog.onclose = () => { if (!document.querySelector("dialog[open]")) hidePane(false); };
-  return message => {
-    message = String(message);
-    record?.(message);
-    dialog.querySelector("p").textContent = message;
-    if (dialog.open) return;
-    hidePane(true);
-    dialog.showModal();
-  };
-}
-
-// Every client outlines the Base branch field and focuses it when the core blames it.
-export function installBaseBranchBlame(sheet) {
-  const error = sheet.querySelector(".error");
-  const field = sheet.querySelector('input[name="BaseBranch"]');
-  if (!error || !field) return;
-  new MutationObserver(() => {
-    const blamed = error.textContent.includes("fix the base branch field");
-    if (blamed) field.setAttribute("aria-invalid", "true");
-    else field.removeAttribute("aria-invalid");
-    if (blamed) field.focus();
-  }).observe(error, { childList: true, characterData: true, subtree: true });
+// A second alert replaces the open one's text, so the pane hides and unhides once per open alert.
+// Returns nothing, as before: callers chain it in `.catch`, which must not wait for OK.
+let waiting = 0;
+export function showAlert(message) {
+  if (!waiting++) store.pane?.hide?.(true);
+  import("glass-controls")
+    .then(({ alertAction }) => alertAction({ title: "Something went wrong", message: String(message) }))
+    .catch(error => console.error("Could not show the alert", error))
+    .finally(() => { if (!--waiting && !document.querySelector("dialog[open]")) store.pane?.hide?.(false); });
 }
