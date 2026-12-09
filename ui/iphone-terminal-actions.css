@@ -18,7 +18,7 @@
   border-radius: 32px;
   padding: 0;
   overflow: hidden;
-  background: var(--phone-grouped);
+  background: var(--grouped-background);
   font: max(17px, 1rem) -apple-system, system-ui, sans-serif;
   font: -apple-system-body;
 }
@@ -26,21 +26,11 @@
 /* The drawer's drag (phone-drawer.js) dismisses; this sheet draws its own grabber in its grid. */
 .ios #manage-sheet.terminal-actions > .drawer-grabber { display: none }
 .ios #manage-sheet.terminal-actions .manage-grabber {
-  display: grid;
+  display: block;
   grid-row: 1;
   grid-column: 1;
-  justify-items: center;
-  align-items: start;
-  padding-top: 6px;
   touch-action: none;
   cursor: grab;
-}
-.ios #manage-sheet.terminal-actions .manage-grabber::before {
-  content: "";
-  width: 36px;
-  height: 4px;
-  border-radius: 4px;
-  background: color-mix(in srgb, CanvasText 28%, transparent);
 }
 .ios #manage-sheet.terminal-actions .manage-header {
   display: grid;
@@ -84,7 +74,7 @@
   margin: 0 0 16px;
   border-radius: 24px;
   overflow: hidden;
-  background: var(--phone-cell);
+  background: var(--grouped-cell);
 }
 .ios #manage-sheet.terminal-actions .manage-card:not(:has(> :is(button, label):not([hidden]))) { display: none }
 .ios #manage-sheet.terminal-actions .manage-card > :is(button, label) {

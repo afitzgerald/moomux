@@ -2,10 +2,10 @@
   <aside :class="asideClass">
     <template v-if="phoneListToolbar">
       <header>
-        <button id="phone-list-menu" ref="menu" aria-label="List options" popovertarget="phone-list-options"></button>
+        <button id="phone-list-menu" ref="menu" class="chrome-glass-button" aria-label="List options" popovertarget="phone-list-options"></button>
         <strong>Moomux</strong>
         <button id="computer" aria-label="Choose computer" aria-haspopup="menu" popovertarget="phone-computer-menu"><span id="phone-computer-title">{{ store.computerTitle }}</span></button>
-        <div class="phone-trailing">
+        <div class="phone-trailing chrome-glass-button">
           <AgentUsage />
           <button id="phone-select-done" :hidden="!store.batch.active" :disabled="store.batch.busy" @click="store.batch.on.toggle">Done</button>
         </div>
@@ -37,7 +37,7 @@
       <AppUpdate />
       <div class="filters">
         <input id="search" type="search" placeholder="Search names" aria-label="Find a session" v-model="store.search">
-        <button id="new" disabled aria-label="New session">+</button>
+        <button id="new" class="chrome-glass-button" disabled aria-label="New session">+</button>
       </div>
       <SessionBatch />
     </template>

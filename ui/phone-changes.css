@@ -19,7 +19,7 @@
   border: 1px solid var(--edge);
   border-radius: 22px;
   background: color-mix(in srgb, CanvasText 6%, Canvas);
-  font: 600 1.1rem system-ui, sans-serif;
+  font: 600 calc(15.4rem / var(--rem-px)) system-ui, sans-serif;
 }
 
 #diff-sheet[data-phone-modern][data-diff-route="list"] #diff-reader-menu {

@@ -27,13 +27,14 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
   assert.ok(left.x + left.width <= middle.x && middle.x + middle.width <= right.x);
   assert.ok(Math.abs(middle.x + middle.width / 2 - 201) <= 1);
   assert.ok(left.y >= 62 && Math.abs(row.y - 168) <= 2, `first row at ${row.y}`);
-  assert.ok(Math.abs(field.y - 797) <= 2 && Math.abs(field.y + field.height - 847) <= 2,
+  // glass-controls --search-height: 44px, bottom edge unchanged.
+  assert.ok(Math.abs(field.y - 803) <= 2 && Math.abs(field.y + field.height - 847) <= 2,
     `search spans ${field.y}–${field.y + field.height}`);
   assert.equal(await page.locator("body").evaluate(el => getComputedStyle(el).backgroundColor),
     await page.locator(".phone-list").evaluate(el => getComputedStyle(el).backgroundColor));
   const groups = page.locator("#sessions .phone-list-groups");
   assert.equal(await groups.count(), 1);
-  assert.equal(await groups.evaluate(el => getComputedStyle(el).borderTopLeftRadius), "22px");
+  assert.equal(await groups.evaluate(el => getComputedStyle(el).borderTopLeftRadius), "26px"); // --grouped-radius
   // The selected highlight spans the row's More button too: it is on the row's wrapper.
   assert.deepEqual(await page.locator('#sessions [data-session-id="1"]').evaluate(row => {
     row.setAttribute("aria-current", "true");
@@ -65,7 +66,7 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
   const filterMenu = await page.getByRole("group", { name: "List options", exact: true }).boundingBox();
   assert.ok(Math.abs(filterMenu.y - (left.y + left.height)) <= 1, `menu opens below List options at ${filterMenu.y}`);
   assert.equal(filterMenu.x, left.x);
-  assert.equal(filterMenu.width, 252);
+  assert.equal(filterMenu.width, 250);
   assert.ok(await page.getByRole("checkbox", { name: "Group by Folder" }).isDisabled());
   if (dir) await page.screenshot({ path: `${dir}/options.png` });
   const emoji = page.getByRole("checkbox", { name: "Show Project Emoji" });

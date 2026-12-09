@@ -43,14 +43,14 @@
     --phone-mark-size: 18px;
     --phone-row-gap: 6px;
     padding-inline: 16px;
-    background: light-dark(#f2f2f7, #000);
+    background: var(--grouped-background);
   }
   .ios #sessions h2 { margin-inline-start: 21px; font-weight: 600; text-transform: uppercase }
   .ios #sessions h2 .list-disclosure { text-transform: inherit; gap: 9px }
-  .ios #sessions .session-with-details { background: light-dark(white, #1c1c1e) }
+  .ios #sessions .session-with-details { background: var(--grouped-cell) }
   .ios #sessions :not(.session-with-details) + .session-with-details,
-  .ios #sessions .session-with-details:first-child { border-start-start-radius: 22px; border-start-end-radius: 22px }
-  .ios #sessions .session-with-details:not(:has(+ .session-with-details)) { border-end-start-radius: 22px; border-end-end-radius: 22px }
+  .ios #sessions .session-with-details:first-child { border-start-start-radius: var(--grouped-radius); border-start-end-radius: var(--grouped-radius) }
+  .ios #sessions .session-with-details:not(:has(+ .session-with-details)) { border-end-start-radius: var(--grouped-radius); border-end-end-radius: var(--grouped-radius) }
   .ios #sessions .row { min-height: 54.5px; padding-inline-start: var(--phone-row-indent); gap: var(--phone-row-gap); border-radius: 0 }
   .ios #sessions .row { padding-inline-end: 16px }
   .ios #sessions .agent-state { width: var(--phone-mark-size); height: var(--phone-mark-size) }

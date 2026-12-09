@@ -132,7 +132,7 @@ Object.assign(api, { open, update });
     <div id="edit-identity" :hidden="tags"><label><span>Name</span><input ref="nameInput" name="name" v-model="name" placeholder="Name" autocapitalize="none" :disabled="busy"></label>
       <div id="edit-agent-fields" :hidden="!editingAgent"><div class="edit-agent-row"><label for="session-agent">Agent</label>
         <select id="session-agent" name="agent" v-model="agent" :disabled="agentDisabled" @change="$event.target.value === 'opencode' && (dangerous = false)"><option v-for="a in agents" :key="a" :value="a">{{ a }}</option></select></div>
-        <label><input type="checkbox" name="dangerous" v-model="dangerous" :disabled="agentDisabled || agent === 'opencode'"> Skip permission prompts</label>
+        <label><input type="checkbox" switch name="dangerous" v-model="dangerous" :disabled="agentDisabled || agent === 'opencode'"> Skip permission prompts</label>
       </div>
     </div>
     <p id="edit-session-help" :hidden="!editingAgent">Renaming also renames the tmux session. A new agent takes effect the next time this session is opened — the one already running keeps what it was launched with.</p>

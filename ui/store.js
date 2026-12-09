@@ -56,6 +56,6 @@ export const store = shallowReactive({
   launchParked: null,                              // app.js's launchParked(agent)
   // Select Sessions mode: written by session-batch.js, read by SessionBatch.vue and the Select toggle and Done button.
   batch: reactive({ active: false, disabled: true, busy: false, count: "", finishedDisabled: true, finishedTitle: "", buttons: [],
-    title: "", items: [], folders: [], folder: "", error: "", confirmDisabled: false, confirmLabel: "File", menuDisabled: true, cancelDisabled: false, on: {} }),
+    menuDisabled: true, on: {} }),
   dispatch: null,                                  // sessionAction(method, args), set by app.js
 });

@@ -6,6 +6,8 @@
 .quota-warn { color: var(--session-warn, #a46000) }
 .quota-critical { color: var(--session-danger, #bd3535); font-weight: 650 }
 .quota-old { color: var(--muted) }
+/* A shape as well as the colour (Differentiate Without Color). The percentage is already read out, so the mark is silent. */
+.quota-window:is(.quota-warn, .quota-critical) .quota-value::before, .quota-agent > :is(.quota-warn, .quota-critical):not(small)::before { content: "\26A0\FE0E\00A0" / "" }
 #usage-detail h3 { margin: 8px 0 3px; font-size: 1em }
 #usage-detail p { margin: 3px 0 }
 #usage-command { user-select: all; overflow-wrap: anywhere }
@@ -15,21 +17,21 @@
   inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 42rem;
   height: calc(100dvh - env(safe-area-inset-top) - 12px); max-height: none; overflow-y: auto;
   padding: 0 16px max(24px, env(safe-area-inset-bottom)); border: 0; border-radius: 20px 20px 0 0;
-  background: var(--phone-grouped); color: CanvasText; font: 1.0625rem -apple-system, system-ui, sans-serif;
+  background: var(--grouped-background); color: CanvasText; font: 1.0625rem -apple-system, system-ui, sans-serif;
   font: -apple-system-body;
 }
 :is(#phone-usage-sheet, #phone-usage-settings)::backdrop { background: var(--sheet-scrim-phone) }
 :is(#phone-usage-sheet, #phone-usage-settings) header {
-  display: grid; grid-template-columns: 1fr auto 1fr; padding: 8px 0; position: sticky; top: 0; background: var(--phone-grouped); --scroll-edge-base: var(--phone-grouped);
+  display: grid; grid-template-columns: 1fr auto 1fr; padding: 8px 0; position: sticky; top: 0; background: var(--grouped-background); --scroll-edge-base: var(--grouped-background);
 }
 :is(#phone-usage-sheet, #phone-usage-settings) header form { grid-column: 3; justify-self: end }
 :is(#phone-usage-sheet, #phone-usage-settings) button {
-  min-height: 44px; padding-inline: 12px; color: var(--phone-tint); background: var(--phone-cell);
+  min-height: 44px; padding-inline: 12px; color: var(--phone-tint); background: var(--grouped-cell);
   border: 0; border-radius: 12px; font: inherit;
 }
 :is(#phone-usage-sheet, #phone-usage-settings) h2 { grid-column: 2; margin: 0; font-size: 1em }
 :is(#phone-usage-sheet, #phone-usage-settings) label { display: flex; align-items: center; min-height: 44px; gap: 6px }
-#phone-usage-sheet section { margin: 14px 0; padding: 6px 12px 10px; border-radius: 12px; background: var(--phone-cell) }
+#phone-usage-sheet section { margin: 14px 0; padding: 6px 12px 10px; border-radius: 12px; background: var(--grouped-cell) }
 #phone-usage-sheet h3 button { width: 100%; min-height: 44px; text-align: start; border: 0; background: none; color: inherit; padding: 0 }
 #phone-usage-sheet h3 button::after { content: "›"; float: right }
 #phone-usage-sheet h3 button[aria-expanded=true]::after { content: "⌄" }

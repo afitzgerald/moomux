@@ -7,7 +7,7 @@
   padding: 16px;
   border: 0;
   border-radius: 22px;
-  background: var(--phone-grouped);
+  background: var(--grouped-background);
   color: CanvasText;
   font: 17px -apple-system, system-ui, sans-serif;
   font: -apple-system-body;
@@ -31,7 +31,7 @@
 .ios #edit-session-title { margin-bottom: 4px }
 .ios :is(#edit-identity, #edit-tag-fields, #folder-form label, #organize-sheet > label, #folder-commands) {
   border-radius: 13px;
-  background: var(--phone-cell);
+  background: var(--grouped-cell);
 }
 .ios :is(#edit-session-sheet, #folder-form, #organize-sheet) label {
   display: flex;
@@ -60,7 +60,7 @@
   padding: 6px 12px;
   border: 0;
   border-radius: 22px;
-  background: var(--phone-cell);
+  background: var(--grouped-cell);
   color: var(--phone-tint);
   font: inherit;
 }
@@ -95,24 +95,24 @@
 .ios :is(#edit-session-sheet, #organize-sheet, #folder-controls) .error:empty { display: none }
 .ios #edit-session-sheet {
   width: min(320px, calc(100% - 32px));
-  border-radius: 30px; padding: 22px 16px 16px;
+  padding: 22px 16px 16px;
 }
 .ios #edit-session-sheet label > span {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
-.ios #edit-session-sheet :is(#edit-tag-fields, #edit-identity) { background: var(--phone-cell) }
+.ios #edit-session-sheet :is(#edit-tag-fields, #edit-identity) { background: var(--grouped-cell) }
 .ios #edit-session-sheet label { padding-inline: 10px }
 .ios #edit-session-sheet input { color: CanvasText; font-size: 17px }
 .ios #organize-sheet #phone-folder-menu {
-  display: grid; background: var(--phone-cell); border-radius: 14px; overflow: hidden;
+  display: grid; background: var(--grouped-cell); border-radius: 14px; overflow: hidden;
 }
 .ios #phone-folder-menu button {
   text-align: start; border-radius: 0; color: CanvasText; background: transparent;
 }
 .ios #phone-folder-menu button:last-child { border-top: 1px solid var(--edge); color: var(--phone-tint) }
 .ios #phone-detail-edits {
-  margin-top: 34px; border-radius: 22px; overflow: hidden;
-  background: var(--phone-cell);
+  margin-top: 34px; border-radius: var(--grouped-radius); overflow: hidden;
+  background: var(--grouped-cell);
 }
 .ios #phone-detail-edits button {
   display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px;
@@ -130,14 +130,14 @@
 #detail-tags { --edit-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Crect x='2' y='5' width='20' height='14' rx='3'/%3E%3Cpath d='M6 7v10M18 7v10' stroke-dasharray='2 1'/%3E%3C/svg%3E") }
 .ios #edit-session-sheet {
   --edit-control: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 13%));
-  background: light-dark(color-mix(in srgb, #f9f9fb var(--chrome-mix, 87%), transparent), color-mix(in srgb, #2d2d30 var(--chrome-mix, 90%), transparent));
+  background: var(--sheet-fill); color: var(--sheet-fg);
   -webkit-backdrop-filter: var(--sheet-blur); backdrop-filter: var(--sheet-blur);
-  box-shadow: inset 0 0 0 1px var(--chrome-edge, var(--edge)), var(--sheet-shadow); border-radius: 36px;
+  box-shadow: inset 0 0 0 1px var(--sheet-border), var(--sheet-shadow); border-radius: var(--sheet-radius-phone);
 }
 .ios #edit-session-sheet::backdrop { background: var(--sheet-scrim-phone) }
 .ios #edit-session-sheet #edit-session-title { font-weight: 500; margin: 0 0 5px }
 .ios #edit-session-sheet :is(#edit-identity, #edit-tag-fields) {
-  background: var(--edit-control); border-radius: 24px; padding-inline: 15px;
+  background: var(--edit-control); border-radius: calc(var(--sheet-radius-phone) - 16px); padding-inline: 15px; /* concentric with the sheet's 16px inset */
 }
 .ios #edit-session-sheet label { padding: 0; min-height: 48px }
 .ios #edit-session-sheet input { padding-inline: 0; outline-offset: -2px }
@@ -148,7 +148,7 @@
 .ios #organize-sheet.folder-menu-open {
   position: fixed; inset: var(--folder-menu-top, 40%) 0 auto; margin: 0 auto;
   width: min(250px, calc(100% - 32px)); border-radius: 27px;
-  padding: 0 22px; background: var(--phone-cell); box-shadow: 0 6px 24px #0002, inset 0 0 0 1px var(--edge);
+  padding: 0 22px; background: var(--grouped-cell); box-shadow: 0 6px 24px #0002, inset 0 0 0 1px var(--edge);
 }
 .ios #organize-sheet.folder-menu-open::backdrop { background: transparent }
 .ios #organize-sheet.folder-menu-open #organize-title,
@@ -173,7 +173,7 @@
 @media (pointer: coarse) {
   .ios #edit-session-sheet input:focus { outline: none; caret-color: var(--phone-tint) }
 }
-.ios #phone-detail-lifecycle { margin-top: 34px; background: var(--phone-cell); border-radius: 22px; overflow: hidden }
+.ios #phone-detail-lifecycle { margin-top: 34px; background: var(--grouped-cell); border-radius: var(--grouped-radius); overflow: hidden }
 .ios #phone-detail-lifecycle button {
   display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px;
   padding: 8px 16px; border: 0; background: transparent; color: var(--phone-destructive);
@@ -191,5 +191,6 @@
 .ios #edit-agent-fields > * + * { border-top: 1px solid var(--edge) }
 .ios #edit-session-sheet .edit-agent-row { display: flex; align-items: center; gap: 8px; min-height: 48px }
 .ios #edit-session-sheet .edit-agent-row select { text-align: end; color: var(--muted) }
-.ios #edit-session-sheet input[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 0 }
+.ios #edit-session-sheet input[type=checkbox] { flex: none; margin: 0 }
+.android #edit-session-sheet input[type=checkbox] { width: 22px; height: 22px }
 .ios #edit-session-help { margin: 8px 6px 0; color: var(--muted); font-size: .8em }

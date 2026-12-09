@@ -1,14 +1,12 @@
 /* List and terminal navigation share the same inset-grouped Details destination. */
 .ios main:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) {
-  --phone-grouped: light-dark(#f2f2f7, #000);
-  --phone-cell: light-dark(#fff, #1c1c1e);
-  background: var(--phone-grouped);
+  background: var(--grouped-background);
 }
 .ios body.selected main:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) {
   padding-bottom: 0;
 }
 .ios #detail:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) > header {
-  background: var(--phone-grouped);
+  background: var(--grouped-background);
   border-bottom: 0;
   padding-inline: 12px;
 }
@@ -61,9 +59,9 @@
 .ios #detail #placeholder :is(#attach, #phone-git-actions button) {
   min-height: 54px;
   padding-inline: 16px;
-  background: var(--phone-cell);
+  background: var(--grouped-cell);
   color: var(--phone-tint);
-  border-radius: 22px;
+  border-radius: var(--grouped-radius);
 }
 .ios #detail #placeholder #attach {
   order: -1;
@@ -73,8 +71,8 @@
 .ios #detail #placeholder .parked-picker { order: -1; margin-bottom: 36px }
 .ios #detail #placeholder .parked-picker summary {
   display: flex; align-items: center; justify-content: space-between;
-  min-height: 54px; padding-inline: 16px; border: 0; border-radius: 22px;
-  background: var(--phone-cell); color: var(--phone-tint);
+  min-height: 54px; padding-inline: 16px; border: 0; border-radius: var(--grouped-radius);
+  background: var(--grouped-cell); color: var(--phone-tint);
   -webkit-tap-highlight-color: transparent;
 }
 .ios #detail #placeholder .parked-picker summary::after {
@@ -84,15 +82,15 @@
 .ios #detail #placeholder .parked-picker[open] summary::after { transform: rotate(225deg) }
 .ios #detail #placeholder .parked-picker > div {
   position: static; gap: 0; margin-block-start: 4px; padding: 0 16px;
-  border: 0; border-radius: 22px; background: var(--phone-cell); overflow: clip;
+  border: 0; border-radius: var(--grouped-radius); background: var(--grouped-cell); overflow: clip;
 }
 .ios #detail #placeholder .parked-picker button {
   min-height: 44px; padding: 0; border: 0; background: transparent; color: CanvasText; text-align: start;
 }
 .ios #detail #placeholder .parked-picker button + button { border-block-start: 1px solid var(--edge) }
 .ios #detail #placeholder :is(#description, #detail-pr-fields, #first-prompt-text, #detail-links) {
-  background: var(--phone-cell);
-  border-radius: 22px;
+  background: var(--grouped-cell);
+  border-radius: var(--grouped-radius);
   overflow: hidden;
   margin: 0;
 }
@@ -157,7 +155,7 @@
 .ios #detail-merge-link {
   --details-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.5' viewBox='0 0 24 24'%3E%3Cpath d='M10 5H4v15h15v-6M12 3h9v9M21 3 10 14'/%3E%3C/svg%3E");
 }
-.ios #detail-change-status { margin-top: 35px; background: var(--phone-cell); border-radius: 22px; overflow: hidden }
+.ios #detail-change-status { margin-top: 35px; background: var(--grouped-cell); border-radius: var(--grouped-radius); overflow: hidden }
 .ios #session-context #detail-change-status .context-row {
   flex-wrap: wrap;
   row-gap: .25em;
@@ -174,7 +172,7 @@
 .ios #placeholder #detail-folder span { color: var(--details-secondary) }
 .ios #detail #placeholder #phone-git-actions { margin: 35px 0 0 }
 .ios #detail #placeholder #phone-git-actions #phone-changes {
-  min-height: 60px; border-radius: 22px 22px 0 0; color: CanvasText;
+  min-height: 60px; border-radius: var(--grouped-radius) var(--grouped-radius) 0 0; color: CanvasText;
   border-bottom-color: transparent;
 }
 .ios #detail #placeholder #phone-changes::after {
@@ -197,7 +195,7 @@
 }
 .ios #detail #placeholder #phone-git-actions #phone-review {
   position: relative;
-  border-radius: 0 0 22px 22px;
+  border-radius: 0 0 var(--grouped-radius) var(--grouped-radius);
 }
 .ios #detail #placeholder #phone-review::after {
   /* Paint over the transparent border, starting at the View Changes title. */

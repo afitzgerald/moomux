@@ -30,7 +30,7 @@ Status:
 | `moomuxWslCore` | `lib.rs` init script | Windows. Adds "This PC (WSL)", a core in WSL at `127.0.0.1:45876`, without the local-file features |
 | `iosClient`, `nativePhone` | `ui/app.js` | iPhone; `nativePhone` is the native app, not Safari |
 | `android` | `ui/app.js` | Android, not desktop |
-| `.ios`, `.mac-settings`, `.mac-desktop` | `ui/platform.js` | Layout classes; `.ios` covers both phones |
+| `.ios`, `.mac-settings`, `.mac-desktop`, `.android` | `ui/platform.js` | Layout classes; `.ios` covers both phones, `.android` marks what Android's WebView lacks (the native switch) |
 
 Many gaps are web features behind a `macDesktop` or `iosClient` check that could take a wider one.
 
@@ -69,6 +69,9 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Settings: sidebar font list | Core Text fonts | Same (font-kit, DirectWrite) | Same (font-kit, fontconfig) | Checked on both (check G) |
 | Settings: keyboard, menu bar, tools | Yes | Native (keyboard access) / follows the rows above | Same | |
 | Settings import from the Swift app | Once | Native: the Swift app was Mac and iPhone only | Same | |
+| Settings switches | WebKit's native switch (`<input type=checkbox switch>`) | Drawn switch: WebView2 ignores the attribute | Drawn switch | |
+| Transparency setting | Default, More Opaque or Solid; starts at Default | Same | Same, but starts Solid until changed: WebKitGTK's backdrop blur is slow | Decision |
+| Sidebar material | Opaque. Native vibrancy (Tauri `windowEffects` sidebar) is deferred: it needs a transparent WKWebView, which Tauri only allows with `macOSPrivateApi`, a risk for the App Store build | Opaque | Opaque | Later: decide whether the direct-download Mac build takes vibrancy (small) |
 | Clipboard | Native | Same | Same | OSC 52 copy checked on both (check F). Paste is Ctrl+Shift+V |
 | Distribution | Signed, notarized, Homebrew, TestFlight | Future: test-signed installers, no update channel | Future: `.deb` only, no update channel | Later, by choice: a code-signing certificate (paid) and an update channel |
 
@@ -85,6 +88,8 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Background refresh and notifications | Polls computers every 15 minutes, notifies when a session needs input, tap opens it; banners while the app is open, except for the session on screen | Same: 15-minute poll, banners while open (not for the session on screen), tap opens the session | Both phones use the shared Rust rules (`refresh_ledger.rs`, `phone_refresh.rs`); only scheduling and posting are native |
 | Terminal renderer | xterm.js; Ghostty opt-in | xterm.js | Decision: Ghostty stays on the Mac and iPhone, opt-in |
 | Settings import from the Swift app | Once | Native: there was no earlier Android app | |
+| Chrome text follows the system text size | Dynamic Type: the root takes the body text style | Native: Android's WebView has no system text styles (`-apple-system-body`) | |
+| Settings switches | Native switch | Drawn switch: Android's WebView ignores the `switch` attribute | |
 | File previews | Full-screen reader for plain files; Quick Look for native document previews | Same reader for plain files and terminal images; PDFs open in a viewer | |
 | Keyboard, key bar, Paste | Yes | Same | |
 | Settings > Projects: rename and setup scripts | Edit form, with core v0.6.130. Older cores hide both | Same | |

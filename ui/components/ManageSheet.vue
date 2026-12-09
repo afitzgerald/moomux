@@ -2,7 +2,7 @@
 <dialog id="manage-sheet" ref="dialog" class="mac-compact-dialog" aria-labelledby="manage-title"
   @cancel="onCancel" @close="onClose">
   <DrawerGrabber />
-  <div class="manage-grabber" aria-hidden="true"></div>
+  <div class="manage-grabber chrome-grabber" aria-hidden="true"></div>
   <div class="manage-header">
     <h2 id="manage-title" tabindex="-1" autofocus>{{ ui.title }}</h2>
   </div>

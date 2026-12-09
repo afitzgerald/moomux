@@ -11,5 +11,8 @@ const root = document.documentElement;
 // The desktop styles keep their original selector; AppKit-only layout is gated separately.
 root.classList.toggle("mac-settings", desktop);
 root.classList.toggle("mac-desktop", macDesktop);
-// The shared phone styles use the original .ios selector.
+// The shared phone styles use the original .ios selector; .android marks what WebView there lacks (the native switch).
 root.classList.toggle("ios", ios || android);
+root.classList.toggle("android", android);
+// iOS chrome follows the system text size (glass-controls Dynamic Type). The Mac's body style is 13px, so it stays off there.
+if (ios && !desktop) root.dataset.chromeType = "dynamic";

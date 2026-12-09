@@ -163,12 +163,12 @@ function submit() {
         <label data-git-project :hidden="plain"><span>Base branch</span><input v-model="form.base_branch" name="base_branch" placeholder="main"></label>
       </div>
       <div class="project-field-group">
-        <label><input v-model="form.dangerous" type="checkbox" name="dangerous"> Skip permission prompts</label>
+        <label><input v-model="form.dangerous" type="checkbox" switch name="dangerous"> Skip permission prompts</label>
       </div>
       <details class="project-field-group" id="project-options" :open="optionsOpen" @toggle="optionsOpen = $event.target.open">
         <summary>More options</summary>
         <label data-git-project :hidden="plain"><span>Branch prefix</span><input v-model="form.branch_prefix" name="branch_prefix" placeholder="Optional, e.g. work/"></label>
-        <label data-git-project :hidden="plain"><input v-model="form.no_worktree" type="checkbox" name="no_worktree"> One folder, no worktrees</label>
+        <label data-git-project :hidden="plain"><input v-model="form.no_worktree" type="checkbox" switch name="no_worktree"> One folder, no worktrees</label>
         <label><span>Emoji</span><input v-model="form.emoji" name="emoji" aria-label="Project emoji" placeholder="None"></label>
       </details>
       <section class="project-field-group" id="project-scripts" aria-labelledby="project-scripts-title" data-git-project hidden>

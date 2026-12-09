@@ -35,7 +35,7 @@ const autofocusNew = ref(true);
 const emoji = ref(localStorage.getItem("showProjectEmoji") === "true");
 const mergeRight = ref(false);
 const appearance = ref(appearanceSetting());
-const solid = ref(solidChrome.get());
+const glass = ref(solidChrome.level());
 const ghostty = ref(phoneUsesGhostty());
 
 const computer = computed(() => store.computerName?.(store.activeComputer) || "the connected computer");
@@ -217,16 +217,16 @@ watch(connected, () => {
       <button id="phone-project-settings" class="destination" @click="openProjects">Projects</button>
       <fieldset id="phone-new-defaults">
         <legend>New Sessions</legend>
-        <label><input id="phone-autofocus-new" type="checkbox" v-model="autofocusNew" @change="device('autoFocusNewSession', autofocusNew)">Open New Sessions</label>
-        <label><input id="phone-send-first" type="checkbox" :checked="sendFirst" :disabled="busy"
+        <label><input id="phone-autofocus-new" type="checkbox" switch v-model="autofocusNew" @change="device('autoFocusNewSession', autofocusNew)">Open New Sessions</label>
+        <label><input id="phone-send-first" type="checkbox" switch :checked="sendFirst" :disabled="busy"
           @change="sendFirst = $event.target.checked; save('SetAutoSubmitDefault', { on: sendFirst }, 'Send First Prompt by Default')">Send First Prompt by Default</label>
-        <label><input id="phone-terminal-pane" type="checkbox" :checked="terminalPane" :disabled="busy"
+        <label><input id="phone-terminal-pane" type="checkbox" switch :checked="terminalPane" :disabled="busy"
           @change="terminalPane = $event.target.checked; save('SetTerminalPane', { on: terminalPane }, 'Include a Terminal Pane')">Include a Terminal Pane</label>
       </fieldset>
       <p>Opening new sessions is a device preference. The prompt and terminal pane defaults are shared on <span class="settings-computer">{{ computer }}</span>.</p>
       <fieldset id="phone-core-prefs">
         <legend>Session List</legend>
-        <label><input id="phone-sort-recent" type="checkbox" :checked="sortRecent" :disabled="busy"
+        <label><input id="phone-sort-recent" type="checkbox" switch :checked="sortRecent" :disabled="busy"
           @change="sortRecent = $event.target.checked; save('SetSortRecentFirst', { on: sortRecent }, 'Sort Sessions by Last Opened')">Sort Sessions by Last Opened</label>
       </fieldset>
       <fieldset id="phone-theme-prefs">
@@ -237,16 +237,18 @@ watch(connected, () => {
       <p>Sorting and theme are shared with every device connected to this computer.</p>
       <fieldset id="phone-device-prefs">
         <legend>This Device</legend>
-        <label><input id="phone-list-emoji" type="checkbox" v-model="emoji" @change="setEmoji">Show Project Emoji</label>
-        <label><input id="phone-mergeright-links" type="checkbox" v-model="mergeRight" @change="device('mergeRightLinks', mergeRight)">Open PRs in MergeRight</label>
+        <label><input id="phone-list-emoji" type="checkbox" switch v-model="emoji" @change="setEmoji">Show Project Emoji</label>
+        <label><input id="phone-mergeright-links" type="checkbox" switch v-model="mergeRight" @change="device('mergeRightLinks', mergeRight)">Open PRs in MergeRight</label>
         <label><select id="phone-app-appearance" aria-label="Appearance" v-model="appearance" @change="setAppearance(appearance)">
           <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
         </select>Appearance</label>
-        <label><input id="phone-solid-chrome" type="checkbox" v-model="solid" @change="solidChrome.set(solid)">Reduce Transparency</label>
+        <label><select id="phone-chrome-level" aria-label="Transparency" v-model="glass" @change="solidChrome.setLevel(glass)">
+          <option value="default">Default</option><option value="tinted">More Opaque</option><option value="solid">Solid</option>
+        </select>Transparency</label>
       </fieldset>
       <fieldset id="phone-renderer-prefs" :hidden="!store.phoneGhostty">
         <legend>Terminal Renderer</legend>
-        <label><input id="phone-use-ghostty" type="checkbox" role="switch" aria-describedby="phone-renderer-help" v-model="ghostty" @change="device(ghosttyPreference, ghostty)">Use Ghostty</label>
+        <label><input id="phone-use-ghostty" type="checkbox" switch role="switch" aria-describedby="phone-renderer-help" v-model="ghostty" @change="device(ghosttyPreference, ghostty)">Use Ghostty</label>
         <p id="phone-renderer-help">Turn off to use xterm.js. Both use the same colors, from the Ghostty config file on the computer. Applies the next time you open a terminal.</p>
       </fieldset>
       <button id="list-usage-settings" class="destination" type="button" @click="store.usageSettingsOpen = true">Usage Settings</button>
@@ -257,7 +259,7 @@ watch(connected, () => {
         <fieldset :key="version">
           <legend>Agents Shared on {{ computer }}</legend>
           <div class="phone-settings-rows">
-            <label v-for="a in sharedAgents.agents" :key="a.name"><input type="checkbox" :checked="a.shown" :disabled="busy || a.last"
+            <label v-for="a in sharedAgents.agents" :key="a.name"><input type="checkbox" switch :checked="a.shown" :disabled="busy || a.last"
               @change="save('SetAgentExcluded', { agent: a.name, on: !$event.target.checked }, agentLabel(a.name))">{{ agentLabel(a.name) }}</label>
           </div>
           <p>Choose which agents appear in session pickers on this computer and its connected devices. Keep at least one visible.</p>
@@ -275,7 +277,7 @@ watch(connected, () => {
       <fieldset v-else-if="page === 'models' && modelsView" :key="version">
         <div class="phone-settings-rows">
           <p v-if="modelsView.advice">{{ modelsView.advice }}</p>
-          <label v-for="m in modelsView.rows" :key="m.id"><input type="checkbox" :checked="m.shown" :disabled="busy"
+          <label v-for="m in modelsView.rows" :key="m.id"><input type="checkbox" switch :checked="m.shown" :disabled="busy"
             @change="save('SetModelExcluded', { agent: selectedAgent, model: m.id, on: !$event.target.checked }, m.name)">{{ m.name }}</label>
         </div>
         <p>Model visibility is shared across projects on {{ computer }}.</p>

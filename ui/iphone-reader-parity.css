@@ -24,7 +24,7 @@
   & #diff-heading h2 {
     margin: 0;
     text-align: center;
-    font: 600 calc(17rem / 14) system-ui, sans-serif;
+    font: 600 calc(17rem / var(--rem-px)) system-ui, sans-serif;
     font: -apple-system-headline;
     text-overflow: ellipsis;
     overflow: hidden;
@@ -128,7 +128,7 @@
     margin: 0;
     padding: 0;
     background: transparent;
-    font: calc(13rem / 14) system-ui, sans-serif;
+    font: calc(13rem / var(--rem-px)) system-ui, sans-serif;
     font: -apple-system-footnote;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
@@ -142,7 +142,7 @@
   }
   & #changed-files .reader-file-header h3 button { min-height: 40px; color: inherit }
   & .reader-file-header small {
-    font: calc(12rem / 14) system-ui, sans-serif;
+    font: calc(12rem / var(--rem-px)) system-ui, sans-serif;
     font: -apple-system-caption1;
     font-variant-numeric: tabular-nums;
   }
