@@ -175,7 +175,7 @@ REMOTE=127.0.0.1:45990 KEEP_VM=1 tools/device-checks/windows/lima.sh
 The real core runs in WSL (WSL1: WSL2 needs nested virtualization, which QEMU on Apple Silicon
 does not give the guest). Install it in the distro with tmux and socat, put a project in
 `~/.config/moomux/config.toml`, start `moomux serve`, and bridge its Unix socket to loopback
-with `socat TCP-LISTEN:45991,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:<socket>`. WSL1 stops
+with `socat -t 30 TCP-LISTEN:45991,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:<socket>`. WSL1 stops
 every process when the last `wsl.exe` session ends, so run them from one long `wsl.exe` session,
 for example a scheduled task. Then `REMOTE=127.0.0.1:45991`.
 

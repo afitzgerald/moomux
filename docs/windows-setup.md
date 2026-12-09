@@ -1,7 +1,9 @@
 # Moomux on Windows: setup guide
 
 On Windows, the Moomux core runs inside Ubuntu on WSL2, and the Moomux app for Windows
-connects to it. Plan on about 30 minutes, most of it the WSL install.
+connects to it. This guide takes a new PC from nothing to a working session. Plan on about 45
+minutes, most of it the WSL install and downloads. Do the steps in order: each one needs the
+one before it.
 
 ## How it fits together
 
@@ -11,14 +13,15 @@ flowchart TB
     app["Moomux app for Windows<br/><small>the window you work in</small>"]
     wt["Windows Terminal<br/><small>shows sessions as tabs</small>"]
     subgraph WSL["Ubuntu on WSL2"]
-      core["moomux serve<br/><small>the core, a systemd service</small>"]
+      bridge["Bridge<br/><small>127.0.0.1:45876, Step 5</small>"]
+      core["moomux serve<br/><small>the core, a background service</small>"]
       tmux["tmux<br/><small>one window per session</small>"]
       agents["Agent CLIs<br/><small>Claude Code, Codex, OpenCode</small>"]
     end
   end
   phone["iPhone or Android<br/><small>Moomux phone app</small>"]
   mac["Mac or another PC<br/><small>Moomux desktop app</small>"]
-  app -- "This PC (WSL), Step 5" --> core
+  app --> bridge --> core
   wt -- attaches --> tmux
   core --> tmux
   tmux -- runs --> agents
@@ -29,30 +32,33 @@ flowchart TB
 Everything that runs agents lives inside Ubuntu; Windows shows it. Phones and Macs reach the
 same core over Tailscale.
 
+**Where to run each command.** Blocks marked `powershell` run in a **Windows PowerShell** tab.
+Blocks marked `bash` run in the **Ubuntu** tab. A Linux command such as `brew` or `socat` run in
+PowerShell fails with "is not recognized as the name of a cmdlet".
+
 ## Before you start
 
 - **Windows 11**, x64 or Arm64, with an account that can install software.
-- **Virtualization turned on** in the PC's firmware (BIOS/UEFI). WSL2 runs a small VM; without
-  virtualization only WSL1 works, which is fine for a test VM but not recommended for daily use.
-- **About 10 GB free** for Ubuntu, the core and your repositories.
+- **Virtualization turned on** in the PC's firmware (BIOS/UEFI). WSL2 runs a small VM and needs
+  it.
+- **About 10 GB free** for Ubuntu, the core, the agents and your repositories.
 - **[Windows Terminal](https://aka.ms/terminal).** It is built into Windows 11; the core opens
   sessions as new tabs in it.
-- **The agent CLIs you use** (Claude Code, Codex, OpenCode), installed later inside Ubuntu, not
-  on Windows.
+- **An account for each agent you use** (a Claude subscription, a ChatGPT account, or an API
+  key). You sign in during Step 3.
 
 ## Step 1: install WSL2 and Ubuntu
 
-1. Open **PowerShell as administrator** and run:
+1. Open **PowerShell as administrator** (right-click **Start**, then **Terminal (Admin)**) and
+   run:
 
    ```powershell
    wsl --install -d Ubuntu
    ```
 
-   `wsl --list --online` shows the other Ubuntu LTS versions if you want a specific one (24.04
-   or 26.04).
-2. Restart Windows when asked. Ubuntu opens by itself afterwards; create your Linux user name
-   and password.
-3. Check that Ubuntu runs on WSL **2**, not 1:
+2. Restart Windows when asked. Ubuntu opens by itself afterwards. Create your Linux user name and
+   password; `sudo` asks for this password later.
+3. In PowerShell, check that Ubuntu runs on WSL **2**:
 
    ```powershell
    wsl --list --verbose
@@ -60,89 +66,188 @@ same core over Tailscale.
 
    The `VERSION` column must say `2`. If it says `1`, turn on virtualization in the firmware,
    then run `wsl --set-version Ubuntu 2`.
-4. From now on, open Ubuntu from the **Ubuntu** profile in Windows Terminal. Keep your
-   repositories in the Linux home folder (for example `~/src`), not under `/mnt/c`: it is much
-   faster, and Windows can still reach the files at `\\wsl.localhost\Ubuntu`.
+4. Open Ubuntu from Windows Terminal: click the **⌄** next to the **+** tab button and choose
+   **Ubuntu**. Use this **Ubuntu** tab for every `bash` block in this guide.
 
-## Step 2: install the Moomux core inside Ubuntu
+## Step 2: prepare Ubuntu for background services
 
-Run everything in this step in the Ubuntu tab, not in PowerShell. Use one of the two ways below,
-not both.
+The core runs as a background service, so Ubuntu needs systemd and a user session bus. Run these
+in the Ubuntu tab.
 
-**Homebrew on Linux** (preferred). It also installs tmux, Git and agent-usage, which shows Claude
-and Codex quotas, and `u` in the TUI upgrades through it:
+1. Turn on systemd:
 
-1. Install [Homebrew on Linux](https://docs.brew.sh/Homebrew-on-Linux) if Ubuntu does not have it
-   yet, and follow its last lines to add `brew` to your `PATH`.
-2. Install both formulae by their full names:
+   ```bash
+   ps -p 1 -o comm=
+   ```
+
+   If it prints `systemd`, go to item 2. If it prints anything else, run:
+
+   ```bash
+   printf '[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf
+   ```
+
+   Then run `wsl --shutdown` in PowerShell, open the Ubuntu tab again, and check that
+   `ps -p 1 -o comm=` now prints `systemd`.
+2. Refresh the package list:
+
+   ```bash
+   sudo apt-get update
+   ```
+
+   It must finish with no lines that start with `E:`. If it says "Mirror sync in progress?",
+   Ubuntu is publishing updates: wait 15–30 minutes and run it again. Skipping this makes the
+   installs below fail with `404 Not Found`.
+3. Install the session bus and the build tools, and have your services start with Ubuntu:
+
+   ```bash
+   sudo apt-get install -y dbus-user-session build-essential procps curl file git socat
+   sudo loginctl enable-linger "$USER"
+   sudo systemctl restart "user@$(id -u).service"
+   ls -l "/run/user/$(id -u)/bus"
+   ```
+
+   The last command must list the bus file. Without `dbus-user-session`, which some WSL Ubuntu
+   images leave out, starting the core in Step 3 fails with "Failed to connect to user scope
+   bus". Homebrew needs the build tools, and the bridge in Step 5 needs `socat`.
+
+## Step 3: install the core and your agents
+
+Moomux installs through Homebrew, which also installs tmux and agent-usage (the Claude and
+Codex quota display) and keeps them all up to date. Follow these items rather than the
+instructions Homebrew prints.
+
+1. Install Homebrew:
+
+   ```bash
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+   ```
+
+2. Add `brew` to your `PATH`, for this tab and for new ones:
+
+   ```bash
+   echo 'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"' >> ~/.bashrc
+   eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+   brew --version
+   ```
+
+3. Install Moomux and agent-usage, and start both in the background:
 
    ```bash
    brew install afitzgerald/agent-usage/agent-usage erickgnclvs/moomux/moomux
-   moomux --version
+   brew services start moomux
+   brew services start agent-usage
+   brew services list
    ```
 
-   If a later upgrade stops with "Refusing to load formula … from untrusted tap", run
-   `brew trust --formula afitzgerald/agent-usage/agent-usage` and retry.
-
-**The .deb package** (if you'd rather not use Homebrew):
-
-1. Check the architecture: `dpkg --print-architecture` prints `amd64` (most PCs) or `arm64` (Arm
-   laptops).
-2. Download the matching `moomux_VERSION_ARCH.deb` and `checksums.txt` from the
-   [core's releases](https://github.com/erickgnclvs/moomux/releases) into one folder.
-3. Verify and install it from that folder, with your file name:
+   `brew services list` must show `moomux` as `started` and `agent-usage` as `scheduled` (it
+   runs on a timer). From now on both start by themselves whenever Ubuntu starts.
+4. Install the agents you use. Pick the lines you need:
 
    ```bash
-   package=moomux_0.6.135_amd64.deb
-   grep -F "  $package" checksums.txt | sha256sum --check &&
-     sudo apt install "./$package"
-   moomux --version
+   brew install --cask claude-code   # Claude Code
+   brew install --cask codex         # Codex
+   brew install opencode             # OpenCode
    ```
 
-   The package also installs tmux, Git and SQLite. Install agent-usage yourself if you want the
-   quota display.
+5. Sign in to each agent. Each command prints a sign-in link. If no browser opens by itself,
+   copy the link into a browser on Windows, sign in there, and paste back any code the terminal
+   asks for.
 
-Then install and sign in to your agent CLIs **inside Ubuntu**. Run `moomux` once, add a project
-with `/` then `n`, and create a test session with `n`.
-
-## Step 3: keep the core running in the background
-
-The Moomux app talks to `moomux serve`, the background core, which runs as a systemd user
-service.
-
-1. Check that Ubuntu runs systemd: `ps -p 1 -o comm=` should print `systemd`. If not, add this to
-   `/etc/wsl.conf` inside Ubuntu, then run `wsl --shutdown` in PowerShell and reopen Ubuntu:
-
-   ```ini
-   [boot]
-   systemd=true
+   ```bash
+   claude auth login     # Claude subscription; --console for API billing, --sso for SSO
+   codex login           # ChatGPT account; --device-auth if the browser step does not return
+   opencode auth login   # choose a provider from the list, then follow its prompts
    ```
 
-2. Start the core and have it start with Ubuntu.
-   - **Homebrew:**
+   Check that each one is signed in with `claude auth status`, `codex login status` or
+   `opencode auth list`. To use an OpenAI API key instead of an account, run
+   `printenv OPENAI_API_KEY | codex login --with-api-key`.
 
-     ```bash
-     brew services start moomux
-     brew services start agent-usage
-     ```
+## Step 4: add a project and start a session
 
-   - **.deb:**
+1. Set your Git name and email once:
 
-     ```bash
-     systemctl --user daemon-reload
-     systemctl --user enable --now moomux.service
-     journalctl --user -u moomux.service
-     ```
+   ```bash
+   git config --global user.name "Your Name"
+   git config --global user.email "you@example.com"
+   ```
 
-3. If an agent is not found from the service (installed through nvm, npm or Homebrew with slow
-   shell start-up), run `systemctl --user edit moomux.service` (Homebrew:
-   `homebrew.moomux.service`), add a `[Service]` section with `Environment="PATH=..."` listing its
-   folder, and restart the service.
+2. Put a repository in Ubuntu, under `~/src`. Keep repositories in Ubuntu, not under `/mnt/c`:
+   it is much faster. Either clone one (the GitHub CLI handles sign-in for private
+   repositories):
 
-The core lives only while Ubuntu runs: `wsl --shutdown` or restarting Windows stops it and its
-tmux sessions. Worktrees and saved sessions stay, and reopen afterwards.
+   ```bash
+   brew install gh && gh auth login
+   mkdir -p ~/src && cd ~/src
+   gh repo clone OWNER/REPO
+   ```
 
-## Step 4: install the Moomux app for Windows
+   or start a new one. Sessions branch from a commit, so give it a first one:
+
+   ```bash
+   mkdir -p ~/src/my-project && cd ~/src/my-project
+   git init -b main
+   git commit --allow-empty -m "Initial commit"
+   ```
+
+3. Run `moomux`, press `/` then `n`, and enter the project's **Linux path**, for example
+   `~/src/REPO`. The core runs in Ubuntu, so it reads Linux paths only: a Windows path such as
+   `C:\Users\…` or `\\wsl.localhost\Ubuntu\…` does not work. `pwd` in the repository's folder
+   prints its path.
+4. Press `n` to create a test session. Leave **Existing branch** and **Base branch** empty: the
+   session gets a new branch from the repository's default branch.
+5. Answer the agent's first-run questions in the session:
+   - **"Do you trust this folder?"** Choose yes. Moomux starts the agent in the session's own
+     folder, so this trusts only that project.
+   - **"Bypass Permissions mode"** appears when the project has **Skip permission prompts** on.
+     Its default, **No, exit**, closes Claude. Choose **Yes, I accept**; Claude Code remembers
+     it. To have Claude ask before each command instead, turn the project setting off.
+
+Each session works in its own Git worktree, at
+`~/.local/share/moomux/worktrees/<project>/<session>`. From Windows, open
+`\\wsl.localhost\Ubuntu\home\<your Linux user>\.local\share\moomux\worktrees` in File Explorer.
+A project set to **One folder, no worktrees** works in the repository folder itself.
+
+## Step 5: open the core to the Windows app
+
+The core listens on a Unix socket inside Ubuntu, and the app connects only to loopback or
+Tailscale addresses. A small bridge in Ubuntu puts the core on `127.0.0.1:45876`, and WSL forwards
+that address to Windows. Set it up before you install the app, so the app finds the core the
+first time it starts.
+
+1. Create the bridge service:
+
+   ```bash
+   mkdir -p ~/.config/systemd/user
+   cat > ~/.config/systemd/user/moomux-bridge.service <<'EOF'
+   [Unit]
+   Description=Moomux core on 127.0.0.1:45876 for the Windows app
+
+   [Service]
+   ExecStart=/usr/bin/socat -t 30 TCP-LISTEN:45876,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:%h/.local/share/moomux/moomux.sock
+   Restart=on-failure
+
+   [Install]
+   WantedBy=default.target
+   EOF
+   ```
+
+   Keep `-t 30`. The app closes its side of the connection after each request, and with
+   socat's default of 0.5 s the bridge drops slower replies: the app then shows "The computer
+   disconnected before sending a complete reply."
+2. Start it, have it start with Ubuntu, and check that it listens:
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable --now moomux-bridge.service
+   ss -ltn 'sport = :45876'
+   ```
+
+   The last command must list `127.0.0.1:45876`.
+
+The bridge is open to every program on this PC, not only your Linux user.
+
+## Step 6: install the Moomux app for Windows
 
 The Windows app is a preview build. Its installers are test-signed, so Windows needs to trust its
 certificate once.
@@ -153,45 +258,28 @@ certificate once.
    `…-windows-arm64-setup.exe` on an Arm laptop.
 2. Trust the certificate: open `Moomux-Windows.cer`, choose **Install Certificate**, then
    **Current User**. Choose **Place all certificates in the following store**, select **Trusted
-   Root Certification Authorities**, and finish. Repeat with the new certificate when it is
-   renewed, every two years.
+   Root Certification Authorities**, and finish.
 3. Run the installer. The app needs Microsoft Edge WebView2, which Windows 11 already has.
-4. Start **Moomux** from the Start menu.
+4. Start **Moomux** from the Start menu. It opens **This PC (WSL)**, the core behind the bridge,
+   and lists the session from Step 4. Add more projects there under **Settings → Projects →
+   Add**, with the same Linux path as in Step 4.
 
-## Step 5: connect the app to the core in WSL
+Setup is done.
 
-The core listens on a Unix socket inside Ubuntu, and the app connects only to loopback or
-Tailscale addresses. A small bridge in Ubuntu puts the core on `127.0.0.1:45876`, and WSL forwards
-that address to Windows.
+## Day to day
 
-1. Install the bridge tool in Ubuntu: `sudo apt install socat`.
-2. Create `~/.config/systemd/user/moomux-bridge.service` with:
+- **After a restart, or `wsl --shutdown`.** The core runs only while Ubuntu runs, so the tmux
+  sessions end. Open the Ubuntu tab once; the core and the bridge start by themselves.
+  Worktrees and saved sessions stay, and reopen from the app or `moomux`. To check:
 
-   ```ini
-   [Unit]
-   Description=Moomux core on 127.0.0.1:45876 for the Windows app
+  ```bash
+  brew services list                                         # moomux: started
+  systemctl --user status moomux-bridge.service --no-pager   # active (running)
+  ```
 
-   [Service]
-   ExecStart=/usr/bin/socat TCP-LISTEN:45876,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:%h/.local/share/moomux/moomux.sock
-   Restart=on-failure
-
-   [Install]
-   WantedBy=default.target
-   ```
-
-3. Start it and have it start with Ubuntu:
-
-   ```bash
-   systemctl --user daemon-reload
-   systemctl --user enable --now moomux-bridge.service
-   ```
-
-4. The Moomux app opens **This PC (WSL)**, the core behind the bridge, when no other computer is
-   selected. To go back to it later, choose it under **Computer…**. Moomux 0.7 and earlier have no
-   such entry: save `127.0.0.1` there instead.
-
-The bridge is open to every program on this PC, not only your Linux user. This route was tested
-with WSL1 on a Windows 11 test VM; WSL2 forwards `127.0.0.1` to Windows the same way by default.
+- **Updates.** `brew upgrade` updates Moomux, agent-usage and the agents. `u` in `moomux` does
+  the same for Moomux. The app's certificate is renewed every two years; trust the new one as
+  in Step 6 when a release says so.
 
 ## Phones and other computers
 
@@ -206,6 +294,16 @@ for devices signed in as you.
    sudo tailscale up
    ```
 
+   If Windows also runs another VPN, such as a work VPN, Tailscale's DNS can clash with it, and
+   names stop resolving in Ubuntu or through the other VPN. Stop Tailscale from taking over DNS:
+
+   ```bash
+   sudo tailscale set --accept-dns=false
+   ```
+
+   Tailscale names (MagicDNS) then don't resolve inside Ubuntu, so use Tailscale IPs from there.
+   Other devices still reach this one by its Tailscale name.
+
 2. With the core running, pair a phone: run `moomux pair` in Ubuntu and scan the code with the
    Moomux app on the phone. The first pair turns on `tailnet_listen` in
    `~/.config/moomux/config.toml`.
@@ -215,16 +313,70 @@ for devices signed in as you.
 Tailscale inside WSL2 has not yet been tested for this guide. If a step here does not work for
 you, open an issue.
 
+## Without Homebrew
+
+The core also ships as a `.deb` package. Use it instead of Step 3, items 1–3; the agents still
+install as in items 4–5 (or with their own installers).
+
+1. Check the architecture: `dpkg --print-architecture` prints `amd64` (most PCs) or `arm64` (Arm
+   laptops).
+2. Download the matching `moomux_VERSION_ARCH.deb` and `checksums.txt` from the
+   [core's releases](https://github.com/erickgnclvs/moomux/releases) into one folder.
+3. Verify and install it from that folder, with your file name, and start the core:
+
+   ```bash
+   package=moomux_0.6.135_amd64.deb
+   grep -F "  $package" checksums.txt | sha256sum --check &&
+     sudo apt install "./$package"
+   systemctl --user daemon-reload
+   systemctl --user enable --now moomux.service
+   ```
+
+   The package also installs tmux, Git and SQLite. Install agent-usage yourself if you want the
+   quota display. Where this guide says `sh.brew.moomux.service`, use `moomux.service`.
+
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
 | `wsl --list --verbose` shows version 1 | Turn on virtualization in the PC's firmware, then `wsl --set-version Ubuntu 2`. |
-| `systemctl --user` fails with "System has not been booted with systemd" | Add `[boot]` / `systemd=true` to `/etc/wsl.conf`, run `wsl --shutdown`, reopen Ubuntu. |
-| The core does not find `claude` or another agent | Add the agent's folder to the service `PATH` with `systemctl --user edit moomux.service` (Homebrew: `homebrew.moomux.service`), then restart it. |
+| A Linux command "is not recognized as the name of a cmdlet" | It ran in PowerShell. Run it in the Ubuntu tab. |
+| `apt-get install` fails with `404 Not Found` | Run `sudo apt-get update` until it finishes with no `E:` lines, then the install again (Step 2, item 2). |
+| `apt-get update` says "File has unexpected size … Mirror sync in progress?" | Ubuntu is publishing updates. Wait 15–30 minutes and run `sudo apt-get update` again. |
+| `brew install` stops with "No developer tools installed" | Do Step 2, item 3, then run `brew install` again. |
+| `brew: command not found` | Run the two `brew shellenv` lines in Step 3, item 2, or open a new Ubuntu tab. |
+| `moomux: command not found` | The `brew install` did not finish. Fix its error, run it again, then `moomux --version`. |
+| `brew services start` fails with "Failed to connect to user scope bus" | Do Step 2 (the fix is usually `dbus-user-session`), then start the services again. |
+| `systemctl --user` fails with "System has not been booted with systemd" | Do Step 2, item 1. |
+| A `brew upgrade` stops with "Refusing to load formula … from untrusted tap" | Run `brew trust --formula afitzgerald/agent-usage/agent-usage` and retry. |
+| The core does not find `claude` or another agent installed outside Homebrew (nvm, npm) | Run `systemctl --user edit sh.brew.moomux.service`, add a `[Service]` section with `Environment="PATH=..."` listing the agent's folder, then `systemctl --user restart sh.brew.moomux.service`. |
 | Sessions do not open as Windows Terminal tabs | In Ubuntu, `printenv WT_SESSION` must print a value. If it is empty, add `WT_SESSION/u` to your Windows user `WSLENV` variable and open a new terminal. |
-| The installer says the publisher is unknown, or will not run | Trust `Moomux-Windows.cer` first (Step 4), then run the installer again. |
-| Sessions disappeared after a restart | `wsl --shutdown` and Windows restarts end tmux sessions. Reopen them from the app or `moomux`; worktrees are kept. |
+| The app says "The computer disconnected before sending a complete reply" (for example "Core settings unavailable", or when killing tmux) | The bridge is missing `-t 30`. Add it to `ExecStart` in `~/.config/systemd/user/moomux-bridge.service` as in Step 5, then run `systemctl --user daemon-reload && systemctl --user restart moomux-bridge.service`. If the error stays, see [WSL mirrored networking](#if-the-app-still-disconnects-wsl-mirrored-networking). |
+| The app cannot reach **This PC (WSL)** | In Ubuntu, `systemctl --user status moomux-bridge.service sh.brew.moomux.service` must show both `active (running)`. Redo Step 5 if the bridge is missing. |
+| The installer says the publisher is unknown, or will not run | Trust `Moomux-Windows.cer` first (Step 6, item 2), then run the installer again. |
+| After `tailscale up`, names stop resolving in Ubuntu or through another VPN | Run `sudo tailscale set --accept-dns=false` in Ubuntu (see [Phones and other computers](#phones-and-other-computers)). |
+| Sessions disappeared after a restart | Restarts end tmux sessions. Open the Ubuntu tab, then reopen the sessions from the app or `moomux`; worktrees are kept. |
+
+### If the app still disconnects: WSL mirrored networking
+
+Use this only if the app still shows "The computer disconnected before sending a complete reply"
+after the bridge has `-t 30`. WSL2 normally forwards `127.0.0.1` from Windows into Ubuntu through
+a relay. Mirrored networking removes the relay: Windows and Ubuntu share one network, and the app
+reaches the bridge directly.
+
+1. In PowerShell, turn it on and restart WSL:
+
+   ```powershell
+   Add-Content "$env:USERPROFILE\.wslconfig" "`n[wsl2]`nnetworkingMode=mirrored"
+   wsl --shutdown
+   ```
+
+   If `.wslconfig` already has a `[wsl2]` section, add `networkingMode=mirrored` under it
+   instead: open it with `notepad "$env:USERPROFILE\.wslconfig"`.
+2. Open the Ubuntu tab, so the core and the bridge start again. Then try the app again.
+
+To undo it, delete the `networkingMode=mirrored` line and run `wsl --shutdown`. Mirrored
+networking changes networking for every WSL distro on the PC, not only Ubuntu.
 
 ## Sources
 
