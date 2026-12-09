@@ -1,8 +1,8 @@
 cask "moomux" do
-  version "0.8.0"
-  sha256 "0171f667506cbd7454b1c96e057fedc53d78892a11add16c4e4c1f932552b4ec"
+  version "0.8.1"
+  sha256 "19e067f37e7118b4e05dce87ca287b701b13e7b8cd9492d45b1f64576e817adf"
 
-  url "https://github.com/afitzgerald/moomux-tauri/releases/download/mac-v0.8.0/Moomux-0.8.0-arm64.zip"
+  url "https://github.com/afitzgerald/moomux-tauri/releases/download/mac-v0.8.1/Moomux-0.8.1-arm64.zip"
   name "Moomux"
   desc "Lists and attaches to coding-agent sessions in tmux"
   homepage "https://github.com/afitzgerald/moomux-tauri"
