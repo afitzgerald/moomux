@@ -15,6 +15,10 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
 .phone-section-title { display: none }
 .ios {
   --phone-tint: light-dark(#005ac1, #79b8ff);
+  /* iOS's base grouped level, for full-screen lists. The glass-controls --grouped-* tokens are the elevated
+     level that sheets use; in dark a full-screen list needs one step less, or its cells match the project band. */
+  --phone-base-background: light-dark(#f2f2f7, #000);
+  --phone-base-cell: light-dark(#fff, #1c1c1e);
   --phone-destructive: light-dark(#b52528, #ff8079);
 }
 .ios :is(#chooser, #manage-sheet, #computer-action, #pairing) {
@@ -133,9 +137,19 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
 /* The search capsule can extend into the home-indicator inset; its text
    stays above the indicator. Keep the outer WebKit canvas grouped too. */
 html.ios:has(.phone-list):not(:has(body.selected)),
-html.ios body:not(.selected):has(.phone-list) { background: var(--grouped-background) }
+html.ios body:not(.selected):has(.phone-list) { background: var(--phone-base-background) }
+/* The session list and Details are full-screen lists: the base level, so the project band (#2c2c2e) stands apart. */
+.ios .phone-list, .ios #detail:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) {
+  --grouped-background: var(--phone-base-background); --grouped-cell: var(--phone-base-cell);
+}
 .ios body:not(.selected) main:has(.phone-list) {
   padding-bottom: min(env(safe-area-inset-bottom), 21px);
+}
+/* iOS pans the page to show the focused search field and leaves it panned once the keyboard is up, while main
+   shrinks to the visible height: follow the visible area, as the chat and create sheet do. The keyboard covers
+   the home indicator, so its inset goes too. */
+.ios.docked-keyboard body:not(.selected) main:has(.phone-list) {
+  position: fixed; inset-inline: 0; top: var(--viewport-top, 0px); padding-bottom: 6px;
 }
 .ios body:not(.selected):has(.phone-list) #notice {
   bottom: calc(68px + min(env(safe-area-inset-bottom), 21px));
