@@ -21,7 +21,10 @@ let live = true, retry, fit;
 // A scroll seen after the area shrank, before the observer, says nothing about the reader.
 let pinned = true, height = 0;
 const atBottom = () => scroll.value.scrollHeight - scroll.value.scrollTop - scroll.value.clientHeight < 40;
-const onScroll = () => { if (scroll.value.clientHeight === height) pinned = atBottom(); };
+// Scrolled up: a button over the message box brings the latest message back.
+const away = ref(false);
+const onScroll = () => { away.value = !atBottom(); if (scroll.value.clientHeight === height) pinned = !away.value; };
+const toBottom = () => scroll.value.scrollTo({ top: scroll.value.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
 async function apply(frame) {
   const wasAtBottom = atBottom();
@@ -29,6 +32,7 @@ async function apply(frame) {
   feed.apply(frame);
   await nextTick();
   if (frame.reset || wasAtBottom) scroll.value.scrollTop = scroll.value.scrollHeight;
+  away.value = !atBottom();
 }
 function connect() {
   const frames = new Channel();
@@ -86,5 +90,6 @@ onBeforeUnmount(() => {
     <div class="chat-sent"><ChatItem v-for="node in feed.sent" :key="node.key" :node="node" :chat="chat" /></div>
     <p class="chat-running" :hidden="!feed.shells.size">{{ running }}</p>
   </div>
+  <div class="chat-jump-anchor"><button type="button" class="chat-jump" :hidden="!away" aria-label="Scroll to latest" title="Scroll to latest" @click="toBottom"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button></div>
   <ChatFoot ref="foot" :chat="chat" />
 </template>
