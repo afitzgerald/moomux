@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
@@ -12,6 +13,14 @@ export const chromeLaunchOptions = process.env.CHROME_BIN
 // The phone UI is shared (docs/platform-parity.md): a test of shared phone behaviour runs once per entry.
 export const androidUserAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36";
 export const phoneUserAgents = [["iPhone", "iPhone"], ["Android", androidUserAgent]];
+
+// Passing messages are never toasts: they wait in Recent Messages, which keeps them in sessionStorage.
+export async function waitForRecentMessage(page, text) {
+  await page.waitForFunction(text => JSON.parse(sessionStorage.getItem("moomuxRecentMessages") || "[]")
+    .some(entry => entry.message === text), text);
+  assert.equal(await page.getByText(text, { exact: true }).evaluateAll(els => els.filter(el => el.checkVisibility()).length), 0,
+    `"${text}" must not show as a toast`);
+}
 
 // A refusal is a modal alert on every platform: read the reason, then dismiss it.
 export async function dismissRefusal(page, text) {

@@ -86,10 +86,7 @@ import { importSwiftSettings } from "./swift-import.js";
 markPointerSelects();
 const { invoke, Channel } = window.__TAURI__.core;
 const $ = id => document.getElementById(id);
-const notices = mountRecentMessages($("recent-messages-root"), () => store.pane, () => {
-  const terminal = $("terminal");
-  if (phoneClient && store.pane?.renderer === "web" && !terminal.hidden) return terminal;
-});
+const notices = mountRecentMessages($("recent-messages-root"), () => store.pane);
 const updateListState = sessionListState(() => sessionAction("Config"), draw,
   macDesktop ? () => openDesktopSettings() : undefined);
 store.refreshWorkspace = refreshWorkspace;
@@ -635,11 +632,10 @@ function canAttach(view) {
 }
 
 const createHints = new Map();
-// A parked restart's hint opens the info panel once. A create hint shows as a toast instead.
+// A parked restart's hint opens the info panel once. A create hint goes to Recent Messages instead.
 const revealHints = new Set();
 function updateInspector(forceSummary = false) {
   updateViewToggle();
-  notices.syncPane();
   phoneNotices?.visible();
   updateSessionCommands?.();
   if (phoneClient) {
@@ -1226,7 +1222,6 @@ function openPane({ justLaunched = false } = {}) {
     store.pane = openPhoneGhostty(phoneGhostty, {
       instance, surface, visible, send, begin, fontSize: savedPhoneTerminalSize(),
       colors: terminalColors,
-      dismissNotice: notices.dismissNative,
       getAgent: () => store.snapshot.sessions?.find(session => session.id === id)?.agent || "claude",
       activateLink: text => {
         const request = ++latestLink;
@@ -1263,10 +1258,6 @@ function openPane({ justLaunched = false } = {}) {
     let attached = false;
     const input = ({detail}) => {
       if (detail.instance !== instance) return;
-      if (typeof detail.data.noticeDismissed === "number") {
-        notices.dismissNative(panes.get(id), detail.data.noticeDismissed);
-        return;
-      }
       if (typeof detail.data.terminalLink === "string") {
         if (macDesktop && readMacLink && attached && foreground()) activateMacTerminalLink(detail.data.terminalLink, readMacLink, browseMac);
         return;
@@ -1304,8 +1295,6 @@ function openPane({ justLaunched = false } = {}) {
         } catch (error) { if (same()) showAlert(`${name}: ${error}`); }
       }
       return currentDrop();
-    }, showNotice(message, noticeID = 0) {
-      handler.postMessage({op: "notice", instance, message, noticeID});
     }, setOcclusions(rects) {
       handler.postMessage({ op: "occlusion", instance, rects, viewportWidth: innerWidth, viewportHeight: innerHeight });
     }, hide(hidden, { switchingSession = false } = {}) {
@@ -2147,7 +2136,8 @@ store.dispatch = sessionAction;
 function sessionAction(method, args) {
   const work = invoke("session_action", { host: store.host, action: args ? {method, args} : {method} });
   // Slow writes and settings saves show a spinner in the Mac toolbar, as Swift's `busy` does.
-  const label = desktop && (busyLabels[method] || (/^Set(?!Session|Folder|Project)/.test(method) && "Saving"));
+  const label = desktop && (busyLabels[method] || (method === "SaveFile" && `Uploading ${args.name}`) ||
+    (/^Set(?!Session|Folder|Project)/.test(method) && "Saving"));
   if (label) { const end = busy(label); work.then(end, end); }
   if (phoneClient && busyLabels[method]) {
     // Like the native app's `busy`: no computer switch while a write is in flight,
@@ -2157,16 +2147,9 @@ function sessionAction(method, args) {
     const end = () => phoneBusy.splice(phoneBusy.indexOf(entry), 1);
     work.then(end, end);
   }
-  if (method === "SaveFile") {
-    // A slow connection can take seconds per file; keep a notice up until the reply.
-    const message = `Uploading ${args.name}…`;
-    showNotice(message, { pending: true });
-    const end = () => { if ($("notice").textContent === message && !$("notice").hidden) showNotice(""); };
-    work.then(end, end);
-  }
   return work;
 }
-function showNotice(message, options) { notices.show(message, options); }
+function showNotice(message) { notices.show(message); }
 $("recent-messages").onclick = notices.open;
 let pendingCreated, attachWhenLive;
 // ProjectSheet and the phone's Settings read these hooks too, so every client installs them.

@@ -151,10 +151,6 @@ html.ios body:not(.selected):has(.phone-list) { background: var(--phone-base-bac
 .ios.docked-keyboard body:not(.selected) main:has(.phone-list) {
   position: fixed; inset-inline: 0; top: var(--viewport-top, 0px); padding-bottom: 6px;
 }
-.ios body:not(.selected):has(.phone-list) #notice {
-  bottom: calc(68px + min(env(safe-area-inset-bottom), 21px));
-  pointer-events: none;
-}
 /* Same side inset as the search bar and + at the bottom, clear of the rounded screen corners. */
 .phone-list > header { padding-inline: 28px }
 .ios #phone-list-options { inset-inline-start: calc(env(safe-area-inset-left) + 28px) }

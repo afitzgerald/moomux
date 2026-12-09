@@ -125,7 +125,6 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await points([[260,200,0],[160,200,40]]);
     expected.push(["attach","second"],delta("second",1));
     assert.deepEqual(await calls(),expected);
-    assert.ok(await page.locator("#notice").isHidden());
     await page.clock.resume();
     await page.goBack();
     await page.getByRole("button",{name:"second: working"}).waitFor();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal, waitForRecentMessage } from "./ui-browser.mjs";
 
 async function capture(page, name) {
   if (process.env.MOOMUX_BATCH_CAPTURE)
@@ -438,7 +438,7 @@ for (const platform of phones) test(`${platform}: Select mode runs each batch ac
   const actions = bar.getByRole("button", {name:"Actions", exact:true});
   const choose = async name => { await tap(actions); await tap(action(name)); };
   const ids = method => trace(method).then(calls => calls.map(r => r[1]));
-  const notice = text => page.getByText(text).waitFor();
+  const notice = text => waitForRecentMessage(page, text);
   // Both bar buttons fit at phone width and stay on screen.
   for (const button of [actions, action("Delete (0)")]) {
     assert.ok(await button.isDisabled());

@@ -250,10 +250,6 @@ dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin: 8p
 #file-status:empty, #file-content:empty { display: none }
 #file-content { font: 13px/1.5 ui-monospace, monospace }
 #file-content img { display: block; max-width: 100%; height: auto }
-#notice { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); right: 12px; padding: 8px 12px; border: 1px solid var(--edge); background: Canvas; border-radius: 8px; max-width: 65vw }
-#notice { touch-action: none; user-select: none; -webkit-user-select: none; overflow-wrap: anywhere; white-space: pre-line }
-#terminal > #notice { position: absolute; bottom: 8px; z-index: 12 }
-:root:not(:has(dialog:modal)) #notice[data-native-notice] { opacity: 0; pointer-events: none }
 #notice-history h2 { margin-bottom: 10px }
 #notice-history ol { list-style: none; max-height: 50dvh; overflow: auto; margin: 0 0 12px; padding: 0 }
 #notice-history li { padding: 8px 0 }
