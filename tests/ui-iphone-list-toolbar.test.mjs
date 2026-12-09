@@ -111,8 +111,23 @@ for (const [label, userAgent] of phoneUserAgents) {
       const style = getComputedStyle(el);
       return [style.backgroundColor, style.position, style.isolation, getComputedStyle(el, "::before").content];
     }), ["rgb(44, 44, 46)", "static", "auto", "none"]);
+    // The list is iOS's base level: black behind #1c1c1e rows, one step below the band, so the band stands apart.
+    const color = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(await color(page.locator("#sessions .phone-list-groups")), "rgb(28, 28, 30)");
+    assert.equal(await color(page.locator(".phone-list")), "rgb(0, 0, 0)");
   });
 }
+
+test("iPhone sheets over the list keep the elevated grouped level", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 402, height: 874 }, colorScheme: "dark" });
+  await installDemoBrowser(page);
+  await gotoStoredApp(page);
+  await page.locator("#sessions .row").first().waitFor();
+  await page.locator("#phone-settings").evaluate(d => d.showModal());
+  assert.equal(await page.locator("#phone-settings").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(28, 28, 30)");
+});
 
 test("iPhone list: an identical Watch snapshot does not re-render the list", async t => {
   const browser = await launchBrowser();
@@ -138,4 +153,25 @@ test("iPhone list: an identical Watch snapshot does not re-render the list", asy
   // Control: a real change does re-render, so the counter can fire.
   await page.getByRole("searchbox").fill("Compare");
   await page.waitForFunction(count => window.scrollWrites > count, before);
+});
+
+// iOS pans the page to the focused search field and shrinks the visual viewport; app.js reports both
+// (--viewport-top, --viewport-height, .docked-keyboard). The list must follow the visible area, not stay above it.
+test("iPhone list follows the visible area while the keyboard is up for search", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 402, height: 874 } });
+  await installDemoBrowser(page);
+  await gotoStoredApp(page);
+  await page.locator("#sessions .row").first().waitFor();
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--viewport-height", "500px");
+    root.style.setProperty("--viewport-top", "336px");
+    root.classList.add("docked-keyboard");
+  });
+  const main = await page.locator("main").evaluate(el => [getComputedStyle(el).position, el.getBoundingClientRect().top, el.getBoundingClientRect().height]);
+  assert.deepEqual(main, ["fixed", 336, 500]);
+  const search = await page.getByRole("searchbox").boundingBox();
+  assert.ok(search.y + search.height <= 836 && search.y > 336, `search at ${search.y}`);
 });

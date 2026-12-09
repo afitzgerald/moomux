@@ -1,6 +1,6 @@
 /* List and terminal navigation share the same inset-grouped Details destination. */
 .ios main:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) {
-  background: var(--grouped-background);
+  background: var(--phone-base-background);
 }
 .ios body.selected main:has(#placeholder:not([hidden]) #phone-git-actions:not([hidden])) {
   padding-bottom: 0;
