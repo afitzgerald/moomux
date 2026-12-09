@@ -445,8 +445,9 @@ impl Endpoint {
     ) -> io::Result<Response<T>> {
         timeout(duration, async {
             let mut socket = self.connect().await?;
+            // No half-close: the core reads one JSON value without EOF (v0.6.25+),
+            // and a bridge (socat, WSL's localhost relay) may drop the reply after one.
             request(&mut socket, message).await?;
-            socket.shutdown().await?;
             let mut reply = Vec::new();
             socket.read_to_end(&mut reply).await?;
             match serde_json::from_slice(&reply) {

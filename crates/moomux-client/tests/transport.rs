@@ -73,9 +73,9 @@ async fn ghostty_config_wire_formats() {
         r#"{"err":"temporarily unavailable"}"#,
     ] {
         let serve = async {
-            let mut peer = listener.accept().await.unwrap().0;
+            let mut peer = BufReader::new(listener.accept().await.unwrap().0);
             let mut request = String::new();
-            peer.read_to_string(&mut request).await.unwrap();
+            peer.read_line(&mut request).await.unwrap();
             assert_eq!(request, "{\"method\":\"GhosttyConfig\"}\n");
             let line: serde_json::Value = serde_json::from_str(reply).unwrap();
             peer.write_all(line.to_string().as_bytes()).await.unwrap();
@@ -119,9 +119,9 @@ async fn attach_preserves_first_frame_and_keystroke_channel() {
 async fn failed_list_is_not_an_empty_list() {
     let (listener, endpoint) = server().await;
     let daemon = tokio::spawn(async move {
-        let mut peer = listener.accept().await.unwrap().0;
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
         let mut request = String::new();
-        peer.read_to_string(&mut request).await.unwrap(); // waits for write-half close
+        peer.read_line(&mut request).await.unwrap();
         assert_eq!(request, "{\"method\":\"Sessions\"}\n");
         peer.write_all(br#"{"err":"store unavailable"}"#)
             .await
@@ -131,6 +131,29 @@ async fn failed_list_is_not_an_empty_list() {
         endpoint.sessions().await.unwrap_err().to_string(),
         "store unavailable"
     );
+    daemon.await.unwrap();
+}
+
+// A bridge in front of the core (socat with its 0.5 s default, WSL's localhost
+// relay) can drop the reply once the client half-closes. The fake drops it the
+// same way, so a client that half-closes fails here.
+#[tokio::test]
+async fn one_shot_call_keeps_its_write_side_open() {
+    let (listener, endpoint) = server().await;
+    let daemon = tokio::spawn(async move {
+        let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+        let mut request = String::new();
+        peer.read_line(&mut request).await.unwrap();
+        let mut more = [0u8; 1];
+        let wait = std::time::Duration::from_millis(200);
+        if let Ok(Ok(0)) = tokio::time::timeout(wait, peer.read(&mut more)).await {
+            return; // half-closed: drop the connection unanswered
+        }
+        peer.write_all(br#"{"result":{"sessions":[]}}"#)
+            .await
+            .unwrap();
+    });
+    assert!(endpoint.sessions().await.unwrap().is_empty());
     daemon.await.unwrap();
 }
 
@@ -156,9 +179,9 @@ async fn resize_compatibility_on_the_wire() {
     }
     for refused in [false, true] {
         let serve = async {
-            let mut peer = listener.accept().await.unwrap().0;
+            let mut peer = BufReader::new(listener.accept().await.unwrap().0);
             let mut line = String::new();
-            peer.read_to_string(&mut line).await.unwrap();
+            peer.read_line(&mut line).await.unwrap();
             assert_eq!(
                 serde_json::from_str::<serde_json::Value>(&line).unwrap(),
                 serde_json::json!({"method":"ResizeAttach","args":{"attach":"issued-token","cols":96,"rows":32}})
