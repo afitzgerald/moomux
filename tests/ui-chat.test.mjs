@@ -1224,6 +1224,30 @@ for (const [platform, phone] of phones) {
   });
 }
 
+for (const [platform, device] of [...phones, ["Mac", mac]]) {
+  test(`${platform}: scrolled up, a button brings the latest message back`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: many(60) });
+    await page.locator("#chat").getByText("message 59").waitFor();
+    const jump = button(page, "Scroll to latest");
+    assert.equal(await jump.isVisible(), false, "at the bottom, no button");
+    // A reader scrolls up after the chat has laid out, not in its first frame.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.locator("#chat .chat-scroll").evaluate(s => { s.scrollTop = 0; });
+    await jump.waitFor();
+    const at = await box(page, "#chat .chat-jump");
+    const foot = await box(page, "#chat .chat-foot");
+    assert.ok(at.bottom <= foot.top, `above the message box: ${JSON.stringify([at, foot])}`);
+    await press(page, jump);
+    await page.waitForFunction(() => {
+      const s = document.querySelector("#chat .chat-scroll");
+      return s.scrollHeight - s.scrollTop - s.clientHeight < 2;
+    });
+    await jump.waitFor({ state: "hidden" });
+  });
+}
+
 // WebKit on iOS moves an area's native scroll view only when a script scroll
 // changes scrollTop. The clamp that follows the area growing leaves that view on
 // the old offset, so the messages hang above the box until it snaps back.
