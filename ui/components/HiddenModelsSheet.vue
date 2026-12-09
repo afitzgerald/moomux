@@ -51,7 +51,7 @@ watch(() => core.modelsOpen, async open => {
     <fieldset v-for="{ agent, ids } in sections" :key="`${agent.name}:${core.rev}`">
       <legend>{{ agent.name === "opencode" ? "OpenCode" : agent.name }}</legend>
       <template v-if="agent.name === 'opencode' && catalogStatus">{{ catalogStatus }}</template>
-      <label v-for="id in ids" :key="id">{{ agent.model_names?.[id] || id }}<input type="checkbox" :name="agent.name" :value="id" :checked="!excluded[agent.name]?.includes(id)" @change="saveVisibility($event, 'SetModelExcluded', { agent: agent.name, model: id })"></label>
+      <label v-for="id in ids" :key="id">{{ agent.model_names?.[id] || id }}<input type="checkbox" switch :name="agent.name" :value="id" :checked="!excluded[agent.name]?.includes(id)" @change="saveVisibility($event, 'SetModelExcluded', { agent: agent.name, model: id })"></label>
       <p v-if="agent.name === 'opencode'">Models are discovered across projects on this core. Hiding a model applies to all projects.</p>
     </fieldset>
     <template v-if="!sections.length">No model lists yet. They come from agent-usage.</template>

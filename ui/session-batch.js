@@ -17,24 +17,20 @@ const phoneLabels = { File: "Folder", Park: "Kill tmux", Copy: "Copy Paths" };
 const live = state => ["working", "background", "needs-input", "done"].includes(state);
 
 export function installSessionBatch({ list, state, call, notice, alert, hidePane, modeChanged, phone }) {
-  // The bar and both dialogs render from `view` (SessionBatch.vue): the bar in the sidebar, the dialogs under <body>.
+  // The bar renders from `view` (SessionBatch.vue). Every review opens the shared confirmation inside deleteShell.
   const kinds = phone ? ["File", "Pin", "Protect", "Archive", "Copy", "Park", "Delete"] : Object.keys(actions);
   const view = store.batch;
-  const dialog = document.querySelector("dialog.mac-batch-confirm"), deleteShell = document.querySelector("dialog.batch-delete-shell");
+  const deleteShell = document.querySelector("dialog.batch-delete-shell");
   Object.assign(view.on, {
     finished: () => selectMerged(),
     begin: kind => begin(kind),
-    cancel: () => dialog.close(),
-    confirm: () => { if (review && !view.confirmDisabled) execute(review); },
-    dialogCancel: event => { if (busy) event.preventDefault(); },
-    dialogClose: () => { review = null; if (!document.querySelector("dialog[open]")) hidePane(false); refresh(); },
     toggle,
     copy: () => copyPaths(),
   });
 
   const marked = new Map();
   let active = false, busy = false, review, anchor, buttonsSignature;
-  const reviewing = () => dialog.open || deleteShell.open;
+  const reviewing = () => deleteShell.open;
   function available() {
     const { online, snapshot } = state();
     return new Map((online ? snapshot.sessions || [] : []).map(s => [s.id, s]));
@@ -104,8 +100,7 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
 
   function invalidate(plan, message) {
     plan.invalid = message;
-    if (plan.kind === "Delete" || plan.kind === "Park") plan.update?.({error: message, disabled: true});
-    else { view.error = message; view.confirmDisabled = true; }
+    plan.update?.({error: message, disabled: true});
   }
   async function toggle() {
     if (busy) return;
@@ -192,10 +187,6 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
   async function execute(plan) {
     if (busy || plan.invalid) return;
     busy = true;
-    if (dialog.open) {
-      view.confirmDisabled = view.cancelDisabled = true;
-      view.confirmLabel = "Moving…";
-    }
     refresh();
     let completed = 0;
     try {
@@ -214,7 +205,7 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
           const s = check(plan, target);
           const args = {id: s.id};
           if (flag) args.on = plan.on;
-          if (plan.kind === "File") args.name = view.folder;
+          if (plan.kind === "File") args.name = plan.folder;
           if (!(flag && !!s[flag] === plan.on) && !(plan.kind === "File" && (s.folder || "") === args.name))
             await call(method, args);
           marked.delete(s.id);
@@ -236,19 +227,16 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
         for (const row of list.querySelectorAll("[aria-pressed]")) row.removeAttribute("aria-pressed");
         modeChanged?.();
       }
-      if (dialog.open) dialog.close();
     } catch (e) {
       const message = `${plan.kind}: ${completed} of ${plan.sessions.length} processed. ${e.message || e}`;
-      if (["Delete", "Park"].includes(plan.kind) && deleteShell.open) {
+      // The confirmation stays open and shows the error.
+      if (deleteShell.open) {
         plan.invalid = message;
         throw Error(message);
       }
-      if (dialog.open) invalidate(plan, message);
-      else alert(message);
+      alert(message);
     } finally {
       busy = false;
-      view.cancelDisabled = false;
-      view.confirmLabel = "File";
       refresh();
     }
   }
@@ -279,7 +267,7 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     }
   }
 
-  function parkReview(plan, update) {
+  function listReview(plan, update) {
     // Keep `update` so a selection that changes while the dialog is open shows the error and disables Confirm.
     plan.update = update;
     update({items: plan.sessions.map(s => ({label: `${s.project} · ${s.name}`})), error: plan.invalid || "", disabled: !!plan.invalid});
@@ -296,47 +284,46 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     if (flag) return execute(plan);
     review = plan;
     const countLabel = `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
-    if (kind === "Delete" || kind === "Park") {
-      const deleting = kind === "Delete";
-      const skipped = deleting ? targets().filter(s => s.protected).map(s => s.name) : [];
-      const prompt = deleting ? `Delete ${countLabel}?` : `Kill tmux for ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
-      let description = deleting ? "Kills their tmux, removes their worktrees, and deletes the branches moomux made."
-        : "Their tmux sessions end. The worktrees and branches stay. Attach starts them again.";
-      if (skipped.length) description += skipped.length === 1 ? `\n\n“${skipped[0]}” is protected and stays.`
-        : `\n\n${skipped.length} protected sessions stay.`;
-      const trigger = document.activeElement;
-      if (deleting) plan.hazards = new Map();
-      deleteShell.setAttribute("aria-label", prompt);
-      hidePane(true);
-      deleteShell.showModal();
-      try {
-        await confirmInDialog(deleteShell, {title: prompt, description, trigger,
-          confirmLabel: deleting ? sessions.length === 1 ? "Delete Session" : `Delete ${sessions.length} Sessions` : "Kill tmux",
-          destructive: true, presentation: phone ? "mobile" : "desktop",
-          review: update => deleting ? prepareDelete(plan, update)
-            : parkReview(plan, update),
-          onConfirm: () => execute(plan)});
-      } catch (e) { alert(String(e.message || e)); }
-      finally {
-        if (deleteShell.open) deleteShell.close();
-        review = null;
-        if (!document.querySelector("dialog[open]")) hidePane(false);
-        refresh();
-        if (phone && !active) phone.menu.focus({preventScroll: true});
-      }
-      return;
+    const deleting = kind === "Delete", filing = kind === "File";
+    const skipped = deleting ? targets().filter(s => s.protected).map(s => s.name) : [];
+    const prompt = deleting ? `Delete ${countLabel}?`
+      : `${filing ? "File" : "Kill tmux for"} ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
+    let description = deleting ? "Kills their tmux, removes their worktrees, and deletes the branches moomux made."
+      : filing ? "Choose a destination." : "Their tmux sessions end. The worktrees and branches stay. Attach starts them again.";
+    if (skipped.length) description += skipped.length === 1 ? `\n\n“${skipped[0]}” is protected and stays.`
+      : `\n\n${skipped.length} protected sessions stay.`;
+    // File's destination picker goes under the message; it is read when the person confirms.
+    let content, folder;
+    if (filing) {
+      const names = new Set([...Object.keys(state().folders || {}), ...[...available().values()].map(s => s.folder).filter(Boolean)]);
+      folder = document.createElement("select");
+      folder.append(new Option("None (top level)", ""), ...[...names].sort().map(name => new Option(name, name)));
+      content = document.createElement("label");
+      content.className = "batch-folder";
+      content.append("Folder ", folder);
     }
-
-    view.title = `File ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
-    view.error = "";
-    view.items = sessions.map(s => `${s.project} · ${s.name}`);
-    const names = new Set([...Object.keys(state().folders || {}), ...[...available().values()].map(s => s.folder).filter(Boolean)]);
-    view.folders = [...names].sort();
-    view.folder = "";
-    view.confirmDisabled = false;
+    const trigger = document.activeElement;
+    if (deleting) plan.hazards = new Map();
+    deleteShell.setAttribute("aria-label", prompt);
     hidePane(true);
-    dialog.showModal();
-    refresh();
+    deleteShell.showModal();
+    try {
+      await confirmInDialog(deleteShell, {title: prompt, description, trigger, content,
+        confirmLabel: deleting ? sessions.length === 1 ? "Delete Session" : `Delete ${sessions.length} Sessions` : filing ? "File" : "Kill tmux",
+        destructive: !filing, presentation: phone ? "mobile" : "desktop",
+        review: update => deleting ? prepareDelete(plan, update) : listReview(plan, update),
+        onConfirm: () => {
+          if (filing) plan.folder = folder.value;
+          return execute(plan);
+        }});
+    } catch (e) { alert(String(e.message || e)); }
+    finally {
+      if (deleteShell.open) deleteShell.close();
+      review = null;
+      if (!document.querySelector("dialog[open]")) hidePane(false);
+      refresh();
+      if (phone && !active) phone.menu.focus({preventScroll: true});
+    }
   }
   async function copyPaths() {
     const paths = targets().map(s => s.worktree_path).filter(Boolean);

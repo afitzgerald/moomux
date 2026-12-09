@@ -107,9 +107,9 @@ async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0, n
   await page.getByRole("button", {name:/^select sessions$/i}).click();
   const bar = page.getByRole("region", {name:"Selected session actions"});
   const action = name => bar.getByRole("button", {name, exact:true});
-  const fileDialog = page.locator("dialog.mac-batch-confirm");
   const shell = page.locator("dialog.batch-delete-shell");
   const dialog = shell.locator(".pilot-confirm");
+  const fileDialog = dialog; // File uses the shared confirmation, with its folder picker as content
   const closed = () => page.locator("dialog.batch-delete-shell[open]").waitFor({state: "detached"});
   const trace = method => page.evaluate(method => window.trace.filter(([m]) => m === method), method);
   const markBoth = async () => { await row("one").click(); await row("two").click(); };
@@ -501,18 +501,17 @@ for (const platform of phones) test(`${platform}: Select mode runs each batch ac
   assert.deepEqual(await trace("attach"), []);
 });
 
-for (const platform of phones) test(`${platform}: the File dialog keeps the phone sheet class and geometry`, async t => {
+for (const platform of phones) test(`${platform}: File opens the shared phone confirmation with the folder picker under the message`, async t => {
   const {page, row, bar, action, fileDialog} = await fixture(t, platform);
   const tap = locator => platform === "Android" ? locator.tap() : locator.click();
   await tap(row("one"));
   await tap(bar.getByRole("button", {name:"Actions", exact:true}));
   await tap(action("Folder"));
   await fileDialog.waitFor();
-  assert.ok(await fileDialog.evaluate(el => el.classList.contains("phone-batch-confirm") && !el.classList.contains("mac-compact-dialog")));
-  // Only the iPhone styles it as a full-height sheet; Android keeps its plain dialog.
-  if (platform === "iPhone") {
-    const box = await fileDialog.boundingBox();
-    assert.equal(await fileDialog.evaluate(el => getComputedStyle(el).position), "fixed");
-    assert.ok(box.width >= 389 && box.height > page.viewportSize().height - 4);
-  }
+  assert.ok(await fileDialog.evaluate(el => el.classList.contains("pilot-confirm-mobile")));
+  const picker = fileDialog.locator('[data-slot="content"]').getByRole("combobox", {name: "Folder"});
+  assert.deepEqual(await picker.locator("option").allTextContents(), ["None (top level)", "Inbox"]);
+  await tap(fileDialog.getByRole("button", {name: "Cancel"}));
+  await fileDialog.waitFor({state: "hidden"});
+  assert.deepEqual(await page.evaluate(() => window.trace.filter(([m]) => m === "SetSessionFolder")), []);
 });

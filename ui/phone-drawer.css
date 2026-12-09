@@ -8,24 +8,20 @@
   inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 42rem;
   max-height: calc(100dvh - env(safe-area-inset-top) - 12px); overflow-y: auto;
   padding: 0 20px max(20px, env(safe-area-inset-bottom));
-  border: 0; box-shadow: none; background: var(--phone-grouped); color: CanvasText;
+  border: 0; box-shadow: none; background: var(--grouped-background); color: CanvasText;
 }
 .ios :is(#chooser, #about-sheet, #notice-history, #select-sheet, #phone-notes, #phone-usage-sheet, #phone-usage-settings).phone-drawer {
   border-radius: var(--sheet-radius-phone) var(--sheet-radius-phone) 0 0;
 }
 .ios :is(#phone-settings).phone-drawer { border-top-left-radius: var(--sheet-radius-phone); border-top-right-radius: var(--sheet-radius-phone) }
 .ios :is(#about-sheet, #notice-history, #select-sheet).phone-drawer::backdrop { background: var(--sheet-scrim-phone) }
-/* The handle sits on an opaque strip pinned to the drawer's top, so content
+/* The handle (glass-controls .chrome-grabber) sits on an opaque strip pinned to the drawer's top, so content
    scrolled up slides under it instead of showing above the sheet's header.
-   The side shadows cover the sheet's horizontal padding. */
+   The side shadows cover the sheet's horizontal padding; a sheet with another fill sets --drawer-fill. */
 .ios .drawer-grabber {
-  position: sticky; top: 0; z-index: 3; display: block; height: 20px; flex: none;
-  background: var(--phone-grouped); pointer-events: none;
-  box-shadow: -40px 0 var(--phone-grouped), 40px 0 var(--phone-grouped);
-}
-.ios .drawer-grabber::after {
-  content: ""; position: absolute; top: 7px; left: 50%; translate: -50% 0;
-  width: 36px; height: 5px; border-radius: 3px; background: light-dark(#c7c7cc, #5a5a5e);
+  position: sticky; top: 0; z-index: 3; flex: none;
+  background: var(--drawer-fill, var(--grouped-background)); pointer-events: none;
+  box-shadow: -40px 0 var(--drawer-fill, var(--grouped-background)), 40px 0 var(--drawer-fill, var(--grouped-background));
 }
 .ios :is(#phone-notes, #phone-usage-sheet, #phone-usage-settings, #phone-settings).phone-drawer { padding-top: 0 }
 /* Pinned sheet headers stick just below the handle strip. */
@@ -49,7 +45,7 @@ html.ios.touch-input :is(.agent-model-picker, .prompt-pickers label, #phone-list
 .ios #select-sheet { font: 1.0625rem -apple-system, system-ui, sans-serif; font: -apple-system-body }
 .ios #select-sheet h2 { margin: 4px 0 14px; text-align: center; font-size: 1em; font-weight: 600 }
 .ios #select-sheet h3 { margin: 18px 16px 6px; color: var(--muted); font-size: .85em; font-weight: 600 }
-.ios #select-sheet .select-sheet-rows { border-radius: 26px; overflow: hidden; background: var(--phone-cell) }
+.ios #select-sheet .select-sheet-rows { border-radius: var(--grouped-radius); overflow: hidden; background: var(--grouped-cell) }
 .ios #select-sheet .select-sheet-rows button {
   display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px;
   padding: 8px 18px; border: 0; background: none; color: CanvasText; font: inherit; text-align: start;

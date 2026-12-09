@@ -310,18 +310,19 @@
   min-height: 30px; border-bottom: 1px solid var(--mac-hairline);
 }
 .mac-settings :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input[type=checkbox] {
-  appearance: none; order: 1; flex: none; width: 26px; height: 16px; margin: 0;
+  order: 1; flex: none; margin: 0;
+}
+/* The Mac's WebKit draws the native switch for <input type=checkbox switch>; Windows and Ubuntu get one drawn here. */
+.mac-settings:not(.mac-desktop) :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input[type=checkbox] {
+  appearance: none; width: 26px; height: 16px;
   border-radius: 12px; background: color-mix(in srgb, CanvasText 28%, Canvas);
 }
-.mac-settings :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input[type=checkbox]::before {
+.mac-settings:not(.mac-desktop) :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input[type=checkbox]::before {
   content: ""; display: block; margin: 2px; width: 12px; height: 12px;
   border-radius: 50%; background: white; box-shadow: 0 1px 2px #0003;
 }
-.mac-settings :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input:checked { background: var(--mac-accent) }
-.mac-settings :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input:checked::before { transform: translateX(10px) }
-.mac-settings #settings-appearance-pane .settings-row input[type=checkbox] { width: 35px }
-.mac-settings #settings-appearance-pane .settings-row input[type=checkbox]::before { width: 19px; border-radius: 12px }
-.mac-settings #settings-appearance-pane .settings-row input:checked::before { transform: translateX(12px) }
+.mac-settings:not(.mac-desktop) :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input:checked { background: var(--mac-accent) }
+.mac-settings:not(.mac-desktop) :is(#core-session-settings, #model-visibility, #project-fields, label:has(#autofocus-new), .settings-row) input:checked::before { transform: translateX(10px) }
 .mac-settings #hidden-model-count { margin-inline-start: auto; color: var(--muted) }
 .mac-settings #hidden-models-sheet { width: 460px }
 .mac-settings #model-visibility { max-height: min(520px, 65dvh); overflow: auto }

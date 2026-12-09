@@ -39,8 +39,7 @@
 .mac-settings .mac-compact-dialog :is(.error, [role=alert]) { margin: 0 }
 .mac-settings .mac-compact-dialog .buttons { margin: 0 }
 .mac-settings .mac-compact-dialog :is(#save-session-edit, #organize-file, #folder-save, #save-computer, #pairing-connect, #computer-action-save, button[value=open]):enabled,
-.mac-settings .mac-compact-dialog .mac-dialog-primary:enabled,
-.mac-settings .mac-batch-confirm[data-action="File"] .buttons button:last-child:enabled {
+.mac-settings .mac-compact-dialog .mac-dialog-primary:enabled {
   border-color: transparent; background: var(--mac-accent); color: AccentColorText;
 }
 .mac-settings .mac-compact-dialog :is(#folder-delete, #folder-confirm-delete, #computer-action-save[data-action=forget]):enabled,
@@ -79,17 +78,13 @@
 }
 
 .mac-settings :is(#action-confirmation, #pairing, #chooser, #manage-sheet)[open],
-.mac-settings .mac-batch-confirm[data-action="File"][open],
 .mac-settings #computer-action form {
   display: grid; gap: var(--mac-dialog-gap);
 }
 .mac-settings #action-confirmation > p,
-.mac-settings :is(#pairing, #computer-action, .mac-batch-confirm) p { margin: 0; line-height: 1.45 }
+.mac-settings :is(#pairing, #computer-action) p { margin: 0; line-height: 1.45 }
 .mac-settings #action-status:empty { display: none }
 .mac-settings #computer-nickname { margin-top: 5px }
-.mac-settings .mac-batch-confirm[data-action="File"] ul {
-  padding: 8px 12px 8px 26px; margin: 0; border-radius: 8px; background: var(--mac-group);
-}
 
 .mac-settings #chooser .phone-section-title { display: block; margin: 0; font-size: 11px; color: var(--muted) }
 .mac-settings #chooser #computers { margin: 0; border-radius: 8px; background: var(--mac-group); overflow: hidden }

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="phoneClient" class="drawer-grabber" aria-hidden="true"></div>
+  <div v-if="phoneClient" class="drawer-grabber chrome-grabber" aria-hidden="true"></div>
 </template>
 
 <script setup>

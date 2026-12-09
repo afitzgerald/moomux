@@ -55,16 +55,14 @@
 }
 .ios .terminal-keybar {
   font: clamp(14px, .82rem, 20px) ui-monospace, Menlo, monospace;
-  color: white;
-  background: linear-gradient(
-    light-dark(color-mix(in srgb, rgb(35 35 37) var(--chrome-mix, 94%), transparent), color-mix(in srgb, #080809 var(--chrome-mix, 100%), transparent)),
-    light-dark(color-mix(in srgb, rgb(47 47 48) var(--chrome-mix, 94%), transparent), color-mix(in srgb, #111112 var(--chrome-mix, 100%), transparent))
-  );
-  -webkit-backdrop-filter: var(--chrome-nofilter, blur(16px));
-  backdrop-filter: var(--chrome-nofilter, blur(16px));
-  border: 1px solid light-dark(rgb(255 255 255 / 20%), rgb(255 255 255 / 11%));
-  border-radius: 26px;
-  box-shadow: inset 0 1px rgb(255 255 255 / 9%), 0 2px 6px rgb(0 0 0 / 14%);
+  /* The bar keeps its own layout; its material is the shared control group. */
+  color: var(--control-group-fg);
+  background: var(--control-group-fill);
+  -webkit-backdrop-filter: var(--control-group-blur);
+  backdrop-filter: var(--control-group-blur);
+  border: 1px solid var(--control-group-border);
+  border-radius: var(--control-group-radius);
+  box-shadow: var(--control-group-shadow);
   box-sizing: border-box;
   height: 51px;
   margin: 0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
@@ -108,15 +106,14 @@
 }
 .ios .terminal-keybar button:active,
 .ios .terminal-keybar button[aria-expanded="true"]:not([data-key=ArrowPad]) {
-  background: rgb(255 255 255 / 17%);
+  background: var(--chrome-pressed);
 }
 .ios .terminal-keybar button[aria-pressed="true"] {
-  background: #075dcc;
-  color: white;
-  box-shadow: inset 0 0 0 2px #343436;
+  background: var(--control-group-tint);
+  color: var(--control-group-tint-fg);
 }
 .ios .terminal-keybar button:focus-visible {
-  outline: 2px solid white;
+  outline: var(--chrome-focus-width) solid var(--chrome-focus);
   outline-offset: -4px;
 }
 /* A landscape phone keeps the same list → pane navigation as portrait. */

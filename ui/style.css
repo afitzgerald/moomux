@@ -1,6 +1,13 @@
 @import "glass-controls/tokens.css";
 :root { color-scheme: light dark; font: 14px -apple-system, system-ui, sans-serif; --edge: color-mix(in srgb, CanvasText 17%, transparent); --muted: color-mix(in srgb, CanvasText 65%, Canvas); }
 * { box-sizing: border-box }
+/* Phone sizes written as calc(Nrem / var(--rem-px)) are N px at the default text size. On iOS the root takes the
+   system body style (glass-controls Dynamic Type, 17px by default), so they follow the Text Size setting. */
+:root { --rem-px: 14 }
+@supports (font: -apple-system-body) {
+  :root[data-chrome-type="dynamic"] { --rem-px: 17 }
+  :root[data-chrome-type="dynamic"] body { font-size: calc(14rem / 17) }
+}
 body { margin: 0; color: CanvasText; background: Canvas }
 /* A select picked with the mouse (glass-controls markPointerSelects) shows no ring; a key press
    brings it back. Important, so it beats every app ring rule and the UA default at once. */
@@ -22,7 +29,7 @@ button:disabled { cursor: default }
 .filters { display: grid; gap: 8px; padding: 12px }
 .phone-list {
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-  background: light-dark(#f2f2f7, #000);
+  background: var(--grouped-background);
   border-inline-end: 0;
 }
 .phone-list > header {
@@ -33,12 +40,14 @@ button:disabled { cursor: default }
   grid-template-columns: minmax(44px, 1fr) fit-content(50%) minmax(max-content, 1fr);
 }
 .phone-list > header > button:first-child { justify-self: start }
-.phone-trailing { justify-self: end; display: flex; align-items: center; border-radius: 22px; background: Canvas }
+/* The trailing capsule and the menu button are glass buttons (glass-controls .chrome-glass-button). */
+.phone-trailing { justify-self: end; display: flex; align-items: center; padding: 0 }
+.phone-trailing:not(:has(> :not([hidden]))) { display: none }
 .phone-trailing button, #phone-list-options button { min-width: 44px; min-height: 44px; border: 0; color: inherit; background: transparent; font-size: 20px }
 #phone-connection {
   flex: none; min-height: 44px; margin: 2px 16px 0; padding: 8px 16px;
   text-align: start; border: 0; border-radius: 22px;
-  color: light-dark(#955100, #ffc05a); background: light-dark(#fff, #1c1c1e);
+  color: light-dark(#955100, #ffc05a); background: var(--grouped-cell);
 }
 #phone-connection.connecting { display: grid; place-items: center; min-width: 44px; padding: 0; color: inherit }
 #phone-connection.connecting::before {
@@ -56,9 +65,8 @@ button:disabled { cursor: default }
 .phone-trailing #usage-line { flex-wrap: nowrap; gap: 8px; font-size: 12px; padding-inline: 5px }
 .phone-trailing #usage-line .agent-brand { width: 12px; height: 12px }
 .phone-list > header > strong { display: none }
-.phone-list > header > button {
-  min-width: 44px; min-height: 44px; border: 0; border-radius: 22px;
-  color: inherit; background: Canvas; font-size: 20px;
+.phone-list > header > button:not(.chrome-glass-button) {
+  min-width: 44px; min-height: 44px; border: 0; color: inherit; font-size: 20px;
 }
 .phone-list #computer {
   justify-self: center; max-width: 100%; padding-inline: 8px; overflow: hidden;
@@ -68,7 +76,7 @@ button:disabled { cursor: default }
 .phone-list > header > button:disabled { opacity: .5 }
 .phone-list > .filters { flex: none; padding: 4px 28px 8px }
 .phone-list input[type=search] {
-  min-height: 44px; border-radius: 24px; padding-inline: 16px; font-size: 17px;
+  min-height: var(--search-height); border-radius: calc(var(--search-height) / 2); padding-inline: 16px; font-size: 17px;
 }
 #phone-list-options, #phone-batch-actions {
   position: fixed; inset: auto; inset-block-start: calc(env(safe-area-inset-top) + 44px);
@@ -186,7 +194,7 @@ h1 { font-size: 21px } p { color: var(--muted) }
 .terminal-keybar button { min-width: 0; flex: 1; min-height: 44px; padding: 0; border: 1px solid var(--edge); border-radius: 6px; color: CanvasText; background: Canvas; touch-action: none }
 .terminal-keybar button:active { background: color-mix(in srgb, Highlight 24%, Canvas) }
 #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(button, select) { min-height: 24px }
-.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(button, select) { min-height: var(--chrome-hit-target); min-width: var(--chrome-hit-target) }
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(button, select) { min-height: var(--phone-bar-control, 44px); min-width: var(--phone-bar-control, 44px) }
 .snippet-menu { position: absolute; z-index: 2; right: 4px; bottom: 4px; max-height: calc(100% - 8px); overflow: auto; width: min(210px, 90%); border: 1px solid var(--edge); border-radius: var(--popover-radius); background: Canvas; box-shadow: 0 3px 15px #0004 }
 .snippet-menu button { width: 100%; display: block; min-height: 44px; padding: 7px 14px; text-align: start; overflow-wrap: anywhere; border: 0; border-bottom: 1px solid var(--edge); background: transparent; color: inherit }
 .snippet-menu button:last-child { border: 0; color: LinkText }
@@ -229,7 +237,7 @@ dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin: 8p
 #action-confirmation { overflow-wrap: anywhere }
 #action-confirmation #hazards { font-weight: 600 }
 #action-confirmation #hazards:empty { display: none }
-:where(#action-confirmation, .mac-batch-confirm) .buttons button { min-height: 32px }
+:where(#action-confirmation) .buttons button { min-height: 32px }
 :where(#action-confirmation) .buttons button:last-child:enabled {
   color: light-dark(#b62329, #ff8085);
 }

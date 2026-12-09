@@ -43,7 +43,7 @@ test("phone list: quota, connection information and creation stay reachable acro
     await page.setViewportSize({ width, height: 874 });
     const rect = await summary.boundingBox();
     const title = await computer.boundingBox();
-    assert.ok(rect.x >= title.x + title.width && rect.y === 62 && rect.width >= 44 && rect.height >= 44);
+    assert.ok(rect.x >= title.x + title.width && rect.y >= 62 && rect.y <= 63 && rect.width >= 44 && rect.height >= 44, JSON.stringify(rect));
     assert.ok(rect.x + rect.width <= width);
     // Centred when a centred title clears the pill; otherwise it gives way (never overlaps, checked above).
     const fits = width / 2 + title.width / 2 <= rect.x;

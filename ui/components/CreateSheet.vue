@@ -70,7 +70,7 @@
             <option v-for="a in nativeEntries" :key="a.id" :value="a.id">{{ a.name || a.id }}</option>
           </select></label>
         <small id="opencode-note" role="status" :hidden="agent !== 'opencode' || nativeEntries.length > 0">{{ openCodeNote }}</small>
-        <label id="permission" :hidden="!required"><input type="checkbox" name="Dangerous" v-model="fields.Dangerous"> Skip permissions for this session</label>
+        <label id="permission" :hidden="!required"><input type="checkbox" switch name="Dangerous" v-model="fields.Dangerous"> Skip permissions for this session</label>
         <!-- The sheet is modal and covers the app notice, so it shows its own. -->
         <p id="upload-progress" role="status" :hidden="!uploading">{{ uploading ? `Uploading ${remaining[0]?.name ?? "files"}…` : "" }}</p>
         <div id="upload-recovery" :hidden="!paused">

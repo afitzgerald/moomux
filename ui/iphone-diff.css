@@ -57,7 +57,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 1rem;
+  font-size: calc(14rem / var(--rem-px));
 }
 .file-reader button { min-height: 44px }
 .file-reader > header > button {
@@ -132,7 +132,7 @@
   flex-direction: column;
   --changes-list-background: light-dark(#fff, #000);
   background: var(--changes-list-background);
-  font: calc(17rem / 14) system-ui, sans-serif;
+  font: calc(17rem / var(--rem-px)) system-ui, sans-serif;
   font: -apple-system-body;
 }
 .ios #diff-sheet[data-diff-route="list"] > * { flex-shrink: 0 }
@@ -188,7 +188,7 @@
 }
 .ios #diff-list small {
   grid-column: 1;
-  font: calc(12rem / 14) system-ui, sans-serif;
+  font: calc(12rem / var(--rem-px)) system-ui, sans-serif;
   font: -apple-system-caption1;
   direction: rtl;
   text-align: left;
@@ -197,7 +197,7 @@
 .ios #diff-list .diff-list-counts {
   grid-column: 2;
   grid-row: 1 / span 2;
-  font: calc(12rem / 14) system-ui, sans-serif;
+  font: calc(12rem / var(--rem-px)) system-ui, sans-serif;
   font: -apple-system-caption1;
   font-variant-numeric: tabular-nums;
 }

@@ -76,17 +76,19 @@
   background: var(--mac-picker-indicator) right 2px center / 19px no-repeat;
 }
 .mac-settings #edit-identity label:has(input:disabled) { color: GrayText }
-.mac-settings #edit-identity input[type=checkbox] {
-  appearance: none; order: 1; flex: none; width: 36px; height: 16px; margin: 0 0 0 auto;
+.mac-settings #edit-identity input[type=checkbox] { order: 1; flex: none; margin: 0 0 0 auto }
+/* Native switch on the Mac (<input type=checkbox switch>); Windows and Ubuntu draw one. */
+.mac-settings:not(.mac-desktop) #edit-identity input[type=checkbox] {
+  appearance: none; width: 36px; height: 16px;
   border: 0; border-radius: 20px; background: light-dark(#ddd, #424344);
 }
-.mac-settings #edit-identity input[type=checkbox]::before {
+.mac-settings:not(.mac-desktop) #edit-identity input[type=checkbox]::before {
   content: ""; display: block; width: 19px; height: 13px; margin: 1.5px 2px;
   border-radius: inherit; background: white; box-shadow: 0 1px 2px #0003;
 }
-.mac-settings #edit-identity input[type=checkbox]:checked { background: var(--mac-accent) }
-.mac-settings #edit-identity input[type=checkbox]:checked::before { margin-inline-start: 15px }
-.mac-settings #edit-identity input[type=checkbox]:disabled { opacity: .5 }
+.mac-settings:not(.mac-desktop) #edit-identity input[type=checkbox]:checked { background: var(--mac-accent) }
+.mac-settings:not(.mac-desktop) #edit-identity input[type=checkbox]:checked::before { margin-inline-start: 15px }
+.mac-settings:not(.mac-desktop) #edit-identity input[type=checkbox]:disabled { opacity: .5 }
 .mac-settings #edit-tag-fields { display: grid; gap: 8px }
 .mac-settings #edit-tag-fields label {
   display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 10px;

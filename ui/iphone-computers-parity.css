@@ -22,18 +22,18 @@
   inset: var(--menu-top) max(16px, env(safe-area-inset-right)) auto max(16px, env(safe-area-inset-left));
   box-sizing: border-box;
   max-width: none;
-  width: min(250px, calc(100% - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))));
+  width: min(max(var(--phone-menu-width), 14em), calc(100% - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))));
   max-height: calc(var(--viewport-height, 100dvh) - var(--menu-top) - max(12px, env(safe-area-inset-bottom)));
   margin: 0 auto;
   padding: 5px;
   overflow-y: auto;
-  color: CanvasText;
-  background: light-dark(color-mix(in srgb, #fafaff var(--chrome-mix, 68%), transparent), color-mix(in srgb, #373739 var(--chrome-mix, 58%), transparent));
-  backdrop-filter: var(--chrome-nofilter, blur(12px) saturate(1.2)); -webkit-backdrop-filter: var(--chrome-nofilter, blur(12px) saturate(1.2));
-  border: 1px solid var(--chrome-edge, light-dark(#0001, #fff2));
-  border-radius: 32px;
-  box-shadow: 0 6px 26px #0002;
-  font-size: 17px;
+  color: var(--popover-fg);
+  background: var(--popover-fill);
+  backdrop-filter: var(--popover-blur); -webkit-backdrop-filter: var(--popover-blur);
+  border: .5px solid var(--popover-border);
+  border-radius: var(--phone-menu-radius);
+  box-shadow: var(--popover-shadow);
+  font-size: var(--chrome-font-nav); /* 17px; follows Dynamic Type with the row height */
 }
 #phone-computer-menu [data-reka-popper-content-wrapper] { display: contents }
 #phone-computer-menu [data-slot="item"],
@@ -46,7 +46,7 @@
   min-height: 48px;
   padding: 8px 12px;
   border: 0;
-  border-radius: 14px;
+  border-radius: calc(var(--phone-menu-radius) - 5px); /* concentric with the menu's 5px padding */
   color: inherit;
   background: transparent;
   font: inherit;
@@ -62,7 +62,7 @@
 #phone-computer-menu [data-slot="item"] {
   box-sizing: border-box;
   justify-content: start;
-  min-height: 44px;
+  min-height: max(var(--phone-menu-row-height), var(--chrome-hit-target));
   cursor: pointer;
 }
 #phone-computer-menu [data-slot="itemTrailing"] { display: none }
@@ -73,7 +73,7 @@
 }
 #phone-computer-menu .manage-computers {
   gap: 12px;
-  padding: 16px 22px; border-radius: 0 0 24px 24px;
+  padding: 16px 22px; border-radius: 0 0 calc(var(--phone-menu-radius) - 5px) calc(var(--phone-menu-radius) - 5px);
 }
 #phone-computer-menu .manage-computers svg { display: block; width: 24px; height: 24px; fill: currentColor }
 #phone-computer-menu [role="separator"] {
@@ -86,8 +86,9 @@
 .ios #phone-computer-manage button {
   justify-content: start;
   padding-inline: 16px;
+  border-radius: var(--grouped-radius);
   color: var(--phone-tint);
-  background: var(--phone-cell);
+  background: var(--grouped-cell);
 }
 .ios #phone-computer-manage #add-computer::before {
   content: "";
@@ -264,7 +265,7 @@
   }
 }
 .ios #pairing label {
-  display: block; padding: 10px 16px; border-radius: 14px; background: var(--phone-cell);
+  display: block; padding: 10px 16px; border-radius: 14px; background: var(--grouped-cell);
   color: var(--muted); font-size: .82em; font-weight: 550;
 }
 .ios #pairing input {

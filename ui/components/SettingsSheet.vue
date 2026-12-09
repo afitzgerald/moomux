@@ -37,7 +37,7 @@ const autofocus = ref(autofocusNewSession());
 const mergeRight = ref(mergeRightLinks());
 const menuEmoji = ref(localStorage.getItem("showMenuBarEmoji") !== "false");
 const colorMode = ref(appearanceSetting());
-const solid = ref(solidChrome.get());
+const glass = ref(solidChrome.level());
 const savedFont = localStorage.getItem("listFontFamily") || "";
 const font = ref(savedFont);
 const families = ref(savedFont ? [savedFont] : []);
@@ -177,17 +177,17 @@ onMounted(() => {
     <fieldset id="core-session-settings" aria-label="Sessions on this core" :hidden="core.hidden" :disabled="core.disabled">
       <details id="hidden-agents" :open="core.agentsOpen" @toggle="core.agentsOpen = $event.target.open"><summary>Hidden Agents</summary>
         <div id="agent-visibility">
-          <label v-for="{ name } in core.agents" :key="`${name}:${core.rev}`">{{ name }}<input type="checkbox" :name="name" value="" :checked="!core.cfg.excluded_agents?.includes(name)" @change="saveVisibility($event, 'SetAgentExcluded', { agent: name })"></label>
+          <label v-for="{ name } in core.agents" :key="`${name}:${core.rev}`">{{ name }}<input type="checkbox" switch :name="name" value="" :checked="!core.cfg.excluded_agents?.includes(name)" @change="saveVisibility($event, 'SetAgentExcluded', { agent: name })"></label>
         </div>
         <p>Turn off an agent to hide it from session pickers on this core. At least one agent must stay visible.</p>
       </details>
-      <label title="Turns manual reordering off"><input id="sort-recent" v-model="core.sortRecent" type="checkbox" @change="desktop && savePreference('SetSortRecentFirst', $event.target.checked)"> Sort Sessions by Last Opened</label>
-      <label v-if="!phoneClient" title="The starting state of the new-session form’s send toggle"><input id="send-first" v-model="core.sendFirst" type="checkbox" @change="desktop && savePreference('SetAutoSubmitDefault', $event.target.checked)"> Send First Prompt by Default</label>
-      <label v-if="!phoneClient" title="Open a shell beside the agent in new sessions unless the project overrides it"><input id="terminal-pane" v-model="core.terminalPane" type="checkbox" @change="desktop && savePreference('SetTerminalPane', $event.target.checked)"> Include a Terminal Pane</label>
+      <label title="Turns manual reordering off"><input id="sort-recent" v-model="core.sortRecent" type="checkbox" switch @change="desktop && savePreference('SetSortRecentFirst', $event.target.checked)"> Sort Sessions by Last Opened</label>
+      <label v-if="!phoneClient" title="The starting state of the new-session form’s send toggle"><input id="send-first" v-model="core.sendFirst" type="checkbox" switch @change="desktop && savePreference('SetAutoSubmitDefault', $event.target.checked)"> Send First Prompt by Default</label>
+      <label v-if="!phoneClient" title="Open a shell beside the agent in new sessions unless the project overrides it"><input id="terminal-pane" v-model="core.terminalPane" type="checkbox" switch @change="desktop && savePreference('SetTerminalPane', $event.target.checked)"> Include a Terminal Pane</label>
       <div id="hidden-models-row" title="Models left out of the model pickers">Hidden Models <span id="hidden-model-count">{{ hiddenModelCount }}</span><button type="button" id="choose-models" :disabled="!core.agents" @click="core.modelsOpen = true">Choose…</button></div>
       <p id="visibility-status" role="status">{{ core.visibilityStatus }}</p>
     </fieldset>
-      <label v-if="!phoneClient"><input id="autofocus-new" v-model="autofocus" type="checkbox" aria-describedby="autofocus-help" @change="remember('autoFocusNewSession', $event.target.checked)"> Open New Sessions</label>
+      <label v-if="!phoneClient"><input id="autofocus-new" v-model="autofocus" type="checkbox" switch aria-describedby="autofocus-help" @change="remember('autoFocusNewSession', $event.target.checked)"> Open New Sessions</label>
     </fieldset>
     <p class="settings-caption" id="autofocus-help">Off leaves the sidebar selection where it was.</p></div>
     <div class="settings-section" id="desktop-tools-settings" :hidden="!toolsMerge && !hooks.localDiffTool"><h3>Tools</h3>
@@ -195,7 +195,7 @@ onMounted(() => {
       <label>Diff tool executable<input id="diff-tool-path" placeholder="None" spellcheck="false"></label>
       <label>Diff tool arguments (one per line)<textarea id="diff-tool-args" rows="2" spellcheck="false"></textarea></label>
       <p>Enter an absolute executable path or command name. The selected local worktree is passed as the final argument.</p>
-      <label v-if="!phoneClient" :hidden="!toolsMerge"><input id="mergeright-links" v-model="mergeRight" type="checkbox" @change="remember('mergeRightLinks', $event.target.checked)"> Open PRs in MergeRight</label>
+      <label v-if="!phoneClient" :hidden="!toolsMerge"><input id="mergeright-links" v-model="mergeRight" type="checkbox" switch @change="remember('mergeRightLinks', $event.target.checked)"> Open PRs in MergeRight</label>
       <p :hidden="!toolsMerge">Open GitHub pull requests and Asana task links from session details in MergeRight when installed.</p>
     </fieldset></div>
     <div v-if="macDesktop" class="settings-section"><h3>Keyboard</h3><fieldset aria-label="Keyboard"><div class="settings-row settings-row-actions">
@@ -210,7 +210,9 @@ onMounted(() => {
         <label v-if="!phoneClient" class="settings-row">Appearance<select id="app-appearance" v-model="colorMode" aria-label="Appearance" @change="desktop && setAppearance($event.target.value)">
           <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
         </select></label>
-        <label class="settings-row" title="Swaps the glass panels for solid ones">Reduce Transparency<input id="mac-solid-chrome" type="checkbox" v-model="solid" aria-label="Reduce Transparency" @change="solidChrome.set(solid)"></label>
+        <label class="settings-row" title="How much the glass panels let through">Transparency<select id="mac-chrome-level" v-model="glass" aria-label="Transparency" @change="solidChrome.setLevel(glass)">
+          <option value="default">Default</option><option value="tinted">More Opaque</option><option value="solid">Solid</option>
+        </select></label>
       </fieldset>
       <p class="settings-caption">System follows this computer’s light or dark setting. This setting applies to this app, and to terminal themes that have a light and a dark variant.</p>
     </div>
@@ -229,14 +231,14 @@ onMounted(() => {
             <label><input v-model="side" type="radio" name="sidebar-position" value="right" @change="remember('sidebarOnRight', 'true')"><span>Right</span></label>
           </div>
         </div>
-        <label v-if="!phoneClient" class="settings-row"><input id="list-emoji" v-model="emoji" type="checkbox" @change="remember('showProjectEmoji', $event.target.checked)"> Show Project Emoji</label>
-        <label v-if="!phoneListToolbar" class="settings-row"><input id="folder-projects" type="checkbox" v-model="store.folderProjects" :disabled="store.list.folderProjectsDisabled"> Projects in Folders</label>
+        <label v-if="!phoneClient" class="settings-row"><input id="list-emoji" v-model="emoji" type="checkbox" switch @change="remember('showProjectEmoji', $event.target.checked)"> Show Project Emoji</label>
+        <label v-if="!phoneListToolbar" class="settings-row"><input id="folder-projects" type="checkbox" switch v-model="store.folderProjects" :disabled="store.list.folderProjectsDisabled"> Projects in Folders</label>
       </fieldset>
       <p class="settings-caption">Font and size set the whole sidebar, headers included; Side puts it on either edge of the window. These settings apply to this app. Projects in Folders applies when the list is grouped by folder.</p>
     </div>
     <div class="settings-section" id="menu-bar-settings" :hidden="!macDesktop"><h3>Menu Bar</h3>
       <fieldset aria-label="Menu Bar">
-        <label class="settings-row"><input id="menu-bar-emoji" v-model="menuEmoji" type="checkbox" @change="menuEmojiChanged"> Show Project Emoji <span class="settings-accessible">in Menu Bar</span></label>
+        <label class="settings-row"><input id="menu-bar-emoji" v-model="menuEmoji" type="checkbox" switch @change="menuEmojiChanged"> Show Project Emoji <span class="settings-accessible">in Menu Bar</span></label>
       </fieldset>
       <p class="settings-caption">Separate from the session list’s switch. With it off, each waiting session is shown as project · name.</p>
     </div>
@@ -276,7 +278,7 @@ onMounted(() => {
           <label class="settings-row">Layout<select id="settings-diff-layout" :value="diff.layout" @change="setDiff('layout', $event.target.value)">
             <option value="unified">Unified</option><option value="split">Side by side</option>
           </select></label>
-          <label class="settings-row">Wrap long lines<input id="settings-diff-wrap" type="checkbox" :checked="diff.wrap" @change="setDiff('wrap', $event.target.checked)"></label>
+          <label class="settings-row">Wrap long lines<input id="settings-diff-wrap" type="checkbox" switch :checked="diff.wrap" @change="setDiff('wrap', $event.target.checked)"></label>
         </fieldset>
       </div>
       <div class="settings-section"><h3>Text</h3>
@@ -284,12 +286,12 @@ onMounted(() => {
           <label class="settings-row">Font size <span class="settings-diff-size"><input id="settings-diff-size" type="range" step="1" aria-label="Diff font size" :min="minDiffTextSize" :max="maxDiffTextSize" :value="diff.codeSize" @input="setDiff('codeSize', Number($event.target.value))">
             <output for="settings-diff-size" id="settings-diff-size-value">{{ diff.codeSize }} pt</output></span></label>
           <pre id="settings-diff-sample" :class="{ 'diff-sample-plain': !diff.highlightsSyntax }" :style="{ fontSize: `${diff.codeSize}px` }"><code><span class="syntax-keyword">let</span> sample = <span class="syntax-string">"the quick brown fox"</span></code></pre>
-          <label class="settings-row">Syntax highlighting<input id="settings-diff-syntax" type="checkbox" :checked="diff.highlightsSyntax" @change="setDiff('highlightsSyntax', $event.target.checked)"></label>
+          <label class="settings-row">Syntax highlighting<input id="settings-diff-syntax" type="checkbox" switch :checked="diff.highlightsSyntax" @change="setDiff('highlightsSyntax', $event.target.checked)"></label>
         </fieldset>
       </div>
       <div class="settings-section"><h3>Contents</h3>
         <fieldset aria-label="Diff contents">
-          <label class="settings-row">Show whitespace-only changes<input id="settings-diff-whitespace" type="checkbox" :checked="!diff.hideWhitespace" @change="setDiff('hideWhitespace', !$event.target.checked)"></label>
+          <label class="settings-row">Show whitespace-only changes<input id="settings-diff-whitespace" type="checkbox" switch :checked="!diff.hideWhitespace" @change="setDiff('hideWhitespace', !$event.target.checked)"></label>
         </fieldset>
       </div>
     </section>

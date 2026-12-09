@@ -66,7 +66,7 @@
           </div>
         </section>
       </div>
-      <label id="phone-quota-pref"><input type="checkbox" id="phone-free-quota" :checked="store.freeQuota" @change="setFreeQuota($event.target.checked)"> Show free quota</label>
+      <label id="phone-quota-pref"><input type="checkbox" switch id="phone-free-quota" :checked="store.freeQuota" @change="setFreeQuota($event.target.checked)"> Show free quota</label>
       <button id="open-usage-settings" type="button" @click="store.usageSettingsOpen = true">Usage Settings</button>
       <button id="usage-agent-settings" type="button" hidden>Manage Agents &amp; Models</button>
     </dialog>
@@ -74,7 +74,7 @@
       <DrawerGrabber />
       <header class="chrome-scroll-edge"><h2>Usage Settings</h2><form method="dialog"><button data-close>Done</button></form></header>
       <h3>Display on This Device</h3>
-      <label><input id="settings-free-quota" type="checkbox" :checked="store.freeQuota" @change="setFreeQuota($event.target.checked)"> Show Free Quota</label>
+      <label><input id="settings-free-quota" type="checkbox" switch :checked="store.freeQuota" @change="setFreeQuota($event.target.checked)"> Show Free Quota</label>
       <h3 id="phone-usage-host">Claude Usage on {{ computer }}</h3>
       <p id="phone-usage-advice">{{ online ? usageAdvice.status : `Connect to ${computer} to check usage setup.` }}</p><code id="phone-usage-command">{{ online ? usageAdvice.command : "" }}</code>
     </dialog>

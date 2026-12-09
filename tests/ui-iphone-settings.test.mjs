@@ -145,27 +145,34 @@ test("iPhone terminal renderer defaults to xterm.js and persists a device-only s
   await openTerminal(false);
 });
 
-test("iPhone Reduce Transparency sets data-chrome=solid, persists, and applies before the next render", async t => {
+test("iPhone Transparency picks default, tinted or solid, persists, and applies before the next render", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 390, height: 844 } });
   await installDemoBrowser(page);
   await gotoStoredApp(page);
   const chrome = () => page.evaluate(() => document.documentElement.dataset.chrome ?? null);
+  const stored = () => page.evaluate(() => localStorage.getItem("moomux.solidChrome"));
   assert.equal(await chrome(), null);
   await page.locator("#phone-settings").evaluate(d => d.showModal());
-  await page.locator("#phone-solid-chrome").check();
+  const level = page.getByRole("combobox", { name: "Transparency" });
+  assert.equal(await level.inputValue(), "default");
+  await level.selectOption("tinted");
+  assert.equal(await chrome(), "tinted");
+  assert.equal(await stored(), "tinted");
+  await level.selectOption("solid");
   assert.equal(await chrome(), "solid");
-  assert.equal(await page.evaluate(() => localStorage.getItem("moomux.solidChrome")), "1");
+  assert.equal(await stored(), "1");
   await page.reload();
   assert.equal(await chrome(), "solid");
   await page.locator("#phone-settings").evaluate(d => d.showModal());
-  assert.ok(await page.locator("#phone-solid-chrome").isChecked());
-  await page.locator("#phone-solid-chrome").uncheck();
+  assert.equal(await level.inputValue(), "solid");
+  await level.selectOption("default");
   assert.equal(await chrome(), null);
+  assert.equal(await stored(), "0");
 });
 
-test("Mac Reduce transparency switch sets data-chrome=solid and keeps the shared storage value", async t => {
+test("Mac Transparency select sets data-chrome and keeps the shared storage value", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: "Macintosh", viewport: { width: 1000, height: 700 } });
@@ -176,11 +183,32 @@ test("Mac Reduce transparency switch sets data-chrome=solid and keeps the shared
   assert.equal(await page.evaluate(() => localStorage.getItem("moomux.solidChrome")), "1", "legacy value migrates");
   await page.locator("#settings-sheet").evaluate(d => d.showModal());
   await page.getByRole("button", { name: "Appearance" }).click();
-  const box = page.locator("#mac-solid-chrome");
-  assert.ok(await box.isChecked());
-  await box.uncheck();
+  const level = page.locator("#mac-chrome-level");
+  assert.equal(await level.inputValue(), "solid");
+  await level.selectOption("default");
   assert.equal(await chrome(), null);
-  assert.equal(await page.evaluate(() => localStorage.getItem("moomux.solidChrome")), null);
-  await box.check();
-  assert.equal(await chrome(), "solid");
+  assert.equal(await page.evaluate(() => localStorage.getItem("moomux.solidChrome")), "0");
+  await level.selectOption("tinted");
+  assert.equal(await chrome(), "tinted");
+});
+
+for (const [platform, userAgent, desktop, expected] of [
+  ["Ubuntu", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15", true, "solid"],
+  ["Android", "Mozilla/5.0 (Linux; Android 15; Pixel 9)", false, null],
+  ["Mac", "Macintosh", true, null],
+]) test(`${platform} starts ${expected ?? "glass"} with nothing saved, before first paint, and a saved default wins`, async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent, viewport: { width: 1000, height: 700 } });
+  await installDemoBrowser(page, { desktop });
+  await page.addInitScript(() => {
+    // The boot script in <head> sets it before the app's modules run.
+    document.addEventListener("DOMContentLoaded", () => { window.bootChrome = document.documentElement.dataset.chrome ?? null; }, { once: true });
+  });
+  await gotoStoredApp(page);
+  assert.equal(await page.evaluate(() => window.bootChrome), expected);
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.chrome ?? null), expected);
+  await page.evaluate(() => localStorage.setItem("moomux.solidChrome", "0"));
+  await page.reload();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.chrome ?? null), null);
 });
