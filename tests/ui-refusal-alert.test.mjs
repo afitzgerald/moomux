@@ -62,7 +62,6 @@ for (const [platform, userAgent] of platforms) {
     }
     const alert = page.getByRole("alertdialog");
     await alert.getByText("Fixture refusal").waitFor();
-    assert.ok(await page.locator("#notice").isHidden(), "a refusal is not a passing notice");
     if (platform === "iPhone" && process.env.REFUSAL_SHOT) await page.screenshot({ path: process.env.REFUSAL_SHOT });
     if (!desktop) {
       const box = await alert.boundingBox(), ok = await alert.getByRole("button", { name: "OK" }).boundingBox();
@@ -92,7 +91,6 @@ for (const [platform, userAgent] of platforms) {
     await page.locator('#sessions .row[data-session-id="a"]').waitFor();
     await page.locator(".list-disclosure", { hasText: "Demo" }).first().click();
     await dismissRefusal(page, "Fixture refusal");
-    assert.ok(await page.locator("#notice").isHidden());
   });
 }
 

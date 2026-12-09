@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, phoneUserAgents, waitForRecentMessage } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -150,7 +150,7 @@ for (const [platform, userAgent, desktop = false] of deletePlatforms) {
     await row("b").waitFor({ state: "hidden" });
     assert.deepEqual(await page.evaluate(() => calls.filter(([method]) => method === "DeleteSession")),
       [["DeleteSession", "b"], ["DeleteSession", "b"]]);
-    await page.locator("#notice").getByText("Deleted Update dashboard", { exact: true }).waitFor();
+    await waitForRecentMessage(page, "Deleted Update dashboard");
   });
 }
 

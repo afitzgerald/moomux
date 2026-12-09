@@ -3,46 +3,6 @@ import GhosttyTerminal
 import QuartzCore
 import WebKit
 
-final class TerminalNoticeBox: NSBox {
-    var dismiss: (() -> Void)?
-    private var dragStart: NSPoint?
-    private var swipe = WindowSwipe()
-
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        dragStart = event.locationInWindow
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let start = dragStart else { return }
-        let dx = event.locationInWindow.x - start.x
-        let dy = event.locationInWindow.y - start.y
-        layer?.setAffineTransform(abs(dx) > abs(dy) ? CGAffineTransform(translationX: dx, y: 0) : .identity)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard let start = dragStart else { return }
-        dragStart = nil
-        layer?.setAffineTransform(.identity)
-        let dx = abs(event.locationInWindow.x - start.x)
-        let dy = abs(event.locationInWindow.y - start.y)
-        if dx >= 44, dx > dy { dismiss?() }
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        var dismissed = false
-        _ = swipe.scroll(phase: event.phase, momentum: event.momentumPhase,
-            inverted: event.isDirectionInvertedFromDevice, dx: event.scrollingDeltaX,
-            dy: event.scrollingDeltaY) { _ in dismissed = true }
-        if dismissed { dismiss?() }
-    }
-}
-
 @MainActor
 private final class DropTerminalView: AppTerminalView {
     weak var viewportSession: InMemoryTerminalSession?
@@ -172,7 +132,6 @@ private final class Pane: NSObject, WKScriptMessageHandler, TerminalSurfaceOpenU
                           TerminalSurfaceClipboardConfirmationDelegate {
     weak var web: WKWebView?
     var surface: AppTerminalView?
-    weak var notice: NSView?
     var session: InMemoryTerminalSession?
     var instance = ""
     var dropEpoch = 0
@@ -187,38 +146,6 @@ private final class Pane: NSObject, WKScriptMessageHandler, TerminalSurfaceOpenU
 
     func terminalDidRequestClipboardConfirmation(_ request: TerminalClipboardConfirmationRequest) {
         request.respond(allow: request.kind == .paste)
-    }
-
-    private func displayNotice(_ message: String, id: Int) {
-        notice?.removeFromSuperview()
-        guard let surface, !message.isEmpty else { return }
-        let toast = TerminalNoticeBox()
-        let key = instance
-        toast.dismiss = { [weak self] in self?.notify(["noticeDismissed": id], for: key) }
-        toast.wantsLayer = true
-        toast.boxType = .custom
-        toast.fillColor = .windowBackgroundColor
-        toast.borderColor = .separatorColor
-        toast.cornerRadius = 8
-        toast.translatesAutoresizingMaskIntoConstraints = false
-        toast.setAccessibilityElement(false)
-        let text = NSTextField(wrappingLabelWithString: message)
-        text.font = .systemFont(ofSize: 13)
-        text.maximumNumberOfLines = 3
-        text.lineBreakMode = .byTruncatingTail
-        text.translatesAutoresizingMaskIntoConstraints = false
-        surface.addSubview(toast)
-        toast.addSubview(text)
-        NSLayoutConstraint.activate([
-            toast.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -12),
-            toast.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -16),
-            toast.widthAnchor.constraint(lessThanOrEqualTo: surface.widthAnchor, multiplier: 0.8),
-            text.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 12),
-            text.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -12),
-            text.topAnchor.constraint(equalTo: toast.topAnchor, constant: 8),
-            text.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -8),
-        ])
-        self.notice = toast
     }
 
     func notify(_ data: [String: Any], for key: String) {
@@ -319,12 +246,6 @@ private final class Pane: NSObject, WKScriptMessageHandler, TerminalSurfaceOpenU
         if op == "paste" {
             if key == instance, body["epoch"] == nil || body["epoch"] as? Int == dropEpoch, let surface, !surface.isHidden, let text = body["text"] as? String,
                text.rangeOfCharacter(from: .controlCharacters) == nil { _ = surface.paste(text: text) }
-            return
-        }
-        if op == "notice" {
-            if key == instance, let text = body["message"] as? String, let id = body["noticeID"] as? Int {
-                displayNotice(text, id: id)
-            }
             return
         }
         guard let viewportWidth = body["viewportWidth"] as? CGFloat,

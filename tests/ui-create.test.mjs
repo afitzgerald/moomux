@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, waitForRecentMessage } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 import { agentLabel } from "../ui/labels.js";
 const modelLabel = id => id === "default" ? "Default" : id;
@@ -277,10 +277,10 @@ for (const [platform, otherPane, autofocus, lateSnapshot] of [
     await page.getByRole("button", { name: "List options" }).click();
     await page.getByRole("button", { name: "Settings…", exact: true }).click();
   }
-  // A Mac create hint is a toast; it must not open the attached info panel.
+  // A Mac create hint goes to Recent Messages; it must not open the attached info panel.
   const hint = desktop ? "Created New work" : undefined;
   await page.evaluate(([session, hint]) => completeCreate({ session, hint }), [created, hint]);
-  await page.getByText("Created New work", { exact: true }).first().waitFor();
+  await waitForRecentMessage(page, "Created New work");
   if (lateSnapshot) await publish([old, created]);
   if (completingInSettings) {
     assert.deepEqual(await page.evaluate(() => window.attachments || []), []);
@@ -340,7 +340,7 @@ for (const [platform, behavior] of [
   }
   await form.getByRole("button", { name: "Create session" }).tap();
   await page.evaluate(session => completeCreate({ session }), fresh);
-  await page.getByText("Created New work", { exact: true }).waitFor();
+  await waitForRecentMessage(page, "Created New work");
   if (behavior === "navigated") {
     await page.getByRole("button", { name: "‹ Sessions" }).tap();
     await page.getByRole("button", { name: "Other work: working", exact: true }).tap();
@@ -437,7 +437,7 @@ test("Mac New Session submits the current core default or the draft's explicit c
     expected.push({ Project: "Beta", Agent: explicit ?? initial });
     assert.deepEqual(await page.evaluate(() => creates.map(({ Project, Agent }) => ({ Project, Agent }))), expected);
     await page.evaluate(() => completeCreate({ session: { name: "fixture" } }));
-    await page.locator("#notice").getByText("Created fixture", { exact: true }).waitFor();
+    await waitForRecentMessage(page, "Created fixture");
   }
   if (process.env.CREATE_AGENT_EVIDENCE) await writeFile(`${process.env.CREATE_AGENT_EVIDENCE}/requests.json`,
     JSON.stringify(await page.evaluate(() => creates), null, 2));
@@ -561,20 +561,16 @@ for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: projec
   await field("Branch").fill("topic");
   assert.ok(await field("BaseBranch").isDisabled());
   await field("Prompt").fill("Check release");
-  await page.clock.install();
   await submit.tap();
-  const toast = page.locator("#notice");
-  await toast.getByText("Creating session…", { exact: true }).waitFor();
-  await page.clock.runFor(6100);
-  assert.equal(await toast.textContent(), "Creating session…");
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(await page.getByText("Creating session…").count(), 0, "a pending create is no toast");
   assert.equal(await page.evaluate(() => sessionStorage.getItem("moomuxRecentMessages")), null);
   const hint = "Session created, but the first prompt was not delivered.";
   await page.evaluate(hint => {
     publish({ sessions: [{ id: "s", name: "topic", project: "Repo" }], views: { s: { state: "parked" } } });
     completeCreate({ session: { id: "s", name: "topic" }, hint });
   }, hint);
-  await page.locator("#notice").getByText(hint, { exact: true }).waitFor();
-  assert.ok(await sheet.isHidden());
+  await page.waitForFunction(hint => sessionStorage.getItem("moomuxRecentMessages")?.includes(hint), hint);
   await page.locator("#create-form").evaluate(form => form.requestSubmit());
   assert.deepEqual(await page.evaluate(() => creates), [{
     Project: "Repo", Name: "", Agent: "opencode", Branch: "topic", BaseBranch: "", Ticket: "", PR: "",
@@ -582,8 +578,6 @@ for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: projec
   }]);
   assert.equal(await page.locator("#title").textContent(), "topic");
   await page.locator("#placeholder").getByText(hint, { exact: true }).waitFor();
-  await page.clock.fastForward(6100);
-  assert.ok(await page.locator("#notice").isHidden());
   await page.locator("#placeholder").getByText(hint, { exact: true }).waitFor();
   if (desktop) await page.getByRole("button", { name: "Workspace options" }).click();
   else {
@@ -640,7 +634,7 @@ test("new-branch base follows the project until edited; resuming a plain project
     for (const [key, value] of Object.entries(expected)) assert.equal(requests[index][key], value);
     assert.ok(!Object.hasOwn(requests[index], "Dangerous"));
     await page.evaluate(() => completeCreate({ session: { name: "created" } }));
-    await page.locator("#notice").getByText("Created created", { exact: true }).waitFor();
+    await waitForRecentMessage(page, "Created created");
   }
 });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, waitForRecentMessage } from "./ui-browser.mjs";
 
 // One Mac pane per case. `bytes` is the attached session's output; `webgl`
 // opts this automated browser into the GPU renderer.
@@ -61,7 +61,7 @@ test("OSC 52 copies reach the clipboard; clipboard reads are refused", async t =
   await page.waitForTimeout(200);
   assert.deepEqual(await page.evaluate(() => copied), ["hello tmux", "foo"]);
   // Every copy a program makes is announced with its start, so a planted command is seen.
-  await page.locator("#notice").getByText("Copied text from the terminal: foo").waitFor();
+  await waitForRecentMessage(page, "Copied text from the terminal: foo");
   const replies = await page.evaluate(() => keys.join(""));
   assert.ok(!replies.includes(Buffer.from("secret clipboard").toString("base64")), "the clipboard must not leak");
 });

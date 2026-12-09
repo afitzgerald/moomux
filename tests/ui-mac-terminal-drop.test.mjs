@@ -116,7 +116,7 @@ test("remote terminal drop uploads in order, rejects controls, and discards a la
   assert.equal(new Set(trace.inputs.map(i => i.instance)).size,1);
 });
 
-test("a slow terminal upload shows an uploading notice until the core replies", async t => {
+test("a slow terminal upload shows in the toolbar until the core replies", async t => {
   const {page} = await fixture(t,"remote.invalid");
   await page.locator(".terminal-surface:not([inert])").evaluate(el => {
     const dataTransfer = new DataTransfer();
@@ -124,9 +124,8 @@ test("a slow terminal upload shows an uploading notice until the core replies", 
     el.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer}));
   });
   await page.waitForFunction(() => !!window.finish);
-  const notice = page.locator("#notice");
-  assert.equal(await notice.textContent(),"Uploading delay…");
-  assert.ok(await notice.isVisible());
+  const busy = page.locator("#mac-busy");
+  await busy.getByText("Uploading delay",{exact:true}).waitFor();
   await page.evaluate(() => finish());
-  await notice.waitFor({state:"hidden"});
+  await busy.waitFor({state:"hidden"});
 });

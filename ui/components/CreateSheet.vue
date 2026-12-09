@@ -399,7 +399,6 @@ async function submit() {
   pending = true;
   dialog.value.close();
   if (createFromPane) f.hideSurface(false);
-  f.notice("Creating session…", { pending: true });
   try {
     const result = await f.call("CreateSession", { req });
     if (!result.session) throw Error("No session in the reply. Check the list before retrying.");
@@ -413,7 +412,6 @@ async function submit() {
     error.value = String(e);
     f.show(dialog.value);
     body.value.scrollTop = 0;
-    f.notice("");
   } finally { pending = false; }
 }
 
