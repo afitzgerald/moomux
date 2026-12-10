@@ -815,9 +815,11 @@ pub fn run() {
                 use tauri::Manager;
                 extern "C" {
                     fn moomux_enable_phone_navigation(web: *mut std::ffi::c_void);
+                    fn moomux_install_reduce_transparency(web: *mut std::ffi::c_void);
                 }
                 _app.get_webview_window("main").expect("main window").with_webview(|web| unsafe {
-                    moomux_enable_phone_navigation(web.inner())
+                    moomux_enable_phone_navigation(web.inner());
+                    moomux_install_reduce_transparency(web.inner());
                 })?;
             }
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -830,6 +832,7 @@ pub fn run() {
                     fn moomux_install_xterm_swipe(web: *mut std::ffi::c_void);
                     fn moomux_install_session_menu(web: *mut std::ffi::c_void);
                     fn moomux_install_window_frame(window: *mut std::ffi::c_void);
+                    fn moomux_install_reduce_transparency(web: *mut std::ffi::c_void);
                 }
                 let window = _app.get_webview_window("main").expect("main window");
                 unsafe { moomux_install_window_frame(window.ns_window()?) };
@@ -837,6 +840,7 @@ pub fn run() {
                     moomux_install_terminal_drop(web.inner().cast());
                     moomux_install_xterm_swipe(web.inner().cast());
                     moomux_install_session_menu(web.inner().cast());
+                    moomux_install_reduce_transparency(web.inner().cast());
                 })?;
             }
             #[cfg(any(target_os = "ios", all(target_os = "macos", feature = "ghostty-trial")))]

@@ -4,7 +4,7 @@ import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { store } from "../store.js";
 import { agentLabel } from "../labels.js";
 import { appearanceSetting, setAppearance } from "../appearance.js";
-import { solidChrome } from "../chrome-pref.js";
+import { solidChrome, systemSolid } from "../chrome-pref.js";
 import { phoneUsesGhostty, ghosttyPreference } from "../phone-settings.js";
 import { settingsHooks as hooks } from "../mac-settings.js";
 import { showProjectConfig } from "../mac-core-settings.js";
@@ -246,6 +246,7 @@ watch(connected, () => {
           <option value="default">Default</option><option value="tinted">More Opaque</option><option value="solid">Solid</option>
         </select>Transparency</label>
       </fieldset>
+      <p v-if="systemSolid" id="phone-chrome-note">Solid while the system reduces transparency.</p>
       <fieldset id="phone-renderer-prefs" :hidden="!store.phoneGhostty">
         <legend>Terminal Renderer</legend>
         <label><input id="phone-use-ghostty" type="checkbox" switch role="switch" aria-describedby="phone-renderer-help" v-model="ghostty" @change="device(ghosttyPreference, ghostty)">Use Ghostty</label>

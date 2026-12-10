@@ -17,8 +17,10 @@ fn main() {
             .file("src/inspector_routing.m")
             .file("src/mac_browser.m")
             .file("src/browser_stores.m")
+            .file("src/reduce_transparency.m")
             .flag("-fobjc-arc")
             .compile("inspector_sheet");
+        println!("cargo:rerun-if-changed=src/reduce_transparency.m");
         println!("cargo:rerun-if-changed=src/mac_browser.m");
         println!("cargo:rerun-if-changed=src/browser_stores.m");
         println!("cargo:rerun-if-changed=src/browser_stores.h");
@@ -55,8 +57,10 @@ fn main() {
             .file("src/swift_defaults.m")
             .file("src/clipboard.m")
             .file("src/phone_haptic.m")
+            .file("src/reduce_transparency.m")
             .flag("-fobjc-arc")
             .compile("phone_terminal_link");
+        println!("cargo:rerun-if-changed=src/reduce_transparency.m");
         println!("cargo:rerun-if-changed=src/phone_terminal_link.m");
         println!("cargo:rerun-if-changed=src/phone_browser.m");
         println!("cargo:rerun-if-changed=src/phone_haptic.m");
