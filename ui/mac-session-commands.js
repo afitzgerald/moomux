@@ -49,7 +49,7 @@ export function installMacSessionCommands(getState, getPane, run, notice, worksp
     const webTerminal = pane?.renderer === "web" &&
       document.activeElement.matches("#terminal:not([hidden]) .xterm-helper-textarea");
     const state = { id: null, actions: {
-      settings: true, about: true, "recent-messages": true, ...(workspace.computer ? { computer: true } : {}),
+      settings: true, about: true, help: true, "report-issue": true, "recent-messages": true, ...(workspace.computer ? { computer: true } : {}),
     } };
     // A text editor is not a terminal. Leave its editing shortcuts to WebKit.
     if (workspaceHasFocus() || webTerminal) {

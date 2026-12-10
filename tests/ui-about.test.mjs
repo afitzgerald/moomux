@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { tagline } from "../ui/brand.mjs";
 
 for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"} About shows bundled notices offline`, async t => {
   const browser = await launchBrowser();
@@ -21,8 +22,10 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"} About shows
   const frame = page.frameLocator("#about-sheet iframe");
   const config = JSON.parse(await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
   await frame.getByText(`Moomux · Version ${config.version}`).waitFor();
+  await frame.getByText(tagline, { exact: true }).waitFor();
   await frame.getByText("Moomux and terminal palettes", { exact: true }).click();
   await frame.getByText(/Mark Badolato/).waitFor();
+  await frame.getByText(/Alan Fitzgerald and contributors[\s\S]*Permission is hereby granted[\s\S]*Mark Badolato/).waitFor();
   await frame.getByText("Moomux and terminal palettes", { exact: true }).click();
   await frame.locator("summary").filter({ hasText: "@xterm/xterm" }).click();
   await frame.getByText(/Christopher Jeffrey/).waitFor();

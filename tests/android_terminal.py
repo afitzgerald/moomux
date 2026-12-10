@@ -55,7 +55,7 @@ class Emulator:
             time.sleep(0.2)
 
     def close_whats_new(self):
-        """What's New opens a couple of seconds after the first Watch on a clean app. Close it."""
+        """Close What's New if it is up. It opens by itself after an update, not on a fresh install."""
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             dump = self.run("exec-out", "uiautomator", "dump", "/dev/tty")

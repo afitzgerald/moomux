@@ -234,9 +234,19 @@
         [main addItemWithTitle:@"Help" action:nil keyEquivalent:@""].submenu = help;
         NSApp.helpMenu = help;
     }
+    if (![help itemWithTitle:@"Moomux Help"]) {
+        NSMenuItem *item = [help insertItemWithTitle:@"Moomux Help" action:@selector(runCommand:) keyEquivalent:@"?" atIndex:0];
+        item.target = self;
+        item.representedObject = @"help";
+    }
     if (![help itemWithTitle:@"What's New in Moomux"]) {
         NSMenuItem *item = [help addItemWithTitle:@"What's New in Moomux" action:@selector(showReleaseHistory:) keyEquivalent:@""];
         item.target = self;
+    }
+    if (![help itemWithTitle:@"Report an Issue…"]) {
+        NSMenuItem *item = [help addItemWithTitle:@"Report an Issue…" action:@selector(runCommand:) keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = @"report-issue";
     }
     if (![help itemWithTitle:@"Acknowledgements"]) {
         // The About sheet lists the acknowledgements.

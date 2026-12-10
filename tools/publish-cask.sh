@@ -23,7 +23,7 @@ cask "moomux" do
 
   url "$url"
   name "Moomux"
-  desc "Lists and attaches to coding-agent sessions in tmux"
+  desc "Start, steer and review coding-agent sessions from any device"
   homepage "https://github.com/$repo"
 
   depends_on arch: :arm64

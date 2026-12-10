@@ -197,6 +197,15 @@
   font-size: .78em;
   font-weight: 500;
 }
+.ios #chooser #chooser-welcome {
+  margin: -12px 16px 0;
+  text-align: center;
+  font-size: .9em;
+}
+.ios #chooser #pairing-help {
+  margin: 0 16px 8px;
+  font-size: .78em;
+}
 .ios dialog#chooser #qr-scan {
   margin: 0;
 }
@@ -274,4 +283,11 @@
 }
 .ios #tailscale-link {
   display: block; margin: 14px 16px 0; text-align: center; color: var(--muted); font-size: .8em;
+}
+.ios #chooser :is(#try-demo, #leave-demo) {
+  width: 100%; min-height: 50px; margin-top: 20px; padding-inline: 16px; border: 0; border-radius: 25px;
+  font: inherit; color: var(--phone-tint); background: var(--grouped-cell);
+}
+.ios dialog#chooser[data-phone-page="manage"] :is(#try-demo, #leave-demo) {
+  background: var(--manage-cell);
 }

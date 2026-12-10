@@ -73,7 +73,7 @@ def scanner_unavailable(udid, phone, original, original_address, fresh, address)
         phone.tap("Save computer")
 
     simctl("launch", udid, BUNDLE)
-    settle_first_launch(udid)  # a freshly installed app opens the notification prompt and What's New
+    settle_first_launch(udid)  # a fresh install shows the notification prompt; close What's New if an update did.
     # On a fresh install the first-run scan fails and leaves Save computer disabled (not listed).
     _, startup = phone.wait_for("Save computer", "Tailnet hostname", SESSION)
     if startup != SESSION:
@@ -120,8 +120,8 @@ def scanner_unavailable(udid, phone, original, original_address, fresh, address)
 def exercise(udid, phone, original, original_url, fresh, fresh_url, address):
     def deliver(url, action):
         simctl("openurl", udid, url)
-        # A cold start on a fresh simulator also shows Safari's "Open in Moomux?", the notification
-        # prompt and What's New before the consent dialog.
+        # A cold start on a fresh simulator also shows Safari's "Open in Moomux?" and the notification
+        # prompt before the consent dialog. What's New opens only after an update, not here.
         deadline = time.monotonic() + 60
         while True:
             try:
@@ -158,7 +158,7 @@ def exercise(udid, phone, original, original_url, fresh, fresh_url, address):
     assert "Cancel" in controls and not streams(fresh), "Fresh core contacted before consent"
     simctl("io", udid, "screenshot", "--display=primary", str(SCRATCH / "confirm.png"))
     phone.tap("Connect")
-    settle_first_launch(udid)  # What's New sits under the consent dialog on a fresh simulator.
+    settle_first_launch(udid)  # Close What's New if an update put it up under the consent dialog.
     fresh.watch(1)
     original.watch(0)
     phone.tap(SESSION)

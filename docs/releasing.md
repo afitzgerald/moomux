@@ -473,7 +473,7 @@ The cutover is complete:
 4. `afitzgerald/moomux-mac` is archived. Publish only on `moomux-tauri`. The `moomux-mac`
    cask stays at 0.7.0.
 
-On first launch the new app imports the Swift app's settings once. See the README.
+On first launch the new app imports the Swift app's settings once. See [Coming from the Swift app](getting-started.md#coming-from-the-swift-app).
 
 The [original Swift app artwork](original-icon-artwork.md) is preserved in this repo.
 

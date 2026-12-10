@@ -50,7 +50,7 @@ def exercise(udid, core, address):
     phone = Phone(udid)
     simctl("launch", "--terminate-running-process", udid, BUNDLE)
     allow_notifications(phone)
-    settle_first_launch(udid)  # What's New opens over a fresh install.
+    settle_first_launch(udid)  # Close What's New if it is up; it opens after an update, not a fresh install.
     snapshot, startup = phone.wait_for("Tailnet hostname", SESSION)
     if startup == "Tailnet hostname":
         phone.tap("Tailnet hostname")

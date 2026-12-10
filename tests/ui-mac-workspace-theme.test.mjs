@@ -11,7 +11,7 @@ for (const colorScheme of ["light", "dark"]) {
     await installDemoBrowser(page, { desktop: true });
     await page.goto(appUrl);
     await page.getByRole("heading", {name:"No session selected", exact:true}).waitFor();
-    assert.equal(await page.locator("#title").textContent(), "moomux");
+    assert.equal(await page.locator("#title").textContent(), "Moomux");
     assert.ok(await page.locator("#description").isHidden());
     const plate = await page.locator("#heading").evaluate(el => {
       const style = getComputedStyle(el, "::before");

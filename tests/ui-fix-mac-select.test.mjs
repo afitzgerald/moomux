@@ -209,7 +209,7 @@ test("Mac: Review is off for a plain project and reports its hint", async t => {
 test("Mac: no projects offers Add a project, which opens Settings", async t => {
   const { page } = await fixture(t, { empty: true });
   const state = page.locator("#list-state");
-  await state.getByText(/A project is a repo moomux cuts session worktrees from/).waitFor();
+  await state.getByText(/A project is a repo Moomux cuts session worktrees from/).waitFor();
   await state.getByRole("button", { name: "Add a project…" }).click();
   await page.locator("#settings-sheet[open]").waitFor();
 });

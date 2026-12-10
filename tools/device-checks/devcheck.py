@@ -144,7 +144,7 @@ class Page:
 
     def connect(self, computer, row="1"):
         """Adds the computer through the chooser's form, as a user would, and opens it."""
-        # As a user would: close a first-launch sheet (What's New), open the chooser, then fill in its form.
+        # As a user would: close What's New if it is up, open the chooser, then fill in its form.
         # The app only takes an address while the chooser is open.
         self.js("for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();"
                 "if (!document.querySelector('#chooser').open) document.querySelector('#computer').click();")
@@ -173,7 +173,7 @@ class Page:
         wait("the session list", lambda: self.js(f"return !!document.querySelector({json.dumps(selector)})"),
              timeout=30)
         time.sleep(1)
-        # A first launch opens What's New, a modal that would catch clicks and drops.
+        # What's New, when it is up after an update, is a modal that would catch clicks and drops.
         self.js("document.querySelectorAll('dialog[open]').forEach(d => d.close())")
 
     def select(self, session):

@@ -2,6 +2,8 @@
 import DrawerGrabber from "../components/DrawerGrabber.vue";
 import { computed, nextTick, ref, shallowRef } from "vue";
 import { phoneClient } from "../platform.js";
+import { tagline } from "../brand.mjs";
+import { demoMode, enterDemo, leaveDemo } from "../demo-core.js";
 
 const { policy, service } = defineProps({
   policy: { type: Object, required: true },
@@ -32,6 +34,8 @@ const target = computed(() => service.normalizeAddress(address.value));
 const managing = computed(() => page.value === "manage");
 const adding = computed(() => page.value === "add");
 const canScan = computed(() => policy.scan && !managing.value);
+// Nothing to connect to yet: the chooser is the first screen a new user reads.
+const welcome = computed(() => page.value === "combined" && !computers.value.length);
 let generation = 0;
 let origin, finishPairing;
 
@@ -214,7 +218,8 @@ defineExpose({ update, setBusy, open, close, scan, offerPairing, isOpen: () => c
     @cancel="event => { if (locked()) event.preventDefault(); }" @close="onChooserClose">
     <DrawerGrabber />
     <div class="computers-content">
-      <h2 id="computers-title">{{ adding ? "Add computer" : "Computers" }}</h2>
+      <h2 id="computers-title">{{ welcome ? "Welcome to Moomux" : adding ? "Add computer" : "Computers" }}</h2>
+      <p v-if="welcome" id="chooser-welcome">{{ tagline }}<br>To begin, connect to the computer that runs your agents.</p>
       <h3 class="phone-section-title saved-heading" :hidden="adding || !computers.length">Saved computers</h3>
       <div id="computers" ref="list" role="group" aria-label="Saved computers" :hidden="adding || !computers.length">
         <template v-for="row in computers" :key="row.endpoint">
@@ -235,8 +240,10 @@ defineExpose({ update, setBusy, open, close, scan, offerPairing, isOpen: () => c
         <button id="close-computers" type="button" data-close :disabled="busy" @click="dismiss">Close</button>
       </div>
       <h3 id="add-computer-heading" class="phone-section-title" :hidden="page !== 'combined'">Add a computer</h3>
+      <p id="pairing-help" :hidden="!canScan">On that computer, open Moomux and choose <b>Settings &gt; General &gt; Pair phone…</b>,
+        or run <code>moomux pair</code> in a terminal. Then scan the code it shows.</p>
       <div id="qr-scan" :hidden="!canScan">
-        <button id="scan-qr" ref="scanButton" type="button" :disabled="busy || scanning" @click="scan()">Scan QR code</button>
+        <button id="scan-qr" ref="scanButton" type="button" aria-describedby="pairing-help" :disabled="busy || scanning" @click="scan()">Scan QR code</button>
         <p id="scan-error" class="error" role="alert">{{ scanError }}</p>
       </div>
       <form id="connection" :hidden="managing" @submit.prevent="saveAddress">
@@ -251,6 +258,8 @@ defineExpose({ update, setBusy, open, close, scan, offerPairing, isOpen: () => c
       </form>
       <a id="tailscale-link" href="https://tailscale.com/download" :hidden="!policy.link"
         @click.prevent="service.openTailscale">New to Tailscale?</a>
+      <button :id="demoMode ? 'leave-demo' : 'try-demo'" type="button" :hidden="adding" :disabled="busy"
+        @click="demoMode ? leaveDemo() : enterDemo()">{{ demoMode ? "Leave the demo" : "Try the demo" }}</button>
     </div>
   </dialog>
 

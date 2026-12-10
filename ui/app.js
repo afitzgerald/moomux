@@ -9,6 +9,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./terminal-fonts.css";
 import "./style.css";
 import { draftKey } from "./chat-draft.js";
+import { helpUrl, issuesUrl } from "./brand.mjs";
 import "./chat-view.css";
 import "./iphone-terminal-type.css";
 import "./iphone-sheets.css";
@@ -23,7 +24,7 @@ import "./mac-projects.css";
 import "./mac-project-drag.css";
 import "./session-state.css";
 import "./phone-settings.css";
-import { android, desktop, ios, macDesktop, phoneClient, phoneListToolbar, ubuntuDesktop } from "./platform.js";
+import { android, desktop, ios, localCorePlace, macDesktop, phoneClient, phoneListToolbar, ubuntuDesktop } from "./platform.js";
 import { phoneUsesGhostty } from "./phone-settings.js";
 import { installKeybar } from "./keybar.js";
 import { insertSnippet, terminalSnippets } from "./snippets.js";
@@ -78,17 +79,18 @@ import { busy, showSidebar, toggleSidebar } from "./mac-toolbar.js";
 import { installSessionBatch } from "./session-batch.js";
 import { normalizeHost } from "./host.js";
 import { store } from "./store.js";
+import { demoBridge, demoMode } from "./demo-core.js";
 import { mountComputers } from "./screens/computers-entry.js";
 import { checkAppUpdate } from "./app-update.js";
 import { importSwiftSettings } from "./swift-import.js";
 
 // WebKit leaves a focus ring on a select picked with the mouse; style.css hides it while marked.
 markPointerSelects();
-const { invoke, Channel } = window.__TAURI__.core;
+const { invoke, Channel } = demoBridge(window.__TAURI__.core);
 const $ = id => document.getElementById(id);
 const notices = mountRecentMessages($("recent-messages-root"), () => store.pane);
 const updateListState = sessionListState(() => sessionAction("Config"), draw,
-  macDesktop ? () => openDesktopSettings() : undefined);
+  macDesktop ? () => openDesktopSettings() : undefined, () => chooseComputer());
 store.refreshWorkspace = refreshWorkspace;
 let themeCatalogue;
 function readThemes() {
@@ -102,6 +104,7 @@ const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightL
 function openWeb(url) {
   return androidPreview ? androidPreview({ web: { url } }) : invoke("open_external_url", { url });
 }
+store.openWeb = url => openWeb(url).catch(error => showAlert(String(error)));
 // Windows and Ubuntu: MergeRight is installed when its mergeright: handler is registered
 // (mergeright_installed). The page builds the link, as Android does; open_external_url opens it.
 let mergeRightHandler = false;
@@ -168,6 +171,8 @@ async function reviewSession(id) {
 const localSocket = !!window.moomuxLocalSocket;
 // Windows reaches its local core, in WSL, over TCP: it has the entry but none of the local-file features.
 const localCore = localSocket || !!window.moomuxWslCore;
+// No saved computer and no core of its own: the device has nothing to connect to until the user adds one.
+const noComputer = !store.host && !localCore;
 let parkedLaunch = null;
 let watchRetry = 0;
 let phoneNotices;
@@ -468,6 +473,8 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
       return store.pane?.zoom?.(command);
     case "computer": return chooseComputer();
     case "about": return $("about").click();
+    case "help": return $("help-link").click();
+    case "report-issue": return $("report-issue").click();
     case "select-sessions": return macBatch.toggle();
     case "next": case "previous": return selectSession(value);
     case "find": return focusSearch();
@@ -482,7 +489,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
   }
 }
 const workspaceActions = () => ({
-    about: true, "recent-messages": true, "show-archived": store.archived ? "on" : "off",
+    about: true, help: true, "report-issue": true, "recent-messages": true, "show-archived": store.archived ? "on" : "off",
     ...(innerWidth >= 651 ? { sidebar: true } : {}),
     ...(store.snapshot.folder_rows?.length ? { group: store.folderFirst ? "project" : "folder" } : {}),
     ...(store.switching ? {} : { computer: true, refresh: true }),
@@ -817,7 +824,8 @@ function noPhoneProjects() {
 
 function draw() {
   if (phoneListToolbar) {
-    const state = store.online && !store.snapshot.err ? "Connected" : watchDisconnects || store.online ? "Connection issue" : "Connecting";
+    const state = noComputer ? "No computer" : store.online && !store.snapshot.err ? "Connected"
+      : watchDisconnects || store.online ? "Connection issue" : "Connecting";
     // Connecting is said once, by the pill; a connection issue opens the status for its details.
     if (store.connection !== state) store.statusShown = state === "Connection issue";
     if (state === "Connected" && document.activeElement === $("phone-connection")) $("computer").focus();
@@ -846,7 +854,7 @@ function draw() {
   const layout = sessionGroups(orderedProjects, supportsLenses && store.snapshot.rows, folderFirst && store.snapshot.folder_rows, emptyFolders, store.folderProjects);
   const groups = folds.prepare(layout, folderFirst, supportsLenses && !query);
   updateListState({ online: store.online, failed: watchDisconnects > 0, sessionCount: store.snapshot.sessions?.length || 0,
-    hasRows: projects.size > 0, query, archived: store.archived });
+    hasRows: projects.size > 0, query, archived: store.archived, noComputer });
   if (desktop) updateSidebarSteps(groups);
   // A drag started on an older list must not commit: Vue keeps row nodes across updates, so node identity no longer shows a change.
   const signature = JSON.stringify([store.selected, groups, folderFirst, projectEmoji, store.online, folds.pending, !!query]);
@@ -932,7 +940,10 @@ async function watch() {
   };
   let browserSessions;
   snapshots.onmessage = next => {
+    // The setup panel greets an install that has never reached a core.
+    if (!answered && !demoMode) localStorage.setItem("coreSeen", "1");
     answered = true;
+    store.coreMissing = "";
     if (next.err && !next.sessions?.length) {
       updateReleaseNotes?.(null);
       if (terminalColors) terminalColors.disconnect();
@@ -993,7 +1004,11 @@ async function watch() {
     phoneChanges?.connectionChanged();
     const hint = (phoneClient || (desktop && store.activeComputer)) &&
       phoneConnectionHint(error, computerName(store.activeComputer), answered, desktop ? (macDesktop ? "Mac" : "computer") : "phone");
-    store.status = { text: hint || `${computerLabel(store.activeComputer)} disconnected · ${error}` };
+    // This device's own core never answered: it is not installed or not running. Say that, and how to
+    // start it (SetupPanel.vue), in place of the socket's error.
+    store.coreMissing = localCore && !store.activeComputer && !answered ? String(error) : "";
+    store.status = { text: hint || (store.coreMissing ? `The Moomux core isn't running ${localCorePlace}.`
+      : `${computerLabel(store.activeComputer)} disconnected · ${error}`) };
     draw();
     watchRetry = setTimeout(() => { watchRetry = 0; watch(); }, 2000);
   }
@@ -1014,7 +1029,9 @@ document.addEventListener("visibilitychange", () => {
 
 function showSessionCount() {
   const { err, sessions = [] } = store.snapshot;
-  store.status = { host: `${computerLabel(store.activeComputer)} · `, link: !err, text: `${sessions.length} sessions${err ? ` · ${err}` : ""}` };
+  // The desktop sidebar hides its footer while connected (`link`). The demo keeps it up: it holds the way out.
+  store.status = { host: `${computerLabel(store.activeComputer)} · `, link: !err && !demoMode,
+    text: demoMode ? "sample sessions" : `${sessions.length} sessions${err ? ` · ${err}` : ""}` };
 }
 
 function closePane() {
@@ -1146,8 +1163,9 @@ function openPane({ justLaunched = false } = {}) {
     return () => foreground() && originalHost === store.host && epoch === visibilityEpoch &&
       generation === streamGeneration && disconnects === watchDisconnects;
   }
-  const phoneGhostty = phoneGhosttyBridge && phoneUsesGhostty() ? phoneGhosttyBridge : null;
-  const native = $("renderer").value === "native" || !!phoneGhostty;
+  // The demo's fake core answers only the streamed attach that xterm.js uses.
+  const phoneGhostty = !demoMode && phoneGhosttyBridge && phoneUsesGhostty() ? phoneGhosttyBridge : null;
+  const native = (!demoMode && $("renderer").value === "native") || !!phoneGhostty;
   const begin = (cols, rows) => !store.switching && invoke("attach", { request: {host: store.host, id, instance, cols, rows, native}, bytes, reconnected, streamNotice })
     .catch(error => {
       if (store.pane?.instance !== instance) return;
@@ -1780,7 +1798,7 @@ function readComputers() {
   try { saved = JSON.parse(localStorage.getItem("computers")); } catch { saved = []; }
   const computers = new Set(Array.isArray(saved) ? saved.map(normalizeHost).filter(Boolean) : []);
   // The previous chooser stored only its active hostname.
-  if (store.activeComputer && !computers.has(store.activeComputer)) {
+  if (store.activeComputer && !demoMode && !computers.has(store.activeComputer)) {
     computers.add(store.activeComputer);
     localStorage.setItem("computers", JSON.stringify([...computers]));
   }
@@ -2118,7 +2136,7 @@ function listenForPairing({ takeLinks, subscribeToLinks, scanOnce }) {
     launchLinks = () => launched;
   }
   // A cold-start URL gets its own confirmation instead of a camera sheet.
-  const firstRun = scanOnce && !computers.size && localStorage.getItem("host") === null;
+  const firstRun = !demoMode && scanOnce && !computers.size && localStorage.getItem("host") === null;
   if (!firstRun) return schedulePairing(launchLinks);
   return schedulePairing(async () => {
     const links = await launchLinks();
@@ -2152,6 +2170,8 @@ function sessionAction(method, args) {
 }
 function showNotice(message) { notices.show(message); }
 $("recent-messages").onclick = notices.open;
+$("help-link").onclick = () => store.openWeb(helpUrl);
+$("report-issue").onclick = () => store.openWeb(issuesUrl);
 let pendingCreated, attachWhenLive;
 // ProjectSheet and the phone's Settings read these hooks too, so every client installs them.
 const openSettings = installDesktopSettings({
@@ -2262,6 +2282,8 @@ async function start() {
     }
   } else {
     store.status = { text: "Choose a computer to connect." };
+    // No Watch will draw the list: show its no-computer state now.
+    draw();
     chooseComputerAfterDialogs();
   }
   if (phoneClient && window.moomuxPhoneRefresh) phoneNotices = installPhoneNotices();

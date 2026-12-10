@@ -5,6 +5,8 @@ export { android, desktop, ios, macDesktop, ubuntuDesktop };
 export const phoneClient = (ios && !desktop) || android;
 // The iPhone and Android list has its own toolbar (Sidebar.vue); an iPad keeps the sidebar.
 export const phoneListToolbar = android || (ios && !desktop && /iPhone|iPod/.test(navigator.userAgent));
+// Where this device's own core runs, for messages about it. Windows keeps its core in WSL.
+export const localCorePlace = macDesktop ? "on this Mac" : window.moomuxWslCore && !window.moomuxLocalSocket ? "in WSL" : "on this computer";
 
 // The platform classes pick the whole layout. Vue renders nothing until this module has run.
 const root = document.documentElement;

@@ -1,14 +1,17 @@
 import { reactive, shallowReactive } from "vue";
 import { normalizeHost } from "./host.js";
+import { demoHost, demoMode } from "./demo-core.js";
 
-const host = (localStorage.getItem("host") || "").trim();
+const host = demoMode ? demoHost : (localStorage.getItem("host") || "").trim();
 
 // UI state that more than one region reads. app.js owns the writes for now.
 export const store = shallowReactive({
   host,                                            // the computer this page talks to; "" is the local one
-  activeComputer: normalizeHost(host) || host,
+  activeComputer: demoMode ? host : normalizeHost(host) || host,
   snapshot: { sessions: [], views: {} },           // latest Watch snapshot
   online: false,                                   // the Watch stream is up
+  coreMissing: "",                                 // this device's own core never answered: its connection error (SetupPanel.vue)
+  openWeb: null,                                   // app.js's openWeb(url), reporting a failure itself; every outside link goes through it
   switching: false,                                // a computer switch is in flight
   selected: null,                                  // selected session id
   pane: null,                                      // the attached terminal pane for `selected`
@@ -20,7 +23,7 @@ export const store = shallowReactive({
   deviceDefaults: null,                            // { autofocusNewSession, mergeRightLinks } from mac-settings.js; importing it here would reorder the CSS
   computerName: null,                              // computerName(target), set by app.js
   forms: shallowReactive({}),                      // installForms options plus the create and manage sheets' controllers, filled by forms.js and the sheets
-  listNotice: { message: "", button: false },      // the session list's empty/offline notice; list-state.js writes it, ListState.vue shows it
+  listNotice: { message: "", action: null },       // the session list's empty/offline notice, with one { label, run } way out; list-state.js writes it, ListState.vue shows it
   usage: {},                                       // { usage, codex_usage, usage_setup } from the latest snapshot (usage.js)
   freeQuota: localStorage.getItem("showFreeQuota") === "true", // show quota left instead of used
   usageSettingsOpen: false,                        // asks the phone Usage Settings sheet to open (UsageSheets.vue)

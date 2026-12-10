@@ -5,7 +5,8 @@ import { androidUserAgent, gotoStoredApp, launchBrowser } from "./ui-browser.mjs
 // MainActivity asks window.moomuxAndroidBack() on system Back. It closes the top
 // sheet (true) and leaves everything else to the WebView history (false).
 test("Android Back closes the top sheet, honours a busy sheet, then falls through", async t => {
-  const browser = await launchBrowser({ firstLaunch: true });
+  // An updated install: What's New is the sheet that is up at launch.
+  const browser = await launchBrowser({ updated: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: androidUserAgent, viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true });
   await page.addInitScript(() => {

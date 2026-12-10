@@ -4,7 +4,7 @@ cask "moomux" do
 
   url "https://github.com/afitzgerald/moomux-tauri/releases/download/mac-v0.8.5/Moomux-0.8.5-arm64.zip"
   name "Moomux"
-  desc "Lists and attaches to coding-agent sessions in tmux"
+  desc "Start, steer and review coding-agent sessions from any device"
   homepage "https://github.com/afitzgerald/moomux-tauri"
 
   depends_on arch: :arm64

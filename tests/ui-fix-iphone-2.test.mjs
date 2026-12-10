@@ -3,7 +3,8 @@ import { after, before, test } from "node:test";
 import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
 let browser, first;
-before(async () => { browser = await launchBrowser(); first = await launchBrowser({ firstLaunch: true }); });
+// `first` is an install that was just updated, so What's New is due.
+before(async () => { browser = await launchBrowser(); first = await launchBrowser({ updated: true }); });
 after(async () => { await browser?.close(); await first?.close(); });
 
 // One mock bridge for every case. `setup` seeds localStorage; `script` may
@@ -104,7 +105,7 @@ test("What's New opens by itself once and counts as read only when shown", async
   const page = await phone(t, { setup: { host: "a.example" }, snapshot: one, fresh: true });
   const dialog = page.locator("#phone-notes");
   await dialog.waitFor({ state: "visible" });
-  assert.notEqual(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), null);
+  assert.notEqual(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), "0.0.1");
   await page.getByRole("button", { name: "Done" }).first().dispatchEvent("click"); // hidden on touch
   await page.reload();
   await page.getByRole("button", { name: "Trial: working" }).waitFor();
@@ -121,10 +122,10 @@ test("What's New waits behind an open sheet without being marked read", async t 
     }).observe(document, { childList: true, subtree: true });` });
   await page.getByRole("button", { name: "Trial: working" }).waitFor();
   assert.equal(await page.locator("#phone-notes").isVisible(), false);
-  assert.equal(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), "0.0.1");
   await page.evaluate(() => { blocker.removeAttribute("open"); blocker.dispatchEvent(new Event("close")); });
   await page.locator("#phone-notes").waitFor({ state: "visible" });
-  assert.notEqual(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), null);
+  assert.notEqual(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), "0.0.1");
 });
 
 test("a computer switch is refused while a session write is running", async t => {

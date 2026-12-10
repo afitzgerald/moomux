@@ -38,12 +38,18 @@ function groupCoreNotes(release) {
 export function takeUnseen(current, releases, key, mark = true) {
   if (!releases.length) return [];
   const seen = localStorage.getItem(key);
-  if (mark && (!valid(seen) || compare(current, seen) > 0)) localStorage.setItem(key, current);
-  return releases.filter(r => valid(seen) ? compare(r.version, seen) > 0 : r.version === current);
+  // Nothing in the notes is news to a fresh install: record the version without showing it.
+  // What's New then opens by itself only after an update.
+  if (!valid(seen)) {
+    localStorage.setItem(key, current);
+    return [];
+  }
+  if (mark && compare(current, seen) > 0) localStorage.setItem(key, current);
+  return releases.filter(r => compare(r.version, seen) > 0);
 }
 
-// With `present`, new notes open a sheet by themselves (as the Swift app does at
-// launch) and count as read only once that sheet is up.
+// With `present`, new notes open a sheet by themselves after an update and count
+// as read only once that sheet is up.
 function notesPanel(slot, key, subject, present) {
   let signature;
   return (current, releases) => {

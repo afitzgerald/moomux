@@ -25,7 +25,8 @@
         <button id="view-toggle" type="button" aria-label="Chat" title="Chat" hidden><span class="header-label">Chat</span><svg class="phone-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7l-5 4v-4a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"/></svg></button>
       </Teleport>
     </header>
-    <div id="placeholder" :class="{ 'mac-inspector': desktop && !!store.inspector?.session }"><div id="session-context"><h1 id="heading">{{ session?.name || (desktop ? "No session selected" : "Select a session") }}</h1>
+    <div id="placeholder" :class="{ 'mac-inspector': desktop && !!store.inspector?.session }"><div id="session-context"><h1 id="heading">{{ session?.name || (setup ? setup : desktop ? "No session selected" : "Select a session") }}</h1>
+      <SetupPanel v-if="setup" :first="setup === welcome" />
       <section v-if="!desktop" id="create-hint" :hidden="!detail.hint"><h2>Last Action</h2><p id="create-hint-text">{{ detail.hint || "" }}</p></section>
       <p id="description"><template v-if="phoneClient && session">
         <span class="context-row"><span>State</span><b><span :class="`agent-state state-${detail.state}`" aria-hidden="true" :title="detail.stateLabel"><svg viewBox="0 0 16 16"><use :href="`#glyph-${detail.state}`"/></svg></span>{{ detail.stateLabel }}</b></span>
@@ -68,6 +69,7 @@ import { desktop, macDesktop, phoneClient } from "../platform.js";
 import { layout } from "../mac-toolbar.js";
 import { checkWords } from "../mac-inspector.js";
 import MacInspector from "./MacInspector.vue";
+import SetupPanel from "./SetupPanel.vue";
 import ParkedAttach from "./ParkedAttach.vue";
 import DomNode from "./DomNode.vue";
 import ChatView from "./ChatView.vue";
@@ -78,7 +80,11 @@ const detail = computed(() => store.detail || { stateLabel: "", state: "unknown"
 const session = computed(() => detail.value.session);
 const view = computed(() => detail.value.view);
 const pr = computed(() => session.value && view.value?.pr);
-const title = computed(() => session.value?.name || (desktop ? "moomux" : "Workspace"));
+const title = computed(() => session.value?.name || (desktop ? "Moomux" : "Workspace"));
+// This device's own core is not running: the empty pane says how to start it, and greets an install that has never reached one.
+const welcome = "Welcome to Moomux";
+const setup = computed(() => desktop && !session.value && store.coreMissing
+  ? localStorage.getItem("coreSeen") ? "The Moomux core isn't running" : welcome : "");
 const prompt = computed(() => session.value && (view.value?.prompt || session.value.prompt) || "");
 const links = computed(() => store.detailLinks);
 const open = (url, merge) => { if (url) links.value.open?.(url, merge); };
