@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { before, after, test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, revealSearch } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -71,6 +71,7 @@ for (const desktop of [true, false]) {
     await folderName.fill("Empty");
     await button("Create").click();
     await closed();
+    await revealSearch(page);
     await search.fill("Match");
     await button("Folder actions for Release").click();
     if (process.env.FOLDER_ACTION_CAPTURE_DIR) {
@@ -109,6 +110,7 @@ for (const desktop of [true, false]) {
     assert.deepEqual((await archiveWrites()).slice(10), ["1", "2", "3", "4"].map(id => ({ id, on: false })));
     await setListFilter(page, "Archived Only", false);
     await setListFilter(page, "Group by Folder", false);
+    await revealSearch(page);
     await search.fill("Match"); // Delete is global even when invoked under Store.
     await button("Folder actions for Shipping").click();
     const confirmation = sheet.locator(".pilot-confirm");

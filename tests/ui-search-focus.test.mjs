@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser, textStyleSize } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, revealSearch, textStyleSize } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -99,6 +99,7 @@ test("Mac list appearance persists; Command-F filters on the chosen side", async
   assert.ok(await textOffset(headings.first()) > await textOffset(headings.last()));
   assert.equal(await headings.last().locator(".project-emoji").count(), 0);
   const search = page.getByRole("searchbox");
+  await revealSearch(page);
   await search.focus();
   await page.locator("#mac-workspace-options").click();
   await settings.click();

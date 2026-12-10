@@ -1,4 +1,4 @@
-import { markRaw, watch as watchStore } from "vue";
+import { markRaw, nextTick, watch as watchStore } from "vue";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ImageAddon } from "@xterm/addon-image";
@@ -1602,9 +1602,15 @@ $("settings-renderer").textContent = supportsGhostty
 renderer.onchange = () => localStorage.setItem("macTerminalRenderer", renderer.value);
 $("detach").onclick = () => detachPane();
 function focusSearch() {
-  if (desktop) showSidebar();
-  if (!$("search").getClientRects().length) document.body.classList.remove("selected");
-  $("search").focus();
+  if (desktop) {
+    showSidebar();
+    store.searchShown = true;
+  }
+  // The find box shows on the next render (it hides while not searching).
+  nextTick(() => {
+    if (!$("search").getClientRects().length) document.body.classList.remove("selected");
+    $("search").focus();
+  });
 }
 if (desktop) {
   const search = $("search");
@@ -2182,6 +2188,8 @@ const openSettings = installDesktopSettings({
   localDiffTool: desktop && !store.host && localSocket, mergeRightInstalled: () => mergeRightHandler,
 });
 const openDesktopSettings = desktop ? openSettings : null;
+store.openSettings = openDesktopSettings;
+store.focusSearch = () => focusSearch();
 function focusCreatedSession() {
   // The Create reply can beat the snapshot where tmux is up, so the new
   // session opens parked on details. Attach once it goes live, if still there.

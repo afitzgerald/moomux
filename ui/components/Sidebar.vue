@@ -63,7 +63,8 @@
         </Teleport>
       </header>
       <div class="filters">
-        <input id="search" type="search" placeholder="Find a session" aria-label="Find a session" v-model="store.search">
+        <input id="search" type="search" placeholder="Find a session" aria-label="Find a session" v-model="store.search"
+          @input="store.search && (store.searchShown = true)" @blur="searchLeft" @keydown.escape="searchEscape">
         <Teleport to=".mac-toolbar-actions" :disabled="!desktop" defer>
           <label id="lens-control" :hidden="!(desktop || phoneClient)"><input id="folder-first" type="checkbox" :disabled="store.list.lensDisabled" :checked="store.list.lensChecked" @change="store.folderFirst = $event.target.checked"> Group by Folder</label>
         </Teleport>
@@ -118,6 +119,7 @@ import ListState from "./ListState.vue";
 import SessionList from "./SessionList.vue";
 import ReleaseNotes from "./ReleaseNotes.vue";
 import SessionBatch from "./SessionBatch.vue";
+import "../sidebar-rail.css";
 
 const refreshSlot = useTemplateRef("refreshSlot");
 const menu = useTemplateRef("menu");
@@ -128,7 +130,26 @@ watch(refreshSlot, slot => slot && mountToolbarRefresh(slot, phoneListToolbar
 
 // The phone list's class: the project emoji, status line and select mode come from the store.
 const asideClass = computed(() => phoneListToolbar ? ["phone-list", {
-  "hide-project-emoji": !store.phoneEmoji, "show-status": store.statusShown, "selecting-sessions": store.batch.active }] : null);
+  "hide-project-emoji": !store.phoneEmoji, "show-status": store.statusShown, "selecting-sessions": store.batch.active }]
+  // The desktop sidebar is glass-controls' compact sidebar: a rail of icons that opens as a shelf on hover.
+  : ["chrome-sidebar", { "show-search": store.searchShown }]);
+
+// The desktop find box shows only while searching: Find or ⌘F opens it, and it hides once it is empty and
+// focus has left it. It hides after a click completes, not on mousedown, so the list never moves under the pointer.
+let pressing = false;
+const hideIfIdle = () => {
+  if (!store.search.trim() && document.activeElement?.id !== "search") store.searchShown = false;
+};
+if (desktop) {
+  document.addEventListener("pointerdown", () => { pressing = true; }, true);
+  document.addEventListener("pointerup", () => { pressing = false; setTimeout(hideIfIdle); }, true);
+}
+function searchLeft() { if (!pressing) hideIfIdle(); }
+function searchEscape() {
+  if (store.search) return;
+  store.searchShown = false;
+  document.getElementById("mac-sidebar-find")?.focus();
+}
 function placeOptions(event) {
   if (event.newState === "open") options.value.style.setProperty("--phone-list-menu-top", `${menu.value.getBoundingClientRect().bottom}px`);
 }

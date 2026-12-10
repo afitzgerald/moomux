@@ -12,10 +12,17 @@ test("Mac unified toolbar leaves search and the first project at the Swift windo
   const box = selector => page.locator(selector).first().boundingBox();
   await page.locator("#sessions .row").first().waitFor();
   assert.equal((await box("#detail > header")).height, 52);
+  // The list starts under the toolbar; Find shows the search field above it, at Swift's offsets, and Escape hides it.
+  assert.ok(await page.locator("#search").isHidden());
+  const top = (await box("#sessions")).y;
+  await page.locator("#mac-sidebar-find").click();
   assert.equal((await box("#search")).y, 60);
   assert.equal((await box("#sessions")).y, 98);
-  assert.equal((await box("#sessions .row")).y, 130);
-  assert.equal((await box("#mac-toggle-sidebar")).y, 8);
+  assert.ok(top < 98);
+  await page.keyboard.press("Escape");
+  await page.locator("#search").waitFor({ state: "hidden" });
+  // The sidebar icon row (find, settings, toggle) shares the workspace toolbar's 8pt line.
+  assert.equal((await box(".mac-sidebar-actions")).y, 8);
   assert.equal((await box(".mac-toolbar-actions")).y, 8);
   assert.equal(await page.locator("#new").evaluate(el => getComputedStyle(el).fontSize), "0px");
   assert.deepEqual(await page.locator("[data-tauri-drag-region]").evaluateAll(regions =>
@@ -31,7 +38,9 @@ test("Mac unified toolbar leaves search and the first project at the Swift windo
   const toggle = page.getByRole("button", { name: "Toggle session sidebar" });
   await toggle.click();
   assert.ok(await page.locator("#search").isHidden());
-  assert.ok((await toggle.boundingBox()).x >= 90);
+  // Collapsed, the sidebar is a rail; its toggle sits below the window controls.
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.ok((await toggle.boundingBox()).y >= 40);
   await page.keyboard.press("Meta+f");
   assert.ok(await page.locator("#search").evaluate(el => el === document.activeElement));
   await page.getByRole("checkbox", { name: "Archived Only" }).check();
@@ -152,7 +161,9 @@ test("other desktop platforms share the toolbar with their own title bar", async
   assert.ok(await page.locator("#detail > header #archived").isVisible());
   assert.equal(await page.locator("[data-tauri-drag-region]").count(), 0);
   await page.locator("#mac-toggle-sidebar").click();
-  assert.ok(await page.locator("main > aside").isHidden());
+  // Collapsing keeps a rail of icons; without the Mac's window controls it starts at the top.
+  assert.ok(await page.locator("#sessions").isHidden());
+  assert.ok((await page.locator("#mac-toggle-sidebar").boundingBox()).y < 40);
   assert.ok(await page.locator("#detail > header").evaluate(el => getComputedStyle(el).paddingInlineStart === "4px"));
   await page.setViewportSize({ width: 560, height: 700 });
   await page.locator("aside > header #new").waitFor();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, revealSearch } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -51,6 +51,7 @@ for (const platform of ["Macintosh", "iPhone"]) {
     await populate();
     assert.ok(await message.isHidden());
     assert.ok(await row.isVisible());
+    await revealSearch(page);
     await search.fill("missing");
     assert.equal(await message.innerText(), "No matching sessions.");
     await search.clear();

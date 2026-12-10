@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter, withListFilters } from "./ui-list-filter-controls.mjs";
 import { after, before, test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, revealSearch } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -41,6 +41,7 @@ for (const platform of ["Macintosh", "iPhone"]) {
       await setListFilter(page, "Archived Only", archivedOnly);
       const scoped = archivedOnly ? ["Review release", "Update fixtures"] : ["Review checkout", "Fix keyboard"];
       assert.deepEqual(await names(), scoped);
+      await revealSearch(page);
       await search.fill("ViEw");
       assert.deepEqual(await names(), ["Review checkout", "Review release"]);
       for (const metadata of ["DEMO-42", "Triage", "Storefront"]) {

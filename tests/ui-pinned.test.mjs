@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { after, before, test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, revealSearch } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -50,6 +50,7 @@ for (const platform of ["iPhone", "Macintosh"]) {
     await setListFilter(page, "Archived Only", true);
     assert.deepEqual(await names(), ["Review release"]);
     assert.ok(await pinned("Review release").isVisible());
+    await revealSearch(page);
     await page.locator("#search").fill("review");
     assert.deepEqual(await names(), ["Review mobile layout", "Review checkout", "Review release"]);
     assert.equal(await list.getByTitle("Pinned").count(), 2);

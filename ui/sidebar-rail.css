@@ -1,0 +1,99 @@
+/* Desktop sidebar: an icon row, a status footer, and a rail when collapsed. The rail is glass-controls'
+   compact sidebar (sidebar.css): data-compact while collapsed, and data-shelf while a mouse rests on it,
+   which shows the full sidebar over the workspace (mac-toolbar.js). The phones never show the sidebar
+   beside the workspace. */
+
+/* The list sits 8pt inside the sidebar, and its rows and bands are rounded. The inset shrinks by the same 8pt, so marks and names stay where they were. */
+/* `main > aside` outranks mac-settings.css's own #sessions padding, which loads later. */
+.mac-settings main > aside > #sessions { padding: 8px 8px 12px; --session-row-inset: 10px }
+.mac-settings #sessions > .folder-action-header { padding-inline-start: 10px }
+/* A 5pt gap between projects: each band after the first. */
+.mac-settings #sessions > * + .folder-action-header[data-kind=project] { margin-top: 5px }
+.mac-settings #sessions .row { border-radius: 8px }
+.mac-settings #sessions .row[aria-current=true]::before { border-radius: inherit }
+.mac-settings #sessions .row:not([aria-current=true]):hover { background-color: color-mix(in srgb, CanvasText 5%, transparent) }
+
+@media (min-width: 651px) {
+  .mac-settings main { --rail-width: 52px }
+
+  /* Icon row: find, settings and collapse, on one platter like the workspace toolbar. */
+  /* Its backing is the toolbar's control group (mac-toolbar.css). */
+  .mac-settings .mac-sidebar-actions { padding: 0 1px }
+  .mac-settings .mac-sidebar-actions[hidden] { display: none }
+  /* IDs outrank the shared header button rules, whose :is() lists #detail. */
+  .mac-settings .mac-sidebar-actions > :is(#mac-sidebar-find, #mac-sidebar-settings, #mac-toggle-sidebar) {
+    display: flex; align-items: center; justify-content: center;
+    width: 34px; height: 34px; min-height: 0; margin: 0; padding: 0;
+    border: 0; border-radius: var(--control-group-radius, 17px); box-shadow: none; font-size: 0;
+    background: transparent; color: inherit;
+  }
+  .mac-settings .mac-sidebar-actions > :is(#mac-sidebar-find, #mac-sidebar-settings, #mac-toggle-sidebar):enabled:hover {
+    background-color: var(--chrome-hover, var(--mac-hairline));
+  }
+  .mac-settings .mac-sidebar-actions > :is(#mac-sidebar-find, #mac-sidebar-settings, #mac-toggle-sidebar)::before {
+    display: block; content: ""; width: 18px; height: 18px;
+    background: currentColor; mask: var(--toolbar-icon) center / contain no-repeat;
+  }
+  .mac-settings .mac-sidebar-actions > #mac-toggle-sidebar::before { width: 20px; height: 20px }
+  .mac-settings #mac-sidebar-find {
+    --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='m12.6 12.6 4.4 4.4'/%3E%3C/svg%3E");
+  }
+  .mac-settings .mac-sidebar-actions > #mac-sidebar-find[aria-expanded=true] {
+    color: var(--mac-accent); background-color: color-mix(in srgb, var(--mac-accent) 16%, transparent);
+  }
+  /* The search field shows only while searching (Find or ⌘F); a narrow window keeps it. */
+  .mac-settings main > aside:not(.show-search) > .filters { display: none }
+  .mac-settings #mac-sidebar-settings {
+    --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M3 6h7.5M15.5 6H17M3 14h1.5M9.5 14H17'/%3E%3Ccircle cx='13' cy='6' r='2.2'/%3E%3Ccircle cx='7' cy='14' r='2.2'/%3E%3C/svg%3E");
+  }
+
+  /* Status footer: a connection dot, the computer and the session count. */
+  /* :not(.phone-list) outranks mac-notes.css, which hides the line while connected. */
+  .mac-settings main > aside:not(.phone-list) > footer,
+  .mac-settings main > aside:not(.phone-list) > footer:has(.connection-host) {
+    display: flex; align-items: center; min-height: 30px; padding: 4px 12px;
+    border-top: 1px solid var(--mac-hairline);
+  }
+  .mac-settings main > aside:not(.phone-list) > footer #status { display: flex; align-items: center; gap: 6px }
+  .mac-settings main > aside:not(.phone-list) > footer #status .connection-host {
+    position: static; width: auto; height: auto; overflow: visible; clip-path: none;
+  }
+  .mac-settings main > aside > footer #status::before {
+    content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--session-needs-input, light-dark(#ff8d28, #ffb64b));
+  }
+  .mac-settings main > aside > footer #status:has(.connection-host)::before {
+    background: var(--session-done, light-dark(#34c759, #57f880));
+  }
+
+  /* Collapsed: a rail of icons (expand, find and settings). Find opens the full sidebar. The column keeps
+     the rail's width while the shelf shows the full sidebar over the workspace, at the sidebar's width. */
+  .mac-settings.mac-sidebar-rail main { grid-template-columns: var(--rail-width) minmax(0, 1fr) }
+  .mac-settings.mac-sidebar-rail.sidebar-right main { grid-template-columns: minmax(0, 1fr) var(--rail-width) }
+  .mac-settings main > aside.chrome-sidebar { --chrome-sidebar-compact-width: var(--rail-width); --chrome-sidebar-shelf-width: var(--sidebar-width); --chrome-sidebar-fill: var(--mac-sidebar) }
+  /* The shelf is the full sidebar, so it keeps its own edge: no extra hairline, the divider stays off. */
+  .mac-settings main > aside[data-compact][data-shelf] { border-inline: 0 }
+  main > aside[data-compact] > .sidebar-divider,
+  main > aside[data-compact]:not([data-shelf]) > :is(.filters, #list-state, #mac-batch, #sessions, #agent-usage, .release-notes, footer) { display: none }
+  main > aside[data-compact]:not([data-shelf]):has(> #sessions) > header {
+    height: auto; min-height: 0; flex-direction: column; align-items: center; padding: 8px 0 4px;
+    animation: rail-in .2s ease;
+  }
+  /* The window controls sit over the top of the rail on the Mac. */
+  .mac-desktop main > aside[data-compact]:not([data-shelf]):has(> #sessions) > header { padding-top: 40px }
+  main > aside[data-compact]:not([data-shelf]):has(> #sessions) > header > .mac-sidebar-actions {
+    flex-direction: column; gap: 4px; height: auto; min-height: 0; padding: 0;
+    background: transparent; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  /* Expand first, under the window controls. */
+  main > aside[data-compact]:not([data-shelf]) .mac-sidebar-actions > #mac-toggle-sidebar { order: -1 }
+  main > aside[data-compact]:not([data-shelf]) .mac-sidebar-actions > button { flex: none }
+
+  /* Animate a toggle only: the column width, and the rail fading in. */
+  .sidebar-animating.mac-settings main { transition: grid-template-columns .22s cubic-bezier(.3, 0, .2, 1) }
+}
+@keyframes rail-in { from { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-animating.mac-settings main { transition: none }
+  main > aside[data-compact] > header { animation: none }
+}

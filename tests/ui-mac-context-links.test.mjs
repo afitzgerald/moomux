@@ -106,7 +106,7 @@ test("Mac row menu keeps its target across Watch moves without selecting or atta
   await row("0").press("Shift+F10");
   await page.evaluate(() => remove());
   await menu.waitFor({state:"hidden"});
-  assert.equal(await active(),"search");
+  assert.equal(await active(),"mac-sidebar-find"); // The search field is hidden until Find.
   assert.equal(await row("1").getAttribute("aria-current"),"true");
   assert.equal((await calls()).length,5);
   await row("1").click({button:"right"});
