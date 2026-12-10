@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal, touchscreen } from "./ui-browser.mjs";
 
 test("Android terminal previews remote files and opens web links through the host", async t => {
   const browser = await launchBrowser();
@@ -126,9 +126,9 @@ test("Android terminal previews remote files and opens web links through the hos
   await touch();
   await page.clock.runFor(350);
   await page.evaluate(() => getSelection().removeAllRanges());
-  const cdp = await page.context().newCDPSession(page);
+  const screen = await touchscreen(page);
   const start = { x: bounds.x + 9, y: bounds.y + 5 };
-  const gesture = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const gesture = (type, ...touchPoints) => screen.send(type, touchPoints);
   await gesture("touchStart", start);
   await gesture("touchMove", { ...start, x: start.x + 35 });
   await gesture("touchEnd");

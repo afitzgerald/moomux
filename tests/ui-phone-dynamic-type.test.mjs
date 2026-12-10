@@ -18,6 +18,8 @@ for (const [platform, userAgent] of phoneUserAgents) {
       root.fontSize = "53px";
       for (const token of ["--chrome-hit-target", "--search-height"]) root.setProperty(token, "max(44px, 2.59rem)");
       document.body.style.fontSize = "calc(14rem / 17)";
+      // WebKit gives the list header (and so its menu) Apple's body style, which a page cannot enlarge.
+      if (CSS.supports("font", "-apple-system-body")) document.querySelector(".phone-list > header").style.fontSize = "53px";
     });
     for (const name of ["List options", "New session"]) {
       const box = await page.getByRole("button", { name, exact: true }).boundingBox();

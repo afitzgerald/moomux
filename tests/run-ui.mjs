@@ -3,8 +3,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname } from "node:path";
-import { chromium } from "playwright-core";
-import { appCsp, appUrl, chromeLaunchOptions } from "./ui-browser.mjs";
+import { appCsp, appUrl, browserType, launchOptions } from "./ui-browser.mjs";
 import { selectUiShard, uiTestFiles, uiWorkers } from "./ui-shards.mjs";
 
 const args = process.argv.slice(2);
@@ -56,7 +55,7 @@ try {
   await once(assets, "listening");
   // Playwright isolates each connection's contexts; closing a worker's
   // browser disconnects just that worker.
-  const browser = await chromium.launchServer({ ...chromeLaunchOptions, host });
+  const browser = await browserType.launchServer({ ...launchOptions, host });
   try {
     const runner = spawn(process.execPath, testOptions, {
       stdio: "inherit",

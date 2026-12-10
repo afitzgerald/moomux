@@ -64,7 +64,9 @@ for (const [platform, userAgent] of phoneUserAgents) {
         await button("‹ Sessions").tap();
         await button("Theme: working").tap();
       }
-      assert.equal(await page.locator(".xterm-rows").evaluate(el => getComputedStyle(el).fontSize), "20.9455px");
+      // Engines round the computed size differently (Chromium 20.9455px, WebKit 20.945454px).
+      const gridFont = await page.locator(".xterm-rows").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      assert.ok(Math.abs(gridFont - 20.9455) < .001, `grid font ${gridFont}px`);
       await page.keyboard.type("y");
       const methods = await page.evaluate(() => calls.map(c => c.method));
       assert.ok(methods.every(m => ["Config", "Themes", "watch", "take_pairing_links", "switch_computer", "sweep_phone_browsers",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { engine, gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
 test("iPhone list: bottom search and leading filter disclosure respect the safe area and keyboard focus", async t => {
@@ -17,8 +17,13 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
   await glyph.waitFor();
   const dir = process.env.PHONE_TOOLBAR_EVIDENCE;
   if (dir) await page.screenshot({ path: `${dir}/after.png` });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 34 } });
+  // Safe-area insets come from CDP Emulation.setSafeAreaInsetsOverride; WebKit has no override, so
+  // there the inset-dependent positions are not checked and the rest of the toolbar is.
+  const safeArea = engine === "chromium";
+  if (safeArea) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 34 } });
+  }
   const search = page.getByRole("searchbox");
   const options = page.getByRole("button", { name: "List options" });
   const computer = page.getByRole("button", { name: "Choose computer", exact: true }).first();
@@ -26,10 +31,12 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
   const [left, middle, right, field, row] = await Promise.all([options, computer, create, search, first].map(el => el.boundingBox()));
   assert.ok(left.x + left.width <= middle.x && middle.x + middle.width <= right.x);
   assert.ok(Math.abs(middle.x + middle.width / 2 - 201) <= 1);
-  assert.ok(left.y >= 62 && Math.abs(row.y - 168) <= 2, `first row at ${row.y}`);
-  // glass-controls --search-height: 44px, bottom edge unchanged.
-  assert.ok(Math.abs(field.y - 803) <= 2 && Math.abs(field.y + field.height - 847) <= 2,
-    `search spans ${field.y}–${field.y + field.height}`);
+  if (safeArea) {
+    assert.ok(left.y >= 62 && Math.abs(row.y - 168) <= 2, `first row at ${row.y}`);
+    // glass-controls --search-height: 44px, bottom edge unchanged.
+    assert.ok(Math.abs(field.y - 803) <= 2 && Math.abs(field.y + field.height - 847) <= 2,
+      `search spans ${field.y}–${field.y + field.height}`);
+  }
   assert.equal(await page.locator("body").evaluate(el => getComputedStyle(el).backgroundColor),
     await page.locator(".phone-list").evaluate(el => getComputedStyle(el).backgroundColor));
   const groups = page.locator("#sessions .phone-list-groups");

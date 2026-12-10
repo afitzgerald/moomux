@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, touchscreen } from "./ui-browser.mjs";
 
 // The iPhone features Android shares (docs/platform-parity.md), driven through Android's bridges.
 const userAgent = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36";
@@ -108,10 +108,10 @@ test("Android selects terminal text to copy, and a sideways flick switches tmux 
   await page.getByRole("button", { name: "Copy", exact: true }).tap();
   assert.deepEqual(await page.evaluate(() => copied), ["ready"]);
 
-  const cdp = await page.context().newCDPSession(page);
+  const screen = await touchscreen(page);
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
-  const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const touch = (type, touchPoints) => screen.send(type, touchPoints);
   const flick = async path => {
     for (const [i, [x, y, ms]] of path.entries()) {
       if (i) await page.clock.runFor(ms - path[i - 1][2]);

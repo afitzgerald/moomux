@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, engine, launchBrowser } from "./ui-browser.mjs";
 
 test("iPhone keyboard cursor drag sends cell-sized arrows to the focused xterm pane", async t => {
   const browser = await launchBrowser();
@@ -74,10 +74,16 @@ test("iPhone keyboard cursor drag sends cell-sized arrows to the focused xterm p
   await page.keyboard.type("ordinary");
   assert.deepEqual(await page.evaluate(() => keys.splice(0).map(k => k.data).join("")), "\x1bOD\x1bOB\x1bOB ordinary");
 
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.imeSetComposition", { text: "漢", selectionStart: 1, selectionEnd: 1 });
+  // A drag during IME composition sends no arrows. Only CDP drives a real composition
+  // (Input.imeSetComposition). The pane's guard reads just compositionstart and compositionend,
+  // so WebKit fires those on the textarea around the drag and then commits the text.
+  const cdp = engine === "chromium" && await page.context().newCDPSession(page);
+  const composition = type => page.locator(".xterm-helper-textarea:focus").dispatchEvent(type, { data: "漢" });
+  if (cdp) await cdp.send("Input.imeSetComposition", { text: "漢", selectionStart: 1, selectionEnd: 1 });
+  else await composition("compositionstart");
   await drag("one", firstFocus, ["begin"], ["move", 2], ["end"]);
-  await cdp.send("Input.insertText", { text: "漢" });
+  if (!cdp) await composition("compositionend");
+  await page.keyboard.insertText("漢");
   await page.waitForFunction(() => keys.length === 1);
   await expectKeys([{ instance: first, data: "漢" }]);
 

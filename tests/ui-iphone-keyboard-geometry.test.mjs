@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, engine, launchBrowser, touchscreen } from "./ui-browser.mjs";
 
 test("iPhone terminal and key bar fit the visual viewport through keyboard and rotation changes", async t => {
   const browser = await launchBrowser();
@@ -37,8 +37,13 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   });
   await page.goto("http://phone.invalid/index.html");
   await page.getByRole("button", { name: "Geometry: needs-input" }).tap();
-  const touch = await page.context().newCDPSession(page);
-  await touch.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } });
+  const touch = await touchscreen(page);
+  // Safe-area insets need Chromium's DevTools override; WebKit has none, so its insets stay 0
+  // and the safe-area numbers below are checked in Chromium only.
+  const cdp = engine === "chromium" && await page.context().newCDPSession(page);
+  const safeArea = params => cdp && cdp.send("Emulation.setSafeAreaInsetsOverride", params);
+  const homeIndicator = cdp ? 34 : 0;
+  await safeArea({ insets: { bottom: 34 } });
   let expected = "";
   async function check(height, marker, bottomInset) {
     const result = await page.evaluate(async height => {
@@ -69,7 +74,7 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
     assert.deepEqual(await page.evaluate(() => calls.flatMap(c => c.data || [])), [...Buffer.from(expected)]);
     return result.grid;
   }
-  const portrait = await check(852, "a", 34);
+  const portrait = await check(852, "a", homeIndicator);
   // A cold background launch can measure before WebKit has a visible viewport.
   // The CSS fallback must survive that reading, and resume may not send resize.
   await page.evaluate(() => {
@@ -86,12 +91,18 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   const keyboard = page.getByRole("button", { name: "Hide Keyboard" });
   const pinned = await keyboard.boundingBox();
   const rowBox = await row.boundingBox();
-  const pan = (type, x) => touch.send("Input.dispatchTouchEvent", {
-    type, touchPoints: x === undefined ? [] : [{ x: rowBox.x + x, y: rowBox.y + 25 }],
+  const pan = (type, x) => touch.send(type, x === undefined ? [] : [{ x: rowBox.x + x, y: rowBox.y + 25 }]);
+  // The row pans natively. WebKit's synthetic touches have no default action (and mobile WebKit
+  // has no wheel), so there check that no listener cancels the pan, then scroll the row directly.
+  await page.evaluate(() => {
+    window.cancelledPan = [];
+    for (const type of ["touchstart", "touchmove"]) addEventListener(type, e => { if (e.defaultPrevented) cancelledPan.push(type); });
   });
   await pan("touchStart", 250);
   for (const x of [220, 190, 150]) await pan("touchMove", x);
   await pan("touchEnd");
+  assert.deepEqual(await page.evaluate(() => cancelledPan), []);
+  if (engine === "webkit") await row.evaluate(el => { el.scrollLeft = 100; });
   await page.waitForFunction(() => document.querySelector(".keybar-modifiers").scrollLeft > 0);
   assert.deepEqual(await keyboard.boundingBox(), pinned);
   assert.deepEqual(await page.evaluate(() => calls.flatMap(c => c.data || [])), [...Buffer.from(expected)]);
@@ -134,11 +145,11 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   const scroll = await viewport.evaluate(el => el.scrollTop);
   const corner = { x: moved.x + 12, y: moved.y + moved.height - 20 };
   assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest(".terminal-surface"), corner));
-  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [corner] });
+  await touch.send("touchStart", [corner]);
   for (let dy = 15; dy <= 105; dy += 15) {
-    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: corner.x, y: corner.y + dy }] });
+    await touch.send("touchMove", [{ x: corner.x, y: corner.y + dy }]);
   }
-  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await touch.send("touchEnd", []);
   await page.waitForFunction(previous => document.querySelector(".xterm-viewport").scrollTop < previous, scroll);
   if (process.env.ARROW_PAD_SHOT) await page.screenshot({ path: process.env.ARROW_PAD_SHOT });
   const typing = await check(525, "b", 8);
@@ -159,7 +170,7 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   // 154pt visual viewport, including the bottom safe area. The unobscured
   // pane is smaller than the distance to the first software keyboard key.
   await page.setViewportSize({ width: 874, height: 402 });
-  await touch.send("Emulation.setSafeAreaInsetsOverride", {
+  await safeArea({
     insets: { left: 62, right: 62, bottom: 21, top: 0 },
   });
   const compact = await check(154, "f", 8);
@@ -174,7 +185,7 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   assert.deepEqual(await page.evaluate(() => calls.flatMap(c => c.data || [])), [...Buffer.from(expected)]);
   // On the physical 18 Pro, rotating with the keyboard up can retain the
   // portrait status inset. Model that with the measured 222 pt viewport.
-  await touch.send("Emulation.setSafeAreaInsetsOverride", {
+  await safeArea({
     insets: { left: 62, right: 62, bottom: 21, top: 62 },
   });
   await check(222, "g", 8);
@@ -192,9 +203,9 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   await page.keyboard.type("h");
   expected += "\x1b[Bh";
   assert.deepEqual(await page.evaluate(() => calls.flatMap(c => c.data || [])), [...Buffer.from(expected)]);
-  await touch.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } });
+  await safeArea({ insets: { bottom: 34 } });
   await page.setViewportSize({ width: 393, height: 852 });
-  const restored = await check(852, "e", 34);
+  const restored = await check(852, "e", homeIndicator);
   assert.deepEqual(await placement(), dragged);
   await grip.focus();
   await page.keyboard.press("ArrowRight");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { engine, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
 for (const platform of ["iPhone", "Android"]) {
   test(`${platform}: overflow actions and Refresh use the shared controls without stealing row gestures`, async t => {
@@ -44,8 +44,13 @@ for (const platform of ["iPhone", "Android"]) {
       } } };
     }, platform);
     await gotoStoredApp(page, { csp: true });
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 54, right: 10, bottom: 30, left: 10 } });
+    // Safe-area insets come from CDP Emulation.setSafeAreaInsetsOverride; WebKit has no override, so
+    // there the menu must stay inside the bare viewport instead.
+    const inset = engine === "chromium" ? { top: 54, right: 10, bottom: 30, left: 10 } : { top: 0, right: 0, bottom: 0, left: 0 };
+    if (engine === "chromium") {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: inset });
+    }
     const trigger = n => page.getByRole("button", { name: `Actions for Session ${n}`, exact: true });
     const menu = n => page.getByRole("menu", { name: `Actions for Session ${n}`, exact: true });
     const capture = async name => {
@@ -70,7 +75,7 @@ for (const platform of ["iPhone", "Android"]) {
     await trigger(8).tap();
     await menu(8).waitFor();
     const lowerMenu = await menu(8).boundingBox();
-    assert.ok(lowerMenu.y >= 54 && lowerMenu.y + lowerMenu.height <= 670);
+    assert.ok(lowerMenu.y >= inset.top && lowerMenu.y + lowerMenu.height <= 700 - inset.bottom);
     await menu(8).getByRole("menuitem", { name: "Pin" }).tap();
     await menu(8).waitFor({ state: "hidden" });
     assert.deepEqual(await calls(), ["pin:8"]);

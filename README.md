@@ -106,11 +106,14 @@ wraps `libghostty-spm`). Build it with `swift build --package-path native/ghostt
 ## Tests
 
 ```sh
-npm run test:ui              # builds the UI, drives it in headless Chrome with a mock bridge
+npm run test:ui              # builds the UI, drives it in headless Chromium with a mock bridge
+MOOMUX_TEST_ENGINE=webkit npm run test:ui   # the same suite in WebKit
 cargo test -p moomux-client  # RPC client and transport tests
 ```
 
-`npm run test:ui` needs Chrome. Set `CHROME_BIN` to use Chromium.
+The Chromium run needs Chrome; set `CHROME_BIN` to use Chromium. The WebKit run needs
+`npx playwright-core install webkit`. Mac, iPhone and Ubuntu render with WebKit; Windows and
+Android with Chromium.
 
 Add a browser case for each new UI interaction first. Use a simulator or a
 device only for what the browser cannot check, such as WKWebView keyboard

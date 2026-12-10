@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, engine, launchBrowser } from "./ui-browser.mjs";
 
 // Android shrinks only the visual viewport for its keyboard; the window keeps its height.
 // The page gets a stand-in visualViewport (installed in openTerminal) to drive that.
@@ -75,14 +75,18 @@ test("Android xterm sends Gboard's burst of non-composing 229 edits exactly once
 
 test("Android xterm preserves hardware keys, shortcuts, paste and committed composition", async t => {
   const page = await openTerminal(t);
-  const cdp = await page.context().newCDPSession(page);
   await page.keyboard.type("amberamber");
-  for (const text of ["c", "ca", "caf", "café"]) {
-    await cdp.send("Input.imeSetComposition", {
-      text, selectionStart: text.length, selectionEnd: text.length,
-    });
+  // Only CDP drives a real IME composition (Input.imeSetComposition). Page-made composition events
+  // would skip the browser's own textarea edits, so WebKit commits the same text without composing.
+  if (engine === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    for (const text of ["c", "ca", "caf", "café"]) {
+      await cdp.send("Input.imeSetComposition", {
+        text, selectionStart: text.length, selectionEnd: text.length,
+      });
+    }
   }
-  await cdp.send("Input.insertText", { text: "café" });
+  await page.keyboard.insertText("café");
   // xterm reads the committed text in a timer. A person cannot press Enter inside that window.
   await page.waitForFunction(() => window.received.length >= 15);
   await page.keyboard.press("Enter");

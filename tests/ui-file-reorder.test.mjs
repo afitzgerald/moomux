@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { after, before, test } from "node:test";
-import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal, touchscreen } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -80,14 +80,12 @@ async function fixture(t, desktop, hasTouch = false) {
 
 test("iPhone: hold and drag a row without entering Select Sessions", async t => {
   const page = await fixture(t, false, true);
-  const client = await page.context().newCDPSession(page);
+  const touch = await touchscreen(page);
   const row = id => page.locator(`.row[data-session-id="${id}"]`);
   const source = await row("b").boundingBox();
   const target = await row("d").boundingBox();
   const x = source.x + source.width / 2;
-  const dispatch = (type, y) => client.send("Input.dispatchTouchEvent", {
-    type, touchPoints: y === undefined ? [] : [{ x, y }],
-  });
+  const dispatch = (type, y) => touch.send(type, y === undefined ? [] : [{ x, y }]);
   await dispatch("touchStart", source.y + source.height / 2);
   await page.locator('.row[data-session-id="b"][data-dragging]').waitFor({timeout: 2500});
   await page.evaluate(() => refreshWatch());

@@ -1,7 +1,7 @@
 import { openPhoneRowDetails, sendTouches, swipePhoneRow } from "./ui-phone-row-details.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, touchscreen } from "./ui-browser.mjs";
 import { demoBrowserFixture } from "./ui-demo-browser.mjs";
 
 test("iPhone Git actions: inspect without attaching; review opens only the intended live pane", async t => {
@@ -48,7 +48,7 @@ test("iPhone Git actions: inspect without attaching; review opens only the inten
     } } };
   }, fixture);
   await page.goto(appUrl);
-  const cdp = await page.context().newCDPSession(page);
+  const cdp = await touchscreen(page);
   const button = name => page.getByRole("button", { name, exact: true });
   const live = button(`${sessions[0].name}: needs-input`);
   const parked = button(`${sessions[2].name}: parked`);

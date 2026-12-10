@@ -18,13 +18,16 @@ test("iPhone status-bar tap scrolls the pane under the screen centre to the top"
     } } };
   });
   await page.goto(appUrl);
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const pane = Object.assign(document.createElement("div"), { id: "fixture-pane" });
     pane.style.cssText = "position:fixed;inset:0;z-index:999;overflow:auto";
     const tall = document.createElement("p");
     tall.style.height = "3000px";
     pane.append(tall);
     document.body.append(pane);
+    // A real pane has been on screen before the tap. WebKit never runs a smooth scroll on a
+    // scroller that has not been rendered yet.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     pane.scrollTop = 1200;
   });
   assert.equal(await page.evaluate(() => document.getElementById("fixture-pane").scrollTop), 1200);

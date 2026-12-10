@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright-core";
-import { appUrl } from "./ui-browser.mjs";
+import { appUrl, chromiumOnly } from "./ui-browser.mjs";
 
 async function exercise(t, delivery) {
   // Default focus emulation makes background tabs report document.hidden=false.
@@ -72,5 +72,6 @@ async function exercise(t, delivery) {
 }
 
 for (const delivery of ["while hidden", "on return"]) {
-  test(`iPhone: parked Watch delivered ${delivery} discards queued input without revival`, t => exercise(t, delivery));
+  test(`iPhone: parked Watch delivered ${delivery} discards queued input without revival`,
+    { skip: chromiumOnly("a hidden page: Playwright's WebKit keeps every page visible") }, t => exercise(t, delivery));
 }

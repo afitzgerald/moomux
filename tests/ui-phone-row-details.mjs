@@ -1,9 +1,17 @@
+import { engine, touchscreen } from "./ui-browser.mjs";
 export async function swipePhoneRow(row, distance) {
   await row.scrollIntoViewIfNeeded();
   const bounds = await row.boundingBox();
   const x = bounds.x + (distance < 0 ? bounds.width * 0.75 : 12);
   const y = bounds.y + bounds.height / 2;
   const page = row.page();
+  if (engine === "webkit") {
+    // WebKit has no gesture API: send the same swipe as touches, in one burst.
+    const touch = await touchscreen(page);
+    await sendTouches(touch, [["touchStart", [{ x, y }]],
+      ...[0.2, 0.4, 0.6, 0.8, 1].map(step => ["touchMove", [{ x: x + distance * step, y }]]), ["touchEnd"]]);
+    return;
+  }
   const cdp = await page.context().newCDPSession(page);
   try {
     // Send the whole swipe to Chrome. A pause between separate CDP commands
@@ -18,9 +26,9 @@ export async function swipePhoneRow(row, distance) {
 
 // Send a gesture's touch events in one burst, as Playwright's own tap does. Awaiting each one
 // lets a busy runner stretch the gesture past the list's 375 ms hold, which lifts the row to reorder.
-export function sendTouches(cdp, events) {
-  return Promise.all(events.map(([type, touchPoints = []]) =>
-    cdp.send("Input.dispatchTouchEvent", { type, touchPoints })));
+// `touch` comes from touchscreen() in ui-browser.mjs.
+export function sendTouches(touch, events) {
+  return Promise.all(events.map(([type, touchPoints = []]) => touch.send(type, touchPoints)));
 }
 
 // Use the same short trailing swipe as the phone list. A full swipe archives.

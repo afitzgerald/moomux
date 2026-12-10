@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join } from "node:path";
-import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { engine, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 import { demoBrowserFixture } from "./ui-demo-browser.mjs";
 
 test("Moomux glass menu restores focus, reports native occlusions and handles reduced transparency under CSP", async t => {
@@ -12,13 +12,17 @@ test("Moomux glass menu restores focus, reports native occlusions and handles re
   page.setDefaultTimeout(8000);
   // Start from glass whatever the host's accessibility settings: a CI Mac with Reduce Transparency
   // or Increase Contrast on would otherwise draw the solid fallback from the start.
-  const cdp = await page.context().newCDPSession(page);
-  const media = transparency => cdp.send("Emulation.setEmulatedMedia", { features: [
-    { name: "prefers-reduced-transparency", value: transparency },
+  // Playwright's emulateMedia has no prefers-reduced-transparency, so Chromium sets it over CDP.
+  // WebKit has no such media feature at all; it reaches the same solid fallback (glass-controls
+  // tokens.css) through prefers-contrast: more.
+  const solidQuery = engine === "webkit" ? "(prefers-contrast: more)" : "(prefers-reduced-transparency: reduce)";
+  const cdp = engine === "chromium" && await page.context().newCDPSession(page);
+  const media = solid => cdp ? cdp.send("Emulation.setEmulatedMedia", { features: [
+    { name: "prefers-reduced-transparency", value: solid ? "reduce" : "no-preference" },
     { name: "prefers-contrast", value: "no-preference" },
     { name: "forced-colors", value: "none" },
-  ] });
-  await media("no-preference");
+  ] }) : page.emulateMedia({ contrast: solid ? "more" : "no-preference", forcedColors: "none" });
+  await media(false);
   const captureDir = process.env.MAC_ROW_MENU_CAPTURE_DIR;
   async function capture(name) {
     if (captureDir) await page.screenshot({ path: join(captureDir, `${name}.png`), animations: "disabled" });
@@ -91,17 +95,17 @@ test("Moomux glass menu restores focus, reports native occlusions and handles re
   await occlusion(2, 1150);
   await folder.hover();
 
-  const style = () => main.evaluate(el => ({
+  const style = () => main.evaluate((el, solidQuery) => ({
     // Opaque: no alpha component in rgba() or color(... / a).
     opaque: !/rgba\(|\/\s*0?\.\d/.test(getComputedStyle(el).backgroundColor),
     filter: getComputedStyle(el).backdropFilter,
-    reduced: matchMedia("(prefers-reduced-transparency: reduce)").matches,
-  }));
+    solid: matchMedia(solidQuery).matches,
+  }), solidQuery);
   assert.match((await style()).filter, /blur/);
   assert.match(await submenu.evaluate(el => getComputedStyle(el).backdropFilter), /blur/);
   await capture("moomux-glass");
-  await media("reduce");
-  assert.deepEqual(await style(), { opaque: true, filter: "none", reduced: true });
+  await media(true);
+  assert.deepEqual(await style(), { opaque: true, filter: "none", solid: true });
   await capture("moomux-reduced");
 
   // Hover opens Folder without moving focus into the submenu.

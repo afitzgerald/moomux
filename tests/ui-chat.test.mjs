@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 import { openPhoneRowDetails } from "./ui-phone-row-details.mjs";
 
@@ -1356,9 +1356,9 @@ async function startMic(page) {
   }
   const b = await button(page, "Hold to talk").boundingBox();
   const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
-  return () => cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const touch = await touchscreen(page);
+  await touch.send("touchStart", [at]);
+  return () => touch.send("touchEnd");
 }
 async function talk(page) {
   const release = await startMic(page);
@@ -1460,16 +1460,16 @@ for (const [name, device] of phones) {
     await box.fill("draft");
     const b = await button(page, "Hold to talk").boundingBox();
     const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    const touch = await touchscreen(page);
+    await touch.send("touchStart", [at]);
     await page.waitForFunction(() => window.mic.recording);
     await page.locator("#chat .chat-mic-hint", { hasText: "‹ Slide to cancel" }).waitFor();
     // A short slide keeps recording; past 80 px it cancels.
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, x: at.x - 40 }] });
+    await touch.send("touchMove", [{ ...at, x: at.x - 40 }]);
     assert.equal(await page.evaluate(() => window.mic.recording), true);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, x: at.x - 120 }] });
+    await touch.send("touchMove", [{ ...at, x: at.x - 120 }]);
     await page.waitForFunction(() => !window.mic.recording);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touch.send("touchEnd");
     assert.deepEqual(await sent(page, "Transcribe"), []);
     assert.deepEqual(await page.evaluate(() => window.haptics), ["press", "release"], "a light tap as it cancels");
     assert.equal(await page.evaluate(() => window.mic.opened - window.mic.closed), 0, "the microphone is off");

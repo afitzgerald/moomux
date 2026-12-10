@@ -105,8 +105,10 @@ export function installMacSessionCommands(getState, getPane, run, notice, worksp
     if (command !== "tags" && command !== "edit") return true;
     const sheet = document.getElementById("edit-session-sheet");
     if (sheet.open) sheet.addEventListener("close", () => {
-      // Watch may have replaced the originating sidebar button while editing.
-      if (document.activeElement === document.body && !document.querySelector("dialog[open]")) {
+      // Watch may have replaced the originating sidebar button while editing. WebKit fires close
+      // while focus is still in the closed sheet; Chromium has already moved it to the body.
+      const lost = document.activeElement === document.body || sheet.contains(document.activeElement);
+      if (lost && !document.querySelector("dialog[open]")) {
         const row = document.querySelector(`.row[data-session-id="${CSS.escape(id)}"]`);
         (row || document.getElementById("search")).focus({ preventScroll: true });
       }

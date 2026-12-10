@@ -1,4 +1,4 @@
-# Run the native checks and browser shards in parallel on macOS.
+# Run the native checks and the browser shards, once per engine, in parallel.
 name: CI
 
 on:
@@ -46,22 +46,32 @@ jobs:
           cargo test --workspace --all-targets
           cargo test --workspace --doc
 
+  # The UI suite runs once per browser engine: Chromium (WebView2, Android System WebView) and
+  # WebKit (WKWebView, WebKitGTK). The runner stays on macOS for the few UI files that also
+  # compile and run the Mac bridges (clang, swiftc); the engine matrix is the web coverage.
   ui-shard:
     runs-on: macos-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        engine: [chromium, webkit]
         shard: [1, 2, 3]
+    env:
+      MOOMUX_TEST_ENGINE: ${{ matrix.engine }}
+      MOOMUX_TEST_SHARD: ${{ matrix.shard }}/3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - run: npm ci
 
+      # Chromium runs in the runner's Chrome. WebKit is Playwright's build, pinned by playwright-core.
+      - name: Install WebKit
+        if: matrix.engine == 'webkit'
+        run: npx playwright-core install webkit
+
       - name: Check shard dependencies
         id: ui-dependencies
-        env:
-          MOOMUX_TEST_SHARD: ${{ matrix.shard }}/3
         run: |
           needs_tmux=$(node tests/ui-shards.mjs "$MOOMUX_TEST_SHARD")
           echo "needs-tmux=$needs_tmux" >> "$GITHUB_OUTPUT"
@@ -73,8 +83,6 @@ jobs:
 
       - name: Build and test the UI
         timeout-minutes: 15
-        env:
-          MOOMUX_TEST_SHARD: ${{ matrix.shard }}/3
         run: npm run test:ui
 
   # Keep the single UI check for branch protection and require every shard.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import test from "node:test";
-import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { appUrl, engine, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
 import { sendTouches } from "./ui-phone-row-details.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
@@ -39,7 +39,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.goto(appUrl);
     const button = name => page.getByRole("button", { name, exact: true });
     const live = button("Row 0: working");
-    const cdp = await page.context().newCDPSession(page);
+    const cdp = await touchscreen(page);
     async function gesture(row, dx, dy, finish = "touchEnd") {
       // Back and list scrolling animate; touching a moving or offscreen row misses it.
       await row.scrollIntoViewIfNeeded();
@@ -77,9 +77,21 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await gesture(live, 70, 0);
     await gesture(live, -25, 0);
     assert.ok(await live.isVisible());
+    if (engine === "webkit") await page.evaluate(() => {
+      window.moves = [];
+      addEventListener("touchmove", event => moves.push(event.defaultPrevented));
+    });
     await gesture(button("Row 5: working"), -13, -112);
-    // The browser scrolls after it acknowledges the touches.
-    await page.waitForFunction(() => document.querySelector("#sessions").scrollTop > 0);
+    if (engine === "chromium") {
+      // The browser scrolls after it acknowledges the touches.
+      await page.waitForFunction(() => document.querySelector("#sessions").scrollTop > 0);
+    } else {
+      // WebKit's test touches never scroll natively. Check what lets the browser scroll: the row
+      // allows vertical panning and every move reaches the window uncancelled.
+      assert.match(await button("Row 5: working").evaluate(el => getComputedStyle(el).touchAction), /pan-y|auto|manipulation/);
+      assert.deepEqual(await page.evaluate(() => moves), [false, false, false, false]);
+    }
+    assert.ok(await page.getByRole("group", { name: "Actions for Row 5", exact: true }).isHidden());
     assert.deepEqual(await calls(), []);
     await live.focus();
     await page.keyboard.press("Tab");

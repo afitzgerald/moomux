@@ -7,7 +7,7 @@
   <div :class="phoneListToolbar ? null : 'mac-batch-actions'">
     <!-- A phone keeps Delete on the bar and lists the other actions in the Actions menu. -->
     <button v-if="phoneListToolbar" type="button" aria-haspopup="true" popovertarget="phone-batch-actions" :disabled="view.menuDisabled">Actions</button>
-    <button v-for="button in barButtons" :key="button.kind" :data-action="button.kind" :title="button.title" :disabled="button.disabled" @click="run(button.kind)">{{ button.label }}</button>
+    <button v-for="button in barButtons" :key="button.kind" :data-action="button.kind" :title="button.title" :disabled="button.disabled" @click="run(button.kind, $event.currentTarget)">{{ button.label }}</button>
   </div>
   <div v-if="phoneListToolbar" id="phone-batch-actions" ref="menu" popover="auto" role="group" aria-label="Actions for selected sessions"
     @beforetoggle="place">
@@ -29,8 +29,10 @@ const view = store.batch;
 const menu = useTemplateRef("menu");
 const barButtons = computed(() => view.buttons.filter(button => !phoneListToolbar || button.kind === "Delete"));
 const menuButtons = computed(() => view.buttons.filter(button => button.kind !== "Delete"));
-function run(kind) {
+function run(kind, button) {
   if (phoneListToolbar) menu.value.hidePopover();
+  // WebKit does not focus a clicked button. Focus it so closing the review returns focus here.
+  if (button && document.activeElement === document.body) button.focus({ preventScroll: true });
   return kind === "Copy" ? view.on.copy() : view.on.begin(kind);
 }
 const place = event => {

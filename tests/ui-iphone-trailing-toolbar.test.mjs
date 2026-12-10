@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, engine, launchBrowser } from "./ui-browser.mjs";
 import { demoBrowserFixture } from "./ui-demo-browser.mjs";
 
 test("phone list: quota, connection information and creation stay reachable across Watch updates", async t => {
@@ -23,8 +23,13 @@ test("phone list: quota, connection information and creation stay reachable acro
       return [];
     } } };
   });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 21 } });
+  // Safe-area insets come from CDP Emulation.setSafeAreaInsetsOverride; WebKit has no override, so
+  // there the pill's top inset is not checked and the rest is.
+  const safeArea = engine === "chromium";
+  if (safeArea) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 21 } });
+  }
   await page.goto(appUrl);
   await page.waitForFunction(() => !!window.publish);
   const publish = data => page.evaluate(data => window.publish(data), data);
@@ -43,7 +48,7 @@ test("phone list: quota, connection information and creation stay reachable acro
     await page.setViewportSize({ width, height: 874 });
     const rect = await summary.boundingBox();
     const title = await computer.boundingBox();
-    assert.ok(rect.x >= title.x + title.width && rect.y >= 62 && rect.y <= 63 && rect.width >= 44 && rect.height >= 44, JSON.stringify(rect));
+    assert.ok(rect.x >= title.x + title.width && (!safeArea || rect.y >= 62 && rect.y <= 63) && rect.width >= 44 && rect.height >= 44, JSON.stringify(rect));
     assert.ok(rect.x + rect.width <= width);
     // Centred when a centred title clears the pill; otherwise it gives way (never overlaps, checked above).
     const fits = width / 2 + title.width / 2 <= rect.x;
@@ -75,7 +80,10 @@ test("phone list: quota, connection information and creation stay reachable acro
   const issue = await status.boundingBox();
   const title = await computer.boundingBox();
   assert.ok(issue.y >= title.y + title.height);
-  await status.click();
+  // Keyboard, not a click: WebKit (Safari, WKWebView) does not focus a clicked button, and the focus
+  // hand-off on reconnect is for a keyboard user whose focus sits on the pill.
+  await status.focus();
+  await page.keyboard.press("Enter");
   assert.equal(await status.getAttribute("aria-expanded"), "false");
   await shot("offline");
   await publish({ sessions, views });

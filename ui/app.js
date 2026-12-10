@@ -682,7 +682,8 @@ async function refreshWorkspace() {
     refreshingWorkspace = false;
     button?.removeAttribute("aria-busy");
   }
-  if (original && store.pane === original && document.activeElement === button) store.pane.hide(false);
+  // WebKit leaves a clicked button unfocused and moves focus to the body instead.
+  if (original && store.pane === original && [button, document.body].includes(document.activeElement)) store.pane.hide(false);
 }
 
 if (desktop) {

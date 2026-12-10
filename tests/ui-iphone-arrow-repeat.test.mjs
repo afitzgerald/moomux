@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
 
 async function openTerminal(t, userAgent, phone) {
   const browser = await launchBrowser();
@@ -37,7 +37,7 @@ async function openTerminal(t, userAgent, phone) {
 
 for (const [platform, userAgent] of phoneUserAgents) test(`${platform} terminal keys repeat on hold and stop on release, drag-off, and cancellation`, async t => {
   const page = await openTerminal(t, userAgent, true);
-  const cdp = await page.context().newCDPSession(page);
+  const touch = await touchscreen(page);
   // Headless Chromium has no WebGL. Stand in for the WebGL renderer's
   // transparent link-layer canvas, which sits above the screen at z-index 2.
   await page.locator("#terminal .xterm-screen").evaluate(screen => {
@@ -52,10 +52,10 @@ for (const [platform, userAgent] of phoneUserAgents) test(`${platform} terminal 
   async function down(button) {
     const r = await button.boundingBox();
     const point = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await touch.send("touchStart", [point]);
     return point;
   }
-  const end = type => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [] });
+  const end = type => touch.send(type, []);
   const bytes = () => page.evaluate(() => String.fromCharCode(...sent));
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
@@ -83,7 +83,7 @@ for (const [platform, userAgent] of phoneUserAgents) test(`${platform} terminal 
     const before = await bytes();
     const { x, y } = await down(pad.getByRole("button", { name, exact: true }));
     await page.clock.runFor(405);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - 150 }] });
+    await touch.send("touchMove", [{ x, y: y - 150 }]);
     await page.clock.runFor(500);
     await end("touchEnd");
     assert.equal(await bytes(), before + byte.repeat(2));
@@ -104,7 +104,7 @@ for (const [platform, userAgent] of phoneUserAgents) test(`${platform} terminal 
   }
   const beforeSwipe = await bytes();
   const { x, y } = await down(page.getByRole("button", { name: "Send Tab", exact: true }));
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 80, y }] });
+  await touch.send("touchMove", [{ x: x - 80, y }]);
   await page.clock.runFor(500);
   await end("touchEnd");
   assert.equal(await bytes(), beforeSwipe);
