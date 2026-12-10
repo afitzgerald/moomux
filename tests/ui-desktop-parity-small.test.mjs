@@ -62,7 +62,7 @@ for (const [platform, userAgent, localCore] of platforms) test(`${platform} uplo
   await font.locator("option", { hasText: "Zed Mono" }).waitFor({ state: "attached" });
   assert.deepEqual(await font.locator("option").allTextContents(), ["System", "Alpha Sans", "Zed Mono"]);
 
-  // Every desktop select opens the glass popover, not Chromium's square popup (WebView2) or the native menu.
+  // With base-select, a select opens the glass popover, not Chromium's square popup or the engine's native menu.
   await page.locator("button[aria-controls=settings-appearance-pane]").click();
   const theme = page.locator("#app-appearance");
   await theme.click();

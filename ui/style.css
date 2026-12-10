@@ -1,4 +1,5 @@
 @import "glass-controls/tokens.css";
+@import "glass-controls/select.css";
 :root { color-scheme: light dark; font: 14px -apple-system, system-ui, sans-serif; --edge: color-mix(in srgb, CanvasText 17%, transparent); --muted: color-mix(in srgb, CanvasText 65%, Canvas); }
 * { box-sizing: border-box }
 /* Phone sizes written as calc(Nrem / var(--rem-px)) are N px at the default text size. On iOS the root takes the
@@ -12,27 +13,12 @@ body { margin: 0; color: CanvasText; background: Canvas }
 /* A select picked with the mouse (glass-controls markPointerSelects) shows no ring; a key press
    brings it back. Important, so it beats every app ring rule and the UA default at once. */
 select[data-pointer]:focus-visible { outline: none !important }
-/* A desktop select's list opens as the glass popover. Without it, Windows (WebView2) shows a square,
-   unthemed Chromium popup. WebKit 27 has base-select too, so the Mac and Ubuntu match on purpose; an
-   older WebKit keeps its native menu. Android swaps every select for its sheet (android-select-sheet.js). */
+/* Desktop selects open the glass popover (glass-controls select.css; platform.js adds .glass-selects) in any
+   engine with base-select: Chromium 135+, WebKit 27. An older engine keeps its native popup. On phones the app
+   replaces the popup with its sheet (android-select-sheet.js). */
 @supports (appearance: base-select) {
-  /* Important: the Mac picker rules set appearance: none with ids, and that would keep the old popup. */
-  .mac-settings select, .mac-settings ::picker(select) { appearance: base-select !important }
-  .mac-settings select { align-items: center; gap: 4px }
-  .mac-settings select::picker-icon { content: "⌄"; font-size: .9em; line-height: 0; translate: 0 -.25em; opacity: .7 }
-  /* These already draw the Mac up-down indicator as their background. */
-  .mac-settings :is(#settings-sheet .settings-row > select, #create-form select:is([name=Project], [name=Thinking], [name=OpenCodeAgent]),
-    #edit-identity select)::picker-icon { display: none }
-  .mac-settings ::picker(select) {
-    padding: 4px; margin-block: 2px; border: 1px solid var(--popover-border); border-radius: var(--popover-radius);
-    background: var(--popover-fill); color: var(--popover-fg); box-shadow: var(--popover-shadow);
-    backdrop-filter: var(--popover-blur); font: 13px/1.4 system-ui, sans-serif;
-  }
-  .mac-settings select option { min-height: 25px; padding: 3px 10px 3px 6px; border-radius: 7px; gap: 6px }
-  .mac-settings select option::checkmark { content: "✓"; width: 1em }
-  .mac-settings select option:not(:checked)::checkmark { visibility: hidden }
-  .mac-settings select option:is(:hover, :focus-visible) { outline: none; background: Highlight; color: HighlightText }
-  .mac-settings select legend { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; opacity: .6 }
+  /* The Mac picker rules set appearance: none with ids, which would keep the engine's popup. */
+  .glass-selects select { appearance: base-select !important }
 }
 main { height: var(--viewport-height, 100dvh); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); display: grid; grid-template-columns: clamp(250px, 30vw, 375px) 1fr }
 aside, #detail { min-width: 0; min-height: 0; display: flex; flex-direction: column }
