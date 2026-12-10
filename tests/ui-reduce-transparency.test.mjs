@@ -29,6 +29,12 @@ for (const [platform, userAgent] of [["Mac", "Macintosh"], ...phoneUserAgents]) 
     t.after(() => browser.close());
     const desktop = platform === "Mac";
     const page = await browser.newPage({userAgent, viewport: desktop ? {width:1000, height:700} : {width:390, height:844}});
+    // Chromium reads the host's setting through the media query, and the CI Mac has it on. Start from
+    // glass, so only the attribute turns the chrome solid. WebKit has no such media feature.
+    if (engine === "chromium") {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setEmulatedMedia", {features:[{name:"prefers-reduced-transparency", value:"no-preference"}]});
+    }
     await page.addInitScript(() => localStorage.setItem("moomux.solidChrome", "tinted"));
     await installDemoBrowser(page, {desktop});
     await gotoStoredApp(page);
