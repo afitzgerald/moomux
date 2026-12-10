@@ -70,6 +70,12 @@ jobs:
         if: matrix.engine == 'webkit'
         run: npx playwright-core install webkit
 
+      # WebKit on macOS tabs to buttons only with keyboard navigation on (System Settings >
+      # Keyboard), as the app does for keyboard users. The tests check that keyboard flow.
+      - name: Turn on keyboard navigation
+        if: matrix.engine == 'webkit'
+        run: defaults write -g AppleKeyboardUIMode -int 2
+
       - name: Check shard dependencies
         id: ui-dependencies
         run: |

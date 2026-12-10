@@ -66,7 +66,8 @@ Run them all, in both engines, before you open a pull request. Tauri embeds `dis
 the UI before `cargo check` or `cargo test` on the app crate. On a Mac, the app crate also
 needs the Ghostty library: run the release-mode Swift test above first. Chromium runs need Google
 Chrome, or Chromium through `CHROME_BIN`. WebKit runs need Playwright's WebKit build:
-`npx playwright-core install webkit` (add `--with-deps` on Ubuntu). On macOS, CI builds the Rust tests with
+`npx playwright-core install webkit` (add `--with-deps` on Ubuntu). On a Mac, WebKit tabs to buttons only
+with keyboard navigation on (System Settings > Keyboard, or `defaults write -g AppleKeyboardUIMode -int 2`). On macOS, CI builds the Rust tests with
 `RUSTFLAGS='-D warnings'` using `cargo test --workspace --all-targets` and
 `cargo test --workspace --doc`. CI runs the UI suite in three shards per engine; `npm run test:ui`
 runs every test locally. Both engines run every file. Drive touches with `touchscreen(page)` from
