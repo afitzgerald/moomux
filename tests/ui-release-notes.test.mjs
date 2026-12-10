@@ -6,13 +6,15 @@ import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 const { version } = JSON.parse(await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
 const release = (version, text) => ({ version, sections: [{ title: "Changed", items: [text] }] });
 for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independent app and core notes across launches, updates and offline`, async t => {
-  const browser = await launchBrowser({ firstLaunch: true });
+  const browser = await launchBrowser({ updated: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: phone ? "iPhone" : "Macintosh",
     viewport: { width: phone ? 393 : 1040, height: 840 } });
   await page.addInitScript(phone => {
     window.moomuxDesktop = !phone;
     localStorage.setItem("host", "fixture.invalid");
+    // This install last read the notes of core 1.0.8.
+    if (!localStorage.getItem("WhatsNew.lastSeenCoreVersion")) localStorage.setItem("WhatsNew.lastSeenCoreVersion", "1.0.8");
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
       if (cmd === "watch") {
         window.tick = fields => args.snapshots.onmessage({ sessions: [], views: {}, ...fields });
@@ -31,11 +33,11 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
   const publish = fields => page.evaluate(data => window.tick(data), fields);
   const notes = (...releases) => ({ whats_new: { version: releases[0].version, releases } });
   const r9 = release("1.0.9", "Current fixture note");
-  const old = release("1.0.8", "Not new on first launch");
+  const old = release("1.0.8", "Already read");
   const initial = notes(r9, old);
   async function openPhoneNotes() {
     if (!phone) return;
-    // New app notes open this sheet by themselves, as the native app does at launch.
+    // After an update, new app notes open this sheet by themselves.
     if (await page.locator("#phone-notes").isVisible()) return;
     assert.ok(await app.isHidden(), "notes do not occupy space on the session list");
     await page.getByRole("button", { name: "List options" }).click();
@@ -55,7 +57,7 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
     assert.ok(await core.isHidden());
   } else {
     assert.ok(await sheet.isHidden());
-    assert.equal(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem("WhatsNew.lastSeenVersion")), "0.0.1");
     // Vue ignores events stamped no later than a handler's attachment, which a frozen clock never advances.
     await page.clock.resume();
     await page.locator("#mac-workspace-options").click();
@@ -68,7 +70,7 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
   }
   await publish(initial);
   assert.ok(await isOpen(coreNotes));
-  assert.doesNotMatch(await coreNotes.innerText(), /Not new on first launch/);
+  assert.doesNotMatch(await coreNotes.innerText(), /Already read/);
   await (phone ? core.locator("summary") : done).click();
   await publish(initial);
   assert.equal(await isOpen(coreNotes), false);
@@ -146,7 +148,7 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"}: independen
 });
 
 test("Android: unseen app notes open their sheet once at launch, and stay in the menu", async t => {
-  const browser = await launchBrowser({ firstLaunch: true });
+  const browser = await launchBrowser({ updated: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 412, height: 915 },
     userAgent: "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36" });
@@ -195,6 +197,8 @@ for (const { name, userAgent, desktop } of platforms) test(`${name}: group Core 
   await page.addInitScript(({ desktop, sections }) => {
     window.moomuxDesktop = desktop;
     localStorage.setItem("host", "fixture.invalid");
+    // The core was updated since its notes were last read, so the desktop sheet opens by itself.
+    localStorage.setItem("WhatsNew.lastSeenCoreVersion", "0.6.125");
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
       if (cmd === "watch") {
         args.snapshots.onmessage({ sessions: [], views: {},

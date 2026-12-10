@@ -18,11 +18,13 @@
           <button aria-haspopup="dialog" @click="showNotes">What’s New</button>
           <span ref="refreshSlot"></span>
           <button id="recent-messages" type="button" aria-haspopup="dialog" @click="closeOptions">Recent Messages…</button>
+          <button id="help-link" type="button" @click="closeOptions">Help</button>
+          <button id="report-issue" type="button" @click="closeOptions">Report an Issue…</button>
           <button id="about" aria-haspopup="dialog" @click="store.aboutOpen = true">About…</button>
         </div>
       </header>
       <button id="phone-connection" :class="{ connecting: store.connection === 'Connecting' }" :aria-label="store.connection" aria-describedby="status"
-        aria-controls="status" :aria-expanded="String(store.statusShown)" :hidden="store.connection === 'Connected'"
+        aria-controls="status" :aria-expanded="String(store.statusShown)" :hidden="store.connection === 'Connected' || store.connection === 'No computer'"
         @click="store.statusShown = !store.statusShown">{{ store.connection === "Connecting" ? "" : "⚠ Connection issue" }}</button>
       <footer>
         <span id="status" role="status"><span v-if="store.status.host" :class="store.status.link ? 'connection-host' : null">{{ store.status.host }}</span>{{ store.status.text }}</span>
@@ -77,6 +79,7 @@
       <SessionList />
       <AgentUsage />
       <footer><span id="status" role="status"><span v-if="store.status.host" :class="store.status.link ? 'connection-host' : null">{{ store.status.host }}</span>{{ store.status.text }}</span>
+        <button v-if="demoMode" id="demo-exit" type="button" @click="leaveDemo">Leave the demo</button>
         <Teleport to="#mac-workspace-menu" :disabled="!desktop" defer>
           <button id="settings" aria-haspopup="dialog" hidden>Settings…</button>
         </Teleport>
@@ -85,6 +88,12 @@
         </Teleport>
         <Teleport to="#mac-workspace-menu" :disabled="!desktop" defer>
           <button id="recent-messages" type="button" aria-haspopup="dialog" :hidden="!desktop">Recent Messages…</button>
+        </Teleport>
+        <Teleport to="#mac-workspace-menu" :disabled="!desktop" defer>
+          <button id="help-link" type="button" :hidden="!desktop">Moomux Help</button>
+        </Teleport>
+        <Teleport to="#mac-workspace-menu" :disabled="!desktop" defer>
+          <button id="report-issue" type="button" :hidden="!desktop">Report an Issue…</button>
         </Teleport>
         <Teleport to="#mac-workspace-menu" :disabled="!desktop" defer>
           <button id="about" aria-haspopup="dialog" :hidden="!(desktop || phoneClient)" @click="store.aboutOpen = true">About…</button>
@@ -102,6 +111,7 @@ import AppUpdate from "./AppUpdate.vue";
 import { mountToolbarRefresh } from "glass-controls";
 import { desktop, macDesktop, phoneClient, phoneListToolbar } from "../platform.js";
 import { store } from "../store.js";
+import { demoMode, leaveDemo } from "../demo-core.js";
 import { openNotesHistory } from "../release-notes.js";
 import AgentUsage from "./AgentUsage.vue";
 import ListState from "./ListState.vue";

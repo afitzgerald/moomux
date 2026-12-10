@@ -95,6 +95,7 @@
 .mac-settings #chooser #computers button[aria-current=true]::after { color: var(--mac-accent) }
 .mac-settings #chooser #host { margin-top: 5px }
 .mac-settings #chooser #host-help { color: var(--muted) }
+.mac-settings #chooser :is(#chooser-welcome, #pairing-help) { margin: 0; line-height: 1.45 }
 .mac-settings #about-sheet { width: 620px }
 .mac-settings #about-title { margin-bottom: var(--mac-dialog-gap); font-size: 18px }
 .mac-settings #about-sheet iframe {

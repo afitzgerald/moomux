@@ -76,9 +76,9 @@ _settled = set()
 
 def settle_first_launch(udid):
     """Clear what a fresh simulator puts over the app at its first launch: the system's
-    notification prompt (simctl cannot grant that permission) and the What's New sheet, which
-    opens a couple of seconds after the first Watch and makes the page behind it inert. Returns
-    once the app's own controls have been reachable for a while, with neither one up."""
+    notification prompt (simctl cannot grant that permission). Close What's New if it is up. It
+    opens by itself after an update, not on a fresh install, and makes the page behind it inert.
+    Returns once the app's own controls have been reachable for a while, with neither one up."""
     deadline = time.monotonic() + 60
     ready_since = None
     while time.monotonic() < deadline:
@@ -104,7 +104,7 @@ def settle_first_launch(udid):
 def launch(udid):
     subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process",
                     udid, "app.moomux.Moomux"], check=True)
-    # Only the first launch of a simulator shows them.
+    # Only the first launch of a simulator shows the notification prompt.
     if udid not in _settled:
         _settled.add(udid)
         settle_first_launch(udid)

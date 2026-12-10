@@ -13,7 +13,7 @@
 # it. Use it once at the start of a pass, or when a reset leaves state behind. Use either form only
 # on a simulator made for these tests.
 #
-# The app defaults to the one the README's iOS build leaves in
+# The app defaults to the one the iOS build in docs/development.md leaves in
 # src-tauri/gen/apple/build/moomux-tauri_iOS.xcarchive.
 set -euo pipefail
 erase=0

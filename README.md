@@ -1,153 +1,109 @@
-# Moomux
+<p align="center"><img src="src-tauri/icons/icon.png" width="112" alt="The Moomux icon: a cow with a terminal prompt for a nose"></p>
+<h1 align="center">Moomux</h1>
+<p align="center"><b>Start, steer and review coding agents from any device.</b></p>
+<p align="center">
+  <a href="docs/getting-started.md">Get started</a> ·
+  <a href="#install">Install</a> ·
+  <a href="docs/platform-parity.md">What works where</a> ·
+  <a href="https://github.com/erickgnclvs/moomux">The core</a>
+</p>
 
-Moomux is a client for the `moomux serve` daemon. It lists your coding-agent
-sessions (Claude Code, codex, opencode) across git worktrees. It shows which
-ones wait for you, and it attaches a live terminal to any of them.
+<p align="center">
+  <img src="docs/images/mac.png" width="74%" alt="Moomux on a Mac: sessions grouped by project, a chat with a coding agent, and the session's branch, changes and pull request checks">
+  <img src="docs/images/iphone.png" width="21%" alt="Moomux on an iPhone: the session list with each session's state">
+</p>
 
-One Tauri 2 codebase builds the app for every platform.
+Moomux runs Claude Code, Codex and OpenCode on your own computer. Each task gets its own
+git worktree and a plain tmux session. The apps for Mac, iPhone, Android, Windows and Ubuntu
+show which sessions need you. From any of them you can chat with the agent, read the diff
+and check the pull request.
 
-| Platform | Status | Terminal renderer |
-|---|---|---|
-| Mac (macOS 27.0 or later, Apple silicon) | Supported, signed and notarized | xterm.js (Ghostty optional) |
-| iPhone (iOS 27.0 or later) | Supported, TestFlight | xterm.js (Ghostty optional) |
-| Android (arm64) | Supported, APK build | xterm.js |
-| Windows (x64 and arm64) | Preview build, TCP only, needs WebView2 | xterm.js |
-| Ubuntu (amd64 and arm64; GTK 3, WebKitGTK 4.1) | Preview build | xterm.js |
+## What you can do
 
-Moomux replaces the earlier Swift app, `moomux-mac`.
+- **Start a session from any device.** Pick a project, an agent and a first prompt. The core
+  cuts a branch and a worktree and starts the agent in tmux.
+- **See which sessions need you.** Every session shows its state: working, needs input, done
+  or parked. The Mac menu bar and the Windows and Ubuntu tray count the ones that wait.
+  Phones notify you.
+- **Answer in chat or in the terminal.** Chat shows the agent's work log and takes
+  attachments and voice input. The live terminal is one tap away, with a key bar on phones.
+- **Review before you merge.** Read the working tree, the unpushed commits and the history.
+  The pull request's state, checks and unresolved comments sit beside the session.
+- **Open the session's dev server.** From a phone or another computer, the session's
+  `localhost` links open in a private in-app browser that goes through your computer.
+- **Keep plain tmux.** Quit Moomux and every session keeps running. `tmux attach` still works.
+- **Stay on your own network.** The apps reach your computer only over your Tailscale
+  network. There is no account and no relay server.
 
 ## Install
 
-**Mac.** Use Homebrew or the DMG.
+Moomux has two parts. The **core** runs on the computer where your agents work. The **app**
+runs on each device you want to use. On a Mac that does both:
 
 ```sh
+# The core, and the usage reporter it depends on
+brew install afitzgerald/agent-usage/agent-usage erickgnclvs/moomux/moomux
+brew services start moomux
+brew services start agent-usage
+
+# The app
 brew tap afitzgerald/moomux https://github.com/afitzgerald/moomux-tauri
 brew install --cask afitzgerald/moomux/moomux
 ```
 
-Or download `Moomux-<version>-arm64.dmg` from the newest `mac-v` release on the
-[releases page](https://github.com/afitzgerald/moomux-tauri/releases),
-open it, and drag Moomux to Applications. The `moomux-mac` cask from the
-Swift app installs 0.7.0 of this app, then gets no further updates. Switch to
-the tap above.
+Open Moomux, add a project, and start a session. Then
+[pair a phone](docs/getting-started.md#pair-a-phone) by scanning a QR code.
 
-**iPhone.** Join the TestFlight beta. Ask the maintainer for the invite link.
+To look around before you install the core, open the app and choose **Try the demo**. It shows
+sample sessions.
 
-**Android.** Download the APK from an `android-v` release and sideload it.
+| Platform | Get the app | Status |
+|---|---|---|
+| Mac (macOS 27 or later, Apple silicon) | The cask above, or the DMG from a [`mac-v` release](https://github.com/afitzgerald/moomux-tauri/releases?q=mac-v) | Signed and notarized |
+| iPhone (iOS 27 or later) | TestFlight: [ask for an invite](docs/getting-started.md#iphone) | Beta |
+| Android (arm64) | The APK from an [`android-v` release](https://github.com/afitzgerald/moomux-tauri/releases?q=android-v) | Sideload |
+| Windows (x64 and arm64) | The installer from a [`desktop-v` release](https://github.com/afitzgerald/moomux-tauri/releases?q=desktop-v), then the [Windows setup](docs/windows-setup.md) | Preview |
+| Ubuntu (amd64 and arm64) | The `.deb` from a [`desktop-v` release](https://github.com/afitzgerald/moomux-tauri/releases?q=desktop-v) | Preview |
 
-**Windows and Ubuntu.** Download the installer or `.deb` from a `desktop-v`
-release. The Windows installers are test-signed. docs/releasing.md explains how to trust
-their certificate. On Windows the core runs in WSL2:
-[docs/windows-setup.md](docs/windows-setup.md) walks through the whole setup.
+[Get started](docs/getting-started.md) has the steps for each platform, pairing and
+troubleshooting.
 
-On first launch, Moomux imports settings once from the Swift app if it finds
-them. It imports your computers, snippets and display preferences. It does not
-import drafts or diff-tool commands.
+## How Moomux fits together
 
-## Connect to a core
-
-- **Local Mac.** Moomux uses the core's Unix socket by default. Set
-  `MOOMUX_SOCKET` to use another socket.
-- **Another computer.** Choose **Computer...** and save a hostname or IP
-  address. The default TCP port is 45876. Use `host:port` or `[IPv6]:port` for
-  another port.
-- **Pairing.** Run `moomux pair` on the core machine. On the phone, tap the
-  computer name at the top, then **Add computer > Scan QR code**, or open a
-  `moomux://connect` link. Check the
-  name and address in the prompt, then choose **Connect**. Links accept tailnet
-  IPs, `*.ts.net` names and loopback. Enter other addresses by hand.
-
-Local Mac terminals attach to tmux through a PTY. Remote and phone terminals
-use the daemon's streamed `Attach`. Set `MOOMUX_STREAM_LOCAL=1` on the Mac to
-use the stream locally too.
-
-On a phone, tap a row to open a live terminal. Tap **Details** to inspect a
-session without attaching. A parked row opens in Details with **Resume** and
-**Start fresh with...**. Terminals use xterm.js by default. To use Ghostty on
-Mac or iPhone, choose **Settings > Terminal** on Mac or turn on **Settings >
-Terminal Renderer > Use Ghostty** on iPhone. Every renderer takes its colors
-from the Ghostty config file on the connected computer, so you do not need
-Ghostty installed. The change applies to the next terminal you open.
-
-## Build from source
-
-You need Rust, Node.js with npm, the Tauri 2 CLI (`cargo install tauri-cli`),
-and Xcode for the Apple targets.
-
-```sh
-npm ci
-npm run dev
+```
+ your computer                              your devices
+┌───────────────────────────────┐
+│ core (moomux serve)           │◀─ Unix socket ─ the app on the same computer
+│   tmux sessions               │
+│   git worktrees               │◀─ Tailscale ─── iPhone, Android, Windows,
+│   Claude Code, Codex, OpenCode│                 Ubuntu, other Macs
+└───────────────────────────────┘
 ```
 
-`npm run dev` runs `cargo tauri dev` as **Moomux Dev** (`app.moomux.Moomux.dev`),
-so it keeps its own settings and never touches an installed Moomux.
+| Part | What it does | Repository |
+|---|---|---|
+| Core | Runs the sessions: tmux, worktrees, agents and their state. Also a terminal UI. | [erickgnclvs/moomux](https://github.com/erickgnclvs/moomux) |
+| Apps | Mac, iPhone, Android, Windows and Ubuntu, from one Tauri 2 codebase | This repository |
+| agent-usage | Reports each agent's usage limits to the apps | [afitzgerald/agent-usage](https://github.com/afitzgerald/agent-usage) |
+| glass-controls | The Liquid Glass controls the apps share | [afitzgerald/glass-controls](https://github.com/afitzgerald/glass-controls) |
 
-Other targets:
+## Good to know
 
-```sh
-cargo tauri build --debug --bundles app                          # Mac debug bundle
-APPLE_DEVELOPMENT_TEAM=$(tools/apple-team.sh) cargo tauri ios build --debug --target aarch64-sim --ci --no-sign --archive-only
-cargo tauri android build --ci --debug --apk --target aarch64    # needs ANDROID_HOME and NDK_HOME
-cargo build --locked --release -p moomux-tauri --features custom-protocol   # Linux, after npm run build
-```
+- **Phones poll.** A phone asks your computer for news about every 15 minutes in the
+  background, so a notification can be late. An open app is live.
+- **Tailscale is required** for every device except the computer that runs the core.
+  [Connect to another computer](docs/getting-started.md#connect-to-another-computer) says why.
+- **Windows and Ubuntu are preview builds.** [What works where](docs/platform-parity.md)
+  lists every difference.
 
-Linux needs the GTK 3, WebKitGTK 4.1, libsoup 3 and librsvg development
-packages. Windows builds from a Mac with `cargo-xwin`:
-`cargo xwin build --locked -p moomux-tauri --features custom-protocol --target x86_64-pc-windows-msvc`.
+## Docs
 
-`tools/dev-install.sh ios` or `tools/dev-install.sh android` builds the
-working tree and installs it on a connected phone. No Apple team ID lives in
-the repository: `tools/apple-team.sh` finds yours from the Apple Development
-certificate in your keychain, or `DEVELOPMENT_TEAM`.
-
-The Mac build bundles Ghostty from `native/ghostty` (a Swift package that
-wraps `libghostty-spm`). Build it with `swift build --package-path native/ghostty --product MoomuxGhostty`.
-
-## Tests
-
-```sh
-npm run test:ui              # builds the UI, drives it in headless Chromium with a mock bridge
-MOOMUX_TEST_ENGINE=webkit npm run test:ui   # the same suite in WebKit
-cargo test -p moomux-client  # RPC client and transport tests
-```
-
-The Chromium run needs Chrome; set `CHROME_BIN` to use Chromium. The WebKit run needs
-`npx playwright-core install webkit`. Mac, iPhone and Ubuntu render with WebKit; Windows and
-Android with Chromium.
-
-Add a browser case for each new UI interaction first. Use a simulator or a
-device only for what the browser cannot check, such as WKWebView keyboard
-focus, camera decoding, or the real Rust bridge.
-
-For visual work without a native build:
-
-```sh
-node tools/iphone-preview.mjs        # phone layout, 402 x 874
-node tools/iphone-preview.mjs --mac  # Mac layout
-```
-
-It serves the built UI with the fixture core from `tests/demo_core.py`.
-
-The `tests/` folder also holds device and simulator smoke tests (Python and
-Swift) for Mac, iPhone, Android and Linux. Each script documents its own
-flags at the top. Most need a booted simulator or emulator, `tesseract` and
-`python3`. To try the app without real agents, run
-`python3 tests/demo_core.py --loopback` and add `127.0.0.1` as a computer.
-
-To list sessions on a running core without the UI:
-
-```sh
-cargo run --example sessions -- --socket "$HOME/.local/share/moomux/moomux.sock"
-cargo run --example sessions -- --tcp YOUR-CORE-HOST 45876
-```
-
-## Architecture
-
-See [docs/architecture.md](docs/architecture.md).
-
-## Releasing
-
-See [docs/releasing.md](docs/releasing.md).
+- [Get started](docs/getting-started.md): install, pair, connect, troubleshoot
+- [Windows setup](docs/windows-setup.md)
+- [What works where](docs/platform-parity.md)
+- [Develop Moomux](docs/development.md), [Contributing](CONTRIBUTING.md) and
+  [Architecture](docs/architecture.md)
+- [Releasing](docs/releasing.md) and [Security](SECURITY.md)
 
 ## License
 

@@ -67,8 +67,8 @@ def reset_window_frame():
 def dismiss_whats_new(js):
     """Mark the release notes seen and close the sheet if it already opened.
 
-    A scratch HOME has no saved "seen" version, so the What's New sheet opens by itself two seconds
-    after launch. It hides the native terminal and takes the keyboard focus.
+    A scratch HOME has no saved "seen" version, so What's New does not open by itself. It opens
+    only after an update. If it is up, it hides the native terminal and takes the keyboard focus.
     """
     js("""localStorage.setItem('WhatsNew.lastSeenVersion', '9999.0');
         localStorage.setItem('WhatsNew.lastSeenCoreVersion', '9999.0');

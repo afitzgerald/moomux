@@ -78,7 +78,7 @@ refreshing the estimates, use several successful CI runs and count nested cases 
 in the enclosing case's time. New files are discovered automatically and use a median
 estimate until timings are available.
 Windows and Ubuntu runs check all app targets with warnings denied.
-The README has the build commands for each platform.
+[docs/development.md](docs/development.md) has the build commands for each platform.
 [docs/releasing.md](docs/releasing.md) covers signing, TestFlight and releases.
 
 Put new logic that can fail without anyone noticing under a test: protocol mapping, parsing,
@@ -121,11 +121,11 @@ not matter.
   launchctl remove local.moomux.permcheck; rm -f "$s"    # when done
   ```
 - **iPhone** (`tests/iphone_*.py`). Use a throwaway simulator (iOS 27.2 offers only "iPhone Duo", so
-  screenshots use `--display=primary`). Build the app with the iOS command in the README, then run
+  screenshots use `--display=primary`). Build the app with the iOS command in [docs/development.md](docs/development.md), then run
   `tests/iphone_fresh.sh --erase <udid>` once to erase and boot the simulator, then
   `tests/iphone_fresh.sh <udid>` before each script: it resets only the app (uninstall, privacy and
   keychain reset, install) and leaves the simulator booted. The
-  scripts allow the notification prompt and close What's New themselves. On the Duo the system's status
+  scripts allow the notification prompt themselves, and close What's New when an update has put it up. On the Duo the system's status
   capsule covers a sheet's Done button and the details header's Actions… button, so the scripts close
   sheets by dragging them down and use the buttons in the page body instead.
 - **Android** (`tests/android_*.py`). Use a throwaway emulator and pass its serial. Start it light and

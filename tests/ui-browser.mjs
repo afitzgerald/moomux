@@ -64,7 +64,7 @@ export const settled = locator => locator.evaluate(el =>
   Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)));
 
 // Running the UI suite needs no native app, SDK or emulator.
-export async function launchBrowser({ firstLaunch = false, swiftImport = false, showScrollbars = false } = {}) {
+export async function launchBrowser({ firstLaunch = false, updated = false, swiftImport = false, showScrollbars = false } = {}) {
   // A shared browser keeps its own launch flags, so scrollbar captures launch their own.
   const browser = process.env.MOOMUX_TEST_BROWSER && !showScrollbars
     ? await browserType.connect(process.env.MOOMUX_TEST_BROWSER)
@@ -117,10 +117,13 @@ export async function launchBrowser({ firstLaunch = false, swiftImport = false, 
         if (window === window.top && ["http:", "https:", "file:"].includes(location.protocol) &&
             !localStorage.getItem("swiftSettingsImported")) localStorage.setItem("swiftSettingsImported", "skip");
       });
+      // What's New opens by itself after an update, never on a fresh install. By default its notes count
+      // as read. `updated` is an install that last read an old version's notes, so they are due.
+      // `firstLaunch` leaves storage as a fresh install has it.
       if (!firstLaunch) await page.addInitScript(version => {
         if (window !== window.top || !["http:", "https:", "file:"].includes(location.protocol)) return;
         if (!localStorage.getItem("WhatsNew.lastSeenVersion")) localStorage.setItem("WhatsNew.lastSeenVersion", version);
-      }, appConfig.version);
+      }, updated ? "0.0.1" : appConfig.version);
       return page;
     },
   };

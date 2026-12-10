@@ -218,6 +218,8 @@ dialog form { display: grid; gap: 8px }
 dialog { width: min(460px, 94vw); max-height: 85dvh; padding: 18px }
 #computers { margin: 0 0 14px }
 #qr-scan { margin-bottom: 14px }
+/* First run: the chooser says what Moomux is and where a pairing code comes from. */
+#chooser-welcome, #pairing-help { margin: 0 0 10px; font-size: 13px; line-height: 1.4 }
 #scan-qr { min-height: 44px; width: 100% }
 #computers button { display: flex; align-items: center; justify-content: space-between; text-align: start; width: 100%; min-height: 44px; overflow-wrap: anywhere; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--edge); color: inherit; background: transparent }
 #computers button[aria-current=true]::after { content: "✓"; font-weight: bold; margin-left: 8px }
