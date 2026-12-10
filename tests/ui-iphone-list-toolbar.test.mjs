@@ -120,8 +120,44 @@ for (const [label, userAgent] of phoneUserAgents) {
     }), ["rgb(44, 44, 46)", "static", "auto", "none"]);
     // The list is iOS's base level: black behind #1c1c1e rows, one step below the band, so the band stands apart.
     const color = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);
-    assert.equal(await color(page.locator("#sessions .phone-list-groups")), "rgb(28, 28, 30)");
+    assert.equal(await color(page.locator("#sessions .session-with-details").first()), "rgb(28, 28, 30)");
     assert.equal(await color(page.locator(".phone-list")), "rgb(0, 0, 0)");
+  });
+
+  test(`${label} list: a folded project band sits on the page, not on the rows' card colour`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const sessions = [{ id: "1", name: "Fix checkout", project: "Store" }, { id: "2", name: "Write guide", project: "Docs" }];
+    const cfg = { projects: { Store: { collapsed: true } }, order: ["Store", "Docs"] };
+    const page = await browser.newPage({ userAgent, viewport: { width: 402, height: 874 }, colorScheme: "light" });
+    await page.exposeFunction("coreAction", ({ method }) => ({ Config: { cfg }, Themes: { themes: [] }, AgentOptions: { agents: [] } })[method] ?? {});
+    await page.addInitScript(sessions => {
+      localStorage.setItem("host", "fixture.example");
+      window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+        if (method === "take_pairing_links") return [];
+        if (method === "watch") {
+          args.snapshots.onmessage({ sessions, views: {} });
+          return new Promise(() => {});
+        }
+        if (method === "session_action") return window.coreAction(args.action);
+      } } };
+    }, sessions);
+    await gotoStoredApp(page);
+    const folded = page.locator('#sessions .phone-list-groups > .folder-action-header:has([aria-expanded="false"])');
+    await folded.waitFor();
+    await page.locator("#sessions .row").waitFor();
+    // The colour on screen at a point: the first painted background under it.
+    const paintAt = (x, y) => page.evaluate(([x, y]) => {
+      for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
+        const bg = getComputedStyle(el).backgroundColor;
+        if (bg !== "rgba(0, 0, 0, 0)") return bg;
+      }
+    }, [x, y]);
+    const [band, row] = await Promise.all([folded.boundingBox(), page.locator("#sessions .row").boundingBox()]);
+    // Mid-list, outside the folded band's rounded bottom corner: the page, not white.
+    assert.equal(await paintAt(band.x + 1, band.y + band.height - 1),
+      await page.locator(".phone-list").evaluate(el => getComputedStyle(el).backgroundColor));
+    assert.equal(await paintAt(row.x + row.width / 2, row.y + row.height / 2), "rgb(255, 255, 255)");
   });
 }
 
