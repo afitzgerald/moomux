@@ -1,11 +1,14 @@
 <script setup>
-import { inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
 import { store } from "../store.js";
+import { readSuggestion } from "../chat-menu.js";
 import { draftKey, thumbData } from "../chat-draft.js";
 import { uploadDroppedFile } from "../mac-terminal-drop.js";
 import { attachmentPayload } from "../prepare-attachment.js";
 import { android, desktop, ios } from "../platform-info.js";
 import ChatMenu from "./ChatMenu.vue";
+import ChatPr from "./ChatPr.vue";
+import ChatCow from "./ChatCow.vue";
 
 // Below the messages: the working line with Stop, the menu Claude waits on, and the composer.
 const props = defineProps({ chat: Object });
@@ -20,7 +23,19 @@ const setup = ref("");
 const say = message => { if (live) { setup.value = ""; error.value = message; } };
 const clearError = () => { error.value = ""; setup.value = ""; };
 const sentList = inject("chatSent");
-defineExpose({ focus: () => box.value.focus({ preventScroll: true }), submit: prompt => submit(prompt) });
+const activity = inject("chatActivity", null);
+// Claude Code's suggested next message (see readSuggestions below); declared before the state watcher that clears it.
+const suggested = ref("");
+let suggestionReads = [];
+defineExpose({ focus: () => box.value.focus({ preventScroll: true }), submit: prompt => submit(prompt), quote });
+
+// What Claude runs now, from its latest call or the subagents still running, so a long turn says what it is on.
+const busyStep = computed(() => {
+  if (sending.value || !activity) return "";
+  const agents = [...activity.agents.values()];
+  if (agents.length) return `${agents.length} agent${agents.length === 1 ? "" : "s"}: ${agents.join(", ")}`;
+  return activity.call?.label || "";
+});
 
 // --- The working line. While Claude works a line says so, with the time, so a long turn doesn't
 // look stuck. A sent message counts as work until the session's state catches up, since its
@@ -28,19 +43,39 @@ defineExpose({ focus: () => box.value.focus({ preventScroll: true }), submit: pr
 let current = "", sentAt = 0, since = Date.now(), ticking;
 const sending = ref(false);
 const busyShown = ref(false), busyText = ref("");
+// What the line shows: a cow word for the turn, drawn once as it starts and kept until it ends, then
+// the time. Screen readers hear busyText ("Working · 12s"); the word is for the eye.
+const COW_WORDS = ["Mooing", "Grazing", "Ruminating", "Chewing the cud", "Moo-ving along", "Udderly busy",
+  "Churning", "Milking it", "Herding tokens", "Pasteurizing", "Mooditating", "Cowculating", "Moosing",
+  "Hoofing it", "Bovinating", "Cud-crunching"];
+const busyShownText = ref("");
+let word = "", wordFor = -1;
+function cowWord() {
+  if (wordFor !== since) {
+    const others = COW_WORDS.filter(w => w !== word);
+    word = others[Math.floor(Math.random() * others.length)];
+    wordFor = since;
+  }
+  return word;
+}
 const justSent = () => sentAt && Date.now() - sentAt < 8000;
 function showBusy() {
   clearTimeout(ticking);
   busyShown.value = live && (sending.value || current === "working" || (justSent() && current !== "needs-input"));
   if (!busyShown.value) return;
   const s = Math.floor((Date.now() - since) / 1000);
-  busyText.value = sending.value ? "Sending" : `Working · ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}`;
+  const time = s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+  busyText.value = sending.value ? "Sending" : `Working · ${time}`;
+  busyShownText.value = sending.value ? "Sending" : `${cowWord()}… · ${time}`;
   ticking = setTimeout(showBusy, 1000);
 }
 // The session's state from each snapshot: "working" shows the busy line, "needs-input" its menu.
 // A sync watcher, so two snapshots in one tick are both seen.
 const needsInput = ref(false);
 watch(() => store.snapshot.views?.[id]?.state, value => {
+  // A new turn drops the last suggestion; a session that just went idle may have a new one.
+  if (value === "working" || value === "needs-input") suggested.value = "";
+  else if (value !== current) readSuggestions();
   if (value === "working" && current !== "working") {
     if (!justSent()) since = Date.now();
     sentAt = 0;
@@ -85,6 +120,11 @@ function typed(event) { text.value = event.target.value; keep(); }
 // Enter sends, Shift+Enter is a new line. A phone has no Shift: there
 // Enter is a new line and Send sends.
 function enter(event) {
+  if (event.key === "Tab" && !event.shiftKey && suggesting.value && desktop) {
+    event.preventDefault();
+    useSuggestion();
+    return;
+  }
   if (event.key !== "Enter" || event.shiftKey || event.isComposing || phone()) return;
   event.preventDefault();
   event.target.form.requestSubmit();
@@ -93,6 +133,7 @@ const sendDisabled = ref(false);
 // Sends the message box, or a command Claude named in its reply.
 async function submit(prompt = text.value) {
   if (!prompt.trim() || sendDisabled.value) return;
+  suggested.value = "";
   const mine = sentList.add(prompt);
   // The box empties at once too; its draft and thumbnails wait for the send.
   const fromBox = text.value === prompt;
@@ -117,6 +158,39 @@ async function submit(prompt = text.value) {
     showBusy();
   }
 }
+// Quote: the quoted lines at the end of what is already typed, then the cursor below them.
+async function quote(quoted) {
+  text.value = `${text.value.trimEnd() ? `${text.value.trimEnd()}\n\n` : ""}${quoted}\n\n`;
+  keep();
+  await nextTick();
+  box.value.focus();
+  box.value.selectionStart = box.value.selectionEnd = text.value.length;
+}
+
+// --- Claude Code's suggested next message, read off the terminal after a reply. It shows in the
+// empty box as its placeholder, as the terminal shows it dimmed in its own. Tab takes it on a
+// computer; a phone has no Tab, so a Use button in the box does. A plain screen has no dim, so it is
+// read only while the session is idle; in the chat nothing is typed into the terminal's box.
+const suggesting = computed(() => !!suggested.value && !text.value && !recording.value && !micDisabled.value);
+function readSuggestions() {
+  for (const t of suggestionReads) clearTimeout(t);
+  // Claude Code writes the suggestion a moment after the reply, so a few reads.
+  suggestionReads = [300, 2000, 5000].map(ms => setTimeout(async () => {
+    if (!live || current === "working" || needsInput.value) return;
+    const reply = await action("Capture", { ids: [id] }).catch(() => null);
+    if (!live || current === "working" || needsInput.value) return;
+    suggested.value = readSuggestion(reply?.screens?.[id]);
+  }, ms));
+}
+async function useSuggestion() {
+  if (!suggested.value) return;
+  text.value = suggested.value;
+  keep();
+  await nextTick();
+  box.value.focus();
+  box.value.selectionStart = box.value.selectionEnd = text.value.length;
+}
+
 // Text goes in at the cursor.
 function insertAt(words) {
   const at = box.value.selectionEnd ?? text.value.length;
@@ -313,22 +387,28 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", onMicKey, true);
   letGo();
   clearTimeout(ticking);
+  for (const t of suggestionReads) clearTimeout(t);
 });
 </script>
 
 <template>
   <div ref="foot" class="chat-foot">
-    <div class="chat-busy" :hidden="!busyShown"><span role="status">{{ busyText }}</span><button type="button" class="chat-stop" :hidden="sending" @click="interrupt">Stop</button></div>
+    <div class="chat-busy" :hidden="!busyShown"><ChatCow /><span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span><span class="chat-busy-said" role="status">{{ busyText }}</span><span class="chat-busy-step" :title="busyStep">{{ busyStep }}</span><button type="button" class="chat-stop" :hidden="sending" @click="interrupt">Stop</button></div>
     <ChatMenu :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
     <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
     <div class="chat-thumbs" :style="sending ? { display: 'none' } : null"><span v-for="t in thumbs" :key="t.id" class="chat-thumb" :data-path="t.path"><img :src="t.src" :alt="t.alt"></span></div>
     <p class="chat-mic-hint" :hidden="!recording">{{ desktop ? "Esc to cancel" : "‹ Slide to cancel" }}</p>
-    <form class="chat-compose" @submit.prevent="submit()">
+    <form :class="['chat-compose', { suggesting }]" @submit.prevent="submit()">
       <button type="button" class="chat-attach" aria-label="Attach" title="Attach a file" @click="file.click()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
-      <textarea ref="box" rows="1" :placeholder="placeholder" aria-label="Message" :value="text" @input="typed" @keydown="enter" @paste="paste"></textarea>
+      <textarea ref="box" rows="1" :placeholder="suggesting ? suggested : placeholder" aria-label="Message" :value="text"
+        :aria-description="suggesting ? `Suggested: ${suggested}.${desktop ? ' Press Tab to use it.' : ''}` : null"
+        @input="typed" @keydown="enter" @paste="paste"></textarea>
+      <kbd v-if="suggesting && desktop" class="chat-suggestion-tab" aria-hidden="true">Tab</kbd>
+      <button v-if="suggesting && !desktop" type="button" class="chat-suggestion-use" aria-label="Use the suggested message" @click="useSuggestion">Use</button>
       <button type="button" :class="['chat-mic', { recording }]" :aria-label="micLabel(recording)" :title="micLabel(recording)" :disabled="micDisabled" v-on="micEvents"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button type="submit" class="chat-send" aria-label="Send" title="Send (Enter)" :disabled="sendDisabled"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       <input ref="file" type="file" multiple hidden @change="picked">
     </form>
+    <ChatPr :id="id" />
   </div>
 </template>

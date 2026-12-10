@@ -41,8 +41,8 @@ async function openApp(t, { device = mac, oldCore = false, state = "working", ch
       // The iPhone's haptic.rs; Android's MainActivity bridge records into the same list.
       if (method === "haptic") window.haptics.push(args.release ? "release" : "press");
       if (method === "watch") {
-        window.publish = (state, sessions = [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w" }]) =>
-          args.snapshots.onmessage({ sessions, views: state ? { 7: { state } } : {} });
+        window.publish = (state, sessions = [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w" }], view = {}) =>
+          args.snapshots.onmessage({ sessions, views: state ? { 7: { state, ...view } } : {} });
         window.publish(state);
         return new Promise(() => {});
       }
@@ -116,8 +116,10 @@ test("chat renders each kind of message, with tool output as text", async t => {
   assert.match(await call.textContent(), /<img src=x onerror/);
   assert.equal(await chat.locator("img").count(), 0);
   assert.equal(await page.evaluate(() => window.pwned), undefined);
-  assert.equal(await chat.locator("details", { hasText: "Background task update" }).count(), 1);
-  assert.equal(await chat.locator("details", { hasText: "server_tool_use" }).count(), 1);
+  assert.equal(await chat.locator("details.chat-event", { hasText: "Background task update" }).count(), 1);
+  // A tool the API ran is a call in the work log, not a raw block in the conversation.
+  assert.equal(await chat.locator("details", { hasText: "server_tool_use" }).count(), 0);
+  assert.equal(await chat.locator(".chat-steps .chat-server", { hasText: "Server tool" }).count(), 1);
   assert.ok(await chat.getByText("Earlier messages are in the terminal.").count());
   await press(page, chat.getByRole("button", { name: "Open in terminal" }).last());
   await page.locator("#terminal:not([hidden])").waitFor();
@@ -315,7 +317,7 @@ test("edits show their diff below the closed call in the work log, with unchange
   const editCard = page.locator('[data-tool-id="e1"]');
   assert.equal(await editCard.evaluate(d => d.open), false, "the call stays closed; its diff shows below it");
   assert.equal(await page.locator("#chat .chat-list > .chat-steps .chat-change").count(), 3, "edits fold into the work log");
-  assert.equal(await page.locator("#chat .chat-list > *").count(), 1, "one log for all four calls");
+  assert.equal(await page.locator("#chat .chat-list > :not(.chat-actions)").count(), 1, "one log for all four calls");
   assert.deepEqual(await lines("e1"), ["chat-same|  keep", "chat-del|- old <img src=x onerror=window.pwned=1>", "chat-add|+ new", "chat-same|  end"]);
   assert.equal(await page.locator("#chat img").count(), 0);
   assert.deepEqual(await lines("w1"), ["chat-add|+ one", "chat-add|+ two"]);
@@ -372,16 +374,16 @@ test("the calls and Claude's text between a message and the reply fold into one 
   assert.deepEqual(await summary(groups), ["2 steps · 4 tool calls"]);
   assert.deepEqual(await steps(groups), [[null, ["Bash ls", "Thinking", "Bash pwd", "Read a.ts"]], ["done", ["Thinking", "Bash git status"]]],
     "text followed by more work narrates the step after it");
-  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
   await push(page, { reset: false, more: false, items: [item("a:7", "text", { text: "all **set**" })] });
-  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
+  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)),
     ["chat-msg user", "chat-steps", "chat-msg assistant"], "the reply shows below the log");
   await push(page, { reset: false, more: false, items: [item("a:8", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
   assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"], "more work pulls the text in as the next step");
   await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
     patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
   assert.equal(await page.locator('#chat .chat-steps .chat-calls > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files stays in the log, with its diff");
-  assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
   assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"]);
 });
 
@@ -400,7 +402,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
       { ...item("p:1", "note", { summary: "prompt", text: "[Cross-session idle notice] e1 went idle" }), role: "user" },
     ] });
     await page.locator("#chat .chat-note").first().waitFor();
-    assert.deepEqual(await page.locator("#chat .chat-list > *").evaluateAll(r => r.map(e => e.className)),
+    assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)),
       ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-card chat-note", "chat-steps", "chat-msg assistant", "chat-card chat-note"]);
     assert.deepEqual(await page.locator("#chat .chat-list > .chat-msg.assistant").allTextContents(), ["The migration hasn't run yet", "The other fix is blocked too"]);
     assert.deepEqual(await page.locator("#chat .chat-note > summary").allTextContents(), ["Message from review-e1", "Automatic prompt"]);
@@ -521,6 +523,38 @@ test("an artifact or PR a call made shows as a link outside the fold", async t =
   assert.ok((await calls(page)).includes("open_external_url"));
 });
 
+// The session's pull request sits under the message box, as in Claude Code's footer.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: the session's pull request shows under the message box`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const pr = page.locator("#chat .chat-foot .chat-pr");
+    // A PR link Claude only mentions doesn't count; one a `gh pr` command printed does.
+    await push(page, { reset: true, more: false, items: [
+      item("a:0", "text", { text: "See https://github.com/o/r/pull/7 upstream." }),
+      item("a:1", "tool_call", { tool: "Bash", tool_id: "p1", text: '{"command":"gh pr create --title x"}' }),
+      { ...item("r:1", "tool_result", { tool_id: "p1", text: "Creating pull request\nhttps://github.com/o/r/pull/42\n" }), role: "user" },
+    ] });
+    await pr.waitFor();
+    assert.equal(await pr.innerText(), "PR #42");
+    assert.ok((await pr.boundingBox()).y > (await page.locator("#chat .chat-compose").boundingBox()).y);
+    await press(page, pr.getByRole("link"));
+    await page.waitForFunction(() => window.opened.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.opened), ["https://github.com/o/r/pull/42"]);
+
+    // The session's PR tag wins, with what the core knows of it.
+    await page.evaluate(() => window.publish("working", [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w",
+      pr: "https://github.com/o/r/pull/128" }], { pr: { state: "OPEN", ci: "FAILING" } }));
+    await pr.getByText("PR #128").waitFor();
+    assert.equal(await pr.locator(".chat-pr-status").innerText(), "open · checks failing");
+    assert.match(await pr.getByRole("link").getAttribute("class"), /tone-warn/);
+    // With no tag, and no command after a reset, nothing shows.
+    await page.evaluate(() => window.publish("working"));
+    await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "Hi" })] });
+    await pr.waitFor({ state: "detached" });
+  });
+}
+
 // Claude's own text: bare and Markdown web links open in the system browser through each
 // platform's opener. Other schemes, fuzzy names like README.md and code stay text.
 for (const [platform, device] of [["Mac", mac], ...phones]) {
@@ -572,7 +606,8 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     await press(page, card);
     await page.waitForFunction(() => window.opened.length === 1);
     assert.deepEqual(await page.evaluate(() => window.opened), ["https://github.com/o/r/pull/9"]);
-    assert.deepEqual(await reply.getByRole("button").allTextContents(), ["/steward"], "only a slash command is a button");
+    assert.deepEqual(await reply.locator(":scope > :not(.chat-actions)").getByRole("button").allTextContents(), ["/steward"],
+      "only a slash command is a button in the reply itself");
     const box = page.getByRole("textbox", { name: "Message" });
     const compose = chat.locator(".chat-compose");
     const look = () => compose.evaluate(f => [getComputedStyle(f).borderTopColor, getComputedStyle(f).boxShadow]);
@@ -806,7 +841,8 @@ test("a menu shows as buttons while the session needs input, and a button presse
   await page.evaluate(() => window.publish("needs-input"));
   const menu = page.locator("#chat .chat-menu");
   await menu.waitFor();
-  assert.match(await menu.locator("pre").textContent(), /☐ Color\s+Pick a color/);
+  // The question tab (☐ Color) is the card's header chip, not part of the menu's text.
+  assert.equal(await menu.locator("pre").textContent(), "Pick a color");
   assert.deepEqual(await menu.getByRole("button").allTextContents(),
     ["1. Red", "2. Green", "3. Type something.", "4. Chat about this", "Cancel"]);
   await press(page, button(page, "2. Green"));
@@ -929,8 +965,14 @@ test("while Claude works, the chat says so and counts the time", async t => {
   await page.evaluate(() => window.publish("working"));
   await busy.waitFor();
   assert.match(await busy.getByRole("status").textContent(), /^Working · \ds$/);
+  // The eye gets a cow word for the turn instead, kept while the time ticks.
+  const shown = busy.locator(".chat-busy-text");
+  assert.equal(await shown.getAttribute("aria-hidden"), "true");
+  const [, word] = /^(.+)… · \ds$/.exec(await shown.textContent());
+  assert.match(word, /^(Mooing|Grazing|Ruminating|Chewing the cud|Moo-ving along|Udderly busy|Churning|Milking it|Herding tokens|Pasteurizing|Mooditating|Cowculating|Moosing|Hoofing it|Bovinating|Cud-crunching)$/);
   await page.clock.runFor(1000);
   assert.match(await busy.getByRole("status").textContent(), /· [1-9]s$/);
+  assert.match(await shown.textContent(), new RegExp(`^${word}… · [1-9]s$`));
   await page.evaluate(() => window.publish("done"));
   await busy.waitFor({ state: "hidden" });
 });
@@ -1033,7 +1075,8 @@ test("options with a preview box beside them show only their own labels", async 
   const menu = page.locator("#chat .chat-menu");
   await menu.waitFor();
   assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. Unified", "2. Side by side", "Next", "Cancel"]);
-  assert.equal(await menu.locator("pre").textContent(), "←  ☐ Diff style  ☐ Next  ✔ Submit  →\n\nWhich diff style should your viewer use?");
+  // The question tabs are left out: the card shows the header.
+  assert.equal(await menu.locator("pre").textContent(), "Which diff style should your viewer use?");
   // There a digit only moves the cursor; Enter picks.
   await press(page, button(page, "2. Side by side"));
   await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendKeys"));
@@ -1597,5 +1640,283 @@ for (const [platform, phone] of phones) {
     assert.equal(limits["user-scalable"], "no", content);
     await openChat(page);
     assert.equal(await page.evaluate(() => visualViewport.scale), 1);
+  });
+}
+
+// The busy line's mark is moomux's cow filling with milk; reduced motion swaps the rise for a slow breath.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: while Claude works, the cow fills from the bottom up`, async t => {
+    const page = await openApp(t, { device });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openChat(page);
+    const cow = page.locator("#chat .chat-busy svg.chat-cow");
+    await cow.waitFor();
+    assert.equal(await cow.getAttribute("aria-hidden"), "true");
+    assert.match(await page.locator("#chat .chat-cow > g").getAttribute("mask"), /^url\(#chat-cow-/);
+    // The milk rises: lower early in the loop than late, from below the middle to the top.
+    const milkTop = at => page.evaluate(at => {
+      for (const a of document.getAnimations()) if (a.animationName === "chat-cow-fill") { a.pause(); a.currentTime = at; }
+      return document.querySelector("#chat .chat-cow-wave").getBoundingClientRect().top;
+    }, at);
+    const box = await cow.boundingBox();
+    const [early, late] = [await milkTop(200), await milkTop(1500)];
+    assert.ok(early > box.y + box.height / 2 && late <= box.y + 2, `${early} then ${late}`);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => document.getAnimations().some(a => a.animationName === "chat-cow-breathe"));
+    assert.ok(!(await page.evaluate(() => document.getAnimations().some(a => /chat-cow-(fill|wave)/.test(a.animationName)))));
+  });
+}
+
+// The busy line, the jump to the latest message, the API's own tools, and each reply's
+// time, Copy and Quote: shared chat code, checked on every platform.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: while Claude works, the busy line names the call it is running`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const busy = page.locator("#chat .chat-busy");
+    await busy.waitFor();
+    const step = busy.locator(".chat-busy-step");
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "run the tests" }), role: "user" },
+      item("c:0", "tool_call", { tool: "Bash", summary: "npm test", tool_id: "b1",
+        text: JSON.stringify({ command: "npm test", description: "Run the tests" }) }),
+    ] });
+    assert.equal(await step.textContent(), "Bash Run the tests");
+    assert.match(await busy.getByRole("status").textContent(), /^Working · \d+s$/, "the step is not part of the status");
+    await push(page, { reset: false, more: false, items: [{ ...item("r:0", "tool_result", { tool_id: "b1", text: "ok" }), role: "user" }] });
+    assert.equal(await step.textContent(), "");
+    assert.ok(await step.isHidden());
+    // The API's own web search is a call too: in the busy line, then in the work log with its result.
+    await push(page, { reset: false, more: false, items: [
+      item("s:0", "unknown", { summary: "server_tool_use", text: JSON.stringify({ id: "w1", name: "web_search", input: { query: "tauri tray icon" } }) }),
+    ] });
+    assert.equal(await step.textContent(), "Web search tauri tray icon");
+    await push(page, { reset: false, more: false, items: [
+      item("s:1", "unknown", { summary: "web_search_tool_result", text: JSON.stringify({ tool_use_id: "w1",
+        content: [{ title: "System tray | Tauri", url: "https://v2.tauri.app/learn/system-tray/" }] }) }),
+    ] });
+    assert.equal(await step.textContent(), "");
+    const search = page.locator('#chat .chat-steps .chat-server[data-tool-id="w1"]');
+    assert.match(await search.locator("summary").textContent(), /Web search tauri tray icon/);
+    assert.match(await search.locator(".chat-result").textContent(), /System tray \| Tauri — https:\/\/v2\.tauri\.app/);
+    assert.equal(await page.locator("#chat").getByText("Not shown in chat").count(), 0);
+  });
+
+  test(`${platform}: each reply says how long it took, and copies or quotes`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(() => {
+      window.copied = [];
+      if (/Android/.test(navigator.userAgent)) window.moomuxAndroidClipboard = { postMessage: text => window.copied.push(text) };
+      else Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied.push(text); } } });
+    });
+    const answer = "The check used **<** where it needed **<=**.\n\nFixed in `src/auth.ts`.";
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "why does it fail?", ts: "2026-12-04T10:00:00Z" }), role: "user" },
+      item("a:0", "text", { text: "Looking.", ts: "2026-12-04T10:00:05Z" }),
+      item("c:0", "tool_call", { tool: "Read", summary: "src/auth.ts", tool_id: "r1", text: "{}", ts: "2026-12-04T10:00:06Z" }),
+      item("a:1", "text", { text: answer, ts: "2026-12-04T10:01:12Z" }),
+    ] });
+    const reply = page.locator("#chat .chat-list > .chat-msg.assistant").last();
+    const actions = reply.locator("xpath=following-sibling::*[1][contains(@class, 'chat-actions')]");
+    assert.match(await actions.locator(".chat-meta").textContent(), /^Replied in 1m 12s · /);
+    // Narration folded into the work log is not a reply: no time, no Copy, no Quote.
+    assert.equal(await page.locator("#chat .chat-steps .chat-actions").count(), 0);
+    const copy = actions.getByRole("button", { name: "Copy" });
+    if (device === mac) {
+      assert.equal(await copy.evaluate(b => getComputedStyle(b).opacity), "0", "faint until hover");
+      await reply.hover();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#chat .chat-list > .chat-msg.assistant + .chat-actions .chat-action")).opacity === "1");
+    }
+    await press(page, copy);
+    await actions.getByRole("button", { name: "Copied" }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.copied), [answer], "the reply as Claude wrote it");
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("about this:");
+    await press(page, actions.getByRole("button", { name: "Quote" }));
+    assert.equal(await box.inputValue(),
+      "about this:\n\n> The check used **<** where it needed **<=**.\n> Fixed in `src/auth.ts`.\n\n");
+  });
+}
+
+// A question Claude asked: the card shows it once, with its header and each option's
+// description under its label; the menu over the box adds only the buttons.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: a question shows once, in its card, with the buttons below`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const question = "Which partner must the partner user behind the PMA session belong to?";
+    await push(page, { reset: true, more: false, items: [
+      item("q:0", "tool_call", { tool: "AskUserQuestion", tool_id: "q1", text: JSON.stringify({ questions: [{
+        header: "Root partner", question, multiSelect: false, options: [
+          { label: "Root …001 only", description: "Keep the decided rule." },
+          { label: "…001 or …002", description: "Accept both partners." },
+        ] }] }) }),
+    ] });
+    const card = page.locator("#chat .chat-ask");
+    assert.equal(await card.locator(".chat-ask-h").textContent(), "Root partner");
+    const option = card.locator("li").first();
+    assert.equal(await option.locator("strong").textContent(), "Root …001 only");
+    const [label, description] = await Promise.all([option.locator("strong").boundingBox(), option.locator(".chat-ask-d").boundingBox()]);
+    assert.ok(description.y >= label.y + label.height - 1, "the description sits under its label");
+
+    const screen = "─────────────────\n ☐ Root partner\n\n│ Which partner must the partner\n│ user behind the PMA session belong to?\n\n" +
+      "❯ 1. Root …001 only\n     Keep the decided rule.\n  2. …001 or …002\n     Accept both partners.\n  3. Type something.\n─────────────────\n" +
+      "  4. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel\n";
+    await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screen);
+    await page.evaluate(() => window.publish("needs-input"));
+    const menu = page.locator("#chat .chat-menu");
+    await menu.getByRole("button", { name: "1. Root …001 only" }).waitFor();
+    assert.equal(await menu.locator("pre:visible").count(), 0, "no second copy of the question");
+    assert.equal(await page.locator("#chat").getByText(question).filter({ visible: true }).count(), 1);
+    assert.equal(await page.locator("#chat").getByText("☐").count(), 0);
+  });
+
+  test(`${platform}: a question read off the screen before its card arrives still shows once`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const screen = "─────────────────\n ☐ Scope\n\n│ Which scope applies?\n\n❯ 1. All\n  2. Some\n\nEnter to select · Esc to cancel\n";
+    await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screen);
+    await page.evaluate(() => window.publish("needs-input"));
+    const menu = page.locator("#chat .chat-menu");
+    await menu.locator("pre").waitFor();
+    await push(page, { reset: true, more: false, items: [
+      item("q:0", "tool_call", { tool: "AskUserQuestion", tool_id: "q1", text: JSON.stringify({ questions: [{
+        header: "Scope", question: "Which scope applies?", options: [{ label: "All" }, { label: "Some" }] }] }) }),
+    ] });
+    await menu.locator("pre").waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#chat").getByText("Which scope applies?").filter({ visible: true }).count(), 1);
+  });
+}
+
+test("a menu's text drops the question tabs and the bar beside the question", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const screen = "─────────────────\n←  ☐ Scope  ✔ Submit  →\n\n│ Which scope?\n\n❯ 1. All\n  2. Some\n\nEnter to select · Esc to cancel\n";
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screen);
+  await page.evaluate(() => window.publish("needs-input"));
+  const menu = page.locator("#chat .chat-menu");
+  await menu.locator("pre").waitFor();
+  assert.equal(await menu.locator("pre").textContent(), "Which scope?");
+});
+
+// Claude Code's suggested next message, read off the terminal once a reply ends.
+const screenIdle = suggestion => "  Fixed it.\n✻ Worked for 16s · done 16:36\n" +
+  "──────────────────────────────────────\n❯ " + suggestion + "\n──────────────────────────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n";
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: Claude Code's suggested next message shows in the empty box and fills it`, async t => {
+    const page = await openApp(t, { device });
+    await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenIdle("commit and push"));
+    await openChat(page);
+    const box = page.getByRole("textbox", { name: "Message" });
+    const tab = page.locator("#chat .chat-suggestion-tab");
+    const use = page.getByRole("button", { name: "Use the suggested message" });
+    assert.equal(await box.getAttribute("placeholder"), "Message Claude", "nothing while Claude works");
+    await page.evaluate(() => window.publish("done"));
+    await page.waitForFunction(() => document.querySelector("#chat textarea").placeholder === "commit and push");
+    // Tab is a computer's key; a phone gets a Use button in the box.
+    assert.equal(await tab.isVisible(), device === mac);
+    assert.equal(await use.isVisible(), device !== mac);
+    // Typing puts the usual placeholder back; an empty box shows the suggestion again.
+    await box.fill("x");
+    await box.fill("");
+    assert.equal(await box.getAttribute("placeholder"), "commit and push");
+    await box.fill("y");
+    assert.ok(await tab.isHidden() && await use.isHidden());
+    await box.fill("");
+    if (device === mac) {
+      await box.focus();
+      await page.keyboard.press("Tab");
+    } else await press(page, use);
+    assert.equal(await box.inputValue(), "commit and push");
+    assert.equal(await box.getAttribute("placeholder"), "Message Claude");
+    // A new turn drops it.
+    await box.fill("");
+    await page.evaluate(() => window.publish("working"));
+    assert.equal(await box.getAttribute("placeholder"), "Message Claude");
+    assert.ok(await tab.isHidden() && await use.isHidden());
+  });
+}
+
+test("the suggestion shows while snapshots keep coming with the same idle state", async t => {
+  const page = await openApp(t);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenIdle("open the PR"));
+  await openChat(page);
+  // The app hands the chat every snapshot, often several a second, whatever changed.
+  await page.evaluate(() => { window.publish("done"); window.stream = setInterval(() => window.publish("done"), 100); });
+  await page.waitForFunction(() => document.querySelector("#chat textarea").placeholder === "open the PR", null, { timeout: 4000 });
+  const captures = await page.evaluate(() => { clearInterval(window.stream); return window.actions.filter(a => a.method === "Capture").length; });
+  assert.ok(captures <= 3, `reads once per idle turn, not per snapshot (${captures})`);
+});
+
+test("an empty input box is no suggestion, and Tab then leaves the box", async t => {
+  const page = await openApp(t);
+  await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenIdle(""));
+  await openChat(page);
+  await page.evaluate(() => window.publish("done"));
+  await page.waitForTimeout(500);
+  const box = page.getByRole("textbox", { name: "Message" });
+  assert.equal(await box.getAttribute("placeholder"), "Message Claude");
+  await box.focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await box.inputValue(), "");
+});
+
+// Subagents: a card each (type, task, status, report as Markdown), the ones started together
+// in one block, and the busy line naming all that still run.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: subagents show as their own cards, grouped, with their reports`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const agent = (id, tool_id, type, description, ts) => item(id, "tool_call", { tool: "Agent", tool_id, ts,
+      summary: description, text: JSON.stringify({ description, prompt: `Please ${description.toLowerCase()}.`, subagent_type: type }) });
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "look into it", ts: "2026-12-04T10:00:00Z" }), role: "user" },
+      agent("c:0", "g1", "Explore", "Map the auth code", "2026-12-04T10:00:01Z"),
+      agent("c:1", "g2", "general-purpose", "Review the PR", "2026-12-04T10:00:01Z"),
+    ] });
+    const group = page.locator("#chat .chat-steps .chat-agents");
+    assert.equal(await group.locator(".chat-agents-head").textContent(), "2 agents · 2 running");
+    const first = group.locator('.chat-agent[data-tool-id="g1"]');
+    assert.equal(await first.locator(".chat-agent-type").textContent(), "Explore");
+    assert.equal(await first.locator("summary strong").textContent(), "Map the auth code");
+    assert.equal(await first.locator(".chat-agent-status").textContent(), "Running");
+    assert.equal(await first.locator(".chat-agent-prompt").textContent(), "Please map the auth code.");
+    const step = page.locator("#chat .chat-busy-step");
+    assert.equal(await step.textContent(), "2 agents: Map the auth code, Review the PR");
+
+    await push(page, { reset: false, more: false, items: [{ ...item("r:0", "tool_result", { tool_id: "g1", ts: "2026-12-04T10:01:13Z",
+      text: "## Findings\n\n- `src/auth.ts` checks the token\n\n```ts\nverify(token)\n```" }), role: "user" }] });
+    assert.equal(await first.locator(".chat-agent-status").textContent(), "Done in 1m 12s");
+    assert.equal(await group.locator(".chat-agents-head").textContent(), "2 agents · 1 running");
+    assert.equal(await step.textContent(), "1 agent: Review the PR");
+    const report = first.locator(".chat-agent-report");
+    assert.equal(await report.locator("h2").textContent(), "Findings", "the report is Markdown");
+    assert.equal(await report.locator(".chat-code button").textContent(), "Copy");
+    assert.equal(await page.locator("#chat .chat-steps .chat-steps-count").textContent(), "1 step · 2 tool calls");
+
+    await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "g2", error: true,
+      ts: "2026-12-04T10:00:31Z", text: "Agent hit an error" }), role: "user" }] });
+    const second = group.locator('.chat-agent[data-tool-id="g2"]');
+    assert.equal(await second.locator(".chat-agent-status").textContent(), "Failed in 30s");
+    assert.equal(await group.locator(".chat-agents-head").textContent(), "2 agents");
+    assert.equal(await step.textContent(), "");
+  });
+
+  test(`${platform}: a subagent that never reported is stopped when the next turn starts`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "go" }), role: "user" },
+      item("c:0", "tool_call", { tool: "Task", tool_id: "g1", summary: "Search", text: JSON.stringify({ description: "Search the logs", prompt: "x" }) }),
+    ] });
+    const card = page.locator('#chat .chat-agent[data-tool-id="g1"]');
+    assert.equal(await card.locator(".chat-agent-type").textContent(), "agent", "no type given");
+    // One agent alone needs no group heading.
+    assert.ok(await page.locator("#chat .chat-agents-head").isHidden());
+    await push(page, { reset: false, more: false, items: [{ ...item("u:1", "text", { text: "never mind" }), role: "user" }] });
+    assert.equal(await card.locator(".chat-agent-status").textContent(), "Stopped");
+    assert.equal(await page.locator("#chat .chat-busy-step").textContent(), "");
   });
 }
