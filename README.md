@@ -47,7 +47,7 @@ brew services start moomux
 brew services start agent-usage
 
 # The app
-brew tap afitzgerald/moomux https://github.com/afitzgerald/moomux-tauri
+brew tap afitzgerald/moomux https://github.com/afitzgerald/moomux
 brew install --cask afitzgerald/moomux/moomux
 ```
 
@@ -59,11 +59,11 @@ sample sessions.
 
 | Platform | Get the app | Status |
 |---|---|---|
-| Mac (macOS 27 or later, Apple silicon) | The cask above, or the DMG from a [`mac-v` release](https://github.com/afitzgerald/moomux-tauri/releases?q=mac-v) | Signed and notarized |
+| Mac (macOS 27 or later, Apple silicon) | The cask above, or the DMG from a [`mac-v` release](https://github.com/afitzgerald/moomux/releases?q=mac-v) | Signed and notarized |
 | iPhone (iOS 27 or later) | TestFlight: [ask for an invite](docs/getting-started.md#iphone) | Beta |
-| Android (arm64) | The APK from an [`android-v` release](https://github.com/afitzgerald/moomux-tauri/releases?q=android-v) | Sideload |
-| Windows (x64 and arm64) | The installer from a [`desktop-v` release](https://github.com/afitzgerald/moomux-tauri/releases?q=desktop-v), then the [Windows setup](docs/windows-setup.md) | Preview |
-| Ubuntu (amd64 and arm64) | The `.deb` from a [`desktop-v` release](https://github.com/afitzgerald/moomux-tauri/releases?q=desktop-v) | Preview |
+| Android (arm64) | The APK from an [`android-v` release](https://github.com/afitzgerald/moomux/releases?q=android-v) | Sideload |
+| Windows (x64 and arm64) | The installer from a [`desktop-v` release](https://github.com/afitzgerald/moomux/releases?q=desktop-v), then the [Windows setup](docs/windows-setup.md) | Preview |
+| Ubuntu (amd64 and arm64) | The `.deb` from a [`desktop-v` release](https://github.com/afitzgerald/moomux/releases?q=desktop-v) | Preview |
 
 [Get started](docs/getting-started.md) has the steps for each platform, pairing and
 troubleshooting.

@@ -1,7 +1,7 @@
 import { store } from "./store.js";
 import { version } from "../src-tauri/tauri.conf.json";
 
-const releases = "https://api.github.com/repos/afitzgerald/moomux-tauri/releases";
+const releases = "https://api.github.com/repos/afitzgerald/moomux/releases";
 
 // Desktops and Android. `open` shows a page in the browser. Any failure (offline, 404, odd JSON) shows nothing.
 export async function checkAppUpdate(open, mac, android = false) {
@@ -17,6 +17,6 @@ export async function checkAppUpdate(open, mac, android = false) {
     // Windows and Ubuntu installers ship on the matching desktop-v release.
     const release = mac || android ? tag : tag.replace(/^(mac-)?v?/, "desktop-v");
     store.appUpdate = { text: `Moomux update available: ${version} → ${latest}`, mac, android, open,
-      page: `https://github.com/afitzgerald/moomux-tauri/releases/tag/${encodeURIComponent(release)}` };
+      page: `https://github.com/afitzgerald/moomux/releases/tag/${encodeURIComponent(release)}` };
   } catch { /* No notice beats a wrong one. */ }
 }

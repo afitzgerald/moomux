@@ -253,7 +253,7 @@ The Windows app is a preview build. Its installers are test-signed, so Windows n
 certificate once.
 
 1. Open the newest **Windows and Ubuntu** release (tag `desktop-v…`) in the
-   [app's releases](https://github.com/afitzgerald/moomux-tauri/releases). Download
+   [app's releases](https://github.com/afitzgerald/moomux/releases). Download
    `Moomux-Windows.cer` and the installer for your PC: `Moomux-VERSION-windows-x64-setup.exe`, or
    `…-windows-arm64-setup.exe` on an Arm laptop.
 2. Trust the certificate: open `Moomux-Windows.cer`, choose **Install Certificate**, then
@@ -384,5 +384,5 @@ networking changes networking for every WSL distro on the PC, not only Ubuntu.
   the core's own install guide
 - [Core README: Pairing an iPhone](https://github.com/erickgnclvs/moomux#pairing-an-iphone)
 - [Core releases](https://github.com/erickgnclvs/moomux/releases) and
-  [app releases](https://github.com/afitzgerald/moomux-tauri/releases)
+  [app releases](https://github.com/afitzgerald/moomux/releases)
 - [Trusting the Windows certificate](releasing.md)

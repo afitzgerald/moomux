@@ -79,7 +79,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
       }
       assert.deepEqual(await page.evaluate(() => calls.filter(c => c.method === "keys").flatMap(c => c.data)), [120, 121]);
       // Android's app update check (app-update.js) is its only request off the device.
-      assert.deepEqual(outbound.filter(url => !url.startsWith("https://api.github.com/repos/afitzgerald/moomux-tauri/releases")), []);
+      assert.deepEqual(outbound.filter(url => !url.startsWith("https://api.github.com/repos/afitzgerald/moomux/releases")), []);
     });
   }
 }

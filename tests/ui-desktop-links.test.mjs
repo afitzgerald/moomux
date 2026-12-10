@@ -67,7 +67,7 @@ test("Windows opens terminal, inspector and update links in the browser; Tags an
   await page.waitForFunction(() => opens.length === 4);
   assert.deepEqual(await page.evaluate(() => opens), [
     "https://example.invalid/web", "https://example.invalid/pull/7", "https://example.invalid/pull/7",
-    "https://github.com/afitzgerald/moomux-tauri/releases/tag/desktop-v99.0.0",
+    "https://github.com/afitzgerald/moomux/releases/tag/desktop-v99.0.0",
   ]);
   assert.ok(!(await notice.innerText()).includes("brew"));
 });
