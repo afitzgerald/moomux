@@ -12,6 +12,28 @@ body { margin: 0; color: CanvasText; background: Canvas }
 /* A select picked with the mouse (glass-controls markPointerSelects) shows no ring; a key press
    brings it back. Important, so it beats every app ring rule and the UA default at once. */
 select[data-pointer]:focus-visible { outline: none !important }
+/* Windows (WebView2) draws a select's list as a square, unthemed Chromium popup. Draw it as the
+   glass popover instead. Only Chromium has base-select: the Mac and Ubuntu (WebKit) keep their
+   native menus, and Android swaps every select for its sheet (android-select-sheet.js). */
+@supports (appearance: base-select) {
+  /* Important: the Mac picker rules set appearance: none with ids, and that would keep the old popup. */
+  .mac-settings select, .mac-settings ::picker(select) { appearance: base-select !important }
+  .mac-settings select { align-items: center; gap: 4px }
+  .mac-settings select::picker-icon { content: "⌄"; font-size: .9em; line-height: 0; translate: 0 -.25em; opacity: .7 }
+  /* These already draw the Mac up-down indicator as their background. */
+  .mac-settings :is(#settings-sheet .settings-row > select, #create-form select:is([name=Project], [name=Thinking], [name=OpenCodeAgent]),
+    #edit-identity select)::picker-icon { display: none }
+  .mac-settings ::picker(select) {
+    padding: 4px; margin-block: 2px; border: 1px solid var(--popover-border); border-radius: var(--popover-radius);
+    background: var(--popover-fill); color: var(--popover-fg); box-shadow: var(--popover-shadow);
+    backdrop-filter: var(--popover-blur); font: 13px/1.4 system-ui, sans-serif;
+  }
+  .mac-settings select option { min-height: 25px; padding: 3px 10px 3px 6px; border-radius: 7px; gap: 6px }
+  .mac-settings select option::checkmark { content: "✓"; width: 1em }
+  .mac-settings select option:not(:checked)::checkmark { visibility: hidden }
+  .mac-settings select option:is(:hover, :focus-visible) { outline: none; background: Highlight; color: HighlightText }
+  .mac-settings select legend { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; opacity: .6 }
+}
 main { height: var(--viewport-height, 100dvh); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); display: grid; grid-template-columns: clamp(250px, 30vw, 375px) 1fr }
 aside, #detail { min-width: 0; min-height: 0; display: flex; flex-direction: column }
 aside { background: color-mix(in srgb, CanvasText 4%, Canvas); border-right: 1px solid var(--edge) }
