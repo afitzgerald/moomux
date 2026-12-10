@@ -70,7 +70,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Settings: keyboard, menu bar, tools | Yes | Native (keyboard access) / follows the rows above | Same | |
 | Settings import from the Swift app | Once | Native: the Swift app was Mac and iPhone only | Same | |
 | Settings switches | WebKit's native switch (`<input type=checkbox switch>`) | Drawn switch: WebView2 ignores the attribute | Drawn switch | |
-| Transparency setting | Default, More Opaque or Solid; starts at Default | Same | Same, but starts Solid until changed: WebKitGTK's backdrop blur is slow | Decision |
+| Transparency setting | Default, More Opaque or Solid; starts at Default. The system's Reduce Transparency makes it solid while on, and the saved level stays (`reduce_transparency.m`: WebKit has no `prefers-reduced-transparency`) | Same, with Windows' Transparency effects off read by Chromium's `prefers-reduced-transparency` | Same, but starts Solid until changed: WebKitGTK's backdrop blur is slow. GNOME has no Reduce Transparency setting | Decision |
 | Sidebar material | Opaque. Native vibrancy (Tauri `windowEffects` sidebar) is deferred: it needs a transparent WKWebView, which Tauri only allows with `macOSPrivateApi`, a risk for the App Store build | Opaque | Opaque | Later: decide whether the direct-download Mac build takes vibrancy (small) |
 | Clipboard | Native | Same | Same | OSC 52 copy checked on both (check F). Paste is Ctrl+Shift+V |
 | Distribution | Signed, notarized, Homebrew, TestFlight | Future: test-signed installers, no update channel | Future: `.deb` only, no update channel | Later, by choice: a code-signing certificate (paid) and an update channel |
@@ -145,6 +145,7 @@ platform branch, and add the platform to the test's user-agent loop.
 | Ghostty renderer | Opt-in | iPhone: opt-in. Android: none | Decision: Ghostty stays on the Mac and iPhone, opt-in |
 | App updates | Update notice | Android: update notice (#54). iPhone: TestFlight | iPhone apps update through TestFlight, never the App Store |
 | Haptic tap on the chat's mic | None | A tap as it starts and stops listening: iPhone through `haptic.rs`, Android through `MainActivity` | The Mac has no haptics for a click |
+| System Reduce Transparency | Solid chrome while it is on, whatever the Transparency level | iPhone: the same, through the shared `reduce_transparency.m`. Android: none | Android has no Reduce Transparency setting |
 | Tap the status bar to scroll to the top | None | iPhone: scrolls the pane under the screen centre. Android: none | A UIKit gesture. The Mac has no status bar, and Android has no system equivalent |
 | No ˄ ˅ ✓ strip above the chat's keyboard | None | iPhone: `phone_navigation.m` hides WebKit's form strip while the message box has focus, as it does for the terminal. Android: none | Only WebKit on the iPhone adds the strip. The Mac has no on-screen keyboard, and Android has no strip to hide |
 

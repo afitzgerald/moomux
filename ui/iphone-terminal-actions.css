@@ -127,7 +127,7 @@
   flex: none;
   min-width: 44px;
   max-width: 100%;
-  min-height: 44px;
+  height: max(44px, 1.3em + 8px); /* WebKit's native select ignores min-height */
   margin-block: -7px;
   padding-inline: 2px;
   color-scheme: inherit;

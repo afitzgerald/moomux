@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appUrl, engine, launchBrowser, textStyleSize } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, textStyleSize } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
 test("iPhone terminal controls reflow at large text without resizing the explicit grid font", async t => {
@@ -17,14 +17,10 @@ test("iPhone terminal controls reflow at large text without resizing the explici
     const items = await page.locator(selector).evaluateAll(nodes => nodes.map(el => {
       const r = el.getBoundingClientRect();
       return {label:el.getAttribute("aria-label") || el.textContent.trim(), x:r.x,y:r.y,w:r.width,h:r.height,
-        fits:el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1,
-        nativeSelect:el.localName==="select" && getComputedStyle(el).appearance!=="none"};
+        fits:el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1};
     }));
     for (const [i,item] of items.entries()) {
-      // Playwright's WebKit draws a native select with the macOS menu theme, which locks its height (computed
-      // min-height 18px). Chromium and iPhone WebKit keep the 44px min-height, so the size check skips it here.
-      const target = item.nativeSelect && engine==="webkit" ? item.w>=44 : item.w>=44 && item.h>=44;
-      assert.ok(target && item.fits, JSON.stringify(item));
+      assert.ok(item.w>=44 && item.h>=44 && item.fits, JSON.stringify(item));
       assert.ok(item.x>=0 && item.x+item.w<=page.viewportSize().width+1, JSON.stringify(item));
       for (const other of items.slice(i+1)) {
         assert.ok(item.x+item.w<=other.x+1 || other.x+other.w<=item.x+1 ||

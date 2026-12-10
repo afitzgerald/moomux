@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch, watchEffect } from "vue";
 import { store } from "../store.js";
 import { appearanceSetting, setAppearance } from "../appearance.js";
-import { solidChrome } from "../chrome-pref.js";
+import { solidChrome, systemSolid } from "../chrome-pref.js";
 import { installSidebarResize } from "../mac-sidebar-resize.js";
 import { autofocusNewSession, mergeRightLinks, settingsHooks as hooks } from "../mac-settings.js";
 import { core, load, hiddenModelCount, saveTheme, saveVisibility, savePreference, syncCore } from "../mac-core-settings.js";
@@ -215,6 +215,7 @@ onMounted(() => {
         </select></label>
       </fieldset>
       <p class="settings-caption">System follows this computer’s light or dark setting. This setting applies to this app, and to terminal themes that have a light and a dark variant.</p>
+      <p v-if="systemSolid" id="mac-chrome-note" class="settings-caption">Transparency is solid while the system reduces transparency.</p>
     </div>
     <div class="settings-section"><h3>Session List</h3>
       <fieldset aria-label="Session List">
