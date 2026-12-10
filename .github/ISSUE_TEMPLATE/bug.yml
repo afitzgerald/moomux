@@ -1,0 +1,36 @@
+name: Report a bug
+description: Something in a Moomux app does not work as it should.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you did, what you expected and what you saw. A screenshot helps. Remove names, paths and addresses you want to keep private first.
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app?
+      multiple: true
+      options:
+        - Mac
+        - iPhone
+        - Android
+        - Windows
+        - Ubuntu
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Moomux version
+      description: In the app, open the options menu and choose About….
+    validations:
+      required: true
+  - type: input
+    id: core
+    attributes:
+      label: Core version and where it runs
+      description: The output of `moomux --version` on the computer that runs the core, and that computer's system (macOS, Ubuntu or WSL2).

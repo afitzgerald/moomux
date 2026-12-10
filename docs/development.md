@@ -61,8 +61,9 @@ node tools/iphone-preview.mjs --mac  # Mac layout
 
 It serves the built UI with the fixture core from `tests/demo_core.py`.
 
-The README's pictures come from the in-app demo (`ui/demo-core.js`). After `npm run build`,
-`node tools/readme-images.mjs` redraws `docs/images/`.
+The pictures of the README and the site (`docs/index.html`) come from the in-app demo
+(`ui/demo-core.js`). After `npm run build`, `node tools/readme-images.mjs` redraws
+`docs/images/`.
 
 The `tests/` folder also holds device and simulator smoke tests (Python and
 Swift) for Mac, iPhone, Android and Linux. Each script documents its own

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { helpUrl, issuesUrl } from "../ui/brand.mjs";
 import { androidUserAgent, appUrl, launchBrowser } from "./ui-browser.mjs";
@@ -47,6 +48,17 @@ for (const client of clients) test(`${client.name} Help and Report an Issue open
     assert.equal(await page.evaluate(() => opened.at(-1)), url);
   }
   assert.deepEqual(await page.evaluate(() => opened), [helpUrl, issuesUrl]);
+});
+
+test("Report an Issue leads to the issue forms", () => {
+  assert.match(issuesUrl, /\/issues\/new\/choose$/);
+  const folder = new URL("../.github/ISSUE_TEMPLATE/", import.meta.url);
+  const forms = readdirSync(folder).filter(name => name !== "config.yml");
+  assert.notEqual(forms.length, 0);
+  // GitHub leaves a form without one of these keys out of the chooser, and says nothing.
+  for (const name of forms) for (const key of ["name", "description", "body"]) {
+    assert.match(readFileSync(new URL(name, folder), "utf8"), new RegExp(`^${key}:`, "m"), `${name} needs "${key}"`);
+  }
 });
 
 test("the Mac menu bar commands open Help and Report an Issue", async t => {

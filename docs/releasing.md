@@ -451,6 +451,28 @@ Each pull request's title is its line in the notes, and its label picks the head
 final at merge. [CONTRIBUTING.md](../CONTRIBUTING.md) has the rules. The app shows the
 headings and bullets, without GitHub's trailing `by @author in <url>` credit.
 
+## The site
+
+`docs/index.html` is the site. GitHub Pages serves the `docs/` folder of `main` (Settings >
+Pages > Deploy from a branch), so a merge to `main` publishes it. No workflow builds it.
+`docs/.nojekyll` makes Pages serve the folder as it is. The Markdown files stay plain text
+there, so the page links to them on github.com.
+
+The page states its own address three times: `rel=canonical`, `og:url` and `og:image`. GitHub
+redirects git, web and release links after a repository rename, but not the Pages address.
+Change the three with a rename or a move to another domain, and do either before you share the
+address. Once Pages is on, `tests/ui-site.test.mjs` fails in CI while they disagree with the
+repository's name.
+
+Its pictures are in `docs/images/`. [development.md](development.md#tests) says how to redraw
+them.
+
+## Seeing who visits and downloads
+
+`tools/traffic.sh` prints the repository's views, referrers and clones for the last 14 days,
+and the download count of every release asset. GitHub keeps traffic for 14 days only, so run it
+every week or two if you want a record.
+
 ## Takeover from the Swift app
 
 Version 0.7.0 took over from the Swift app. Existing Swift users update through two paths.
