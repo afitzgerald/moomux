@@ -9,6 +9,13 @@
 .diff-columns span:last-child { text-align: left; padding-inline: 4px }
 [data-original-patch] pre { overflow: auto; max-height: 60dvh }
 .diff-file-raw { overflow: auto; max-height: 60dvh; margin: 0; padding: 8px }
+.diff-image { display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 12px; color: var(--muted); font: 12px system-ui, sans-serif }
+.diff-image figure { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; max-width: 100% }
+/* A checkerboard shows transparent pixels. */
+.diff-image img { display: block; max-width: 100%; max-height: 360px; object-fit: contain; align-self: start;
+  background: repeating-conic-gradient(color-mix(in srgb, CanvasText 10%, Canvas) 0 25%, Canvas 0 50%) 0 0 / 16px 16px }
+.diff-image figure[data-side="before"] img { outline: 2px solid color-mix(in srgb, #d1242f 60%, transparent) }
+.diff-image figure[data-side="after"] img { outline: 2px solid color-mix(in srgb, #1a7f37 60%, transparent) }
 .diff-truncation { color: var(--muted); margin: .8em 0; font-size: .8em }
 @media (min-width: 700px) {
   #diff-sheet { width: min(960px, 90vw) }
