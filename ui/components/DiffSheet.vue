@@ -14,6 +14,7 @@ import { diffModel } from "../diff-model.js";
 import { installDiffPinch } from "../diff-pinch.js";
 import { normalizeHost } from "../host.js";
 import { readBaseText, readWorktreeText } from "../iphone-markdown.js";
+import { imageReader } from "../diff-image.js";
 import { relativeAge } from "../mac-inspector.js";
 import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
 import DiffFile from "./DiffFile.vue";
@@ -509,7 +510,9 @@ async function showPatch(result) {
     rawText.value = model.raw;
     view.value = { result, openWorkingFile, changes, guard: guarded,
       readText: root === null ? null : path => readWorktreeText(f.call, id, `${root}/${path}`),
-      readBase: (path, hash) => readBaseText(f.call, id, path, hash) };
+      readBase: (path, hash) => readBaseText(f.call, id, path, hash),
+      readImage: imageReader(f.call, id, { base: validHash(result.base_commit) ? result.base_commit : null,
+        revision: validHash(result.revision) ? result.revision : null, root }) };
     rawVisible.value = !model.rawHidden && !model.empty;
   }
   if (model?.empty) setStatus(model.empty);
@@ -914,7 +917,7 @@ onMounted(() => {
           :mounted="!phone || mountedPaths.has(entry.file.path)" :collapsed="collapsedPaths.has(entry.file.path)"
           :phone-list="phone" :in-menu="modern" :open-file="view.openWorkingFile"
           :bookmarked="phone && bookmarks ? marked(entry.file.path) : null" :hide-whitespace="hideWhitespace"
-          :read-context="view.changes ? view.changes.readContext : view.readText && (file => view.readText(file.currentPath))"
+          :read-context="view.changes ? view.changes.readContext : view.readText && (file => view.readText(file.currentPath))" :read-image="view.readImage"
           :guard="view.guard" :full-context="Boolean(view.changes)" :historical="Boolean(view.changes?.historical)"
           @show="jump(entry)" @collapse="collapse(entry)" @bookmark="toggleMark(entry.file.path)" @step="delta => step(entry, delta)"
           @preview="openPreview(entry)" @ready="refreshFilters(rowFor(entry.file.path))" />

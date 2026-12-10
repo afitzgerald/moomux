@@ -14,6 +14,7 @@ import { installChangesResize } from "../desktop-changes-resize.js";
 import { installDesktopDiffStream } from "../desktop-diff-stream.js";
 import { loadBookmarks } from "../diff-bookmarks.js";
 import { readBaseText, readWorktreeText } from "../iphone-markdown.js";
+import { imageReader } from "../diff-image.js";
 import { registerDialogCommands } from "../mac-session-commands.js";
 import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
 import CommitHistory from "./CommitHistory.vue";
@@ -83,7 +84,7 @@ const preview = shallowRef(null);
 const search = createDiffSearch();
 const groupsByFile = new WeakMap();
 const collapseOverrides = new WeakSet();
-let session, readLocal, readChanges, activeChange, highlightsSyntax = true, readContext, lastResult;
+let session, readLocal, readChanges, activeChange, highlightsSyntax = true, readContext, readImage, lastResult;
 let request = 0, patchRequest = 0, commits, unavailableSources = "", settleCommit, viewer, reader;
 let sourceData = new Map();
 let rangeUnsupported = false;   // the connected core rejected a two-commit request
@@ -208,7 +209,7 @@ function stepChange(delta) {
 }
 
 const options = () => ({
-  split: layout.value === "split", hideWhitespace: hideWhitespace.value, wrap: wrap.value, readContext,
+  split: layout.value === "split", hideWhitespace: hideWhitespace.value, wrap: wrap.value, readContext, readImage,
   collapsed: isCollapsed, defaultCollapseNote, codeSize: codeSize.value, highlightsSyntax,
 });
 function setLayout(value) {
@@ -493,6 +494,9 @@ function showResult(result, prefer) {
   files.value = patchFiles(result);
   lastResult = result;
   readContext = contextReader(session, result);
+  const base = result.base_commit || result.commit;
+  readImage = imageReader(f.call, session.id, { base: hashPattern.test(base || "") ? base : null,
+    revision: hashPattern.test(result.revision || "") ? result.revision : null, root: worktreeRoot() });
   const empty = result.ok === false ? "No Git worktree." : result.truncated ? "The first file exceeds the patch limit." :
     source.value === "working" ? "No working-tree edits." : "No changes in this comparison.";
   setStatus([unavailableSources,

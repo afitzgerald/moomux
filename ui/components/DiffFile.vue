@@ -18,7 +18,7 @@ const props = defineProps({
   openFile: Function,             // (path) => open the current file, or null
   bookmarked: { type: Boolean, default: null },   // null: no bookmarks here
   hideWhitespace: Boolean,
-  readContext: Function, guard: Function, fullContext: Boolean, historical: Boolean,
+  readContext: Function, readImage: Function, guard: Function, fullContext: Boolean, historical: Boolean,
 });
 const emit = defineEmits(["show", "collapse", "bookmark", "step", "preview", "ready"]);
 const file = computed(() => props.entry.file);
@@ -51,13 +51,13 @@ const verb = computed(() => file.value.status === "copied" ? "Copied" : "Renamed
       <div v-if="reader" :id="bodyId" data-diff-file-body :hidden="collapsed">
         <small v-if="file.previousPath">{{ verb }} from {{ file.previousPath }}{{ file.similarity ? ` · ${file.similarity} similar` : "" }}</small>
         <DiffPatch v-if="mounted" :file="file" :raw-file="entry.rawFile" :hide-whitespace="hideWhitespace"
-          :read-context="readContext" :guard="guard" :full-context="fullContext" :historical="historical" @ready="emit('ready')" />
+          :read-context="readContext" :read-image="readImage" :guard="guard" :full-context="fullContext" :historical="historical" @ready="emit('ready')" />
         <button v-else class="reader-mount" @click="emit('show')">Show patch</button>
       </div>
       <template v-else>
         <small v-if="file.previousPath">{{ verb }} from {{ file.previousPath }}{{ file.similarity ? ` · ${file.similarity} similar` : "" }}</small>
         <DiffPatch v-if="mounted" :file="file" :raw-file="entry.rawFile" :hide-whitespace="hideWhitespace"
-          :read-context="readContext" :guard="guard" :full-context="fullContext" :historical="historical" @ready="emit('ready')" />
+          :read-context="readContext" :read-image="readImage" :guard="guard" :full-context="fullContext" :historical="historical" @ready="emit('ready')" />
         <button v-else class="reader-mount" @click="emit('show')">Show patch</button>
       </template>
     </section>

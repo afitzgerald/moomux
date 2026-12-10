@@ -2,6 +2,7 @@ import {
   contextSections, createDiffStream, diffContextPlan, edgeStep, escape, expandDiffContext, headerKey,
   patchLines, patchRows, renderPatch, revealLabel, rowsPerChunk, sourceLines,
 } from "@afitzgerald/hunkwork-web";
+import { mountDiffImage, showsImage } from "./diff-image.js";
 
 const contextPageSize = 100;
 const fileHeaderHeight = 30;
@@ -176,6 +177,14 @@ export function installDesktopDiffStream(host, pinned, scrollbars, { select, did
       return items;
     }
     const rows = file.patch && !file.raw ? patchRows(file, options.split, options.hideWhitespace) : [];
+    if (showsImage(file, options.readImage)) {
+      // The stream measures the real height once the images load.
+      items.push({
+        key: JSON.stringify([key, "image"]), path: key, height: 240,
+        mount: node => mountDiffImage(node, file, options.readImage),
+      });
+      return items;
+    }
     if (!rows.length) {
       items.push({
         key: JSON.stringify([key, "body"]), path: key, height: 42,
