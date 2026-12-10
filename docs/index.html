@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Moomux: start, steer and review coding agents from any device</title>
+<meta name="description" content="Moomux runs Claude Code, Codex and OpenCode on your own computer. Each task gets its own git worktree and a plain tmux session. Apps for Mac, iPhone, Android, Windows and Ubuntu show which sessions need you. Free and open source.">
+<!-- The canonical, og:url and og:image addresses say where GitHub Pages serves this page. Pages does
+     not redirect after a repository rename or a move to another domain, so change all three with
+     either. tests/ui-site.test.mjs checks them. -->
+<link rel="canonical" href="https://afitzgerald.github.io/moomux-tauri/">
+<link rel="icon" type="image/png" href="images/icon.png">
+<meta property="og:title" content="Moomux: start, steer and review coding agents from any device">
+<meta property="og:description" content="Moomux runs Claude Code, Codex and OpenCode on your own computer. Apps for Mac, iPhone, Android, Windows and Ubuntu show which sessions need you. Free and open source.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://afitzgerald.github.io/moomux-tauri/">
+<meta property="og:image" content="https://afitzgerald.github.io/moomux-tauri/images/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The Moomux icon, a cow with a terminal prompt for a nose, beside the line: Start, steer and review coding agents from any device.">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root {
+  --bg: #fdfcf8;
+  --bg-alt: #f5f3e9;
+  --text: #182522;
+  --muted: #4a5c55;
+  --border: #dedbca;
+  --accent: #0b6b41;
+  --btn: #182522;
+  --btn-text: #8ef0b5;
+  --mint: #8ef0b5;
+  --bezel: #182522;
+  --code-bg: #182522;
+  --code-text: #f5f3e9;
+  --shadow: 0 1px 2px rgb(24 37 34 / .08), 0 12px 32px rgb(24 37 34 / .16);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111a18;
+    --bg-alt: #182522;
+    --text: #f5f3e9;
+    --muted: #a7b7af;
+    --border: #2c3f3a;
+    --accent: #8ef0b5;
+    --btn: #8ef0b5;
+    --btn-text: #182522;
+    --bezel: #33473f;
+    --code-bg: #0b1210;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 32px rgb(0 0 0 / .5);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.0625rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+img { max-width: 100%; height: auto; display: block; }
+code { font: .9em var(--mono); background: var(--bg-alt); border: 1px solid var(--border); border-radius: 4px; padding: .1em .35em; white-space: nowrap; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+section { padding: 72px 0; }
+.alt { background: var(--bg-alt); }
+.alt :not(pre) > code { background: var(--bg); }
+h1, h2, h3 { line-height: 1.15; letter-spacing: -.02em; margin: 0 0 .5em; text-wrap: balance; }
+h1 { font-size: clamp(2.25rem, 1.2rem + 4.6vw, 4rem); font-weight: 800; letter-spacing: -.03em; }
+h2 { font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem); }
+h3 { font-size: 1.375rem; }
+p { margin: 0 0 1em; max-width: 62ch; text-wrap: pretty; }
+figure { margin: 0; }
+.muted { color: var(--muted); }
+
+header { border-bottom: 1px solid var(--border); }
+header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; padding-bottom: 14px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.25rem; letter-spacing: -.02em; color: var(--text); text-decoration: none; }
+.brand img { width: 36px; height: 36px; }
+nav { display: flex; gap: 20px; flex-wrap: wrap; font-size: .975rem; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--accent); }
+
+.hero { padding: 64px 0 56px; text-align: center; }
+.hero h1 { max-width: 20ch; margin-inline: auto; }
+.hero p { margin-inline: auto; font-size: 1.1875rem; text-wrap: balance; }
+.hero .small { font-size: .95rem; color: var(--muted); margin-top: 20px; }
+.actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 28px; }
+.btn { display: inline-block; padding: 12px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1.5px solid var(--btn); transition: transform .15s; }
+.btn:hover { transform: translateY(-1px); }
+.btn-primary { background: var(--btn); color: var(--btn-text); }
+.btn-secondary { color: var(--text); }
+
+/* A desktop picture in a window frame, and a phone picture in a bezel. */
+.shot { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); background: #fff; }
+.shot a { display: block; }
+.shot img, .phone img { width: 100%; }
+.phone { padding: 8px; border-radius: 36px; background: var(--bezel); box-shadow: var(--shadow); }
+.phone img { border-radius: 28px; }
+/* The two pictures are close to the same height at these widths. */
+.duo { display: flex; align-items: flex-end; justify-content: center; gap: 3%; margin-top: 48px; }
+.duo .shot { flex: 0 1 76%; }
+.duo .phone { flex: 0 1 20.5%; }
+
+.verb { margin: 0 0 .4em; font-size: .8125rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--accent); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 40px; }
+.step { display: flex; flex-direction: column; }
+.step .phone { width: min(100%, 290px); margin: auto auto 0; }
+.step p:last-of-type { margin-bottom: 28px; }
+.feature { display: grid; grid-template-columns: 1fr 1.9fr; gap: 48px; align-items: center; margin-top: 72px; }
+.feature p:last-child { margin-bottom: 0; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 72px; }
+.card { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 28px; border-top: 3px solid var(--mint); }
+.card p:last-child { margin-bottom: 0; }
+
+.fit { display: grid; grid-template-columns: 1fr auto 1fr; gap: 20px; align-items: center; margin-top: 32px; }
+.fit .card { height: 100%; background: var(--bg-alt); }
+.fit .card code { background: var(--bg); }
+.wire { margin: 0; font: 700 1.5rem/1 var(--mono); color: var(--accent); }
+
+pre code { background: none; border: 0; padding: 0; font-size: inherit; white-space: pre; }
+pre { margin: 0 0 1em; padding: 16px 20px; background: var(--code-bg); color: var(--code-text); border-radius: 10px; overflow-x: auto; font: .9375rem/1.6 var(--mono); }
+pre .note { color: var(--mint); }
+.platforms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; }
+.platforms .card { padding: 22px; }
+.platforms h3 { font-size: 1.1875rem; margin-bottom: .1em; }
+.platforms .card p { margin-bottom: .6em; font-size: .975rem; }
+.notes { margin-top: 32px; }
+.notes p { color: var(--muted); }
+
+.know { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px 40px; }
+.know li { border-left: 3px solid var(--mint); padding-left: 20px; }
+.know strong { display: block; font-size: 1.1875rem; margin-bottom: .25em; }
+
+footer { border-top: 1px solid var(--border); padding: 32px 0 48px; color: var(--muted); font-size: .95rem; }
+footer ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; }
+
+@media (max-width: 820px) {
+  section { padding: 56px 0; }
+  .hero { padding-top: 44px; }
+  .pair, .feature, .cards, .know { grid-template-columns: 1fr; }
+  .platforms { grid-template-columns: 1fr 1fr; }
+  .feature { gap: 24px; margin-top: 56px; }
+  .cards { margin-top: 56px; }
+  .fit { grid-template-columns: 1fr; justify-items: center; }
+  .fit .card { width: 100%; }
+  /* Stacked, the app sits under the core, so the arrow points up at it. */
+  .wire { transform: rotate(90deg); padding: 6px 0; }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 0 18px; }
+  .card { padding: 22px; }
+  .platforms { grid-template-columns: 1fr; }
+  .duo { flex-direction: column; align-items: center; gap: 28px; }
+  .duo .shot { flex: none; width: 100%; }
+  .duo .phone { flex: none; width: min(64%, 260px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .btn { transition: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="images/icon.png" alt="" width="36" height="36">Moomux</a>
+    <nav aria-label="Main">
+      <a href="https://github.com/afitzgerald/moomux-tauri/blob/main/docs/getting-started.md">Get started</a>
+      <a href="https://github.com/afitzgerald/moomux-tauri/blob/main/docs/platform-parity.md">What works where</a>
+      <a href="https://github.com/afitzgerald/moomux-tauri">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Start, steer and review coding agents from any device.</h1>
+      <p>Moomux runs Claude Code, Codex and OpenCode on your own computer. Each task gets its own git worktree and a plain tmux session. The apps show which sessions need you.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#install">Install Moomux</a>
+        <a class="btn btn-secondary" href="https://github.com/afitzgerald/moomux-tauri">View on GitHub</a>
+      </div>
+      <p class="small">Free and open source. Mac, iPhone, Android, Windows and Ubuntu.</p>
+      <div class="duo">
+        <figure class="shot"><a href="images/mac.png"><img src="images/mac.png" width="2560" height="1440" alt="Moomux on a Mac: sessions grouped by project, a chat with a coding agent, and the session's branch, changes and pull request checks."></a></figure>
+        <figure class="phone"><img src="images/iphone.png" width="786" height="1704" alt="Moomux on an iPhone: the session list with each session's state."></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" aria-labelledby="does">
+    <div class="wrap">
+      <h2 id="does">What you can do</h2>
+
+      <div class="pair">
+        <div class="step">
+          <p class="verb">Start</p>
+          <h3>Start a session from any device.</h3>
+          <p>Pick a project, an agent and a first prompt. The core cuts a branch and a worktree and starts the agent in tmux.</p>
+          <figure class="phone"><img src="images/iphone-new-session.png" width="786" height="1704" loading="lazy" alt="The New Session form on an iPhone, with a project, a first prompt and an agent chosen."></figure>
+        </div>
+        <div class="step">
+          <p class="verb">Steer</p>
+          <h3>Answer in chat or in the terminal.</h3>
+          <p>Chat shows the agent's work log and takes attachments and voice input. The live terminal is one tap away, with a key bar on phones.</p>
+          <figure class="phone"><img src="images/iphone-chat.png" width="786" height="1704" loading="lazy" alt="A chat with a coding agent on an iPhone. The work log lists what the agent read, edited and ran. The agent ends with a question."></figure>
+        </div>
+      </div>
+
+      <div class="feature">
+        <div>
+          <p class="verb">Review</p>
+          <h3>Review before you merge.</h3>
+          <p>Read the working tree, the unpushed commits and the history. The pull request's state, checks and unresolved comments sit beside the session.</p>
+        </div>
+        <figure class="shot"><a href="images/changes.png"><img src="images/changes.png" width="2504" height="1084" loading="lazy" alt="Changes on a Mac: the files a session changed, beside a side-by-side diff of two of them."></a></figure>
+      </div>
+
+      <div class="cards">
+        <div class="card">
+          <h3>See which sessions need you.</h3>
+          <p>Every session shows its state: working, needs input, done or parked. The Mac menu bar and the Windows and Ubuntu tray count the ones that wait. Phones notify you.</p>
+        </div>
+        <div class="card">
+          <h3>Open the session's dev server.</h3>
+          <p>From a phone or another computer, the session's <code>localhost</code> links open in a private in-app browser that goes through your computer.</p>
+        </div>
+        <div class="card">
+          <h3>Keep plain tmux.</h3>
+          <p>Quit Moomux and every session keeps running. <code>tmux attach</code> still works.</p>
+        </div>
+        <div class="card">
+          <h3>Stay on your own network.</h3>
+          <p>The apps reach your computer only over your Tailscale network. There is no account and no relay server.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="how">
+    <div class="wrap">
+      <h2 id="how">How Moomux fits together</h2>
+      <p>Moomux has two parts. The <strong>core</strong> runs on the computer where your agents work. The <strong>app</strong> runs on each device you want to use.</p>
+      <div class="fit">
+        <div class="card">
+          <p class="verb">On your computer</p>
+          <h3>The core</h3>
+          <p><code>moomux serve</code> runs the sessions: tmux, git worktrees, the agents and their state. The core is <a href="https://github.com/erickgnclvs/moomux">its own project</a>, and it is also a terminal UI.</p>
+        </div>
+        <p class="wire" aria-hidden="true">◀──</p>
+        <div class="card">
+          <p class="verb">On your devices</p>
+          <h3>The app</h3>
+          <p>The app on the same computer connects over a Unix socket. iPhone, Android, Windows, Ubuntu and other Macs connect over Tailscale.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">Install</h2>
+      <p>Install the core on the computer where your agents work, then the app on each device. On a Mac that does both:</p>
+      <pre tabindex="0"><code><span class="note"># The core, and the usage reporter it depends on</span>
+brew install afitzgerald/agent-usage/agent-usage erickgnclvs/moomux/moomux
+brew services start moomux
+brew services start agent-usage
+
+<span class="note"># The app</span>
+brew tap afitzgerald/moomux https://github.com/afitzgerald/moomux-tauri
+brew install --cask afitzgerald/moomux/moomux</code></pre>
+      <p>Open Moomux, add a project, and start a session. Then <a href="https://github.com/afitzgerald/moomux-tauri/blob/main/docs/getting-started.md#pair-a-phone">pair a phone</a> by scanning a QR code.</p>
+      <div class="platforms">
+        <div class="card">
+          <h3>The core</h3>
+          <p class="muted">macOS, Ubuntu and WSL2</p>
+          <p>It needs <code>tmux</code>, <code>git</code> and at least one agent CLI: Claude Code, Codex or OpenCode. The <a href="https://github.com/erickgnclvs/moomux">core's repository</a> has other install methods.</p>
+        </div>
+        <div class="card">
+          <h3>Mac</h3>
+          <p class="muted">macOS 27 or later, Apple silicon</p>
+          <p>The cask above, or the DMG from a <a href="https://github.com/afitzgerald/moomux-tauri/releases?q=mac-v"><code>mac-v</code> release</a>. Signed and notarized.</p>
+        </div>
+        <div class="card">
+          <h3>iPhone</h3>
+          <p class="muted">iOS 27 or later</p>
+          <p>A TestFlight beta. <a href="https://github.com/afitzgerald/moomux-tauri/blob/main/docs/getting-started.md#iphone">Ask for an invite</a>.</p>
+        </div>
+        <div class="card">
+          <h3>Android</h3>
+          <p class="muted">arm64</p>
+          <p>The APK from an <a href="https://github.com/afitzgerald/moomux-tauri/releases?q=android-v"><code>android-v</code> release</a>. Sideload it.</p>
+        </div>
+        <div class="card">
+          <h3>Windows</h3>
+          <p class="muted">x64 and arm64</p>
+          <p>A preview build. The installer from a <a href="https://github.com/afitzgerald/moomux-tauri/releases?q=desktop-v"><code>desktop-v</code> release</a>, then the <a href="https://github.com/afitzgerald/moomux-tauri/blob/main/docs/windows-setup.md">Windows setup</a>.</p>
+        </div>
+        <div class="card">
+          <h3>Ubuntu</h3>
+          <p class="muted">amd64 and arm64</p>
+          <p>A preview build. The <code>.deb</code> from a <a href="https://github.com/afitzgerald/moomux-tauri/releases?q=desktop-v"><code>desktop-v</code> release</a>.</p>
+        </div>
+      </div>
+      <div class="notes">
+        <p>To look around before you install the core, open the app and choose <strong>Try the demo</strong>. It shows sample sessions.</p>
+        <p><a href="https://github.com/afitzgerald/moomux-tauri/blob/main/docs/getting-started.md">Get started</a> has the steps for each platform, pairing and troubleshooting.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="know">
+    <div class="wrap">
+      <h2 id="know">Good to know</h2>
+      <ul class="know">
+        <li><strong>Phones poll.</strong> A phone asks your computer for news about every 15 minutes in the background, so a notification can be late. An open app is live.</li>
+        <li><strong>Tailscale is required.</strong> Every device needs it except the computer that runs the core. <a href="https://github.com/afitzgerald/moomux-tauri/blob/main/docs/getting-started.md#connect-to-another-computer">Connect to another computer</a> says why.</li>
+        <li><strong>Windows and Ubuntu are preview builds.</strong> <a href="https://github.com/afitzgerald/moomux-tauri/blob/main/docs/platform-parity.md">What works where</a> lists every difference.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <ul>
+      <li><a href="https://github.com/afitzgerald/moomux-tauri/blob/main/LICENSE">MIT license</a></li>
+      <li><a href="https://github.com/afitzgerald/moomux-tauri/issues/new/choose">Report a problem</a></li>
+      <li><a href="https://github.com/afitzgerald/moomux-tauri/blob/main/SECURITY.md">Security</a></li>
+      <li><a href="https://github.com/erickgnclvs/moomux">The core</a></li>
+      <li><a href="https://github.com/afitzgerald/moomux-tauri">Source on GitHub</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>
