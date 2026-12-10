@@ -223,22 +223,23 @@ html.ios body:not(.selected):has(.phone-list) { background: var(--phone-base-bac
 @media (max-width: 650px) {
   .ios .phone-list #sessions { padding-block-start: 10px; --phone-row-gap: 5px }
   /* One inset grouped card with rounded corners. Project headers draw a
-     tertiary band on the same secondary surface as their rows. */
+     tertiary band; the secondary surface is on the rows, not the card, so a
+     folded band shows the page around its corners instead of a white card. */
   .phone-list-groups {
     overflow: clip;
     border-radius: var(--grouped-radius);
-    background: var(--grouped-cell);
   }
+  .ios #sessions .phone-list-groups > :not(.folder-action-header) { background-color: var(--grouped-cell) }
   /* The selected highlight spans the whole row, under its More button too. */
   .ios #sessions .phone-list-groups .session-with-details:has(> .row[aria-current=true]) {
-    background: color-mix(in srgb, Highlight 23%, transparent);
+    background: color-mix(in srgb, Highlight 23%, var(--grouped-cell));
   }
   .ios #sessions .phone-list-groups .session-with-details > .row[aria-current=true] { background: transparent }
   /* The group card rounds its own corners; a row must not, or the selected
      highlight rounds under the project header. The :is() matches the
      specificity of the first-row rule in session-state.css. */
   .ios #sessions .phone-list-groups :is(.session-with-details, :not(.session-with-details) + .session-with-details) {
-    border-radius: 0; background: transparent;
+    border-radius: 0;
   }
   .phone-list-groups .session-folder {
     margin: 0; padding: 0; border: 0;
