@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, textStyleSize } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -167,7 +167,10 @@ test("iPhone portrait keeps its full-width session list and has no appearance co
   assert.equal(bounds.x, 0);
   assert.equal(bounds.width, 393);
   assert.ok(await page.locator("#settings").isHidden());
-  assert.equal(await page.locator("#sessions .row").first().evaluate(el => getComputedStyle(el).fontSize), "17px");
+  // Rows use the body text style where the engine has Apple's text styles (WebKit: 17px on iPhone, the macOS
+  // size in Playwright's WebKit), otherwise the 17px fallback.
+  const rowSize = await page.locator("#sessions .row").first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  assert.equal(rowSize, await textStyleSize(page, "body", 17));
   if (process.env.MAC_APPEARANCE_EVIDENCE) {
     await page.screenshot({ path: `${process.env.MAC_APPEARANCE_EVIDENCE}/iphone.png` });
   }

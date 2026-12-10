@@ -36,7 +36,10 @@ exception is a capability a platform lacks, which the parity page marks **Native
 Each of the three needs its own regression test for the change:
 
 - A browser test with that platform's user agent (`Macintosh`, `iPhone`, `Android`)
-  for the shared UI and every platform branch.
+  for the shared UI and every platform branch. The user agent picks the app's platform
+  branch; the browser engine decides rendering. The suite runs in both engines, Chromium
+  and WebKit (see AGENTS.md for which platform uses which), so a Mac or iPhone layout
+  check also runs in the engine those apps use.
 - A native check when the behavior depends on a native API, a WebView or a separate
   process: a simulator or emulator script in `tests/` (for example
   `tests/android_browser.py`, `tests/iphone_computers.py`, `tests/mac_smoke.py`).
@@ -54,17 +57,23 @@ session browser, notifications, the tray and drag and drop, run the
 npm ci
 npm run build                                        # bundles ui/ into dist/
 cargo test -p moomux-client                          # RPC client and transport
-npm run test:ui    # builds dist, then runs four test files at a time with a shared headless Chrome
+npm run test:ui    # builds dist, then runs four test files at a time in one shared headless browser
+MOOMUX_TEST_ENGINE=webkit npm run test:ui            # the same suite in WebKit
 swift test --package-path native/ghostty --configuration release   # tests and builds the Mac Ghostty library
 ```
 
-Run all four before you open a pull request. Tauri embeds `dist/` at compile time, so build
+Run them all, in both engines, before you open a pull request. Tauri embeds `dist/` at compile time, so build
 the UI before `cargo check` or `cargo test` on the app crate. On a Mac, the app crate also
-needs the Ghostty library: run the release-mode Swift test above first. The UI tests need Google
-Chrome, or Chromium through `CHROME_BIN`. On macOS, CI builds the Rust tests with
+needs the Ghostty library: run the release-mode Swift test above first. Chromium runs need Google
+Chrome, or Chromium through `CHROME_BIN`. WebKit runs need Playwright's WebKit build:
+`npx playwright-core install webkit` (add `--with-deps` on Ubuntu). On a Mac, WebKit tabs to buttons only
+with keyboard navigation on (System Settings > Keyboard, or `defaults write -g AppleKeyboardUIMode -int 2`). On macOS, CI builds the Rust tests with
 `RUSTFLAGS='-D warnings'` using `cargo test --workspace --all-targets` and
-`cargo test --workspace --doc`. CI runs the UI suite in three shards; `npm run test:ui`
-runs every test locally. CI assigns files using `tests/ui-shard-seconds.json`. When
+`cargo test --workspace --doc`. CI runs the UI suite in three shards per engine; `npm run test:ui`
+runs every test locally. Both engines run every file. Drive touches with `touchscreen(page)` from
+`tests/ui-browser.mjs`, which works in both. Skip a test in WebKit only when it needs a Chromium-only
+override with no WebKit equivalent (safe-area insets, a trusted file drop, a hidden page), with
+`{ skip: chromiumOnly("reason") }`; branch on `engine` when only one step needs it. CI assigns files using `tests/ui-shard-seconds.json`. When
 refreshing the estimates, use several successful CI runs and count nested cases only
 in the enclosing case's time. New files are discovered automatically and use a median
 estimate until timings are available.
@@ -82,7 +91,7 @@ Browser-test notes:
   `gotoStoredApp` (`tests/ui-browser.mjs`), not `appUrl`. On `file:` URLs storage persistence
   depends on the browser, and those tests flake when files run in parallel. The suite serves
   these pages over a shared loopback origin; each test page still has its own browser context.
-- Headless Chrome reports `navigator.webdriver`, so the app skips the WebGL renderer and xterm.js
+- Playwright's browsers report `navigator.webdriver`, so the app skips the WebGL renderer and xterm.js
   draws with the DOM. A test that needs WebGL sets `window.moomuxTestWebgl = true` first.
 
 ### Native end-to-end scripts
@@ -126,9 +135,13 @@ not matter.
 
 ## Screenshots for UI changes
 
-Capture a screenshot of each affected platform for visible UI changes. Show the affected screen
-in the state that demonstrates the change. Include the screenshots when sharing the result for
-review and in the pull request description.
+For visible UI changes, capture the affected screen in Chromium and in WebKit, light and dark,
+in the state that demonstrates the change. Use the browser: a UI test, or the demo from
+`node tools/iphone-preview.mjs` (add `--mac` for the desktop layout) opened in each engine.
+Include the screenshots when sharing the result for review and in the pull request description.
+
+A simulator, emulator or device screenshot is an optional extra, for what only the native app
+draws: the keyboard, safe areas, native menus and window chrome.
 
 ## Pull request titles are release notes
 

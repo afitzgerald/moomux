@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
   test(`${platform} terminal size: live menu and pinch, scroll and selection, persistence and stream bytes`, async t => {
@@ -44,8 +44,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await size.selectOption("8");
     await close();
     await page.waitForFunction(cols => calls.some(c => c.method === "resize" && c.cols > cols), first.cols);
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const { send: touch } = await touchscreen(page);
     const points = span => [1, -1].map((sign, i) => ({ id: i + 1, x: 190 + sign * span / 2, y: 230 }));
     async function pinch(start, end) {
       await touch("touchStart", points(start));

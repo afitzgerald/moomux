@@ -24,7 +24,10 @@ for (const [kind, image] of [["Sixel", sixel], ["iTerm2", iip]]) for (const phon
       }
       if (method === "take_pairing_links") return [];
       if (method === "attach") {
-        args.bytes.onmessage(new TextEncoder().encode(`before\r\n${sixel}\r\nafter`).buffer);
+        // A real attach answers after a round trip to tmux. The addon compiles its Sixel decoder
+        // asynchronously when the pane opens and drops Sixel data that arrives before it is ready;
+        // WebKit finishes that compile later than Chromium, so bytes sent synchronously lose the image.
+        setTimeout(() => args.bytes.onmessage(new TextEncoder().encode(`before\r\n${sixel}\r\nafter`).buffer), 50);
         return new Promise(() => {});
       }
       if (method === "session_action") return args.action.method === "Config" ? { cfg: { projects: { Test: {} } } } : {};

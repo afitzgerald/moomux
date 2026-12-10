@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, textStyleSize } from "./ui-browser.mjs";
 import { demoBrowserFixture } from "./ui-demo-browser.mjs";
 
 let browser;
@@ -161,7 +161,10 @@ test("Changed Files scales path and count styles while unified patch lines retai
     const {fontSize, fontWeight, fontFamily, fontVariantNumeric} = getComputedStyle(el);
     return {size:parseFloat(fontSize), weight:fontWeight, family:fontFamily, digits:fontVariantNumeric};
   });
-  async function expectFont(selector, size, mono = false) {
+  // An engine with Apple's text styles (WebKit) sizes the list and header from them (the iPhone's Text Size,
+  // the macOS sizes in Playwright's WebKit). Chromium uses the rem fallback, which the root size scales.
+  async function expectFont(selector, size, mono = false, textStyle) {
+    size = textStyle && await textStyleSize(page, textStyle, null) || size;
     const style = await font(selector);
     assert.ok(Math.abs(style.size - size) < .01, `${selector}: ${style.size} vs ${size}`);
     assert.equal(style.weight, "400");
@@ -177,12 +180,12 @@ test("Changed Files scales path and count styles while unified patch lines retai
   const evidence = process.env.IPHONE_GIT_TYPE_DIR;
   for (const [width, scale] of [[402, 1], [320, 2]]) {
     await page.setViewportSize({width, height:816});
-    // Chromium's relative fallback stands in for WebKit's content-size category.
+    // Chromium's relative fallback stands in for WebKit's content-size category, which a page cannot raise.
     await page.evaluate(scale => document.documentElement.style.fontSize = `${14 * scale}px`, scale);
     const open = "#diff-list [data-open-diff]";
-    await expectFont(`${open} strong`, 17 * scale, true);
-    await expectFont(`${open} small`, 12 * scale);
-    await expectFont(`${open} .diff-list-counts`, 12 * scale);
+    await expectFont(`${open} strong`, 17 * scale, true, "body");
+    await expectFont(`${open} small`, 12 * scale, false, "caption1");
+    await expectFont(`${open} .diff-list-counts`, 12 * scale, false, "caption1");
     assert.equal((await font(`${open} .diff-list-counts`)).digits, "tabular-nums");
     const countColors = await page.locator(`${open} .diff-list-counts > span`).evaluateAll(counts =>
       counts.map(el => [el.textContent, getComputedStyle(el).color]));
@@ -192,9 +195,9 @@ test("Changed Files scales path and count styles while unified patch lines retai
     await expectEllipsis(`${open} small`, "rtl");
     if (evidence) await page.screenshot({path:`${evidence}/files-${width}.png`});
     await button(`Show diff for ${path}`).tap();
-    await expectFont(".reader-file-header h3 button", 13 * scale, true);
+    await expectFont(".reader-file-header h3 button", 13 * scale, true, "footnote");
     await expectEllipsis(".reader-file-header h3 button", "rtl");
-    await expectFont(".reader-file-header small", 12 * scale);
+    await expectFont(".reader-file-header small", 12 * scale, false, "caption1");
     assert.equal((await font(".reader-file-header small")).digits, "tabular-nums");
     await expectFont(".diff-range", 11, true);
     await expectFont(".added .diff-number:visible", 10, true);

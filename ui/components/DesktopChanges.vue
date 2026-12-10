@@ -366,7 +366,11 @@ async function openFileMenu(file, x, y) {
 }
 function onContextMenu(event, file) {
   event.preventDefault();
-  openFileMenu(file, event.clientX, event.clientY);
+  const open = () => openFileMenu(file, event.clientX, event.clientY);
+  // Where contextmenu fires on press (Mac, Linux), WebKit light-dismisses the popover on the
+  // release that ends the same right-click, so open it after the release.
+  if (event.buttons) addEventListener("pointerup", open, { once: true, capture: true });
+  else open();
 }
 function onFileKey(event, file) {
   if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;

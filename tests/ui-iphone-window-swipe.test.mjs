@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { writeFile } from "node:fs/promises";
-import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
   test(`${platform}: attached ${platform} terminal switches only on a deliberate sideways flick`, async t => {
@@ -35,12 +35,11 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.goto(appUrl);
     await page.getByRole("button",{name:"first: working"}).tap();
     await page.locator(".xterm-rows").getByText("Swipe fixture").waitFor();
-    const cdp = await page.context().newCDPSession(page);
+    const { send: touch } = await touchscreen(page);
     // CDP timestamps alone don't advance the long-press timer. Drive both the
     // touch timestamps and the page's timers with the gesture's elapsed time.
     await page.clock.install({time:new Date("2026-01-01T12:00:00Z")});
     await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
-    const touch = (type,touchPoints) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
     const points = async (path, end = "touchEnd") => {
       for (const [i,[x,y,ms]] of path.entries()) {
         if (i) await page.clock.runFor(ms - path[i-1][2]);

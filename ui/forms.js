@@ -33,7 +33,11 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     if (!document.querySelector("dialog[open]")) hideSurface(false);
   });
   $("new").onclick = () => f.openCreate();
-  $("manage").onclick = () => f.openManage();
+  $("manage").onclick = event => {
+    // WebKit does not focus a tapped button. Focus it so closing Actions or Changes returns focus here.
+    if (document.activeElement === document.body) event.currentTarget.focus({ preventScroll: true });
+    f.openManage();
+  };
   let fileRequest = 0;
   const showFile = (back, title, status, content = "") => {
     store.file = { back, title, status, content };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import test from "node:test";
-import { emulateMacMenuKeys, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { emulateMacMenuKeys, engine, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 import { demoBrowserFixture, installDemoBrowser } from "./ui-demo-browser.mjs";
 
 const hashes = ["a".repeat(40), "b".repeat(40), "c".repeat(40)];
@@ -193,6 +193,10 @@ test("desktop review streams file diffs and reveals verified working-tree and co
   assert.ok(await folder.isHidden());
   assert.ok(await retry.getByText("src/transport/retry.ts", { exact: true }).isVisible());
   await retry.click({ button: "right" });
+  if (process.env.DESKTOP_CHANGES_CAPTURE) {
+    await dialog.getByRole("button", { name: "Copy path" }).waitFor();
+    await page.screenshot({ path: `.build/changes-file-menu-${engine}.png` });
+  }
   await dialog.getByRole("button", { name: "Copy path" }).click();
   assert.equal(await page.evaluate(() => window.copiedPath), "src/transport/retry.ts");
   await chooseFileOption("Flat list");

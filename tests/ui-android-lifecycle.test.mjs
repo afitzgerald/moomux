@@ -3,9 +3,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright-core";
-import { appUrl } from "./ui-browser.mjs";
+import { appUrl, chromiumOnly } from "./ui-browser.mjs";
 
-test("Android terminal retains input and grid across viewport and visibility changes", async t => {
+test("Android terminal retains input and grid across viewport and visibility changes",
+  { skip: chromiumOnly("a hidden page: Playwright's WebKit keeps every page visible") }, async t => {
   // Playwright normally forces every tab to appear focused and visible.
   // Connect to our own temporary Chrome profile without that override.
   const server = await chromium.launchServer({

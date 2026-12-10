@@ -60,6 +60,13 @@ for (const width of [320, 402]) for (const colorScheme of ["light", "dark"]) {
     await enter();
     await page.getByText("2 files changed, 2 commits unpushed", {exact:true}).waitFor();
     const details = page.locator("#placeholder");
+    // Details takes Apple's body and headline styles where the engine has them: 17px on iPhone at the standard
+    // Text Size, but the macOS sizes (13px) in Playwright's WebKit, which a page cannot change. Stand in for the
+    // iPhone sizes so the wrap checks below see iPhone metrics.
+    await page.evaluate(() => {
+      if (!CSS.supports("font", "-apple-system-body")) return;
+      for (const id of ["placeholder", "title"]) document.getElementById(id).style.fontSize = "17px";
+    });
     assert.ok(await details.locator("#detail-change-status .context-row").evaluate(el => {
       const [label, value] = el.children;
       const first = label.getBoundingClientRect(), second = value.getBoundingClientRect();
@@ -88,8 +95,9 @@ for (const width of [320, 402]) for (const colorScheme of ["light", "dark"]) {
         text.selectNodeContents(el);
         const title = el.getBoundingClientRect();
         const rows = Array.from(text.getClientRects());
+        // WebKit's glyph boxes overhang the 1.15 line box by a fraction of a pixel; a clipped line would miss by a whole line.
         return rows.length === 2 && rows.every(row =>
-          row.left >= title.left && row.right <= title.right && row.bottom <= title.bottom);
+          row.left >= title.left && row.right <= title.right && row.bottom <= title.bottom + 1);
       }), "the full Details title wraps without clipping");
     }
     const divider = await details.getByRole("button", { name: "View Changes", exact: true }).evaluate(el => {

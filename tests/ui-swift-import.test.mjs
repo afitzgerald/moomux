@@ -14,6 +14,12 @@ async function launch(t, defaults, seeded = {}, phone = false, globals = {}) {
       sessionStorage.setItem("seeded", "1");
       for (const [key, value] of Object.entries(seeded)) localStorage.setItem(key, value);
     }
+    // An import that writes anything reloads the page. This document stays if it started after the
+    // import, or if the import wrote nothing but its marker.
+    const marker = "swiftSettingsImported";
+    const others = () => JSON.stringify(Object.entries(localStorage).filter(([key]) => key !== marker).sort());
+    const before = localStorage.getItem(marker) === null && others();
+    window.importSettled = () => localStorage.getItem(marker) !== null && (!before || others() === before);
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
       if (cmd === "swift_defaults") return JSON.stringify(defaults);
       if (cmd === "watch") return new Promise(() => {});
@@ -22,7 +28,7 @@ async function launch(t, defaults, seeded = {}, phone = false, globals = {}) {
     } } };
   }, { defaults, seeded, phone, globals });
   await gotoStoredApp(page);
-  await page.waitForFunction(() => localStorage.getItem("swiftSettingsImported") !== null);
+  await page.waitForFunction(() => window.importSettled());
   return page;
 }
 const stored = (page, keys) => page.evaluate(keys => Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)])), keys);

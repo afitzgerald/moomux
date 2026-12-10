@@ -4,10 +4,11 @@ import {execFileSync} from "node:child_process";
 import {mkdtemp, unlink, rmdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {gotoStoredApp, launchBrowser} from "./ui-browser.mjs";
+import {engine, gotoStoredApp, launchBrowser} from "./ui-browser.mjs";
 import {demoBrowserFixture} from "./ui-demo-browser.mjs";
 
-test("waiting notifications reconcile and route through a recording sink", {skip:process.platform !== "darwin"}, async () => {
+// A native check with no page: run it once, in the Chromium pass.
+test("waiting notifications reconcile and route through a recording sink", {skip:process.platform !== "darwin" || engine !== "chromium"}, async () => {
   const directory = await mkdtemp(join(tmpdir(),"moomux-notices-"));
   const binary = join(directory,"record");
   try {

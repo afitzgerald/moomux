@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
   async function openEditor(t, snippets = [{ id: "first", text: "first", submit: true }]) {
@@ -40,14 +40,14 @@ for (const [platform, userAgent] of phoneUserAgents) {
     const { page, button, dialog } = await openEditor(t);
     await dialog.getByLabel("Text", { exact: true }).fill("keep ");
     await button("Send Return").tap();
-    const cdp = await page.context().newCDPSession(page);
+    const touch = await touchscreen(page);
     const { x, y } = await dialog.locator("header strong").boundingBox();
     async function swipe(dx, dy) {
       for (const [type, touchPoints] of [
         ["touchStart", [{ x: x + 10, y: y + 8 }]],
         ["touchMove", [{ x: x + 10 + dx, y: y + 8 + dy }]],
         ["touchEnd", []],
-      ]) await cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+      ]) await touch.send(type, touchPoints);
     }
     await swipe(65, 6);
     assert.ok(await dialog.isVisible(), "A sideways gesture should not dismiss the editor");
@@ -73,7 +73,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await button("Send Return").last().tap();
     const grips = dialog.getByTitle("Drag to reorder");
     assert.equal(await grips.count(), 3, "Each snippet should have a reorder grip");
-    const cdp = await page.context().newCDPSession(page);
+    const touch = await touchscreen(page);
     async function drag(from, to, finish) {
       const start = await grips.nth(from).boundingBox();
       const end = await grips.nth(to).boundingBox();
@@ -81,7 +81,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
         ["touchStart", [{ x: start.x + start.width / 2, y: start.y + start.height / 2 }]],
         ["touchMove", [{ x: end.x + end.width / 2, y: end.y + end.height / 2 }]],
         [finish, []],
-      ]) await cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+      ]) await touch.send(type, touchPoints);
     }
     await drag(2, 0, "touchCancel");
     assert.deepEqual(await values(), ["first", "second", "third"]);
@@ -136,16 +136,16 @@ for (const [platform, userAgent] of phoneUserAgents) {
     const inputs = dialog.getByRole("textbox", { name: "Text" });
     const target = inputs.nth(18);
     assert.ok((await target.boundingBox()).y > edge);
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: start.y + start.height / 2 }] });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: edge }] });
+    const touch = await touchscreen(page);
+    await touch.send("touchStart", [{ x, y: start.y + start.height / 2 }]);
+    await touch.send("touchMove", [{ x, y: edge }]);
     await page.waitForFunction(() => document.querySelector(".snippet-editor[open]").scrollTop > 340);
     const row = await target.boundingBox();
     const y = row.y + row.height / 2;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+    await touch.send("touchMove", [{ x, y }]);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const destination = await page.locator('.snippet-rows [data-drop="after"] input').inputValue();
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touch.send("touchEnd", []);
     const order = await inputs.evaluateAll(fields => fields.map(field => field.value));
     assert.ok(order.indexOf(destination) > 0);
     assert.equal(order[order.indexOf(destination) + 1], "entry 0");

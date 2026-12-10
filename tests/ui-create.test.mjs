@@ -32,9 +32,12 @@ test("iPhone Create keeps actions visible and fields reachable at large text siz
   const projectBox = await groups.first().boundingBox();
   const helpBox = await help.boundingBox();
   const promptBox = await groups.nth(1).boundingBox();
-  // Swift's standard-size footer sits 8pt below Project, with 22pt before the prompt.
+  // Swift's standard-size footer sits 8pt below Project, with 22pt before the prompt. That gap follows the body
+  // text (17px at the standard size; WebKit takes it from Apple's body style, the macOS size in Playwright's WebKit).
+  const bodySize = await sheet.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   assert.ok(Math.abs(helpBox.y - projectBox.y - projectBox.height - 8) <= 1);
-  assert.ok(Math.abs(promptBox.y - helpBox.y - helpBox.height - 22) <= 2);
+  const promptGap = promptBox.y - helpBox.y - helpBox.height;
+  assert.ok(Math.abs(promptGap - 22 * bodySize / 17) <= 2, `prompt gap ${promptGap} at ${bodySize}px text`);
   await sheet.getByLabel("Project", { exact: true }).selectOption("Moomux");
   assert.ok(await submit.isEnabled());
   assert.equal(await sheet.getByLabel("Base branch").inputValue(), "main");

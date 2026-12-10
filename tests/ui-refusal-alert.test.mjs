@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appUrl, dismissRefusal, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { appUrl, dismissRefusal, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
 import { sendTouches } from "./ui-phone-row-details.mjs";
 
 // A refused action reads the same everywhere: a modal alert with the core's reason, and the
@@ -51,7 +51,7 @@ for (const [platform, userAgent] of platforms) {
       await page.getByRole("menuitem", { name: "Pin to Top", exact: true }).click();
     } else if (!desktop) {
       const box = await row.boundingBox();
-      const cdp = await page.context().newCDPSession(page);
+      const cdp = await touchscreen(page);
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
       await sendTouches(cdp, [["touchStart", [{ x, y }]],
         ...[0.25, 0.5, 0.75, 1].map(step => ["touchMove", [{ x: x - 84 * step, y }]]), ["touchEnd"]]);

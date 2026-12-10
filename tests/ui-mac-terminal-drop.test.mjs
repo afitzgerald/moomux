@@ -3,7 +3,7 @@ import {mkdtemp, writeFile, unlink, rmdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
-import {appUrl, launchBrowser, dismissRefusal} from "./ui-browser.mjs";
+import {appUrl, launchBrowser, dismissRefusal, chromiumOnly} from "./ui-browser.mjs";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=", "base64");
@@ -47,6 +47,11 @@ async function fixture(t, host, {agent, promised = false} = {}) {
   return {page,row};
 }
 
+// A local drop reads Finder paths only for a trusted drop of real files. CDP Input.dispatchDragEvent
+// makes one; Playwright has no way to drag OS files into WebKit (a drag started in the page carries
+// no files there), and a page-made DragEvent is untrusted, so it takes the refusal path tested below.
+const trustedDrop = chromiumOnly("a trusted drop of OS files needs CDP Input.dispatchDragEvent");
+
 async function dropFiles(t, page, names, contents) {
   const dir = await mkdtemp(join(tmpdir(),"moomux-drop-"));
   const files = names.map(n => join(dir,n));
@@ -60,7 +65,7 @@ async function dropFiles(t, page, names, contents) {
   }
 }
 
-test("local terminal drop resolves only matching files and pastes one shell-quoted argument list", async t => {
+test("local terminal drop resolves only matching files and pastes one shell-quoted argument list", {skip:trustedDrop}, async t => {
   const {page} = await fixture(t,"");
   const names = ["one file.txt", "it's $(literal);.txt"];
   await dropFiles(t, page, names, "synthetic");
@@ -71,7 +76,7 @@ test("local terminal drop resolves only matching files and pastes one shell-quot
     "\x1b[200~'/synthetic workspace/one file.txt' '/synthetic workspace/it'\\''s $(literal);.txt'\x1b[201~");
 });
 
-test("OpenCode receives an exact, shell-safe single PNG path that its paste parser can read", async t => {
+test("OpenCode receives an exact, shell-safe single PNG path that its paste parser can read", {skip:trustedDrop}, async t => {
   const {page} = await fixture(t,"",{agent:"opencode"});
   const names = ["it's $(literal);.png"];
   await dropFiles(t, page, names, png);
@@ -81,7 +86,7 @@ test("OpenCode receives an exact, shell-safe single PNG path that its paste pars
     "\x1b[200~/synthetic\\ workspace/it\\'s\\ \\$\\(literal\\)\\;.png\x1b[201~");
 });
 
-test("a screenshot without a local path saves the exact PNG and keeps xterm focused", async t => {
+test("a screenshot without a local path saves the exact PNG and keeps xterm focused", {skip:trustedDrop}, async t => {
   const {page} = await fixture(t,"",{agent:"opencode",promised:true});
   const name = "Screen Shot 1.png";
   await page.locator("#manage").focus();
@@ -94,6 +99,17 @@ test("a screenshot without a local path saves the exact PNG and keeps xterm focu
   await page.keyboard.press("x");
   await page.waitForFunction(() => inputs.length === 2);
   assert.deepEqual(await page.evaluate(() => inputs[1].data),[120]);
+});
+
+test("an untrusted local drop never asks the bridge for Finder paths", async t => {
+  const {page} = await fixture(t,"");
+  await page.locator(".terminal-surface:not([inert])").evaluate(el => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["fixture"],"one.txt"));
+    for (const type of ["dragenter","dragover","drop"]) el.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer}));
+  });
+  await dismissRefusal(page, "Finder paths are unavailable for this drop");
+  assert.deepEqual(await page.evaluate(() => ({markers,saves,inputs})),{markers:[],saves:[],inputs:[]});
 });
 
 test("remote terminal drop uploads in order, rejects controls, and discards a late path after a switch away and back", async t => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, touchscreen } from "./ui-browser.mjs";
 
 const patch = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 
@@ -37,16 +37,16 @@ test("iPhone diff text pinches between 8 and 28 pt and persists as diffCodeSize"
   await lines.waitFor();
   const size = () => lines.evaluate(el => getComputedStyle(el).getPropertyValue("--diff-font-size").trim());
   assert.equal(await size(), "12px");
-  const cdp = await page.context().newCDPSession(page);
+  const touch = await touchscreen(page);
   const box = await lines.boundingBox();
   const cy = box.y + Math.min(box.height / 2, 40), cx = box.x + box.width / 2;
   async function pinch(from, to) {
     const points = d => [{ x: cx - d, y: cy, id: 1 }, { x: cx + d, y: cy, id: 2 }];
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(from) });
+    await touch.send("touchStart", points(from));
     for (let i = 1; i <= 10; i++) {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(from + (to - from) * i / 10) });
+      await touch.send("touchMove", points(from + (to - from) * i / 10));
     }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touch.send("touchEnd");
   }
   await pinch(40, 60); // scale 1.5: four whole 0.1 steps after float truncation
   assert.equal(await size(), "16px");

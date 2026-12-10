@@ -131,12 +131,14 @@ export function installPhoneSelection(surface, terminal, capturePane, cancelLink
   surface.addEventListener("touchend", e => {
     const tap = touch;
     stop();
+    // Even the *first* tap of a double tap must not become a tmux mouse click. Cancel the compatibility
+    // mouse events here, also for a touch selection ignored (the edge strip): WebKit has no
+    // sourceCapabilities for the mouse filter above to recognise them by.
+    if (screen.contains(e.target) && terminal.modes.mouseTrackingMode !== "none") e.preventDefault();
     if (!tap || !tap.current() || e.touches.length || e.changedTouches[0]?.identifier !== tap.id) return;
     if (tap.side || tap.held) { e.preventDefault(); return; }
     const f = e.changedTouches[0];
     if (Math.hypot(f.clientX-tap.x,f.clientY-tap.y)>8 || e.timeStamp-tap.at>500) return;
-    // Even the *first* tap of a double tap must not become a tmux mouse click.
-    if (terminal.modes.mouseTrackingMode !== "none") e.preventDefault();
     const repeat = previous && tap.at-previous.at < 300 && Math.hypot(tap.x-previous.x,tap.y-previous.y)<16;
     const count = repeat ? previous.count+1 : 1;
     previous = count < 3 ? {...tap,at:e.timeStamp,count} : null;

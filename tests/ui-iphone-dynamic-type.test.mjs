@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, engine, launchBrowser, textStyleSize } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
 test("iPhone terminal controls reflow at large text without resizing the explicit grid font", async t => {
@@ -17,10 +17,14 @@ test("iPhone terminal controls reflow at large text without resizing the explici
     const items = await page.locator(selector).evaluateAll(nodes => nodes.map(el => {
       const r = el.getBoundingClientRect();
       return {label:el.getAttribute("aria-label") || el.textContent.trim(), x:r.x,y:r.y,w:r.width,h:r.height,
-        fits:el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1};
+        fits:el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1,
+        nativeSelect:el.localName==="select" && getComputedStyle(el).appearance!=="none"};
     }));
     for (const [i,item] of items.entries()) {
-      assert.ok(item.w>=44 && item.h>=44 && item.fits, JSON.stringify(item));
+      // Playwright's WebKit draws a native select with the macOS menu theme, which locks its height (computed
+      // min-height 18px). Chromium and iPhone WebKit keep the 44px min-height, so the size check skips it here.
+      const target = item.nativeSelect && engine==="webkit" ? item.w>=44 : item.w>=44 && item.h>=44;
+      assert.ok(target && item.fits, JSON.stringify(item));
       assert.ok(item.x>=0 && item.x+item.w<=page.viewportSize().width+1, JSON.stringify(item));
       for (const other of items.slice(i+1)) {
         assert.ok(item.x+item.w<=other.x+1 || other.x+other.w<=item.x+1 ||
@@ -31,11 +35,17 @@ test("iPhone terminal controls reflow at large text without resizing the explici
   const font = selector => page.locator(selector).evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
   // Chromium does not implement Apple's semantic font keywords. Exercise
   // the relative fallback with the default and AX5 body sizes instead.
-  for (const [width,height,size] of [[402,874,17],[402,874,53],[320,568,53],[320,340,53]]) {
+  // WebKit takes the body style from the system Text Size, which a page cannot change (Playwright's WebKit
+  // keeps the macOS size), so it checks each viewport at that size.
+  const bodyStyle = await textStyleSize(page, "body", null);
+  const steps = bodyStyle ? [[402,874,bodyStyle],[320,568,bodyStyle],[320,340,bodyStyle]]
+    : [[402,874,17],[402,874,53],[320,568,53],[320,340,53]];
+  for (const [width,height,size] of steps) {
     await page.setViewportSize({width,height});
-    await page.evaluate(px => document.documentElement.style.fontSize=`${px}px`,size);
+    if (!bodyStyle) await page.evaluate(px => document.documentElement.style.fontSize=`${px}px`,size);
     assert.equal(await font("#manage"),size);
-    assert.equal(await font(".xterm-rows"),20.9455);
+    // Engines round the computed size differently (Chromium 20.9455px, WebKit 20.945454px).
+    assert.ok(Math.abs(await font(".xterm-rows")-20.9455)<.001);
     await checkLayout(controls);
     assert.ok((await page.locator("#terminal").boundingBox()).height>=44);
     if (process.env.DYNAMIC_TYPE_DIR) await page.screenshot({path:`${process.env.DYNAMIC_TYPE_DIR}/${width}-${height}-${size}.png`});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
   test(`${platform} selects terminal cells by touch and copies without tmux mouse input`, async t => {
@@ -37,17 +37,18 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await row.waitFor();
     const box = await row.boundingBox();
     const cell = await row.locator("span").first().evaluate(el => {
-      const r = document.createRange(); r.setStart(el.firstChild,0); r.setEnd(el.firstChild,1);
-      return r.getBoundingClientRect().width;
+      // WebKit rounds a one-glyph range out to whole pixels; average the six ASCII cells "build:" / "left p".
+      const r = document.createRange(); r.setStart(el.firstChild,0); r.setEnd(el.firstChild,6);
+      return r.getBoundingClientRect().width / 6;
     });
     // Time is the test's, not the runner's: the app measures taps with event.timeStamp (set
     // here per CDP event) and the page clock (paused; only runFor moves it), so a slow runner
     // cannot stretch a double tap past the 300 ms window.
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 1000));
-    const cdp = await page.context().newCDPSession(page);
+    const touchscreenInput = await touchscreen(page);
     let now = Date.now() / 1000;
-    const touch = (type,points,at = now) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points,timestamp:at});
+    const touch = (type,points,at = now) => touchscreenInput.send(type,points,at);
     const tap = async (x,y) => {
       now += 0.1;
       await touch("touchStart",[{x,y}]); await touch("touchEnd",[],now + 0.02);
@@ -141,17 +142,18 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await row.waitFor();
     const box = await row.boundingBox();
     const cell = await row.locator("span").first().evaluate(el => {
-      const r = document.createRange(); r.setStart(el.firstChild,0); r.setEnd(el.firstChild,1);
-      return r.getBoundingClientRect().width;
+      // WebKit rounds a one-glyph range out to whole pixels; average the six ASCII cells "build:" / "left p".
+      const r = document.createRange(); r.setStart(el.firstChild,0); r.setEnd(el.firstChild,6);
+      return r.getBoundingClientRect().width / 6;
     });
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 1000));
-    const cdp = await page.context().newCDPSession(page);
+    const touchscreenInput = await touchscreen(page);
     let now = Date.now() / 1000;
     const tap = async (x,y) => {
       now += 0.1;
-      await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}],timestamp:now});
-      await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[],timestamp:now + 0.02});
+      await touchscreenInput.send("touchStart",[{x,y}],now);
+      await touchscreenInput.send("touchEnd",[],now + 0.02);
     };
     // Column 15 ("right pane"), row 1, both 1-based in SGR.
     await tap(box.x + cell * 14.5, box.y + box.height/2);
