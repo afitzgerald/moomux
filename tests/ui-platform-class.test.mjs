@@ -10,7 +10,7 @@ test("phone and desktop layout classes are set before the page renders", async t
   for (const [userAgent, desktop, expected, chromeType] of [
     ["Mozilla/5.0 (Linux; Android 14) Mobile", false, ["ios", "android"], undefined],
     ["Mozilla/5.0 (iPhone)", false, ["ios"], "dynamic"],
-    ["Mozilla/5.0 (Macintosh)", true, ["mac-settings", "mac-desktop"], undefined],
+    ["Mozilla/5.0 (Macintosh)", true, ["mac-settings", "mac-desktop", "glass-selects"], undefined],
   ]) {
     const page = await browser.newPage({ userAgent });
     await page.addInitScript(desktop => {
