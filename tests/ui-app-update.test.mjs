@@ -8,7 +8,7 @@ for (const [name, reply, shown, sandboxed] of [["newer tag", { tag_name: "v99.0.
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: "Macintosh", viewport: { width: 1040, height: 840 } });
-  await page.route("https://api.github.com/repos/afitzgerald/moomux-tauri/releases/latest", route =>
+  await page.route("https://api.github.com/repos/afitzgerald/moomux/releases/latest", route =>
     reply ? route.fulfill({ json: reply, headers: { "access-control-allow-origin": "*" } }) : route.fulfill({ status: 404, body: "{}" }));
   await page.addInitScript(sandboxed => {
     window.moomuxDesktop = true;
@@ -27,7 +27,7 @@ for (const [name, reply, shown, sandboxed] of [["newer tag", { tag_name: "v99.0.
     assert.ok((await notice.locator("summary").textContent()).includes(`${appVersion} → 99.0.0`));
     assert.match(await notice.locator("p").textContent(), /brew upgrade/);
     assert.equal(await notice.locator("a").getAttribute("href"),
-      `https://github.com/afitzgerald/moomux-tauri/releases/tag/${reply.tag_name}`);
+      `https://github.com/afitzgerald/moomux/releases/tag/${reply.tag_name}`);
   } else {
     await page.waitForTimeout(500);
     assert.equal(await notice.isHidden(), true);

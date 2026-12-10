@@ -15,7 +15,7 @@ for (const [name, userAgent, releases, shown] of [
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent, isMobile: true, hasTouch: true, viewport: { width: 393, height: 852 } });
-  await page.route(/api\.github\.com\/repos\/afitzgerald\/moomux-tauri\/releases/, route =>
+  await page.route(/api\.github\.com\/repos\/afitzgerald\/moomux\/releases/, route =>
     route.fulfill({ json: releases, headers: { "access-control-allow-origin": "*" } }));
   await page.addInitScript(() => {
     localStorage.setItem("host", "fixture.invalid");
@@ -45,7 +45,7 @@ for (const [name, userAgent, releases, shown] of [
     await notice.getByRole("link", { name: "release page" }).click();
     await page.waitForFunction(() => opened.length === 1);
     assert.deepEqual(await page.evaluate(() => opened),
-      ["https://github.com/afitzgerald/moomux-tauri/releases/tag/android-v99.0.0"]);
+      ["https://github.com/afitzgerald/moomux/releases/tag/android-v99.0.0"]);
   } else {
     await page.waitForTimeout(500);
     assert.equal(await notice.isHidden(), true);

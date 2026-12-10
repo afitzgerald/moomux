@@ -149,9 +149,14 @@ archive succeeds and export fails with `Cloud signing permission error`.
 tap:
 
 ```sh
-brew tap afitzgerald/moomux https://github.com/afitzgerald/moomux-tauri
+brew tap afitzgerald/moomux https://github.com/afitzgerald/moomux
 brew install --cask afitzgerald/moomux/moomux
 ```
+
+The repository was named `moomux-tauri` until December 2026. GitHub redirects the old address,
+so a tap or link made before then keeps working, and so does the update check of an app
+installed before then. Never create a repository with the old name: that ends the redirect.
+The Cargo package and the app's binary keep the name `moomux-tauri`.
 
 The script staples and validates the app before creating the final ZIP. It publishes that
 ZIP to the GitHub release, then writes `Casks/moomux.rb` on `main` through the GitHub contents
@@ -293,7 +298,7 @@ password=$(openssl rand -base64 24)
 openssl pkcs12 -export -name Moomux -inkey key.pem -in cert.pem \
   -out moomux.pfx -passout "pass:$password"
 jq -n --arg pfx "$(base64 -i moomux.pfx)" --arg password "$password" \
-  '{pfx: $pfx, password: $password}' | gh secret set WINDOWS_TEST_SIGNING --repo afitzgerald/moomux-tauri
+  '{pfx: $pfx, password: $password}' | gh secret set WINDOWS_TEST_SIGNING --repo afitzgerald/moomux
 rm moomux.pfx
 ```
 
@@ -489,11 +494,12 @@ The cutover is complete:
 1. `./desktop publish` published `mac-v0.7.0` here, with `Moomux-0.7.0-arm64.zip` and
    `Moomux-0.7.0-arm64.dmg`, and wrote `Casks/moomux.rb`.
 2. The same DMG is the final release `v0.7.0` on `afitzgerald/moomux-mac`, named
-   `Moomux-v0.7.0.dmg`. Its notes point to `moomux-tauri` and the new tap commands.
+   `Moomux-v0.7.0.dmg`. Its notes point here, under this repository's old name `moomux-tauri`,
+   and give the tap commands.
 3. The `moomux-mac` cask installs that release. Its caveats tell users to switch to
    `afitzgerald/moomux/moomux`.
-4. `afitzgerald/moomux-mac` is archived. Publish only on `moomux-tauri`. The `moomux-mac`
-   cask stays at 0.7.0.
+4. `afitzgerald/moomux-mac` is archived. Publish only here. The `moomux-mac` cask stays at
+   0.7.0.
 
 On first launch the new app imports the Swift app's settings once. See [Coming from the Swift app](getting-started.md#coming-from-the-swift-app).
 

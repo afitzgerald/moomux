@@ -27,14 +27,14 @@ Homebrew has two packages named `moomux`, from two taps. The formula `erickgnclv
 
 ## Install the app
 
-The [releases page](https://github.com/afitzgerald/moomux-tauri/releases) lists every build.
+The [releases page](https://github.com/afitzgerald/moomux/releases) lists every build.
 
 ### Mac
 
 Needs macOS 27 or later on Apple silicon.
 
 ```sh
-brew tap afitzgerald/moomux https://github.com/afitzgerald/moomux-tauri
+brew tap afitzgerald/moomux https://github.com/afitzgerald/moomux
 brew install --cask afitzgerald/moomux/moomux
 ```
 
@@ -42,7 +42,7 @@ Or download `Moomux-<version>-arm64.dmg` from the newest `mac-v` release. Open i
 
 ### iPhone
 
-Moomux for iPhone is a TestFlight beta. It needs iOS 27 or later. Ask for the invite link by [opening an issue](https://github.com/afitzgerald/moomux-tauri/issues/new).
+Moomux for iPhone is a TestFlight beta. It needs iOS 27 or later. Ask for the invite link by [opening an issue](https://github.com/afitzgerald/moomux/issues/new).
 
 ### Android
 
