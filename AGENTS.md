@@ -18,3 +18,29 @@ logic as a bug to fix.
 
 Windows and Ubuntu follow the Mac. When a change cannot reach them, add or update
 their row in docs/platform-parity.md with a plan and a size.
+
+## Shared Liquid Glass pieces go to glass-controls
+
+Moomux takes its Liquid Glass look from
+[glass-controls](https://github.com/afitzgerald/glass-controls), which other apps share. When you
+build or restyle something that belongs to that look and another app could use it, put it in
+glass-controls by default. That covers controls, tokens, popover, sheet, menu and select styles, and chrome
+behaviours. Release it there, bump the tag here, and keep only this app's selectors and wiring in
+this repo. Keep it in this app only when it depends on this app's own screens or data, and say
+why in the PR.
+
+## Describe rendering by engine, not OS
+
+Rendering and CSS support follow the browser engine, not the operating system:
+
+| Engine | Runs in |
+| --- | --- |
+| Chromium | WebView2 (Windows), Android System WebView |
+| WebKit | WKWebView (Mac, iPhone, iPad), WebKitGTK (Ubuntu) |
+
+In code, comments, docs, tests and PR text about rendering, CSS support or a browser bug, name
+the engine and its version (for example Chromium 135+, WebKit 27). Gate on the feature
+(`@supports`, `CSS.supports`), not on the OS or the user agent. Name the OS only for what is
+really OS-specific: native APIs, packaging, input devices and window chrome. Test an engine
+behaviour in that engine (Playwright Chromium or WebKit). A Chromium test with a Mac user agent
+does not test WebKit.
