@@ -12,9 +12,9 @@ body { margin: 0; color: CanvasText; background: Canvas }
 /* A select picked with the mouse (glass-controls markPointerSelects) shows no ring; a key press
    brings it back. Important, so it beats every app ring rule and the UA default at once. */
 select[data-pointer]:focus-visible { outline: none !important }
-/* Windows (WebView2) draws a select's list as a square, unthemed Chromium popup. Draw it as the
-   glass popover instead. Only Chromium has base-select: the Mac and Ubuntu (WebKit) keep their
-   native menus, and Android swaps every select for its sheet (android-select-sheet.js). */
+/* A desktop select's list opens as the glass popover. Without it, Windows (WebView2) shows a square,
+   unthemed Chromium popup. WebKit 27 has base-select too, so the Mac and Ubuntu match on purpose; an
+   older WebKit keeps its native menu. Android swaps every select for its sheet (android-select-sheet.js). */
 @supports (appearance: base-select) {
   /* Important: the Mac picker rules set appearance: none with ids, and that would keep the old popup. */
   .mac-settings select, .mac-settings ::picker(select) { appearance: base-select !important }
