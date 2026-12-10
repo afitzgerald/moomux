@@ -94,7 +94,10 @@ html.ios :is(button, summary, label, .row, .list-disclosure, h2, h3, header) {
 .ios #manage-sheet #manage-size { border-radius: 0 0 14px 14px }
 .ios #manage-sheet #manage-reader { border-radius: 14px 14px 0 0; border-bottom: 1px solid var(--edge) }
 .ios #manage-sheet #phone-terminal-size {
-  border: 0; padding: 4px; background: transparent; color: var(--phone-tint); min-height: 44px;
+  border: 0; padding: 4px; background: transparent; color: var(--phone-tint);
+  /* WebKit's native select ignores min-height (32pt on an iPhone) but takes a height; the em term
+     keeps large Dynamic Type text from clipping. */
+  height: max(44px, 1.3em + 8px);
 }
 .ios #manage-sheet > [data-close] { display: block; width: 100% }
 .ios #action-confirmation {
