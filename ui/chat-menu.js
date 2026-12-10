@@ -3,6 +3,11 @@
 // button. The options share the column of the selected one (❯ 1.), which
 // keeps numbered lines above them, such as a plan's steps, out.
 const rule = line => /^\s*─/.test(line);
+// The question tabs across the top of an AskUserQuestion ("←  ☐ Size  ✔ Submit  →"): the
+// chat shows each question's header in its card instead.
+const tabs = line => /^[\s←→]*(?:[☐☒✔✓]\s*[^☐☒✔✓←→]+)+[\s←→]*$/.test(line);
+// A question's text, drawn with a bar down its left side.
+const unbar = line => line.replace(/^(\s*)│ ?/, "$1");
 
 export function readMenu(screen) {
   const lines = String(screen || "").replace(/\s+$/, "").split("\n");
@@ -26,7 +31,7 @@ export function readMenu(screen) {
       preview ||= label !== option[2];
     }
     // The ╌ lines frame a permission prompt's command; on a phone they only wrap.
-    else if (!options.length && !rule(line) && !/^\s*╌+\s*$/.test(line)) head.push(line.trimEnd());
+    else if (!options.length && !rule(line) && !/^\s*╌+\s*$/.test(line) && !tabs(line)) head.push(unbar(line).trimEnd());
   }
   while (head.length && !head[0].trim()) head.shift();
   while (head.length && !head.at(-1).trim()) head.pop();
@@ -43,4 +48,19 @@ export function readMenu(screen) {
     next: onNext >= 0 ? "Enter" : /Tab\/Arrow keys to navigate|Tab to switch questions|←\/→ to switch/.test(rest) ? "Tab" : "",
     cancel: /Esc to cancel/.test(rest),
   };
+}
+
+// The next message Claude Code suggests after a reply: dim text in its input box, the ❯ line
+// between the last two rules ("✻ Worked for 16s", rule, "❯ commit and push", rule, footer).
+// A plain screen has no dim, so it is read only while the session is idle; in the chat
+// nothing is typed into the terminal's box, so text there is the suggestion.
+export function readSuggestion(screen) {
+  const lines = String(screen || "").replace(/\s+$/, "").split("\n");
+  const at = lines.findLastIndex(line => /^\s*❯(\s|$)/.test(line));
+  if (at < 1 || !rule(lines[at - 1]) || /^\s*❯\s*[1-9]\.\s/.test(lines[at])) return "";
+  const parts = [lines[at].replace(/^\s*❯\s?/, "")];
+  let end = at + 1;
+  while (end < lines.length && !rule(lines[end])) parts.push(lines[end++]);
+  if (end >= lines.length) return "";
+  return parts.join(" ").replace(/\s+/g, " ").trim();
 }

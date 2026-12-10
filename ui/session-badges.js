@@ -40,7 +40,7 @@ export const symbols = {
   pending: "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13z M8 4v4l3 1.5",
 };
 
-function prBadge(pr) {
+export function prBadge(pr) {
   if (pr?.state === "MERGED") return ["merged", "Pull request merged", "done"];
   if (pr?.state === "CLOSED") return ["closed", "Pull request closed"];
   if (pr?.mergeable === "CONFLICTING") return ["conflicts", "Pull request has conflicts", "warn"];

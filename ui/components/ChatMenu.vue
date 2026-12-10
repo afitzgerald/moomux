@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { readMenu } from "../chat-menu.js";
 
 // While the session needs input, read the pane and show its menu: one
@@ -9,6 +9,14 @@ const emit = defineEmits(["error", "visible"]);
 const { id, action, onTerminal } = props.chat;
 let live = true, polling, shown = "", serial = 0, fields = 0;
 const found = shallowRef(null);
+// The question is already in its card above, from Claude's call: the buttons need no copy of it.
+// Computed, so it is checked again as messages arrive (the card can come after the screen was read).
+const asked = inject("chatAsked", () => []);
+const flat = text => text.replace(/\s+/g, " ").trim();
+const repeat = computed(() => {
+  const shown = flat(found.value?.text || "");
+  return !!shown && asked().some(q => { q = flat(q); return q && (q.endsWith(shown) || shown.endsWith(q)); });
+});
 const hidden = ref(true);
 const busy = ref(false);
 // The field for a typed answer: { digit, n }; a new n is a new, empty field.
@@ -92,7 +100,7 @@ onBeforeUnmount(() => { live = false; clearTimeout(polling); });
 <template>
   <div class="chat-menu" :hidden="hidden">
     <template v-if="found">
-      <pre v-if="found.text">{{ found.text }}</pre>
+      <pre v-if="found.text" :hidden="repeat">{{ found.text }}</pre>
       <div class="chat-menu-options"><button v-for="(b, i) in buttons" :key="`${serial}-${i}`" type="button" :disabled="busy" @click="b.run()">{{ b.label }}</button></div>
       <form v-if="typing" :key="typing.n" class="chat-menu-answer" @submit.prevent="submit"><input ref="field" aria-label="Your answer" maxlength="1000" enterkeyhint="send"><button :disabled="busy">Answer</button></form>
     </template>

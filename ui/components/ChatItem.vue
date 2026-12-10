@@ -1,8 +1,9 @@
 <script setup>
 import { computed } from "vue";
-import { stepsSummary } from "../chat-feed.js";
+import { agentsSummary, stepsSummary } from "../chat-feed.js";
 import ChatMarkdown from "./ChatMarkdown.vue";
 import ChatTail from "./ChatTail.vue";
+import ChatReplyActions from "./ChatReplyActions.vue";
 import DomNode from "./DomNode.vue";
 
 // One node of the chat feed (see chat-feed.js for the shapes). Everything but Claude's Markdown is
@@ -16,7 +17,22 @@ const summary = computed(() => props.node.t === "steps" ? stepsSummary(props.nod
 
 <template>
   <div v-if="node.t === 'user'" :class="['chat-msg user', { pending: node.pending, failed: node.failed }]"><template v-for="(p, i) in node.parts" :key="i"><details v-if="p.fold" class="chat-paste"><summary>{{ p.summary }}</summary>{{ p.text }}</details><template v-else>{{ p.text }}</template></template><ChatTail :tail="node.tail" :on-terminal="onTerminal" /></div>
-  <ChatMarkdown v-else-if="node.t === 'assistant'" :html="node.html" :cut="node.cut" diagrams enrich :on-terminal="onTerminal" />
+  <template v-else-if="node.t === 'assistant'">
+    <ChatMarkdown :html="node.html" :cut="node.cut" diagrams enrich :on-terminal="onTerminal" />
+    <ChatReplyActions v-if="!node.narration" :text="node.text" :meta="node.meta" />
+  </template>
+  <div v-else-if="node.t === 'agents'" class="chat-agents">
+    <p v-if="node.agents.length > 1" class="chat-agents-head">{{ agentsSummary(node) }}</p>
+    <ChatItem v-for="a in node.agents" :key="a.key" :node="a" :chat="chat" />
+  </div>
+  <details v-else-if="node.t === 'agent'" :class="['chat-card chat-tool chat-agent', { running: node.running, failed: node.failed }]" :open="node.open"
+    :data-tool-id="node.toolId" @toggle="node.open = $event.target.open">
+    <summary><span class="chat-agent-type">{{ node.kind }}</span><strong>{{ node.title }}</strong><span class="chat-agent-status">{{ node.status }}</span></summary>
+    <template v-if="node.prompt"><p class="chat-agent-label">Asked to</p><pre class="chat-agent-prompt">{{ node.prompt }}</pre></template>
+    <template v-if="node.html"><p class="chat-agent-label">{{ node.failed ? "Error" : "Report" }}</p><ChatMarkdown class="chat-agent-report" :html="node.html" /></template>
+    <p v-else-if="!node.running && node.status !== 'Stopped'" class="chat-cut">No report</p>
+    <ChatTail :tail="node.tail" :on-terminal="onTerminal" />
+  </details>
   <details v-else-if="node.t === 'card'" :class="`chat-card ${node.cls}`" :open="node.open" :data-tool-id="node.toolId" @toggle="node.open = $event.target.open">
     <summary><template v-if="node.tool"><strong>{{ node.name }}</strong> <span>{{ node.label }}</span></template><template v-else>{{ node.summary }}</template></summary>
     <pre v-if="node.body">{{ node.body }}</pre>
@@ -28,8 +44,9 @@ const summary = computed(() => props.node.t === "steps" ? stepsSummary(props.nod
       <ChatMarkdown :html="node.html" />
     </template>
     <template v-else v-for="(q, i) in node.questions" :key="i">
+      <span v-if="q.header" class="chat-ask-h">{{ q.header }}</span>
       <p class="chat-ask-q">{{ q.q }}</p>
-      <ol><li v-for="(o, j) in q.options" :key="j"><strong>{{ o.label }}</strong><template v-if="o.description">{{ " " }}<span class="chat-ask-d">{{ o.description }}</span></template><pre v-if="o.preview">{{ o.preview }}</pre></li></ol>
+      <ol><li v-for="(o, j) in q.options" :key="j"><strong>{{ o.label }}</strong><span v-if="o.description" class="chat-ask-d">{{ o.description }}</span><pre v-if="o.preview">{{ o.preview }}</pre></li></ol>
       <ChatTail :tail="node.tail" :at="i" />
     </template>
     <ChatTail :tail="node.tail" :on-terminal="onTerminal" />

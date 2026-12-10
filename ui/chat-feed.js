@@ -13,10 +13,16 @@ import { chartFor } from "./chat-chart.js";
 //   ask       { plan, questions | html, tail, toolId }   a question or plan Claude waits on
 //   change    { call, diff, chart, patches, cut }   a call that changed files, with its diff
 //   steps     { steps: [{ key, said, cards }] }     the work log: each step is what Claude said, then the calls it made
+//   agent     { kind, title, prompt, status, running, failed, html, start, tail, toolId }  a subagent and its report
+//   agents    { agents }                            subagents started together, in one block
 //   link      { prefix, label, url }                a link a call made
 //   cut       { text, terminal }                    a one-line note, optionally with Open in terminal
 // feed.sent holds the messages sent from here that the transcript hasn't brought back yet: user nodes, faded
 // while they wait (`pending`), marked once the send failed (`failed`).
+// An assistant node also has `text` (as Claude wrote it), `meta` ("Replied in 1m 12s · 10:01" or a time)
+// and `narration` (moved into the work log, so not a reply). feed.activity says what Claude runs now:
+// `call` (the latest call's label), `agents` (toolId -> title of each subagent still running) and
+// `pr` (the pull request link a `gh pr` command printed, see prFrom).
 // A card, ask or user node has a `tail`: what follows its input, in order. An entry is
 //   { k: "result", error, text } | { k: "approved" } | { k: "answer", at, text } | { k: "cut" } | { k: "terminal" }
 
@@ -86,12 +92,32 @@ function editDiff(item) {
 
 // The work log's counts: its steps, the tool calls in them, and the calls that failed.
 export function stepsSummary(group) {
-  const cards = group.steps.flatMap(st => st.cards).map(c => c.t === "change" ? c.call : c).filter(c => c.cls === "chat-tool");
-  const failed = cards.reduce((sum, c) => sum + c.tail.filter(e => e.k === "result" && e.error).length, 0);
+  const cards = group.steps.flatMap(st => st.cards).flatMap(c => c.t === "agents" ? c.agents : [c]).map(c => c.t === "change" ? c.call : c)
+    .filter(c => c.cls === "chat-tool" || c.cls === "chat-tool chat-server" || c.t === "agent");
+  const failed = cards.reduce((sum, c) => sum + (c.t === "agent" ? Number(c.failed) : c.tail.filter(e => e.k === "result" && e.error).length), 0);
   return { steps: group.steps.length, tools: cards.length, failed };
 }
 
+// A tool the API runs for Claude (web search, web fetch) has no tool name of its own in the transcript.
+const serverTools = { web_search: "Web search", web_fetch: "Web fetch", code_execution: "Code execution" };
+const isAgent = tool => tool === "Agent" || tool === "Task";
+const duration = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// "2 agents · 1 running"
+export const agentsSummary = group => {
+  const running = group.agents.filter(a => a.running).length;
+  return `${plural(group.agents.length, "agent")}${running ? ` · ${running} running` : ""}`;
+};
+
 // root: the session's folder, so its paths show from it; others stay whole.
+// The pull request a `gh pr` command printed (create, view, checks...): its last link, as Claude
+// Code's own footer shows the branch's PR. A link Claude only mentions doesn't count.
+const PR_URL = /https:\/\/(?:github\.com\/[\w.-]+\/[\w.-]+\/pull|gitlab\.com\/[\w./-]+\/-\/merge_requests)\/\d+/g;
+export function prFrom(input, item) {
+  if (input?.tool !== "Bash" || item.error || !/\b(?:gh\s+pr|glab\s+mr)\b/.test(input.args?.command || "")) return null;
+  return (item.text || "").match(PR_URL)?.at(-1) ?? null;
+}
+
 export function createFeed(root) {
   const list = reactive([]);
   // Background shells still running, as the terminal's footer shows them: id -> label.
@@ -105,6 +131,9 @@ export function createFeed(root) {
   const sent = reactive([]);
   let replaying = false;
   let serial = 0;
+  // What Claude is running now, for the busy line; and when the last message was sent, for each reply's time.
+  const activity = reactive({ call: null, agents: new Map(), pr: null });
+  let askedAt = null;
 
   const make = fields => reactive({ key: ++serial, ...fields });
   const short = path => root && path?.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
@@ -116,7 +145,7 @@ export function createFeed(root) {
   function question(args) {
     if (!Array.isArray(args?.questions)) return null;
     return make({ t: "ask", plan: false, tail: [], toolId: null, group: null, box: null,
-      questions: args.questions.map(q => ({ q: q?.question || "",
+      questions: args.questions.map(q => ({ q: q?.question || "", header: q?.header || "",
         options: (Array.isArray(q?.options) ? q.options : []).map(o => ({ label: o?.label || "", description: o?.description, preview: o?.preview })) })) });
   }
   // A plan Claude waits on approval for, drawn as markdown.
@@ -200,6 +229,8 @@ export function createFeed(root) {
     let n = list.length;
     while (n && list[n - 1].t === "assistant") n--;
     const said = list.splice(n);
+    // Narration is not a reply: it loses the reply's time, Copy and Quote.
+    for (const m of said) m.narration = true;
     let group = list[list.length - 1];
     if (group?.t !== "steps") list.push(group = make({ t: "steps", steps: [] }));
     if (said.length || !group.steps.length) group.steps.push({ key: ++serial, said, cards: [] });
@@ -220,13 +251,79 @@ export function createFeed(root) {
     for (const w of waiting.slice(0, Math.max(i, 0) + 1)) sent.splice(sent.indexOf(w), 1);
   }
 
+  // When a reply came, and how long after the message it answers.
+  function replyMeta(ts) {
+    const at = Date.parse(ts);
+    if (Number.isNaN(at)) return "";
+    const clock = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const took = askedAt !== null && at >= askedAt && at - askedAt < 86400000 ? at - askedAt : null;
+    return took === null ? clock : `Replied in ${duration(took)} · ${clock}`;
+  }
+  // A subagent: its type, what it was asked to do, its status, and its report as Markdown.
+  function agentCall(item, args) {
+    const title = args?.description || item.summary || "Subagent";
+    const at = Date.parse(item.ts);
+    const agent = make({ t: "agent", kind: args?.subagent_type || "agent", title, prompt: typeof args?.prompt === "string" ? args.prompt.trim() : "",
+      status: "Running", running: true, failed: false, html: "", start: Number.isNaN(at) ? 0 : at, tail: [], open: false,
+      toolId: item.tool_id || null, group: null, step: null, box: null, cls: "chat-agent" });
+    if (item.tool_id) activity.agents.set(item.tool_id, title);
+    return agent;
+  }
+  function agentReport(agent, item) {
+    activity.agents.delete(item.tool_id);
+    const end = Date.parse(item.ts);
+    const took = agent.start && !Number.isNaN(end) && end >= agent.start ? ` in ${duration(end - agent.start)}` : "";
+    const text = plain(item.text || "").trim();
+    Object.assign(agent, { running: false, failed: !!item.error, status: `${item.error ? "Failed" : "Done"}${took}`,
+      html: text ? renderSafeMarkdown(text, { links: true }) : "" });
+  }
+  // The API's own tools come as content blocks the core can't name: server_tool_use, then its result.
+  function serverCall(item) {
+    const args = parse(item.text) || {};
+    const name = args.name || (item.summary === "server_tool_use" ? "server tool" : item.summary.replace(/_tool_use$/, ""));
+    const input = args.input && typeof args.input === "object" ? args.input : args;
+    const detail = String(input.query || input.url || input.code || "");
+    const label = serverTools[name] || name.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+    const call = card("chat-tool chat-server", "", Object.keys(input).length ? JSON.stringify(input, null, 2) : null);
+    Object.assign(call, { tool: true, name: label, label: detail });
+    if (args.id) { call.toolId = args.id; calls.set(args.id, call); }
+    activity.call = { id: args.id, label: `${label} ${detail}`.trim() };
+    return call;
+  }
+  function serverResult(item) {
+    const args = parse(item.text);
+    const content = Array.isArray(args?.content) ? args.content : null;
+    const text = content ? content.map(r => [r?.title, r?.url].filter(Boolean).join(" — ")).filter(Boolean).join("\n") : item.text;
+    const out = { k: "result", error: false, text: text || "(no output)" };
+    if (activity.call?.id === args?.tool_use_id) activity.call = null;
+    const call = calls.get(args?.tool_use_id);
+    if (call) { call.tail.push(out); return null; }
+    const row = card("chat-tool chat-server", "Result");
+    row.tail.push(out);
+    return row;
+  }
+
   function render(item) {
     let row;
     switch (item.kind) {
       case "text":
-        if (item.role === "user") echoed(item.text || "", !replaying);
-        row = item.role === "user" ? make({ t: "user", parts: userParts(item.text || ""), tail: [] })
-          : make({ t: "assistant", html: renderSafeMarkdown(item.text || "", { links: true }), cut: !!(item.cut || item.images) });
+        if (item.role === "user") {
+          echoed(item.text || "", !replaying);
+          row = make({ t: "user", parts: userParts(item.text || ""), tail: [] });
+          const at = Date.parse(item.ts);
+          askedAt = Number.isNaN(at) ? null : at;
+          activity.call = null;
+          // A new message starts a new turn: a subagent that never reported was stopped.
+          for (const toolId of activity.agents.keys()) {
+            const agent = calls.get(toolId);
+            if (agent) Object.assign(agent, { running: false, status: "Stopped" });
+          }
+          activity.agents.clear();
+          break;
+        }
+        row = make({ t: "assistant", html: renderSafeMarkdown(item.text || "", { links: true }), cut: !!(item.cut || item.images),
+          text: item.text || "", meta: replyMeta(item.ts), narration: false });
+        activity.call = null;
         break;
       case "thinking":
         row = card("chat-thinking", "Thinking", item.text);
@@ -234,6 +331,12 @@ export function createFeed(root) {
       case "tool_call": {
         const args = parse(item.text);
         if (item.tool === "Write" && /\/\.claude\/plans\/[^/]+\.md$/.test(args?.file_path || "")) planText = args.content;
+        if (isAgent(item.tool)) {
+          row = agentCall(item, args);
+          if (item.tool_id) { calls.set(item.tool_id, row); inputs.set(item.tool_id, { tool: item.tool, args }); }
+          activity.call = null;
+          break;
+        }
         const ask = item.tool === "AskUserQuestion" ? question(args) : item.tool === "ExitPlanMode" ? plan(args) : null;
         const diff = editDiff(item);
         const label = item.tool === "Bash" && typeof args?.description === "string" ? args.description : short(item.summary);
@@ -241,6 +344,7 @@ export function createFeed(root) {
         if (!ask) Object.assign(call, { tool: true, name: toolName(item.tool) ?? "", label: label || "" });
         if (item.tool_id) { call.toolId = item.tool_id; calls.set(item.tool_id, call); inputs.set(item.tool_id, { tool: item.tool, args }); }
         if (/^(TaskStop|KillShell)$/.test(item.tool)) shells.delete(args?.task_id || args?.shell_id);
+        if (!ask) activity.call = { id: item.tool_id, label: `${call.name} ${call.label}`.trim() };
         row = call;
         const shown = diff || (!ask && chartFor(item.tool, args));
         if (shown) {
@@ -252,7 +356,16 @@ export function createFeed(root) {
       case "tool_result": {
         const out = { k: "result", error: !!item.error, text: plain(item.text || "") || "(no output)" };
         const call = calls.get(item.tool_id);
+        if (activity.call?.id === item.tool_id) activity.call = null;
+        if (call?.t === "agent") {
+          agentReport(call, item);
+          links(call, item);
+          if (item.cut || item.images) call.tail.push({ k: "cut" });
+          return;
+        }
         const patch = patchDiff(item, call?.label);
+        const pr = prFrom(inputs.get(item.tool_id), item);
+        if (pr) activity.pr = pr;
         if (call) {
           if (!answers(call, item)) call.tail.push(out);
           const shell = /running in background with ID: (\w+)/.exec(item.text || "");
@@ -274,11 +387,14 @@ export function createFeed(root) {
       }
       case "note":
         if (item.summary === "image" && !item.text) { list.push(cut("Image not shown in chat", false)); return; }
-        row = card("chat-note", String(noteTitle(item)), item.text);
+        // A background task's update is an event in the run, not a message: one quiet line.
+        row = card(item.summary === "task-notification" ? "chat-note chat-event" : "chat-note", String(noteTitle(item)), item.text);
         if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
           shells.delete(/<task-id>(\w+)<\/task-id>/.exec(item.text || "")?.[1]);
         break;
       default:
+        if (/_tool_use$/.test(item.summary || "")) { row = serverCall(item); break; }
+        if (/_tool_result$/.test(item.summary || "")) { row = serverResult(item); if (!row) return; break; }
         row = card("chat-unknown", `Not shown in chat: ${item.summary || item.kind}`, item.text);
         row.tail.push({ k: "terminal" });
     }
@@ -287,11 +403,20 @@ export function createFeed(root) {
       if (row.t === "change") row.cut = true; else row.tail.push({ k: "cut" });
     }
     // Calls, with any diff below them, and thinking fold into the work log. A chart stays out: Claude drew it to be seen.
-    const fold = ["thinking", "tool_call", "tool_result"].includes(item.kind) && (row.t === "card" || (row.t === "change" && !row.chart));
+    // So do the API's own tools and anything the chat can't draw: they are part of the work.
+    const fold = ["thinking", "tool_call", "tool_result", "unknown"].includes(item.kind)
+      && (row.t === "card" || row.t === "agent" || (row.t === "change" && !row.chart));
     if (!fold) { list.push(row); return; }
     const [group, step] = stepCalls();
     row.group = group;
     row.step = step;
+    // Subagents started together share one block.
+    if (row.t === "agent") {
+      let block = step.cards[step.cards.length - 1];
+      if (block?.t !== "agents") step.cards.push(block = make({ t: "agents", agents: [] }));
+      block.agents.push(row);
+      return;
+    }
     step.cards.push(row);
   }
 
@@ -299,6 +424,7 @@ export function createFeed(root) {
     list,
     shells,
     sent,
+    activity,
     // A message sent from here shows at once, faded, until the transcript brings it back.
     send(prompt) {
       // A message that didn't send makes way for the next try.
@@ -320,6 +446,10 @@ export function createFeed(root) {
         shells.clear();
         linked.clear();
         planText = null;
+        activity.call = null;
+        activity.agents.clear();
+        activity.pr = null;
+        askedAt = null;
         if (frame.more) list.push(cut("Earlier messages are in the terminal.", true));
       }
       for (const item of frame.items || []) render(item);

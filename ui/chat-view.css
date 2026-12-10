@@ -108,7 +108,14 @@
 #chat .chat-ask { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, AccentColor 8%, Canvas) }
 #chat .chat-ask-q { margin: 0 0 6px; font-weight: 600 }
 #chat .chat-ask ol { margin: 0 0 8px; padding-left: 22px }
-#chat .chat-ask-d { color: var(--muted) }
+/* Each option: its label, then its description on the line below. */
+#chat .chat-ask li { margin-bottom: 6px }
+#chat .chat-ask li > strong { display: block; font-weight: 600 }
+#chat .chat-ask-d { display: block; color: var(--muted); font-size: 13px; line-height: 1.4 }
+#chat .chat-ask-h {
+  display: inline-block; margin-bottom: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  color: AccentColor; background: color-mix(in srgb, AccentColor 14%, transparent);
+}
 #chat .chat-diff-file { margin: 6px 0 0; font: 12px ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere }
 #chat .chat-del { background: color-mix(in srgb, #e5534b 22%, Canvas) }
 #chat .chat-add { background: color-mix(in srgb, #3fb950 22%, Canvas) }
@@ -201,12 +208,124 @@
 #chat .chat-menu-answer { display: flex; gap: 6px; margin-top: 6px; position: sticky; bottom: -10px; padding-bottom: 10px; background: inherit }
 #chat .chat-menu-answer button { background: AccentColor; color: AccentColorText }
 #chat .chat-busy { margin: 0 0 8px; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px }
-#chat .chat-busy::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: AccentColor; animation: chat-busy 1.2s ease-in-out infinite }
+/* The status says "Working · 12s" to screen readers; the eye gets the cow word in .chat-busy-text. */
+#chat .chat-busy-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+#chat .chat-busy-text { flex: none }
+/* The working mark: moomux's cow filling with milk (ChatCow.vue). */
+#chat .chat-cow { flex: none; width: 19px; height: 16px; overflow: visible }
+#chat .chat-cow-empty { fill: color-mix(in srgb, CanvasText 14%, transparent) }
+#chat .chat-cow-wave { fill: AccentColor }
+#chat .chat-cow-milk { animation: chat-cow-fill 2s cubic-bezier(.45, 0, .4, 1) infinite }
+#chat .chat-cow-wave { animation: chat-cow-wave .9s linear infinite }
+/* Up from below the muzzle to over the horns, a beat full, then empty again. */
+@keyframes chat-cow-fill {
+  0% { transform: translateY(420px) }
+  78%, 92% { transform: translateY(20px) }
+  100% { transform: translateY(20px); opacity: 0 }
+}
+@keyframes chat-cow-wave { to { transform: translateX(236px) } }
 #chat .chat-stop { font: inherit; padding: 2px 10px; border-radius: 10px; border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
 @media (pointer: coarse) { #chat .chat-stop { padding: 6px 14px; border-radius: 14px } }
-@keyframes chat-busy { 50% { opacity: .25; transform: scale(.7) } }
-@media (prefers-reduced-motion: reduce) { #chat .chat-busy::before { animation: none } }
+@keyframes chat-busy { to { transform: rotate(360deg) } }
+/* No rising or sliding with reduced motion: the full cow breathes slowly, since a still mark
+   would read as a stalled session. */
+@media (prefers-reduced-motion: reduce) {
+  #chat .chat-cow-milk { animation: chat-cow-breathe 2.4s ease-in-out infinite; transform: translateY(20px) }
+  #chat .chat-cow-wave { animation: none }
+}
+@keyframes chat-cow-breathe { 50% { opacity: .45 } }
 /* iOS zooms in on a focused box with text under 16px, and a zoomed page loses
    the keyboard fit above. The viewport meta in index.html blocks any zoom;
    16px also keeps the message box readable. */
 .ios #chat :is(.chat-compose, .chat-menu-answer) { font-size: 16px }
+
+/* The busy line names the call Claude is running now, cut to fit. */
+#chat .chat-busy-step {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted);
+}
+#chat .chat-busy-step:empty { display: none }
+#chat .chat-busy-step::before { content: "· "; font-family: -apple-system, system-ui, sans-serif }
+
+/* Back to the latest message, over the composer, while reading further up. */
+#chat .chat-foot { position: relative }
+#chat .chat-jump {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 2;
+  padding: 6px 14px; border-radius: 999px; border: 1px solid var(--edge); font: inherit; font-size: 12px;
+  color: CanvasText; background: Canvas; box-shadow: 0 2px 10px #0002; cursor: pointer; white-space: nowrap;
+}
+#chat .chat-jump[hidden] { display: none }
+#chat .chat-jump.unseen { color: #fff; border-color: transparent; background: AccentColor }
+
+/* A background task's update: one quiet line, its details when opened. */
+#chat .chat-card.chat-event { border: 0; background: none; padding: 0 }
+#chat .chat-card.chat-event > summary { min-height: 0; padding: 0; font-size: 12px; color: var(--muted) }
+
+/* Under each reply: its time, Copy and Quote. Faint until the reply is hovered on a computer. */
+#chat .chat-actions { display: flex; align-items: center; gap: 4px; margin-top: -10px; font-size: 12px; color: var(--muted) }
+#chat .chat-meta { margin-inline-end: 6px }
+#chat .chat-action {
+  font: inherit; padding: 2px 8px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer;
+}
+#chat .chat-action:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 8%, transparent) }
+#chat .chat-action:focus-visible { outline: 2px solid AccentColor; outline-offset: 1px }
+@media (hover: hover) {
+  #chat .chat-msg.assistant + .chat-actions > .chat-action { opacity: 0; transition: opacity .15s }
+  #chat .chat-msg.assistant:hover + .chat-actions > .chat-action,
+  #chat .chat-actions:is(:hover, :focus-within) > .chat-action { opacity: 1 }
+}
+
+/* Claude Code's suggested next message: the empty box's placeholder, with Tab (computer) or Use (phone). */
+#chat .chat-compose.suggesting textarea::placeholder { color: color-mix(in srgb, CanvasText 45%, transparent); font-style: italic }
+#chat .chat-suggestion-tab {
+  align-self: center; flex: none; padding: 1px 6px; border: 1px solid var(--edge); border-radius: 4px;
+  font: 11px ui-monospace, monospace; color: var(--muted);
+}
+#chat .chat-compose button.chat-suggestion-use {
+  align-self: center; flex: none; padding: 4px 10px; border-radius: 999px; font-size: 13px;
+  color: AccentColor; background: color-mix(in srgb, AccentColor 14%, transparent);
+}
+#chat :is(.chat-suggestion-tab, .chat-suggestion-use)[hidden] { display: none }
+
+/* A subagent: its type, what it was asked, its status, and its report. */
+#chat .chat-agents { display: flex; flex-direction: column; gap: 6px; min-width: 0 }
+#chat .chat-agents-head { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted) }
+#chat .chat-agents:not(:has(> .chat-agent + .chat-agent)) > .chat-agents-head { display: none }
+#chat .chat-calls .chat-agents > .chat-agent > summary {
+  display: flex; align-items: center; gap: 8px; width: auto; max-width: 100%; box-sizing: border-box;
+  padding: 6px 10px; border: 1px solid light-dark(#e1e4ea, #343840); border-radius: 10px; list-style: none;
+  color: CanvasText; font-size: 13px; white-space: nowrap;
+}
+#chat .chat-agent > summary::-webkit-details-marker { display: none }
+#chat .chat-agent > summary > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500 }
+#chat .chat-agent-type {
+  flex: none; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  color: AccentColor; background: color-mix(in srgb, AccentColor 14%, transparent);
+}
+#chat .chat-agent-status { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted) }
+#chat .chat-agent.running .chat-agent-status::before {
+  content: ""; box-sizing: border-box; width: 10px; height: 10px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, AccentColor 25%, transparent); border-top-color: AccentColor;
+  animation: chat-busy .8s linear infinite;
+}
+#chat .chat-agent.failed .chat-agent-status { color: light-dark(#c0392b, #ff7b72) }
+#chat .chat-agent[open] { padding-bottom: 4px }
+#chat .chat-agent-label { margin: 10px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted) }
+#chat .chat-agent-prompt { max-height: 12em; font-size: 12px }
+#chat .chat-agent-report { padding: 8px 12px; border-left: 2px solid color-mix(in srgb, AccentColor 40%, transparent) }
+
+/* The session's pull request, under the message box (ChatPr.vue). */
+#chat .chat-pr {
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  margin: 4px 4px 0; font-size: 12px; color: var(--muted); min-width: 0;
+}
+#chat .chat-pr-link {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  color: var(--mac-accent, AccentColor); text-decoration: none; font-weight: 600;
+}
+#chat .chat-pr-link:hover { text-decoration: underline }
+#chat .chat-pr-link.tone-warn { color: var(--session-warn, var(--row-orange, #d47900)) }
+#chat .chat-pr-link.tone-done { color: var(--session-done, var(--row-green, #34a853)) }
+#chat .chat-pr svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round }
+#chat .chat-pr svg.filled { fill: currentColor; fill-rule: evenodd; stroke: none }
+#chat .chat-pr-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
