@@ -1,5 +1,5 @@
 import { shallowReactive, watch } from "vue";
-import { bindSidebarShelf } from "glass-controls";
+import { bindCompactSidebar } from "glass-controls";
 import { store } from "./store.js";
 
 // The Mac toolbar's moving parts. MacToolbar.vue and AgentUsage.vue place themselves from `layout`.
@@ -31,13 +31,12 @@ export const showSidebar = () => setCollapsed(false);
 // rail opens the full list over the workspace as a shelf (data-shelf), unless Settings turns that off.
 // The delay is read on each hover, so a change in Settings applies at once.
 export function installSidebarShelf(aside) {
-  const closeShelf = bindSidebarShelf(aside, { enabled: () => compact.value && store.sidebarShelf, delay: () => store.shelfDelayMs });
-  const compact = { get value() { return layout.wide && store.sidebarCollapsed; } };
-  watch(() => compact.value, on => {
-    aside.toggleAttribute("data-compact", on);
-    if (!on) closeShelf();
-  }, { immediate: true, flush: "sync" });
-  watch(() => store.sidebarShelf, on => { if (!on) closeShelf(); });
+  const { sync } = bindCompactSidebar(aside, {
+    compact: () => layout.wide && store.sidebarCollapsed,
+    enabled: () => store.sidebarShelf,
+    delay: () => store.shelfDelayMs,
+  });
+  watch(() => [layout.wide, store.sidebarCollapsed, store.sidebarShelf], sync, { flush: "sync" });
 }
 
 // A running write outranks everything else, like Swift's ConnectionBadge. Returns the function that ends it.
