@@ -65,7 +65,7 @@ status footer (connection dot, computer, session count). The search field shows 
 searching: Find or ⌘F opens it, and it hides once it is empty and focus has left it (after
 the click, so the list never moves under the pointer). Collapsing it leaves a rail of icons:
 expand, find and settings. The rail is glass-controls' compact sidebar (`sidebar.css` and
-`bindSidebarShelf`, the same pattern as MergeRight's compact sidebar): the sidebar carries
+`bindCompactSidebar`, the same pattern as MergeRight's compact sidebar): the sidebar carries
 `data-compact` while collapsed, and while a mouse rests on the rail the full list opens over the
 workspace as a shelf (`data-shelf`) without moving it. `ui/sidebar-rail.css` holds this app's
 selectors and `installSidebarShelf` in `ui/mac-toolbar.js` the wiring. Settings › Appearance ›

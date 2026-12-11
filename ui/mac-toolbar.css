@@ -171,6 +171,8 @@ html.mac-settings { overscroll-behavior: none }
 @media (min-width: 651px) {
   /* Collapsed, the sidebar is a rail (sidebar-rail.css), so the window controls stay over it. */
   .mac-desktop.sidebar-right #detail > header { padding-inline-start: 90px }
+  /* The controls reach past the rail, so a header beside it starts 90px from the window's edge. */
+  .mac-desktop.mac-sidebar-rail:not(.sidebar-right) #detail > header { padding-inline-start: calc(90px - var(--rail-width, 52px)) }
 }
 @media (max-width: 650px) {
   .mac-settings :is(main > aside, #detail) > header { height: auto }

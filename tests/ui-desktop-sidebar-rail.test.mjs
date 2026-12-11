@@ -49,6 +49,8 @@ for (const { name, ua, controlsOverRail } of desktops) {
     for (const box of boxes) assert.ok(Math.abs(box.x + box.w / 2 - (aside.x + aside.width / 2)) <= 1);
     // Clear of the Mac's window controls; other desktops start at the top.
     assert.equal((await toggle.boundingBox()).y >= 40, controlsOverRail);
+    // The window controls reach past the rail, so the header beside it starts clear of them.
+    if (controlsOverRail) assert.ok((await page.locator("#detail > header > :visible").first().boundingBox()).x >= 86);
 
     // Find opens the full sidebar on its search field.
     await page.getByRole("button", { name: "Find a session" }).click();
