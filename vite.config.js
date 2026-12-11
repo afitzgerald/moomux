@@ -38,7 +38,7 @@ export default defineConfig({
     outDir: fileURLToPath(new URL("dist", import.meta.url)),
     emptyOutDir: true,
     modulePreload: false,
-    minify: false,
+    minify: true,
     // Inline SVG marks like esbuild's dataurl loader did; fonts stay files.
     assetsInlineLimit: file => file.endsWith(".svg"),
     cssCodeSplit: false,
