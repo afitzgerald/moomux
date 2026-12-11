@@ -66,7 +66,8 @@ for (const { name, ua, controlsOverRail } of desktops) {
     assert.ok(await page.locator("#sessions").isHidden());
     await page.locator("#mac-toggle-sidebar").click();
     await page.locator("#sessions .row").first().waitFor();
-    assert.equal(await page.evaluate(() => localStorage.getItem("sidebarCollapsed")), "false");
+    // Toggling is not a preference change.
+    assert.equal(await page.evaluate(() => localStorage.getItem("sidebarCollapsed")), "true");
 
     const actions = page.getByRole("group", { name: "Sidebar actions" });
     // Find shows the search field, which hides again once empty and left.

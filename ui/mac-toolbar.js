@@ -11,12 +11,18 @@ new MutationObserver(() => { layout.selected = document.body.classList.contains(
   .observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
 // Collapsed, the sidebar narrows to a rail of icons (sidebar-rail.css) rather than disappearing.
-// The choice survives a relaunch, and only a toggle animates the column, not a drag or a resize.
+// Settings picks the style and it survives a relaunch; the toggle only shows or hides the list for now.
+// Only a toggle animates the column, not a drag or a resize.
+store.sidebarCollapsed = store.sidebarStyle;
 let settle;
-export function setCollapsed(next) {
+export function setSidebarStyle(next) {
+  store.sidebarStyle = next;
+  try { localStorage.setItem("sidebarCollapsed", String(next)); } catch { /* storage off */ }
+  setCollapsed(next);
+}
+function setCollapsed(next) {
   if (store.sidebarCollapsed === next) return;
   store.sidebarCollapsed = next;
-  try { localStorage.setItem("sidebarCollapsed", String(next)); } catch { /* storage off */ }
   const root = document.documentElement;
   root.classList.add("sidebar-animating");
   clearTimeout(settle);
