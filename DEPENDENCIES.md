@@ -70,7 +70,6 @@ If the age check fails, pin the crate back with `cargo update -p <crate> --preci
 
 | What | Waiting for | Why |
 | --- | --- | --- |
-| `serde_json` 1.0.157 | 2026-12-10 (72 hours after release) | It fixes RUSTSEC-2026-0649 and -0650, but was published on 2026-12-07. `.cargo/audit.toml` accepts both advisories until then. On the day: `cargo update -p serde_json`, run the age check, delete the two `ignore` lines |
 | Tauri 2.13 | A stable `tauri-plugin-wdio-webdriver` 2.0 | Every 1.5.x release of the WebDriver plugin pins pre-2.13 Tauri (`tauri-utils` ~2.10 and GTK 0.18). Only the pre-release `2.0.0-next.1` supports 2.13. The upgrade then also needs `gtk` 0.19 on Linux, removing the `tao` patch, and `@tauri-apps/cli` 2.13 in the Dockerfile |
 | The `tao` git patch | The same plugin release | `Cargo.toml` takes `tao` from upstream PR tauri-apps/tao#1376, before its GTK 0.19 rebase. Remove it with the Tauri 2.13 upgrade |
 | `glib` 0.18 (unsound, RUSTSEC-2024-0429) | Tauri 2.13 | It comes with GTK 0.18, so it moves with the Tauri upgrade. Linux only |

@@ -256,7 +256,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     const page = await openApp(t, { device });
     await openChat(page);
     await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "hi" })] });
-    await page.locator("#chat").getByText("hi").waitFor();
+    await page.locator("#chat").getByText("hi", { exact: true }).waitFor();
     const gap = await page.evaluate(() => {
       const chat = document.getElementById("chat").getBoundingClientRect();
       return chat.bottom - document.querySelector("#chat .chat-compose").getBoundingClientRect().bottom;
