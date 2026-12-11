@@ -51,6 +51,7 @@ function onEscape() {
   arrow.value.focus();
 }
 const outside = event => { if (open.value && !picker.value.contains(event.target)) open.value = false; };
-onMounted(() => document.addEventListener("pointerdown", outside));
-onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
+const close = () => { open.value = false; };
+onMounted(() => { document.addEventListener("pointerdown", outside); window.addEventListener("blur", close); });
+onBeforeUnmount(() => { document.removeEventListener("pointerdown", outside); window.removeEventListener("blur", close); });
 </script>

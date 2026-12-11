@@ -1014,6 +1014,12 @@ async function watch() {
   }
 }
 
+// A native popover light-dismisses on a click in the page, not when the window loses focus (a click
+// on another app, or on a native pane). Close every open one here; manual popovers stay.
+window.addEventListener("blur", () => {
+  for (const popover of document.querySelectorAll(":popover-open:not([popover=manual])")) popover.hidePopover();
+});
+
 // Coming back to the foreground, the Watch socket may be dead without knowing
 // it yet. refresh_watch ends a dead one, so the retry above reconnects.
 document.addEventListener("visibilitychange", () => {
