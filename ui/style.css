@@ -31,6 +31,8 @@ footer #status { flex: 1; overflow-wrap: anywhere }
 #settings-sheet h3 { margin: 0 }
 button, input { font: inherit }
 button { cursor: pointer }
+/* Chrome is not text: clicks and drags never select it. :where() keeps specificity at 0, so a `user-select: text` on content still wins. */
+:where(button, label, header, footer, nav, summary:not(#chat *)) { -webkit-user-select: none; user-select: none }
 button:disabled { cursor: default }
 :where(button:focus-visible) { outline: 2px solid Highlight; outline-offset: 2px }
 :where(button:enabled:active) { opacity: .8 }
