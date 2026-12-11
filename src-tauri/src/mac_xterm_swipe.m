@@ -1,4 +1,5 @@
 #import <WebKit/WebKit.h>
+#import "inspector_routing.h"
 #import "../../native/ghostty/Sources/CWindowSwipe/include/WindowSwipe.h"
 
 // WKWebView's DOM wheel event doesn't carry the NSEvent phases. Observe only
@@ -42,7 +43,7 @@
 }
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
     WKSecurityOrigin *origin = message.frameInfo.securityOrigin;
-    if (!message.frameInfo.isMainFrame || ![origin.protocol isEqual:@"tauri"] || ![origin.host isEqual:@"localhost"] ||
+    if (!message.frameInfo.isMainFrame || !MoomuxBundledOrigin(origin.protocol, origin.host) ||
         ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *body = message.body;
     NSString *instance = body[@"instance"];
