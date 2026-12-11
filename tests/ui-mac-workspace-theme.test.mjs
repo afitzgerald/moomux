@@ -30,7 +30,8 @@ for (const colorScheme of ["light", "dark"]) {
       ["Attach", "Tags", "Edit", "Review", "Diff Tool"]);
     assert.ok(await page.locator("#inspector-diff-tool").isDisabled());
     await capture("workspace");
-    assert.ok(await page.locator("aside > footer").isHidden());
+    // The status footer stays: a connected dot, the computer and the session count.
+    assert.match(await page.locator("aside > footer #status").innerText(), /5 sessions/);
     await page.getByRole("button", {name:"Workspace options"}).click();
     await page.locator("#settings").click();
     const sheet = page.getByRole("dialog", { name: "Settings", exact: true });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { test } from "node:test";
-import { gotoStoredApp, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal, revealSearch } from "./ui-browser.mjs";
 
 test("Mac and iPhone: shared project/folder folds and device-only subheaders", async t => {
   const browser = await launchBrowser();
@@ -155,6 +155,7 @@ test("Mac and iPhone: shared project/folder folds and device-only subheaders", a
     await setListFilter(page, "Archived Only", true);
     await expectNames(page, 5);
     assert.equal(await header(page, "folder", "", "Release").getAttribute("aria-description"), "1 session hidden");
+    await revealSearch(page);
     await page.getByRole("searchbox").fill("review");
     await expectNames(page, 4, 3, 0, 5, 2, 1);
     assert.equal(await header(page, "folder", "", "First empty").count(), 0);

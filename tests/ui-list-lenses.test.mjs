@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter, withListFilters } from "./ui-list-filter-controls.mjs";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, revealSearch } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
 let browser;
@@ -81,6 +81,7 @@ for (const desktop of [true, false]) {
     await setListFilter(current, "Archived Only", true);
     assert.deepEqual(await rendered(), expected(4));
     assert.ok(await current.getByRole("button", { name: `${sessionName(4)}: unknown, pinned` }).isVisible());
+    await revealSearch(current);
     await current.getByRole("searchbox").fill("re");
     assert.deepEqual(await rendered(), expected(3, 0, 2, 1));
     await current.getByRole("searchbox").fill("s");

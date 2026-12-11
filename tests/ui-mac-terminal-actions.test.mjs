@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, revealSearch } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
 test("Mac terminal Actions rejects a stale shortcut and returns input to the originating pane", async t => {
@@ -38,6 +38,7 @@ test("Mac terminal Actions rejects a stale shortcut and returns input to the ori
     assert.equal(c.instance, instance);
     return c.data;
   }), [107,9,120]);
+  await revealSearch(page);
   await page.locator("#search").focus();
   assert.equal(await shortcut(""), false);
   assert.ok(await dialog.isHidden());

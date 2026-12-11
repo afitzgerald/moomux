@@ -110,7 +110,8 @@ export function installMacSessionCommands(getState, getPane, run, notice, worksp
       const lost = document.activeElement === document.body || sheet.contains(document.activeElement);
       if (lost && !document.querySelector("dialog[open]")) {
         const row = document.querySelector(`.row[data-session-id="${CSS.escape(id)}"]`);
-        (row || document.getElementById("search")).focus({ preventScroll: true });
+        const search = document.getElementById("search");
+        (row || (search.getClientRects().length ? search : document.getElementById("mac-sidebar-find") || search)).focus({ preventScroll: true });
       }
     }, { once: true });
     return true;

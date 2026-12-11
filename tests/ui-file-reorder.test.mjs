@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { after, before, test } from "node:test";
-import { gotoStoredApp, launchBrowser, dismissRefusal, touchscreen } from "./ui-browser.mjs";
+import { gotoStoredApp, launchBrowser, dismissRefusal, revealSearch, touchscreen } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -227,6 +227,7 @@ test("Mac: filtered moves send the complete latest project order, once, and pers
   const down = page.getByRole("menuitem", { name: "Move Down", exact: true });
   const writes = () => page.evaluate(() => window.writes);
   const search = page.getByRole("searchbox");
+  await revealSearch(page);
   await search.fill("match");
   await menu("b");
   assert.ok(await up.isDisabled()); // Cannot escape QA.

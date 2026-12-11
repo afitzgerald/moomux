@@ -88,8 +88,7 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings #detail > header:has(> #agent-usage:not([hidden])) > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: 0 }
 /* Each action group (and the sidebar toggle) is one control group from glass-controls/tokens.css, backed once.
    The terminal actions nested inside the workspace group share its backing. */
-.mac-settings header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions),
-.mac-settings :is(main > aside, #detail) > header #mac-toggle-sidebar {
+.mac-settings header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions, .mac-sidebar-actions) {
   display: inline-flex; align-items: center; justify-content: center;
   flex: none; height: var(--chrome-toolbar-height);
   border: .5px solid var(--control-group-border); border-radius: var(--control-group-radius);
@@ -97,9 +96,7 @@ html.mac-settings { overscroll-behavior: none }
   box-shadow: var(--control-group-shadow);
   -webkit-backdrop-filter: var(--control-group-blur); backdrop-filter: var(--control-group-blur);
 }
-.mac-settings :is(main > aside, #detail) > header #mac-toggle-sidebar { width: 36px; padding: 0 }
 /* Teleported parts arrive in the order they mount. This sets the order they show in. */
-.mac-settings #detail > header > #mac-toggle-sidebar { order: -1 }
 .mac-settings :is(main > aside, #detail) > header > #agent-usage { order: 1 }
 .mac-settings :is(main > aside, #detail) > header > .mac-toolbar-actions { order: 2 }
 .mac-settings :is(main > aside, #detail) > header > .mac-toolbar-terminal-actions { order: 3 }
@@ -172,10 +169,8 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings :is(main > aside, #detail) > header { overflow: hidden }
 .mac-settings #detail:has(:is(#terminal, #chat):not([hidden])) > header #title { min-width: 0 }
 @media (min-width: 651px) {
-  .mac-settings.mac-sidebar-hidden main { grid-template-columns: minmax(0, 1fr) }
-  .mac-settings.mac-sidebar-hidden main > aside { display: none }
-  .mac-settings.mac-sidebar-hidden #detail { grid-column: 1 }
-  .mac-desktop:is(.sidebar-right, .mac-sidebar-hidden) #detail > header { padding-inline-start: 90px }
+  /* Collapsed, the sidebar is a rail (sidebar-rail.css), so the window controls stay over it. */
+  .mac-desktop.sidebar-right #detail > header { padding-inline-start: 90px }
 }
 @media (max-width: 650px) {
   .mac-settings :is(main > aside, #detail) > header { height: auto }

@@ -4,6 +4,7 @@ import { store } from "../store.js";
 import { appearanceSetting, setAppearance } from "../appearance.js";
 import { solidChrome, systemSolid } from "../chrome-pref.js";
 import { installSidebarResize } from "../mac-sidebar-resize.js";
+import { setCollapsed } from "../mac-toolbar.js";
 import { autofocusNewSession, mergeRightLinks, settingsHooks as hooks } from "../mac-settings.js";
 import { core, load, hiddenModelCount, saveTheme, saveVisibility, savePreference, syncCore } from "../mac-core-settings.js";
 import { setFreeQuota, usageAdvice } from "../usage.js";
@@ -52,9 +53,21 @@ if (desktop) {
     root.style.setProperty("--list-font-family", font.value ? `"${font.value.replace(/["\\]/g, "\\$&")}", system-ui` : "system-ui");
     root.classList.toggle("hide-project-emoji", !emoji.value);
     root.classList.toggle("sidebar-right", side.value === "right");
+    // A compact sidebar on the right opens its shelf towards the workspace (glass-controls sidebar.css).
+    document.querySelector("main > aside")?.setAttribute("data-side", side.value === "right" ? "end" : "start");
     updateDivider?.();
   });
   watch([open, connected], ([isOpen, online]) => syncCore(isOpen, online), { immediate: true, flush: "sync" });
+}
+// The desktop sidebar: icons (glass-controls' compact sidebar) or the full list, whether hovering the
+// icons shows the full list, and after how long. Each applies at once and is kept on this device.
+function setShelf(on) {
+  store.sidebarShelf = on;
+  remember("sidebarShelf", on);
+}
+function setShelfDelay(ms) {
+  store.shelfDelayMs = Number(ms);
+  remember("sidebarShelfDelay", ms);
 }
 function step(delta) {
   points.value = Math.max(9, Math.min(24, points.value + delta));
@@ -236,6 +249,23 @@ onMounted(() => {
         <label v-if="!phoneListToolbar" class="settings-row"><input id="folder-projects" type="checkbox" switch v-model="store.folderProjects" :disabled="store.list.folderProjectsDisabled"> Projects in Folders</label>
       </fieldset>
       <p class="settings-caption">Font and size set the whole sidebar, headers included; Side puts it on either edge of the window. These settings apply to this app. Projects in Folders applies when the list is grouped by folder.</p>
+    </div>
+    <div v-if="desktop" class="settings-section" id="sidebar-settings"><h3>Sidebar</h3>
+      <fieldset aria-label="Sidebar">
+        <div class="settings-row"><span id="settings-sidebar-label">Sidebar</span>
+          <div id="sidebar-style" class="settings-segments" role="radiogroup" aria-labelledby="settings-sidebar-label">
+            <label><input type="radio" name="sidebar-style" :checked="store.sidebarCollapsed" @change="setCollapsed(true)"><span>Icons</span></label>
+            <label><input type="radio" name="sidebar-style" :checked="!store.sidebarCollapsed" @change="setCollapsed(false)"><span>Full List</span></label>
+          </div>
+        </div>
+        <label class="settings-row"><input id="sidebar-shelf" type="checkbox" switch :checked="store.sidebarShelf" :disabled="!store.sidebarCollapsed"
+          @change="setShelf($event.target.checked)"> Show the Full List on Hover</label>
+        <label class="settings-row">Hover Delay<select id="sidebar-shelf-delay" aria-label="Hover Delay" :value="store.shelfDelayMs"
+          :disabled="!store.sidebarCollapsed || !store.sidebarShelf" @change="setShelfDelay($event.target.value)">
+          <option :value="0">None</option><option :value="150">150 ms</option><option :value="300">300 ms</option><option :value="600">600 ms</option>
+        </select></label>
+      </fieldset>
+      <p class="settings-caption">Icons narrows the sidebar to a column of icons; resting the pointer on it shows the full list over the workspace. The toolbar’s sidebar button switches between the two. These settings apply to this app.</p>
     </div>
     <div class="settings-section" id="menu-bar-settings" :hidden="!macDesktop"><h3>Menu Bar</h3>
       <fieldset aria-label="Menu Bar">

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, revealSearch } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
 let browser;
@@ -157,8 +157,10 @@ for (const mac of [true, false]) {
         const bounds = await target.boundingBox();
         assert.equal(bounds.height, 32);
         assert.equal((await bare.boundingBox()).height, bounds.height);
-        assert.equal(bounds.width, (await list.boundingBox()).width);
-        assert.ok(Math.abs((await target.locator(".name").boundingBox()).x - bounds.x - 38) < 2);
+        // Rows sit 8pt inside the list on each side; the name keeps its place in the list.
+        const listBox = await list.boundingBox();
+        assert.equal(bounds.width, listBox.width - 16);
+        assert.ok(Math.abs((await target.locator(".name").boundingBox()).x - listBox.x - 38) < 2);
         assert.ok(await target.evaluate(el => {
           const tint = getComputedStyle(el, "::before");
           return tint.content === '""' && tint.inset === "0px" && tint.pointerEvents === "none" &&
@@ -180,6 +182,7 @@ for (const mac of [true, false]) {
     if (!mac) await page.locator("#back").click();
     await setListFilter(page, "Archived Only", true);
     assert.equal(await list.getByTitle("Archived", { exact: true }).count(), 0);
+    await revealSearch(page);
     await page.getByRole("searchbox").fill("archive search");
     assert.ok(await list.getByTitle("Archived", { exact: true }).isVisible());
     await page.evaluate(() => localStorage.setItem("theme", "terminal"));

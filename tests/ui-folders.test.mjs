@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setListFilter } from "./ui-list-filter-controls.mjs";
 import { after, before, test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, revealSearch } from "./ui-browser.mjs";
 
 let browser;
 before(async () => { browser = await launchBrowser(); });
@@ -59,9 +59,11 @@ for (const desktop of [false, true]) {
     await setListFilter(page, "Archived Only", true);
     assert.deepEqual(await names(list), ["Review invoices"]);
     assert.deepEqual(await list.getByRole("heading", { level: 3 }).allTextContents(), ["Accounting"]);
+    await revealSearch(page);
     await page.locator("#search").fill("review");
     assert.deepEqual(await names(list), ["Review checkout", "Review shipping", "Review invoices"]);
     assert.deepEqual(await list.getByRole("heading", { level: 3 }).allTextContents(), ["QA", "Release", "Accounting"]);
+    await revealSearch(page);
     await page.locator("#search").fill("Release");
     assert.equal(await list.getByRole("heading").count(), 0);
   });

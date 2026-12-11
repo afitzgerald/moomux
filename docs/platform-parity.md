@@ -69,6 +69,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | First run: the local core is not running | The empty pane welcomes a new install with the tagline, the Homebrew commands that install and start the core, **Copy commands** and a **Setup guide** link. The status line says the core isn't running, in place of the socket's error. An install that has reached a core before gets the same steps without the welcome (`tests/ui-first-run.test.mjs`) | Same, without the commands: the core needs WSL and a bridge first, so the guide has the steps | Same as the Mac | |
 | What's New | Opens by itself after an update, never on a fresh install | Same | Same | |
 | Window size and position | Restored | Same (window-state plugin) | Same (window-state plugin) | |
+| Session sidebar | An icon row (find, settings, collapse) and a status footer. Collapsing leaves a rail of icons (expand, find, settings), glass-controls' compact sidebar: resting the pointer on it shows the full list over the workspace. Settings › Appearance › Sidebar: Icons or Full List, the hover, its delay; kept on the device | Same (shared `ui/sidebar-rail.css`, `ui/mac-toolbar.js`). No window controls over the rail, so it starts at the top | Same | `tests/ui-desktop-sidebar-rail.test.mjs` loops over the three |
 | App update notice | Yes | Same, links the `desktop-v` release (#27) | Same (#27) | |
 | Settings > Projects: rename a project, view, edit, add and remove setup scripts | Edit form, with core v0.6.130. Older cores hide both | Same | Same | |
 | Settings: sidebar font list | Core Text fonts | Same (font-kit, DirectWrite) | Same (font-kit, fontconfig) | Checked on both (check G) |
@@ -143,6 +144,7 @@ platform branch, and add the platform to the test's user-agent loop.
 | Selecting text | Pointer | Long-press, grips, Copy | Touch input |
 | Click in the chat to type | A click anywhere but a link, a control, the menu or selected text puts the cursor in the message box | Only a tap on empty space does | Focus raises the on-screen keyboard, which would cover the chat on every tap while reading |
 | Key bar over the keyboard | None | Yes | The Mac has no on-screen keyboard to add to |
+| Session sidebar rail | Collapses to a rail beside the workspace, with a hover shelf and its settings | None: the list is its own screen | A phone has no room for a sidebar beside the workspace, and touch has no hover. Checked: no rail on either phone |
 | Changes layout | Unified or side by side | Unified | A side-by-side diff does not fit a phone screen |
 | Diff tool, folder picker | Yes, on the local core | None | They open apps on the computer the phone is not at |
 | Text size | Ghostty config, zoom | Ghostty config served by the core, plus pinch | A phone has no Ghostty config files of its own |

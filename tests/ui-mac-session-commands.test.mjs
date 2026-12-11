@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, revealSearch } from "./ui-browser.mjs";
 
 test("attached Mac menu commands and Info preserve the active pane and terminal input", async t => {
   const browser = await launchBrowser();
@@ -79,9 +79,9 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   await page.waitForFunction(() => menu.actions["show-archived"] === "on");
   assert.equal(await route("show-archived"), true);
   assert.equal(await route("sidebar"), true);
-  assert.ok(await page.locator("#search").isHidden());
+  assert.ok(await page.locator("#sessions").isHidden());
   assert.equal(await route("sidebar"), true);
-  assert.ok(await page.locator("#search").isVisible());
+  assert.ok(await page.locator("#sessions").isVisible());
   assert.ok(await focusIsTerminal());
   assert.equal(await route("zoom-in"), true);
   await page.waitForFunction(() => resizes.length > 0 && menu.actions["zoom-reset"]);
@@ -151,6 +151,7 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   assert.deepEqual(await page.evaluate(() => diffCalls), [
     { id: "One", executable: "/fixture/diff", arguments: ["--label", "two words; $HOME"] },
   ]);
+  await revealSearch(page);
   await page.locator("#search").focus();
   assert.equal(await route("diff", "", previous), false);
   assert.equal(await route("diff"), false);
@@ -294,6 +295,7 @@ test("Mac Session commands only open the current eligible selection’s editor",
   await route("edit");
   assert.equal(await sheet.getByLabel("Name").inputValue(), "One");
   await sheet.getByRole("button", { name: "Cancel" }).click();
+  await revealSearch(page);
   await page.locator("#search").focus();
   await enabled(null);
   await route("tags");

@@ -148,6 +148,16 @@ export function emulateMacMenuKeys(page) {
   });
 }
 
+// The desktop sidebar shows its search field behind Find (or ⌘F); the phones always show it.
+export async function revealSearch(page) {
+  // The field hides in a task after a click elsewhere; let that run before looking.
+  await page.evaluate(() => new Promise(done => setTimeout(done)));
+  if (await page.locator("#search").isVisible()) return;
+  const find = page.locator("#mac-sidebar-find");
+  if (await find.isVisible()) await find.click();
+  await page.locator("#search").waitFor();
+}
+
 // The px size of an Apple text style (`-apple-system-<style>`) where the engine has them, otherwise
 // `fallback`. On an iPhone WebKit follows the user's Text Size; Playwright's WebKit gives the macOS
 // sizes (body 13px), which a page cannot change; Chromium has none.

@@ -92,7 +92,11 @@ export function installPilotMenu(list, sessionFor, itemsFor, notice, setOcclusio
         if (phone) control?.setAttribute("aria-expanded", "false");
         else control?.removeAttribute("aria-expanded");
         // If Watch removed a phone row, don't summon the keyboard by focusing search.
-        if (restore) (control || currentRow || document.getElementById(phone ? "computer" : "search"))
+        // On the desktop the find box hides until Find opens it; Find takes focus then.
+        const search = document.getElementById("search");
+        const fallback = phone ? document.getElementById("computer")
+          : search?.getClientRects().length ? search : document.getElementById("mac-sidebar-find") || search;
+        if (restore) (control || currentRow || fallback)
           ?.focus({ preventScroll: true });
       },
     });

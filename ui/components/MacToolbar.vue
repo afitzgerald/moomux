@@ -1,9 +1,16 @@
 <template>
   <!-- Render this before the sidebar and detail markup: the buttons they teleport in resolve their targets after these.
        Sidebar.vue adds the refresh button and App.vue the terminal actions, so the group reads: options, busy, new, filters, refresh, terminal. -->
-  <Teleport :to="hidden ? '#detail > header' : 'main > aside > header'" defer>
-    <button id="mac-toggle-sidebar" ref="toggle" title="Toggle session sidebar" aria-label="Toggle session sidebar"
-      aria-controls="sessions" :hidden="!layout.wide" :aria-expanded="!hidden" @click="onToggle"></button>
+  <!-- The sidebar's own icon row: find, settings and collapse, beside the window controls. Collapsed, the
+       sidebar is a rail and keeps the toggle; the name stays, aria-expanded says which way it goes. -->
+  <Teleport to="main > aside > header" defer>
+    <div class="mac-sidebar-actions" role="group" aria-label="Sidebar actions" :hidden="!layout.wide">
+      <button id="mac-sidebar-find" type="button" title="Find a session" aria-label="Find a session" aria-controls="search"
+        :aria-expanded="String(store.searchShown)" @click="store.focusSearch?.()"></button>
+      <button id="mac-sidebar-settings" type="button" title="Settings" aria-label="Settings" @click="store.openSettings?.()"></button>
+      <button id="mac-toggle-sidebar" ref="toggle" type="button" :title="hidden ? 'Show session sidebar' : 'Collapse session sidebar'"
+        aria-label="Toggle session sidebar" aria-controls="sessions" :aria-expanded="String(!hidden)" @click="onToggle"></button>
+    </div>
   </Teleport>
   <Teleport :to="workspaceHeader" defer>
     <div class="mac-toolbar-actions" role="group" aria-label="Workspace actions">
@@ -18,10 +25,10 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onUnmounted, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, useTemplateRef, watch } from "vue";
 import { macDesktop } from "../platform.js";
 import { store } from "../store.js";
-import { anchorPopover, layout, toggleSidebar } from "../mac-toolbar.js";
+import { anchorPopover, installSidebarShelf, layout, toggleSidebar } from "../mac-toolbar.js";
 
 const nativeMenu = macDesktop && !!window.moomuxNativeMacMenus;
 const toggle = useTemplateRef("toggle");
@@ -31,7 +38,8 @@ const hidden = computed(() => layout.wide && store.sidebarCollapsed);
 // Only the Mac overlays its native window controls on the workspace.
 const workspaceHeader = computed(() => layout.wide || (!macDesktop && layout.selected) ? "#detail > header" : "main > aside > header");
 
-watch(hidden, collapsed => document.documentElement.classList.toggle("mac-sidebar-hidden", collapsed), { immediate: true, flush: "sync" });
+watch(hidden, collapsed => document.documentElement.classList.toggle("mac-sidebar-rail", collapsed), { immediate: true, flush: "sync" });
+onMounted(() => installSidebarShelf(document.querySelector("main > aside")));
 
 // Moving a node blurs it. Put focus back on the toolbar control that held it. This runs synchronously,
 // before any component re-renders and moves nodes.

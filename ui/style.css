@@ -1,5 +1,6 @@
 @import "glass-controls/tokens.css";
 @import "glass-controls/select.css";
+@import "glass-controls/sidebar.css";
 :root { color-scheme: light dark; font: 14px -apple-system, system-ui, sans-serif; --edge: color-mix(in srgb, CanvasText 17%, transparent); --muted: color-mix(in srgb, CanvasText 65%, Canvas); }
 * { box-sizing: border-box }
 /* Phone sizes written as calc(Nrem / var(--rem-px)) are N px at the default text size. On iOS the root takes the

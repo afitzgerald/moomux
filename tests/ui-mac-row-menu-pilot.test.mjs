@@ -143,7 +143,8 @@ test("Moomux glass menu restores focus, reports native occlusions and handles re
   await main.waitFor({ state: "hidden" });
   await submenu.waitFor({ state: "hidden" });
   await occlusion(0, 1150);
-  assert.equal(await page.evaluate(() => document.activeElement.id), "search");
+  // The find box hides until Find opens it, so focus goes to Find.
+  assert.equal(await page.evaluate(() => document.activeElement.id), "mac-sidebar-find");
 
   // The attached Inspector uses the same menu and native pane bridge.
   await page.getByRole("button", { name: "Info", exact: true }).click();

@@ -1,4 +1,5 @@
-import { shallowReactive } from "vue";
+import { shallowReactive, watch } from "vue";
+import { bindSidebarShelf } from "glass-controls";
 import { store } from "./store.js";
 
 // The Mac toolbar's moving parts. MacToolbar.vue and AgentUsage.vue place themselves from `layout`.
@@ -9,10 +10,35 @@ wide.addEventListener("change", () => { layout.wide = wide.matches; });
 new MutationObserver(() => { layout.selected = document.body.classList.contains("selected"); })
   .observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
-export function toggleSidebar() {
-  if (layout.wide) store.sidebarCollapsed = !store.sidebarCollapsed;
+// Collapsed, the sidebar narrows to a rail of icons (sidebar-rail.css) rather than disappearing.
+// The choice survives a relaunch, and only a toggle animates the column, not a drag or a resize.
+let settle;
+export function setCollapsed(next) {
+  if (store.sidebarCollapsed === next) return;
+  store.sidebarCollapsed = next;
+  try { localStorage.setItem("sidebarCollapsed", String(next)); } catch { /* storage off */ }
+  const root = document.documentElement;
+  root.classList.add("sidebar-animating");
+  clearTimeout(settle);
+  settle = setTimeout(() => root.classList.remove("sidebar-animating"), 260);
 }
-export const showSidebar = () => { store.sidebarCollapsed = false; };
+export function toggleSidebar() {
+  if (layout.wide) setCollapsed(!store.sidebarCollapsed);
+}
+export const showSidebar = () => setCollapsed(false);
+
+// glass-controls' compact sidebar: collapsed, the sidebar carries data-compact, and a mouse resting on the
+// rail opens the full list over the workspace as a shelf (data-shelf), unless Settings turns that off.
+// The delay is read on each hover, so a change in Settings applies at once.
+export function installSidebarShelf(aside) {
+  const closeShelf = bindSidebarShelf(aside, { enabled: () => compact.value && store.sidebarShelf, delay: () => store.shelfDelayMs });
+  const compact = { get value() { return layout.wide && store.sidebarCollapsed; } };
+  watch(() => compact.value, on => {
+    aside.toggleAttribute("data-compact", on);
+    if (!on) closeShelf();
+  }, { immediate: true, flush: "sync" });
+  watch(() => store.sidebarShelf, on => { if (!on) closeShelf(); });
+}
 
 // A running write outranks everything else, like Swift's ConnectionBadge. Returns the function that ends it.
 export function busy(label) {

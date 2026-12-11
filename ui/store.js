@@ -31,7 +31,12 @@ export const store = shallowReactive({
   whatsNew: { version: undefined, releases: [] },  // the Mac What's New sheet's input (grouped core releases), replaced on every snapshot (MacNotesSheet.vue)
   appUpdate: null,                                 // { text, page } when a newer Mac app exists (app-update.js)
   aboutOpen: false,                                // asks the About sheet to open (AboutSheet.vue)
-  sidebarCollapsed: false,                         // the Mac toolbar's sidebar toggle (mac-toolbar.js)
+  sidebarCollapsed: (() => { try { return localStorage.getItem("sidebarCollapsed") === "true"; } catch { return false; } })(), // the desktop sidebar is a rail of icons (mac-toolbar.js, Settings); kept across launches
+  sidebarShelf: (() => { try { return localStorage.getItem("sidebarShelf") !== "false"; } catch { return true; } })(), // hovering the rail shows the full list (Settings)
+  shelfDelayMs: (() => { try { return [0, 150, 300, 600].find(ms => String(ms) === localStorage.getItem("sidebarShelfDelay")) ?? 150; } catch { return 150; } })(), // the hover delay (Settings)
+  searchShown: false,                              // the desktop sidebar shows its find box, opened by Find or ⌘F (Sidebar.vue)
+  openSettings: null,                              // app.js's openDesktopSettings, for the sidebar's Settings button
+  focusSearch: null,                               // app.js's focusSearch, for the sidebar's Find button
   busy: [],                                        // running writes shown in the Mac toolbar: { label }
   refreshWorkspace: null,                          // app.js's refreshWorkspace, for the Mac toolbar's refresh button
   detail: null,                                    // what the detail pane shows, assembled by app.js details() (see DetailPane.vue)
