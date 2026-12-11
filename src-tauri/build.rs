@@ -1,6 +1,7 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        cc::Build::new()
+        let mut build = cc::Build::new();
+        build
             .file("src/inspector_sheet.m")
             .file("src/mac_attention.m")
             .file("src/mac_terminal_drop.m")
@@ -18,8 +19,12 @@ fn main() {
             .file("src/mac_browser.m")
             .file("src/browser_stores.m")
             .file("src/reduce_transparency.m")
-            .flag("-fobjc-arc")
-            .compile("inspector_sheet");
+            .flag("-fobjc-arc");
+        // A debug build also trusts the page `cargo tauri dev` serves (inspector_routing.h).
+        if std::env::var("PROFILE").as_deref() == Ok("debug") {
+            build.define("MOOMUX_DEV_ORIGIN", None);
+        }
+        build.compile("inspector_sheet");
         println!("cargo:rerun-if-changed=src/reduce_transparency.m");
         println!("cargo:rerun-if-changed=src/mac_browser.m");
         println!("cargo:rerun-if-changed=src/browser_stores.m");

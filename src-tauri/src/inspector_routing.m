@@ -24,6 +24,15 @@ static BOOL mergeRightTarget(NSURLComponents *parts) {
         (p.count >= 4 && [p[1] isEqual:@"0"] && numberAt(p, 2) && numberAt(p, 3));
 }
 
+BOOL MoomuxBundledOrigin(NSString *scheme, NSString *host) {
+    if ([scheme isEqual:@"tauri"] && [host isEqual:@"localhost"]) return YES;
+#ifdef MOOMUX_DEV_ORIGIN
+    return [scheme isEqual:@"http"] && [host isEqual:@"127.0.0.1"];
+#else
+    return NO;
+#endif
+}
+
 NSURL *MoomuxMergeRightURL(NSURL *url) {
     if (!MoomuxIsWebTag(url)) return nil;
     NSURLComponents *parts = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];

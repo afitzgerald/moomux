@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
+#import "inspector_routing.h"
 
 // Paths only, never file contents. A DOM File basename by itself cannot
 // identify an absolute local path. Reject any mismatch instead of guessing.
@@ -35,7 +36,7 @@ id MoomuxDropPaths(NSPasteboard *board, NSInteger stamp, NSArray *names) {
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message
                  replyHandler:(void (^)(id, NSString *))reply {
     WKSecurityOrigin *origin = message.frameInfo.securityOrigin;
-    if (!message.frameInfo.isMainFrame || ![origin.protocol isEqual:@"tauri"] || ![origin.host isEqual:@"localhost"] ||
+    if (!message.frameInfo.isMainFrame || !MoomuxBundledOrigin(origin.protocol, origin.host) ||
         ![message.body isKindOfClass:NSDictionary.class]) {
         reply(nil, @"Terminal drop unavailable"); return;
     }

@@ -257,7 +257,7 @@
 }
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
     WKSecurityOrigin *origin = message.frameInfo.securityOrigin;
-    if (!message.frameInfo.isMainFrame || ![origin.protocol isEqual:@"tauri"] || ![origin.host isEqual:@"localhost"]) return;
+    if (!message.frameInfo.isMainFrame || !MoomuxBundledOrigin(origin.protocol, origin.host)) return;
     NSDictionary *state = [message.body isKindOfClass:NSDictionary.class] ? message.body : nil;
     self.state = [state[@"revision"] isKindOfClass:NSString.class] &&
         [state[@"actions"] isKindOfClass:NSDictionary.class] ? state : nil;
