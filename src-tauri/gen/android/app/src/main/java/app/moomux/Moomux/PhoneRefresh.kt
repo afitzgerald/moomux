@@ -41,7 +41,6 @@ object PhoneRefresh {
 
   // iOS's BGAppRefresh asks for 15 minutes too; Android allows no shorter period.
   fun schedule(context: Context) {
-    configure(context.filesDir.path)
     val jobs = context.getSystemService(JobScheduler::class.java) ?: return
     if (jobs.getPendingJob(JOB) != null) return
     // A refused job only costs background refresh; it must never stop the app from opening.
@@ -51,6 +50,11 @@ object PhoneRefresh {
         .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
         .build())
     }
+  }
+
+  // No saved computer, nothing to poll: the page asks for this when the saved set changes.
+  fun cancel(context: Context) {
+    context.getSystemService(JobScheduler::class.java)?.cancel(JOB)
   }
 
   fun open(intent: Intent?) {

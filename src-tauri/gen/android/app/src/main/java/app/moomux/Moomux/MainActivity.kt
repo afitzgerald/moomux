@@ -70,8 +70,9 @@ class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
-    // Before the page loads: its first computer sync writes the refresh store.
-    PhoneRefresh.schedule(this)
+    // Before the page loads: its first computer sync writes the refresh store. The same sync
+    // schedules or cancels the job (moomuxAndroidRefresh below).
+    PhoneRefresh.configure(filesDir.path)
     super.onCreate(savedInstanceState)
     // An edge-to-edge window does not resize for the keyboard, so the page sat under it and its key bar
     // was hidden. While the keyboard is up, its height is the one bottom inset: pad the content by it
@@ -199,6 +200,10 @@ class MainActivity : TauriActivity() {
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidNotices", app) { _, message, _, isMainFrame, _ ->
       val notices = message.data
       if (isMainFrame && notices != null) PhoneRefresh.post(this, notices)
+    }
+    WebViewCompat.addWebMessageListener(webView, "moomuxAndroidRefresh", app) { _, message, _, isMainFrame, _ ->
+      if (!isMainFrame) return@addWebMessageListener
+      if (message.data == "schedule") PhoneRefresh.schedule(this) else PhoneRefresh.cancel(this)
     }
     // Opening a session that waits for input. WebView raises the keyboard for a tap, not a script focus.
     WebViewCompat.addWebMessageListener(webView, "moomuxAndroidKeyboard", app) { _, message, _, isMainFrame, _ ->
