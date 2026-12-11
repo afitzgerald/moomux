@@ -1848,6 +1848,8 @@ function syncPhoneRefreshHosts() {
   if (phoneClient && window.moomuxPhoneRefresh) {
     const names = Object.fromEntries([...computers].map(saved => [saved, computerName(saved)]));
     invoke("sync_phone_refresh_hosts", { hosts: [...computers], names }).catch(console.error);
+    // Android's job runs only while a computer is saved, as the iPhone's BGTask does.
+    window.moomuxAndroidRefresh?.postMessage(computers.size ? "schedule" : "cancel");
   }
 }
 syncPhoneRefreshHosts();
