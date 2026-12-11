@@ -852,6 +852,30 @@ test("a menu shows as buttons while the session needs input, and a button presse
   await menu.waitFor({ state: "hidden" });
 });
 
+// A page nobody sees (a covered or minimized window, a phone app in the background) stops asking the
+// core to read the pane every 1.5 s, and reads it again when it is back. The page's own `hidden` is
+// replaced: neither engine's test browser hides a page.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: the menu stops reading the pane while the page is hidden`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenAsk);
+    await page.evaluate(() => window.publish("needs-input"));
+    await page.locator("#chat .chat-menu").waitFor();
+    const show = shown => page.evaluate(shown => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => !shown });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, shown);
+    const reads = () => sent(page, "Capture").then(list => list.length);
+    await show(false);
+    const before = await reads();
+    await page.waitForTimeout(2000); // Longer than one 1.5 s poll.
+    assert.equal(await reads(), before, "no read while hidden");
+    await show(true);
+    await page.waitForFunction(before => window.actions.filter(a => a.method === "Capture").length > before, before);
+  });
+}
+
 test("a plan's own numbered steps are not menu options; Next moves between questions", async t => {
   const page = await openApp(t);
   await openChat(page);

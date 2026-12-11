@@ -1528,6 +1528,20 @@ function openPane({ justLaunched = false } = {}) {
     keybar.hide(hidden);
     surface.inert = hidden;
     surface.style.visibility = hidden ? "hidden" : "";
+    // A pane kept behind another session leaves the render tree: xterm.js stops drawing a
+    // terminal that no longer intersects the page (it still parses the output, and repaints in
+    // full when shown). A dialog only covers the pane for a moment, so that keeps its layout.
+    if (hidden && switchingSession) surface.style.display = "none";
+    if (!hidden) surface.style.display = "";
+    // One xterm.js 5.5 redraw skips that pause: every scroll refreshes the selection, and the DOM
+    // renderer (all a kept pane has) then rebuilds each row. Hold it while the pane is kept, and
+    // let the next draw apply the selection. These are xterm.js internals, pinned at 5.5.0.
+    const draws = terminal._core?._renderService;
+    if (draws?._selectionState && hidden && switchingSession) draws.handleSelectionChanged = (start, end, columnSelectMode) => {
+      Object.assign(draws._selectionState, { start, end, columnSelectMode });
+      draws._needsSelectionRefresh = true;
+    };
+    if (!hidden) delete draws?.handleSelectionChanged;
     if (!hidden) { if (staleGlyphs) refreshGlyphs(); fit.fit(); terminal.focus(); }
   }, dispose() {
     if (cancelLinks) cancelLinks();

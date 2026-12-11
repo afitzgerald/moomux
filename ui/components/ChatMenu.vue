@@ -27,6 +27,8 @@ watch(hidden, value => emit("visible", !value), { immediate: true });
 async function readPane() {
   clearTimeout(polling);
   if (!live || !props.needsInput) { hidden.value = true; shown = ""; return; }
+  // Nobody sees the menu of a hidden page: ask the core again when the page is back.
+  if (document.hidden) return;
   const reply = await action("Capture", { ids: [id] }).catch(() => null);
   if (!live || !props.needsInput) return;
   showMenu(readMenu(reply?.screens?.[id]));
@@ -45,6 +47,7 @@ function showMenu(next) {
   serial++;
 }
 watch(() => props.needsInput, readPane, { immediate: true });
+document.addEventListener("visibilitychange", readPane);
 
 // An option that asks for typed text takes it in a field here. The
 // arrows move Claude's cursor onto it (in a multi-select a digit only
@@ -94,7 +97,7 @@ function submit() {
     });
   });
 }
-onBeforeUnmount(() => { live = false; clearTimeout(polling); });
+onBeforeUnmount(() => { live = false; clearTimeout(polling); document.removeEventListener("visibilitychange", readPane); });
 </script>
 
 <template>

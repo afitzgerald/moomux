@@ -7,6 +7,13 @@ import WebKit
 private final class DropTerminalView: AppTerminalView {
     weak var viewportSession: InMemoryTerminalSession?
 
+    // libghostty-spm draws every surface in a visible window, hidden or not. A pane kept behind
+    // another session (or under a dialog) must say so, or it draws a frame for each output chunk
+    // and keeps its swap chain. It still parses its output, and draws in full when shown again.
+    override var isHidden: Bool {
+        didSet { setSurfaceVisible(!isHidden) }
+    }
+
     override func accessibilityValue() -> Any? {
         // Query Ghostty's parsed visible cells on demand, including after
         // cursor movement or erasure. Never replay the incoming byte stream.

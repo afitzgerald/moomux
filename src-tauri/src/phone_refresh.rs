@@ -346,10 +346,22 @@ mod android {
     fn poll() -> String {
         let begun = store::update(|store| store.begin()).unwrap_or_default();
         let reads = tauri::async_runtime::block_on(async {
+            // Every computer at once, as on the iPhone: the radio is up for one four-second
+            // timeout when computers are out of reach, not for one each.
+            let tasks: Vec<_> = begun
+                .into_iter()
+                .map(|(host, revision)| {
+                    tauri::async_runtime::spawn(async move {
+                        let rows = super::read_rows(&host).await;
+                        (host, revision, rows)
+                    })
+                })
+                .collect();
             let mut reads = Vec::new();
-            for (host, revision) in begun {
-                let rows = super::read_rows(&host).await;
-                reads.push((host, revision, rows));
+            for task in tasks {
+                if let Ok(read) = task.await {
+                    reads.push(read);
+                }
             }
             reads
         });
