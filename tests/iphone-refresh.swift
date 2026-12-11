@@ -49,13 +49,16 @@ import Foundation
     }
 
     static func checkPageWake() {
+        precondition(!PhonePageWake().neverShown, "A process that has not run background work is not ended")
         var wake = PhonePageWake()
         wake.backgroundRefreshDelivered()
         wake.backgroundRefreshDelivered()
+        precondition(wake.neverShown, "End a background-only launch once its refresh is done")
         precondition(!wake.canDeliverTap)
         precondition(wake.becameActive(hasPage: true, isLoading: true) == .replaceBackgroundPage,
                      "Replace the background document even if its initial load is still pending")
         precondition(!wake.canDeliverTap, "Keep notification routes away from the outgoing document")
+        precondition(!wake.neverShown, "Never end a process the user has opened")
         wake.pageChanged()
         precondition(wake.becameActive(hasPage: true, isLoading: true) == .none,
                      "A second activation must leave the foreground replacement load alone")
@@ -64,6 +67,7 @@ import Foundation
         precondition(wake.canDeliverTap)
 
         wake.backgroundRefreshDelivered()
+        precondition(!wake.neverShown, "A refresh after the user has opened the app keeps the process")
         guard case .probe(let first) = wake.becameActive(hasPage: true, isLoading: false) else {
             fatalError("An ordinary resume should probe the existing document, even after a background refresh")
         }
