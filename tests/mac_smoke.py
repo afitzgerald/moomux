@@ -11,8 +11,9 @@
 `ghostty-trial` adds the renderer switch the native part uses. Set MAC_SMOKE_BINARY to test another
 build. Each run uses a scratch HOME and resets the dev build's saved window frame. The native key goes
 through a CGEvent when the terminal may post events (Accessibility), and otherwise through a probe
-injected into the app (tests/mac_post_key.m). `--retention --ghostty` (window screenshots) and
-`--paint` (ScreenCaptureKit) need Screen Recording permission: without it they print SKIP and exit 77.
+injected into the app (tests/mac_post_key.m). `--retention --ghostty` reads the terminal's accessibility
+value and needs Accessibility permission; `--paint` (ScreenCaptureKit) needs Screen Recording. Without
+them they print SKIP and exit 77.
 `--remote HOST:PORT` runs against a real remote computer.
 """
 import base64
@@ -366,12 +367,13 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
             return dict(line.split() for line in tmux(server, "list-clients", "-F", "#{session_name} #{client_pid}", capture_output=True, text=True).stdout.splitlines())
         def contents():
             if native:
-                if subprocess.run([key, str(pid), image, "--capture-only"]).returncode == 2:
-                    raise NeedsPermission("Native Ghostty text is read from a window screenshot. Run this from a "
-                                          "terminal with Screen Recording permission (System Settings > Privacy & "
-                                          "Security > Screen & System Audio Recording).")
-                ocr = subprocess.run(["tesseract", image, "stdout"], capture_output=True, text=True, check=True)
-                return ocr.stdout
+                # The Ghostty view's accessibility value is its parsed visible cells, so no OCR.
+                read = subprocess.run([key, str(pid), "--text"], capture_output=True, text=True)
+                if read.returncode == 3:
+                    raise NeedsPermission("Native Ghostty text is read from its accessibility value. Run this from a "
+                                          "terminal with Accessibility permission (System Settings > Privacy & "
+                                          "Security > Accessibility).")
+                return read.stdout
             return js("return document.querySelector('.terminal-surface:not([inert])')?.textContent ?? ''")
         def visible(text):
             return text in contents()

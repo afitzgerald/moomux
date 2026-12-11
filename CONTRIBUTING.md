@@ -105,7 +105,7 @@ not matter.
   `HOME` and resets the one saved window-frame key of the dev build (`moomux-tauri` defaults domain).
   Keep the Mac unlocked and awake (`caffeinate -d`): a locked screen stops WebKit from painting, so the
   scripts print `SKIP (needs a human)` and exit 77. Two checks need macOS permissions for the terminal you run them from: reading the native terminal
-  from a window screenshot (`mac_smoke.py --retention --ghostty`) needs Screen Recording, and the paint
+  from its accessibility value (`mac_smoke.py --retention --ghostty`) needs Accessibility, and the paint
   benchmark (`--paint`) needs Screen Recording and Accessibility. Without them the script prints
   `SKIP (needs a human)` and exits 77. Run those from a foreground terminal with the permissions granted
   (System Settings > Privacy & Security). From a Moomux session, macOS checks the permissions against
