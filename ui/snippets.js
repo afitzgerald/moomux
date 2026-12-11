@@ -149,6 +149,7 @@ export function installSnippets(keys, terminal, getAgent, options, ui) {
   document.addEventListener("pointerdown", event => {
     if (ui.menu.open && !keys.menu.contains(event.target) && !trigger.contains(event.target)) hide();
   }, options);
+  window.addEventListener("blur", hide, options);
   document.addEventListener("keydown", event => {
     if (ui.menu.open && event.key === "Escape") {
       event.preventDefault();
