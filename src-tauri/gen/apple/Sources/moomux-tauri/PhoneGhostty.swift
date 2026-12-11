@@ -4,6 +4,10 @@ import WebKit
 
 @MainActor
 private final class PhoneGhosttyTerminalView: UITerminalView {
+    // libghostty-spm draws every surface in a visible window, hidden or not (Pane.swift on the Mac).
+    override var isHidden: Bool {
+        didSet { setSurfaceVisible(!isHidden) }
+    }
     private let emptyKeyboard = UIView(frame: .zero)
     lazy var keyBar = PhoneGhosttyKeyBar(terminal: self)
     private var flingUntil = Date.distantPast
