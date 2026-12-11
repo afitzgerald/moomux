@@ -1,4 +1,8 @@
 // Usage: mac_key.swift <pid> [image] [--capture-only]
+//        mac_key.swift <pid> --text
+// --text prints the visible text of the app's terminal pane, read from the accessibility value
+// the Ghostty view provides (no screenshot, no OCR). Exit 1: no app or no terminal. Exit 3: no
+// Accessibility permission.
 // Posts an "a" key to the app's pid, then captures its window to [image]. Exit 1: no app or
 // window. Exit 2: the key went out but the window capture failed. Exit 3: no permission to post a key.
 import AppKit
@@ -6,6 +10,25 @@ import AppKit
 let pid = pid_t(CommandLine.arguments[1])!
 guard let app = NSRunningApplication(processIdentifier: pid),
       app.executableURL?.lastPathComponent == "moomux-tauri" else { exit(1) }
+if CommandLine.arguments.contains("--text") {
+    guard AXIsProcessTrusted() else { exit(3) }
+    func terminal(_ element: AXUIElement) -> String? {
+        var role: CFTypeRef?, label: CFTypeRef?, kids: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        AXUIElementCopyAttributeValue(element, kAXDescriptionAttribute as CFString, &label)
+        if role as? String == kAXTextAreaRole, label as? String == "Terminal" {
+            var value: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value)
+            return value as? String
+        }
+        AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &kids)
+        for child in kids as? [AXUIElement] ?? [] { if let text = terminal(child) { return text } }
+        return nil
+    }
+    guard let text = terminal(AXUIElementCreateApplication(pid)) else { exit(1) }
+    print(text)
+    exit(0)
+}
 if !CommandLine.arguments.contains("--capture-only") {
     // CGEvent.postToPid is silently dropped without Accessibility permission. Exit 3 lets a
     // caller use tests/mac_post_key.m instead.
