@@ -84,6 +84,9 @@ struct PhonePageWake {
 
     var canDeliverTap: Bool { hasBeenActive && !replacingBackgroundPage }
 
+    /// iOS launched this process only for background work and it was never on screen.
+    var neverShown: Bool { coldBackgroundLaunch && !hasBeenActive }
+
     mutating func backgroundRefreshDelivered() {
         if !hasBeenActive { coldBackgroundLaunch = true }
     }
@@ -125,12 +128,14 @@ private final class PendingRead {
 // opened read drains its four-second socket timeout.
 @MainActor private final class RefreshCompletion {
     private var task: BGTask?
-    init(_ task: BGTask) { self.task = task }
+    private let finished: () -> Void
+    init(_ task: BGTask, finished: @escaping () -> Void) { self.task = task; self.finished = finished }
     func finish(_ success: Bool, reason: String = "poll finished") {
         guard let task else { return }
         refreshLog.notice("Background refresh completed: success=\(success, privacy: .public), reason=\(reason, privacy: .public)")
         task.setTaskCompleted(success: success)
         self.task = nil
+        finished()
     }
 }
 
@@ -324,7 +329,7 @@ private func readHost(_ host: String, using readSnapshot: PhoneRead) async -> Da
         pageWake.backgroundRefreshDelivered()
         refreshLog.notice("Background refresh delivered; saved computer count: \(self.hosts.count, privacy: .public)")
         schedule()
-        let completion = RefreshCompletion(task)
+        let completion = RefreshCompletion(task) { [weak self] in self?.endIfNeverShown() }
         guard work == nil else { completion.finish(false, reason: "poll already running"); return }
         let saved = hosts.sorted()
         var deadline: Task<Void, Never>?
@@ -350,6 +355,19 @@ private func readHost(_ host: String, using readSnapshot: PhoneRead) async -> Da
         task.expirationHandler = {
             poll.cancel()
             Task { @MainActor in completion.finish(false, reason: "expired by iOS") }
+        }
+    }
+
+    // A process that iOS launched only for this refresh builds its page with no screen. On
+    // device that page stayed black when opened, even after a reload (2026-12-11), while a
+    // fresh launch drew fine. So end such a process once its work is done: the next open
+    // starts fresh. The delay lets the notification and badge requests reach the system.
+    private func endIfNeverShown() {
+        guard pageWake.neverShown else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            guard self.pageWake.neverShown, UIApplication.shared.applicationState == .background else { return }
+            refreshLog.notice("Ending a background-only launch so the next open starts fresh")
+            exit(0)
         }
     }
 
