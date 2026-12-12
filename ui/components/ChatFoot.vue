@@ -67,7 +67,7 @@ function showBusy() {
   const s = Math.floor((Date.now() - since) / 1000);
   const time = s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
   busyText.value = sending.value ? "Sending" : `Working · ${time}`;
-  busyShownText.value = sending.value ? "Sending" : `${cowWord()}… · ${time}`;
+  busyShownText.value = sending.value ? "Sending…" : `${cowWord()}… · ${time}`;
   ticking = setTimeout(showBusy, 1000);
 }
 // The session's state from each snapshot: "working" shows the busy line, "needs-input" its menu.
@@ -136,8 +136,9 @@ async function submit() {
   if (!prompt.trim() || sendDisabled.value) return;
   suggested.value = "";
   const mine = sentList.add(prompt);
-  // The box empties at once too; its draft and thumbnails wait for the send.
+  // A switch during the request must not offer the same text as a new draft.
   text.value = "";
+  keep();
   sendDisabled.value = sending.value = true;
   clearError();
   showBusy();
@@ -146,13 +147,19 @@ async function submit() {
     mine.submitted = true;
     sentAt = Date.now();
     if (current !== "working") since = sentAt;
-    // Sent, so the draft goes, unless typed on since (here or in this session's chat opened again).
-    if (localStorage.getItem(draft) === prompt) localStorage.removeItem(draft);
   } catch (e) {
+    // Losing the reply to SendPrompt does not tell us whether Claude got it.
+    if (/connection (?:reset|closed|lost|aborted)|broken pipe|timed out|unexpected eof|disconnected/i.test(String(e))) {
+      mine.uncertain = mine.submitted = true;
+      return;
+    }
     say(String(e));
     // It stays, marked, and its text goes back in the box to send again.
     sentList.fail(mine);
-    if (live && !text.value) text.value = prompt;
+    if (!localStorage.getItem(draft) && !text.value) {
+      localStorage.setItem(draft, prompt);
+      if (live) text.value = prompt;
+    }
   } finally {
     sendDisabled.value = sending.value = false;
     syncThumbs();

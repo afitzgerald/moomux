@@ -119,7 +119,10 @@ export function prFrom(input, item) {
   return (item.text || "").match(PR_URL)?.at(-1) ?? null;
 }
 
-export function createFeed(root) {
+// A pending message belongs to one transcript. Remember it while switching
+// chats without saving sent text on disk or asking the core to resend it.
+const pendingChats = new Map();
+export function createFeed(root, host, id) {
   const list = reactive([]);
   // Background shells still running, as the terminal's footer shows them: id -> label.
   const shells = reactive(new Map());
@@ -131,7 +134,34 @@ export function createFeed(root) {
   // Messages sent from here that the transcript hasn't brought back yet, oldest first.
   const sent = reactive([]);
   const echoedImages = new Map();
-  let latestId;
+  let latestId, thread, opened = false;
+  function leave() {
+    if (!thread) return;
+    const pending = sent.filter(node => node.pending);
+    if (pending.length) pendingChats.set(thread, { pending, latestId });
+    else pendingChats.delete(thread);
+  }
+  function switchThread(transcript) {
+    const key = transcript ? JSON.stringify([host, id, transcript]) : undefined;
+    if (thread === key) return;
+    if (opened) {
+      leave();
+      sent.splice(0);
+      latestId = matchedId = undefined;
+      echoedImages.clear();
+    }
+    thread = key;
+    const saved = pendingChats.get(key);
+    if (!saved) return;
+    pendingChats.delete(key);
+    latestId = saved.latestId;
+    for (const node of saved.pending) {
+      node.key = ++serial;
+      node.returned = true;
+      sent.push(node);
+    }
+  }
+  let matchedId;
   let replayed;
   let serial = 0;
   // What Claude is running now, for the busy line; and when the last message was sent, for each reply's time.
@@ -249,6 +279,10 @@ export function createFeed(root) {
   // If the new window no longer includes that item, leave the prompt pending.
   function startFrame(frame) {
     const items = frame.items || [];
+    if (frame.reset && !frame.older) {
+      switchThread(frame.transcript);
+      opened = true;
+    }
     replayed = null;
     if (frame.reset && sent.length) {
       const last = latestId ? items.findLastIndex(item => item.id === latestId) : -1;
@@ -272,12 +306,21 @@ export function createFeed(root) {
     return words.trim() ? expanded.trim() : null;
   }
 
+  // Attaching an image inserts one separator after its path. Claude can
+  // omit that separator when it records the message.
+  function matchesAttachment(prompt, text) {
+    if (prompt !== text + " ") return false;
+    const last = chatImagePaths(text).at(-1);
+    return !!last && last.index + last.text.length === text.length;
+  }
+
   function echoedText(item) {
     const text = item.text || "";
     if (!replayed?.has(item)) {
       const match = sent.find(w => w.pending && w.prompt === text)
-        || sent.find(w => w.pending && w.imageEcho === text);
+        || sent.find(w => w.pending && (w.imageEcho === text || matchesAttachment(w.prompt, text)));
       if (match) {
+        matchedId = item.id;
         sent.splice(sent.indexOf(match), 1);
         if (match.prompt !== text) echoedImages.set(item.id, { text, expanded: match.prompt });
       }
@@ -349,7 +392,8 @@ export function createFeed(root) {
     switch (item.kind) {
       case "text":
         if (item.role === "user") {
-          row = make({ t: "user", parts: userParts(older ? recordedText(item) : echoedText(item)), tail: [] });
+          const text = older ? recordedText(item) : echoedText(item);
+          row = make({ t: "user", parts: userParts(text), tail: [], matched: !!item.id && matchedId === item.id });
           const at = Date.parse(item.ts);
           askedAt = Number.isNaN(at) ? null : at;
           activity.call = null;
@@ -464,6 +508,7 @@ export function createFeed(root) {
 
   return {
     list,
+    leave,
     shells,
     sent,
     activity,
@@ -480,7 +525,8 @@ export function createFeed(root) {
     },
     // It stays, marked, unless the transcript already brought it back.
     fail(mine) {
-      if (sent.includes(mine)) { mine.pending = false; mine.failed = true; }
+      mine.pending = false;
+      mine.failed = true;
     },
     dismiss(mine) {
       const i = sent.indexOf(mine);
