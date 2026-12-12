@@ -18,7 +18,11 @@ const repeat = computed(() => {
   const shown = flat(found.value?.text || "");
   return !!shown && asked().some(q => { q = flat(q); return q && (q.endsWith(shown) || shown.endsWith(q)); });
 });
-const hidden = computed(() => !found.value);
+// Keep an unfinished typed answer if the same menu comes back. Hide it
+// while the pane is being checked after a switch to another app.
+const rechecking = ref(false);
+const hidden = computed(() => rechecking.value || !found.value);
+let read = 0;
 const busy = ref(false);
 // The field for a typed answer: { digit, n }; a new n is a new, empty field.
 const typing = ref(null);
@@ -27,13 +31,15 @@ watch(hidden, value => emit("visible", !value), { immediate: true });
 
 async function readPane() {
   clearTimeout(polling);
+  const request = ++read;
   if (!live) return;
   if (!props.needsInput) return showMenu(null);
   // Nobody sees the menu of a hidden page: ask the core again when the page is back.
-  if (document.hidden) return;
+  if (document.hidden) { rechecking.value = true; return; }
   const reply = await action("Capture", { ids: [id] }).catch(() => null);
-  if (!live || !props.needsInput) return;
+  if (!live || !props.needsInput || request !== read || document.hidden) return;
   showMenu(readMenu(reply?.screens?.[id]));
+  rechecking.value = false;
   // Polls every 1.5 s while a menu waits; a key pressed in the terminal shows within that.
   polling = setTimeout(readPane, 1500);
 }
@@ -69,11 +75,12 @@ const extras = computed(() => question.value ? buttons.value.slice(choices.value
 // or followed by another: keys then go only to the menu shown now, after
 // it is drawn again.
 async function answer(send) {
-  if (!found.value || busy.value || !props.needsInput) return;
+  if (hidden.value || document.hidden || busy.value || !props.needsInput) return;
   const drawn = found.value, original = question.value;
   busy.value = true;
   const reply = await action("Capture", { ids: [id] }).catch(() => null);
   if (!live || !props.needsInput || found.value !== drawn) return;
+  if (hidden.value || document.hidden) { busy.value = false; return; }
   const now = readMenu(reply?.screens?.[id]);
   if (JSON.stringify(now) !== JSON.stringify(drawn)) return showMenu(now);
   // A replay can replace the question while we wait for the pane.
