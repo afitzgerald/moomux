@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "cargo tauri dev --config src-tauri/tauri.dev.conf.json",
     "test:ui": "npm run build && node tests/run-ui.mjs --suite",
+    "test:ui:both": "npm run build && node tests/run-ui-both.mjs",
     "build": "vite build && node tools/build-about.mjs && node tools/build-mermaid.mjs"
   },
   "dependencies": {

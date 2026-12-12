@@ -35,9 +35,11 @@ certificate in your keychain, or `DEVELOPMENT_TEAM`.
 
 ## Tests
 
+[While iterating](../CONTRIBUTING.md#while-iterating), run one focused case per engine.
+Before finalizing, use the full suites below and check all five profiles in both engines.
+
 ```sh
-npm run test:ui              # builds the UI, drives it in headless Chromium with a mock bridge
-MOOMUX_TEST_ENGINE=webkit npm run test:ui   # the same suite in WebKit
+npm run test:ui:both         # builds once, runs Chromium and WebKit in sequence
 cargo test -p moomux-client  # RPC client and transport tests
 ```
 
