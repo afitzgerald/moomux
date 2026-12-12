@@ -39,13 +39,11 @@ export function installSidebarShelf(aside) {
   const shelfWidth = () => parseFloat(getComputedStyle(aside.closest("main")).getPropertyValue("--sidebar-width")) || 300;
   const { sync } = bindCompactSidebar(aside, {
     compact: () => layout.wide && store.sidebarCollapsed,
-    enabled: () => store.sidebarShelf,
-    delay: () => store.shelfDelayMs,
     hold: menuOpen,
     // The edge strip is only a few points wide, so a fast pointer overshoots it, or heads for it from within the shelf's width.
     edge: { reach: shelfWidth, side: () => root.classList.contains("sidebar-right") ? "end" : "start" },
   });
-  watch(() => [layout.wide, store.sidebarCollapsed, store.sidebarShelf], sync, { flush: "sync" });
+  watch(() => [layout.wide, store.sidebarCollapsed], sync, { flush: "sync" });
 }
 
 // A running write outranks everything else, like Swift's ConnectionBadge. Returns the function that ends it.
