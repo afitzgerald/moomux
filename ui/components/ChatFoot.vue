@@ -3,11 +3,12 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, 
 import { store } from "../store.js";
 import { readSuggestion } from "../chat-menu.js";
 import { draftKey, thumbData } from "../chat-draft.js";
-import { uploadDroppedFile } from "../mac-terminal-drop.js";
+import { remoteDropText, uploadDroppedFile } from "../mac-terminal-drop.js";
 import { attachmentPayload } from "../prepare-attachment.js";
 import { android, desktop, ios } from "../platform-info.js";
 import ChatMenu from "./ChatMenu.vue";
 import ChatPr from "./ChatPr.vue";
+import ChatMarkup from "./ChatMarkup.vue";
 import ChatCow from "./ChatCow.vue";
 
 // Below the messages: the working line with Stop, the menu Claude waits on, and the composer.
@@ -191,11 +192,11 @@ async function useSuggestion() {
   box.value.selectionStart = box.value.selectionEnd = text.value.length;
 }
 
-// Text goes in at the cursor.
-function insertAt(words) {
+// Keep the path separate even when the draft ends in a word or punctuation.
+function insertAttachment(path) {
   const at = box.value.selectionEnd ?? text.value.length;
-  text.value = text.value.slice(0, at) + words + text.value.slice(at);
-  return at;
+  const before = text.value.slice(0, at);
+  text.value = before + (/\S$/.test(before) ? " " : "") + path + text.value.slice(at);
 }
 
 // --- Attached images show as thumbnails above the box until sent or their path is taken out of the message.
@@ -222,13 +223,32 @@ async function attachFiles(files) {
       thumb = addThumb(src, f.name);
     }
     await uploadDroppedFile(f, () => live, payload => action("SaveFile", payload), pasted => {
-      insertAt(pasted);
+      insertAttachment(pasted);
       if (thumb) thumbData.set(thumb.path = pasted.trim(), thumb.src);
       keep();
     }).catch(e => say(String(e)));
     if (thumb && !thumb.path) dropThumb(thumb);
   }
 }
+const editing = ref(null);
+async function saveMarkup(thumb, file) {
+  const original = thumb.path;
+  const current = () => live && editing.value === thumb && thumbs.includes(thumb) && text.value.includes(original);
+  const payload = await attachmentPayload(file);
+  if (!current()) throw Error("The attachment changed.");
+  const result = await action("SaveFile", payload);
+  if (!current()) throw Error("The attachment changed.");
+  const path = remoteDropText(result?.path).trim();
+  // Swap only this attachment. Preserve any edits and the other images.
+  text.value = text.value.replace(original, () => path);
+  thumbData.delete(original);
+  thumb.src = "data:image/png;base64," + payload.data;
+  thumb.path = path;
+  thumb.alt = file.name;
+  thumbData.set(path, thumb.src);
+  keep();
+}
+
 async function picked() {
   await attachFiles(Array.from(file.value.files));
   file.value.value = "";
@@ -396,7 +416,11 @@ onBeforeUnmount(() => {
     <div class="chat-busy" :hidden="!busyShown"><ChatCow /><span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span><span class="chat-busy-said" role="status">{{ busyText }}</span><span class="chat-busy-step" :title="busyStep">{{ busyStep }}</span><button type="button" class="chat-stop" :hidden="sending" @click="interrupt">Stop</button></div>
     <ChatMenu :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
     <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
-    <div class="chat-thumbs" :style="sending ? { display: 'none' } : null"><span v-for="t in thumbs" :key="t.id" class="chat-thumb" :data-path="t.path"><img :src="t.src" :alt="t.alt"></span></div>
+    <div class="chat-thumbs" :style="sending ? { display: 'none' } : null">
+      <button v-for="t in thumbs" :key="t.id" type="button" class="chat-thumb" :data-path="t.path" :disabled="!t.path"
+        :aria-label="(t.path ? 'Mark up ' : 'Uploading ') + t.alt" @click="editing = t"><img :src="t.src" :alt="t.alt">{{ t.path ? "Mark up" : "Uploading…" }}</button>
+    </div>
+    <ChatMarkup v-if="editing" :thumb="editing" :save="saveMarkup" @close="editing = null" />
     <p class="chat-mic-hint" :hidden="!recording">{{ desktop ? "Esc to cancel" : "‹ Slide to cancel" }}</p>
     <form :class="['chat-compose', { suggesting }]" @submit.prevent="submit()">
       <button type="button" class="chat-attach" aria-label="Attach" title="Attach a file" @click="file.click()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>

@@ -260,6 +260,8 @@
 /* Attached images, above the message box. Dimmed until uploaded. */
 #chat .chat-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px }
 #chat .chat-thumbs:empty { display: none }
+#chat .chat-thumb { display: flex; align-items: center; gap: 8px; border-radius: 10px; border: 1px solid var(--edge);
+  background: transparent; color: light-dark(#1159b5, #8ab9ff); padding: 3px 10px 3px 3px; cursor: pointer; font: inherit; font-size: 14px }
 #chat .chat-thumb img { display: block; height: 56px; max-width: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--edge) }
 #chat .chat-thumb:not([data-path]) { opacity: .5 }
 #chat .chat-compose-error { margin: 0 0 6px; color: #c0392b; font-size: 12px }
