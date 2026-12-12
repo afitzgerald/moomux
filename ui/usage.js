@@ -29,8 +29,8 @@ function quotaPace(window, end, now) {
   const length = windowMinutes(window);
   if (!length || window.percent == null || !(end > now)) return;
   const elapsed = length - (end - now) / 60000;
-  // Wait for a tenth of the window before extrapolating from its average rate.
-  if (elapsed < length / 10) return;
+  // Wait for a tenth of the window before extrapolating, capped at 30 minutes.
+  if (elapsed < Math.min(length / 10, 30)) return;
   const used = Math.max(0, Math.min(100, window.percent));
   const expected = elapsed / length * 100;
   const exceeded = used > expected;
