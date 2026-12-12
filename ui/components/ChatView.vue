@@ -1,12 +1,12 @@
 <script setup>
 import { useTemplateRef } from "vue";
 import { store } from "../store.js";
-import ChatSession from "./ChatSession.vue";
+import ClaudeChat from "./ClaudeChat.vue";
+import CodexReader from "./CodexReader.vue";
 import ChatWaiting from "./ChatWaiting.vue";
 
-// The selected session's chat, shown in place of its terminal. app.js opens it by setting store.chat
-// ({ host, id, root, invoke, Channel, openUrl, action, onTerminal, openWaiting }) and closes it by clearing it.
-// #chat stays in the page, hidden, while no chat is open: the header's CSS looks for it.
+// A conversation replaces Terminal. The read-only reader keeps it attached.
+// Both use the same transcript and link handler. The header expects #chat to stay mounted.
 const session = useTemplateRef("session");
 store.forms.appendReview = text => session.value.appendDraft(text);
 
@@ -23,7 +23,7 @@ function click(event) {
   const a = t.closest("a[href]");
   if (a) {
     event.preventDefault();
-    Promise.resolve(store.chat?.openUrl?.(a.href)).catch(() => {});
+    Promise.resolve(store.openChatLink(a.href)).catch(() => {});
     return;
   }
   if (t.closest("a, button, input, textarea, select, summary, img, [tabindex], .chat-menu") || !getSelection().isCollapsed) return;
@@ -33,8 +33,9 @@ function click(event) {
 </script>
 
 <template>
-  <div id="chat" :hidden="!store.chat" @click="click" @contextmenu="contextmenu">
+  <div id="chat" :hidden="!store.chat && !store.codexReader" :class="{ alongside: store.codexReader && !store.chat }" @click="click" @contextmenu="contextmenu">
     <ChatWaiting v-if="store.chat" :key="`waiting|${store.chat.host}|${store.chat.id}`" :chat="store.chat" />
-    <ChatSession v-if="store.chat" :key="`${store.chat.host}|${store.chat.id}`" ref="session" :chat="store.chat" />
+    <ClaudeChat v-if="store.chat" :key="`${store.chat.host}|${store.chat.id}`" ref="session" :chat="store.chat" />
+    <CodexReader v-else-if="store.codexReader" @close="store.codexReader = false" />
   </div>
 </template>

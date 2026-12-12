@@ -2,7 +2,9 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { store } from "../store.js";
 import { desktop } from "../platform.js";
-import { renderSafeMarkdown } from "../markdown.js";
+import { createFeed } from "../chat-feed.js";
+import ChatTranscript from "./ChatTranscript.vue";
+import ChatNotice from "./ChatNotice.vue";
 
 // Opening the reader never creates a Conversation stream or detaches tmux.
 // On wide desktops the attached pane stays usable next to the reader.
@@ -12,11 +14,12 @@ const terminal = document.getElementById("terminal");
 const wide = desktop && matchMedia("(min-width: 1040px)");
 const side = ref(!!wide?.matches);
 const dialog = useTemplateRef("dialog");
-const log = useTemplateRef("log");
-const messages = shallowRef([]);
-const status = ref("Looking up the linked thread…");
-const more = ref(false), busy = ref(false), changed = ref(false), away = ref(false);
-let live = true, thread, timer;
+const chat = { host, id, onTerminal: () => emit("close") };
+const feed = createFeed(undefined, host, id);
+const transcript = useTemplateRef("transcript");
+const notice = shallowRef({ text: "Opening Codex chat…" });
+const busy = ref(false);
+let live = true, changed = false, thread, timer, previous;
 const headerHeight = ref(0);
 const measure = () => { headerHeight.value = terminal.offsetTop; };
 const observer = new ResizeObserver(measure);
@@ -24,49 +27,56 @@ const current = () => live && store.online && !store.switching && store.host ===
   store.pane === pane && !store.chat && store.snapshot.sessions?.find(s => s.id === id)?.agent === "codex";
 watch(current, valid => { if (!valid) emit("close"); }, { flush: "sync" });
 
-function latest() {
-  if (log.value) log.value.scrollTop = log.value.scrollHeight;
-  away.value = false;
-}
-function scrolled() {
-  const el = log.value;
-  away.value = el.scrollHeight - el.clientHeight - el.scrollTop > 30;
-}
 async function update() {
   clearTimeout(timer);
-  if (busy.value || !current() || document.hidden || changed.value) return;
+  if (busy.value || !current() || document.hidden || changed) return;
   busy.value = true;
   try {
     const page = await store.forms.call("CodexMessages", { id });
     if (!current()) return;
     if (!page?.thread || !Array.isArray(page.items)) throw Error();
     if (thread && thread !== page.thread) {
-      changed.value = true;
+      changed = true;
       throw Error();
     }
     thread = page.thread;
-    const items = page.items.filter(item => ["user", "assistant"].includes(item.role) && typeof item.text === "string");
-    more.value = !!page.more;
-    status.value = items.length ? "" : "No text messages yet. Continue in Terminal.";
-    const previous = messages.value;
-    if (items.length !== previous.length || items.some((m, i) => m.id !== previous[i].id || m.text !== previous[i].text)) {
-      const follow = !away.value;
-      messages.value = items.map(m => ({ ...m, html: m.role === "assistant" ? renderSafeMarkdown(m.text) : "" }));
+    // Only text belongs in a read-only snapshot. Ignore tool and action fields.
+    const items = page.items.filter(m => ["user", "assistant"].includes(m.role) && typeof m.text === "string")
+      .map(({ id, role, text, cut }) => ({ id, kind: "text", role, text, cut: !!cut }));
+    if (!items.length) feed.list.splice(0);
+    notice.value = items.length ? null : { text: "No text messages yet. Continue in Terminal." };
+    const more = !!page.more;
+    if (items.length && (!previous || more !== previous.more || items.length !== previous.items.length ||
+        items.some((m, i) => {
+          const old = previous.items[i];
+          return m.id !== old.id || m.role !== old.role || m.text !== old.text || m.cut !== old.cut;
+        }))) {
       await nextTick();
-      if (current() && follow) latest();
+      if (!current()) return;
+      await transcript.value.apply({ reset: true, transcript: "codex:" + thread, more, items });
     }
+    previous = { more, items };
     if (current()) timer = setTimeout(update, 8000);
   } catch (e) {
     if (!current()) return;
-    messages.value = [];
-    more.value = false;
-    away.value = false;
+    previous = undefined;
+    feed.list.splice(0);
     const error = String(e);
-    status.value = changed.value ? "The linked thread changed. Close and reopen Codex chat to read it."
-      : error.includes("unknown method") ? "Update Moomux on this computer to read Codex chat."
-      : error.includes("no saved Codex thread") ? "This session has no linked thread. Keep using Terminal here. For a new conversation, Start fresh can link Codex through its session hook."
-      : error.includes("no live Codex") ? "Codex isn’t active in this terminal."
-      : "Couldn’t verify this conversation. Check the terminal and try again.";
+    if (changed) {
+      notice.value = { title: "The conversation changed", text: "Close and reopen Codex chat to read the new conversation." };
+    } else if (error.includes("unknown method")) {
+      notice.value = { title: "Update required", text: "Update Moomux on the computer running Codex to read this chat." };
+    } else if (error.includes("no live Codex")) {
+      notice.value = { title: "Codex isn’t running here", text: "Check Terminal, then retry when Codex is active.", retry: true };
+    } else {
+      notice.value = {
+        title: "Can’t open this chat",
+        text: error.includes("no saved Codex thread") || error.includes("cannot verify")
+          ? "Moomux can’t tell which conversation is open. You can keep working in Terminal."
+          : "Couldn’t load messages from this computer. Check the connection and try again.",
+        retry: true,
+      };
+    }
   } finally { busy.value = false; }
 }
 function resize() {
@@ -105,23 +115,13 @@ onBeforeUnmount(() => {
       <span>Read only</span>
       <button type="button" aria-label="Close Codex chat" @click="emit('close')">Close</button>
     </div>
-    <div ref="log" class="messages" role="log" aria-label="Messages" @scroll="scrolled">
-      <p v-if="more" class="notice">Earlier messages are in Terminal.</p>
-      <div v-if="status" class="notice" role="status">
-        <p>{{ status }}</p>
-        <button v-if="!busy" type="button" @click="emit('close')">Return to Terminal</button>
-      </div>
-      <article v-for="m in messages" :class="m.role" :key="m.id">
-        <b>{{ m.role === "user" ? "You" : "Codex" }}</b>
-        <div v-if="m.role === 'user'" class="prompt">{{ m.text }}</div>
-        <div v-else v-html="m.html"></div>
-        <small v-if="m.cut">See the full message in Terminal.</small>
-      </article>
+    <div v-if="notice" class="reader-notice">
+      <ChatNotice :notice="notice" :busy="busy" @retry="update" @terminal="chat.onTerminal" />
     </div>
-    <div v-if="!status || !changed" class="reader-controls">
-      <button v-if="away" type="button" @click="latest">Jump to latest</button>
-      <span v-else>{{ status ? "Text messages only" : "Reply in Terminal" }}</span>
-      <button v-if="!changed" type="button" :disabled="busy" aria-label="Refresh messages" @click="update">{{ busy ? "Checking…" : "Refresh" }}</button>
+    <ChatTranscript v-else ref="transcript" :chat="chat" :feed="feed" />
+    <div v-if="!notice?.title" class="reader-controls">
+      <span>{{ notice ? "Text messages only" : "Reply in Terminal" }}</span>
+      <button type="button" :disabled="busy" aria-label="Refresh messages" @click="update">{{ busy ? "Checking…" : "Refresh" }}</button>
     </div>
   </dialog>
 </template>
@@ -131,26 +131,19 @@ onBeforeUnmount(() => {
   box-sizing: border-box; width: min(620px, 100% - 20px); height: min(820px, 90dvh); max-height: 90dvh; overflow: hidden }
 .codex-reader[open], .codex-reader.side { display: flex; flex-direction: column }
 .codex-reader::backdrop { background: #10182899 }
+.codex-reader:not(.side):has(.reader-notice) { height: fit-content }
 .codex-reader.side { position: absolute; inset: 0 0 0 auto; margin: 0; border: 0; border-left: 1px solid var(--edge);
   border-radius: 0; width: 360px; height: auto; max-height: none; margin-block: 0 }
-:global(#detail:has(> .codex-reader.side)) { position: relative }
-:global(#detail:has(> .codex-reader.side) > #terminal) { margin-right: 360px }
+:global(#detail:has(.codex-reader.side)) { position: relative }
+:global(#detail:has(.codex-reader.side) > #terminal) { margin-right: 360px }
 .reader-title, .reader-controls { display: flex; align-items: center; gap: 10px; padding: 6px 14px;
   border-bottom: 1px solid var(--edge); font-size: 16px }
 .reader-controls { border-bottom: 0; border-top: 1px solid var(--edge) }
 .reader-title span { background: color-mix(in srgb, CanvasText 7%, Canvas); padding: 4px 8px; border-radius: 12px }
-.reader-title span, .reader-controls span, small, .notice { font-size: 13px; line-height: 1.5; color: var(--muted) }
-button { min-height: 44px; background: transparent; padding: 0 6px; font: inherit; font-size: 14px; font-weight: 600;
+.reader-title span, .reader-controls span { font-size: 13px; line-height: 1.5; color: var(--muted) }
+.reader-title button, .reader-controls button { min-height: 44px; background: transparent; padding: 0 6px; font: inherit; font-size: 14px; font-weight: 600;
   color: light-dark(#1159b5,#8ab9ff); cursor: pointer; border: none }
-button:last-child { margin-left: auto }
-.notice { padding: 12px; border-radius: 12px; background: color-mix(in srgb, CanvasText 5%, Canvas) }
-.notice p { margin: 0 0 6px }
-.messages { flex: 1; overflow: auto; padding: 16px; line-height: 1.5; font-size: 15px; overflow-wrap: anywhere }
-article { margin-bottom: 18px }
-article > b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px }
-.user { margin-left: 10% }
-.user b { text-align: right }
-.prompt { white-space: pre-wrap; background: color-mix(in srgb, AccentColor 12%, Canvas); padding: 10px 14px; border-radius: 14px 14px 4px 14px }
-article :deep(p) { margin: 4px 0 10px }
-article :deep(pre) { overflow: auto }
+.reader-title button:last-child, .reader-controls button:last-child { margin-left: auto }
+.reader-notice { flex: 1; overflow: auto }
+.reader-controls button:disabled { opacity: .6; cursor: default }
 </style>

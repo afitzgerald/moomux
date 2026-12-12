@@ -1,34 +1,21 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useTemplateRef } from "vue";
-import { createFeed } from "../chat-feed.js";
-import { matchingQuestion } from "../chat-menu.js";
-import ChatFoot from "./ChatFoot.vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from "vue";
 import ChatItem from "./ChatItem.vue";
 import ChatRecap from "./ChatRecap.vue";
 import { readingProgress } from "../chat-read.js";
 
-// One session's chat: the core's conversation as messages that scroll in their own area, and the
-// composer below them. ChatView.vue mounts it for store.chat and unmounts it to close the chat, which
-// ends the conversation stream.
-const props = defineProps({ chat: { type: Object, required: true } });
-const { host, id, root, invoke, Channel } = props.chat;
-const OLD_CORE = 'unknown method "Conversation"';
-const feed = createFeed(root, host, id);
-// A live single choice moves to the footer until it is answered. Keep the
-// original node in the feed so its result still joins it in history.
-const menu = shallowRef(null);
-const question = computed(() => matchingQuestion(feed.list.at(-1), menu.value));
-const messages = computed(() => question.value ? feed.list.slice(0, -1) : feed.list);
-provide("chatMenu", { menu, question });
-const status = ref("");
+// Both live streams and refreshed snapshots deliver frames to the same transcript.
+const props = defineProps({ chat: Object, feed: Object, question: Boolean });
+const { host, id, root } = props.chat;
+const { feed } = props;
+const messages = computed(() => props.question ? feed.list.slice(0, -1) : feed.list);
 const history = ref(null);
 const recap = ref(null);
 const progress = readingProgress(host, id);
 const since = shallowRef(null);
 const running = computed(() => `${feed.shells.size} shell${feed.shells.size === 1 ? "" : "s"} running: ${[...feed.shells.values()].join(", ")}`);
 const scroll = useTemplateRef("scroll");
-const foot = useTemplateRef("foot");
-let live = true, retry, fit;
+let live = true, fit;
 
 // Keep the last message in view while the area shrinks: the keyboard, a menu, a longer message.
 // A scroll seen after the area shrank, before the observer, says nothing about the reader.
@@ -126,10 +113,6 @@ function restore(anchor) {
 async function apply(frame) {
   const wasAtBottom = atBottom();
   const anchor = frame.reset && !wasAtBottom && readingPosition(frame.items || []);
-  status.value = frame.reset && !frame.items?.length ? "No messages yet. Start with a question below." : "";
-  // A result can reach us before the pane stops echoing the old choices.
-  const pending = question.value && feed.list.at(-1);
-  if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;
   if (frame.reset) setHistory(frame);
   if (frame.reset || frame.recap) recap.value = frame.recap || null;
   feed.apply(frame);
@@ -144,36 +127,11 @@ async function apply(frame) {
   away.value = !atBottom();
   if (!document.hidden && !since.value && !away.value) progress.latest();
 }
-function connect() {
-  const frames = new Channel();
-  frames.onmessage = frame => { if (live) apply(frame); };
-  invoke("conversation", { host, id, frames }).then(() => {}, error => {
-    if (!live) return;
-    const text = String(error);
-    if (text.includes(OLD_CORE)) { status.value = "Chat needs a newer moomux on this computer."; return; }
-    status.value = text.includes("chat works with claude sessions only") ? "Chat is unavailable for this agent. Use Terminal instead."
-      : text.includes("no claude conversation") ? "Waiting for Claude to start. You can also open Terminal."
-      : "Reconnecting to chat…";
-    // A fixed 2 s retry like watch; back off if a refusing core gets hammered.
-    retry = setTimeout(connect, 2000);
-  });
-}
 
-// Commands, quotes and review notes all go through the same editable draft.
-provide("chatDraft", text => foot.value.appendDraft(text));
-// What Claude runs now, for the busy line; and the questions shown, so the menu needs no copy of one.
-provide("chatActivity", feed.activity);
-provide("chatAsked", () => feed.list.filter(n => n.t === "ask" && !n.plan).flatMap(n => n.questions.map(q => q.q)).slice(-4));
-provide("chatSent", {
-  add(prompt) {
-    const mine = feed.send(prompt);
-    nextTick(() => { scroll.value.scrollTop = scroll.value.scrollHeight; });
-    return mine;
-  },
-  fail: mine => feed.fail(mine),
+defineExpose({
+  apply,
+  latest: () => { scroll.value.scrollTop = scroll.value.scrollHeight; },
 });
-
-defineExpose({ focus: () => foot.value.focus(), appendDraft: text => foot.value.appendDraft(text) });
 
 onMounted(() => {
   fit = new ResizeObserver(() => {
@@ -192,28 +150,24 @@ onMounted(() => {
   // A thumbnail may finish loading after its conversation frame is rendered.
   fit.observe(scroll.value.querySelector(".chat-list"));
   fit.observe(scroll.value.querySelector(".chat-sent"));
-  connect();
 });
 onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", visibilityChanged);
   if (!document.hidden) remember();
   live = false;
-  feed.leave();
-  clearTimeout(retry);
   fit?.disconnect();
-  invoke("conversation_stop").catch(() => {});
 });
 </script>
 
 <template>
-  <ChatRecap v-if="recap || since" :recap="recap" :id="id" :root="root" :since="since" :question="!!question"
+  <ChatRecap v-if="recap || since" :recap="recap" :id="id" :root="root" :since="since" :question="question"
     @first="firstNewReply" @read="markRead" />
   <div ref="scroll" class="chat-scroll" @scroll="onScroll">
     <div v-if="history" class="chat-history">
       <button type="button" :disabled="history.busy" @click="loadEarlier">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
       <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again or open Terminal.</p>
     </div>
-    <div class="chat-list" role="log">
+    <div class="chat-list" role="log" aria-label="Messages">
       <template v-for="node in messages" :key="node.key">
         <div v-if="since?.first && node.itemId === since.first" class="chat-unread" tabindex="-1">New replies</div>
         <ChatItem :node="node" :chat="chat" />
@@ -234,6 +188,4 @@ onBeforeUnmount(() => {
     <p class="chat-running" :hidden="!feed.shells.size">{{ running }}</p>
   </div>
   <div class="chat-jump-anchor"><button type="button" class="chat-jump" :hidden="!away" aria-label="Scroll to latest" title="Scroll to latest" @click="toBottom"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button></div>
-  <p class="chat-status" role="status">{{ status }}</p>
-  <ChatFoot ref="foot" :chat="chat" />
 </template>

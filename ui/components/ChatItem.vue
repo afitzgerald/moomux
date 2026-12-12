@@ -8,7 +8,7 @@ import ChatTail from "./ChatTail.vue";
 import ChatReplyActions from "./ChatReplyActions.vue";
 import DomNode from "./DomNode.vue";
 
-// One node of the chat feed (see chat-feed.js for the shapes). Everything but Claude's Markdown is
+// One node of the chat feed (see chat-feed.js for the shapes). Everything except assistant Markdown is
 // drawn as text, because tool output and notes are untrusted. A steps or change node draws its
 // cards with this component again.
 const props = defineProps({ node: Object, chat: Object });

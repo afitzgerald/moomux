@@ -45,6 +45,7 @@ export const store = shallowReactive({
   inspector: null,                                 // { session, view, connected, force } for the Mac inspector; a new object per update
   inspectorTools: null,                            // calls the Mac inspector needs from app.js (set once by app.js)
   codexReader: false,
+  openChatLink: null,
   chat: null,                                      // the open chat (markRaw), drawn by ChatView.vue; app.js opens and closes it
   paneError: "",                                   // the detail pane's alert text
   search: "",                                      // the session list's find box
