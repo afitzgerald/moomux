@@ -172,6 +172,7 @@ test("iPhone Ghostty presents only the most recently tapped terminal link", asyn
     localStorage.setItem("phoneUseGhostty", "true"); // Ghostty is opt-in.
     window.moomuxPhoneRefresh = true;
     window.presented = [];
+    window.reads = [];
     window.webkit = { messageHandlers: { moomuxPhoneGhostty: {
       postMessage({ op, instance }) {
         if (op !== "open") return;
@@ -188,13 +189,17 @@ test("iPhone Ghostty presents only the most recently tapped terminal link", asyn
       }
       if (method === "attach") return new Promise(() => {});
       if (method === "phone_terminal_link") presented.push(args.destination);
-      if (args?.action?.method === "ReadFile") return new Promise(resolve => { window.finishFile = resolve; });
+      if (args?.action?.method === "ReadFile") {
+        reads.push([args.host, args.action.args]);
+        return new Promise(resolve => { window.finishFile = resolve; });
+      }
     } } };
   });
   await page.goto(appUrl);
   await page.getByRole("button", { name: "Links: working", exact: true }).click();
   await page.evaluate(() => follow("./slow.txt"));
   await page.waitForFunction(() => !!window.finishFile);
+  assert.deepEqual(await page.evaluate(() => reads), [["fixture.invalid", { id: "test", path: "./slow.txt" }]]);
   await page.evaluate(() => follow("https://example.invalid/next"));
   await page.waitForFunction(() => presented.length === 1);
   await page.evaluate(async () => {

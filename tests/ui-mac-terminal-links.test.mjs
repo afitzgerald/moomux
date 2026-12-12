@@ -2,6 +2,46 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appUrl, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
+test("Mac Ghostty forwards a complete link target to ReadFile", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "Macintosh" });
+  await page.addInitScript(() => {
+    window.moomuxDesktop = true;
+    localStorage.setItem("host", "fixture.invalid");
+    localStorage.setItem("macTerminalRenderer", "native");
+    window.reads = [];
+    window.webkit = { messageHandlers: { moomuxGhostty: {
+      postMessage({ op, instance }) {
+        if (op !== "open") return;
+        const emit = data => dispatchEvent(new CustomEvent("ghostty-input", { detail: { instance, data } }));
+        window.follow = terminalLink => emit({ terminalLink });
+        queueMicrotask(() => emit({ cols: 48, rows: 24 }));
+      },
+    } } };
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+      if (method === "watch") args.snapshots.onmessage({
+        sessions: [{ id: "7", project: "Test", name: "Links" }], views: { 7: { state: "working" } },
+      });
+      if (method === "take_pairing_links") return [];
+      if (method === "attach") return new Promise(() => {});
+      if (args?.action?.method === "ReadFile") {
+        reads.push([args.host, args.action.args]);
+        return { path: "/fixture/reports/review.html", data: btoa("fixture") };
+      }
+    } } };
+  });
+  await page.goto(appUrl);
+  await page.getByRole("button", { name: "Links: working" }).click();
+  await page.waitForFunction(() => typeof follow === "function");
+  await page.evaluate(() => {
+    follow("ssh://fixture.invalid/refused");
+    follow("./reports/review.html");
+  });
+  assert.equal(await page.locator("#file-content").textContent(), "fixture");
+  assert.deepEqual(await page.evaluate(() => reads), [["fixture.invalid", { id: "7", path: "./reports/review.html" }]]);
+});
+
 for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote ? "remote" : "local"} fixture`, async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
