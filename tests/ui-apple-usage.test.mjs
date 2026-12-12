@@ -187,6 +187,67 @@ for (const [name, ua, desktop] of [
   ["Ubuntu", "X11; Ubuntu; Linux x86_64", true],
   ...phoneUserAgents,
 ]) {
+  test(`${name} shows pacing 30 minutes after a weekly-only Codex reset`, async t => {
+    const page = await browser.newPage({ userAgent: ua, viewport: { width: desktop ? 1500 : 393, height: 850 } });
+    t.after(() => page.close());
+    const at = new Date("2026-09-30T19:24:00Z");
+    const resetIn = minutes => new Date(+at + minutes * 60000).toISOString();
+    const weekly = { ...frame.usage.windows[1], percent: 1, resets_at: resetIn(7 * 24 * 60 - 29) };
+    await page.clock.install({ time: new Date(+at - 60000) });
+    await page.clock.pauseAt(at);
+    await page.addInitScript(({ desktop, frame, weekly }) => {
+      window.moomuxDesktop = desktop;
+      window.moomuxNativeMacMenus = false;
+      localStorage.setItem("host", "fixture.example");
+      window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+        if (cmd === "watch") {
+          window.publishCodex = (quota, status = "ok") => args.snapshots.onmessage({
+            sessions: frame.sessions, views: frame.views, codex_usage: { status, windows: [quota] },
+          });
+          window.publishCodex(weekly);
+          return new Promise(() => {});
+        }
+        if (cmd === "session_action" && args.action.method === "Config") return { cfg: { projects: { Demo: {} } } };
+        return [];
+      } } };
+    }, { desktop, frame, weekly });
+    await gotoStoredApp(page);
+    const summary = page.locator("#agent-usage summary");
+    const usage = page.locator("#usage-detail");
+    const projection = usage.locator(".quota-pace-text");
+    await summary.click();
+    await usage.waitFor({ state: "visible" });
+    assert.deepEqual(await usage.locator(".quota-row").allInnerTexts(), ["Weekly\n1% used"]);
+    assert.equal(await projection.count(), 0);
+    assert.equal(await summary.locator(".quota-warn").count(), 0);
+    await page.clock.fastForward("01:00");
+    assert.deepEqual(await projection.allTextContents(), ["Runs out ~4d 22h before reset at this pace"]);
+    assert.equal(await summary.locator(".quota-warn").count(), 1);
+    if (process.env.QUOTA_PACE_CAPTURE && name === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${process.env.QUOTA_PACE_CAPTURE}/${engine}-${colorScheme}.png` });
+      }
+    }
+
+    const publish = (quota, status = "ok") => page.evaluate(
+      ([quota, status]) => window.publishCodex(quota, status), [quota, status]);
+    for (const [quota, status] of [
+      [weekly, "stale"],
+      [{ ...weekly, resets_at: undefined }],
+      [{ ...weekly, resets_at: resetIn(1) }],
+      [{ ...weekly, kind: "codex_scoped", name: "Spark daily" }],
+    ]) {
+      await publish(quota, status);
+      assert.equal(await projection.count(), 0);
+      assert.equal(await summary.locator(".quota-warn").count(), 0);
+    }
+    await publish({ ...frame.usage.windows[0], percent: 5, resets_at: resetIn(300 - 28) });
+    assert.equal(await projection.count(), 0);
+    await page.clock.fastForward("01:00");
+    assert.deepEqual(await projection.allTextContents(), ["On pace to use 50% by reset"]);
+  });
+
   test(`${name} shows included pace and remembers the quota warning setting`, async t => {
     const page = await browser.newPage({ userAgent: ua, viewport: { width: desktop ? 1500 : 393, height: 850 } });
     t.after(() => page.close());
