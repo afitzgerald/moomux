@@ -43,19 +43,29 @@ async function sessionPage(t, platform, appearance = false) {
   return page;
 }
 
-test("Mac Find Session focuses the sidebar and filters as you type", async t => {
-  const page = await sessionPage(t, "Macintosh");
-  const search = page.getByRole("searchbox");
-  await page.keyboard.press("Meta+f");
-  assert.ok(await search.evaluate(el => el === document.activeElement));
-  await page.keyboard.type("keyboard");
-  assert.deepEqual(await page.locator("#sessions .name").allTextContents(), ["Fix keyboard focus"]);
-  await page.setViewportSize({ width: 560, height: 620 });
-  await page.keyboard.press("Meta+f");
-  assert.ok(await search.isVisible());
-  assert.ok(await search.evaluate(el => el === document.activeElement));
-  assert.equal(await search.inputValue(), "keyboard");
-});
+for (const [name, platform, shortcut] of [
+  ["Mac", "Macintosh", "Meta+f"],
+  ["Windows", "Windows", "Control+f"],
+  ["Ubuntu", "Linux", "Control+f"],
+]) {
+  test(`${name} Find Session focuses the sidebar and filters as you type`, async t => {
+    const page = await sessionPage(t, platform);
+    const search = page.getByRole("searchbox");
+    await page.keyboard.press(shortcut);
+    assert.ok(await search.evaluate(el => el === document.activeElement));
+    await page.keyboard.type("keyboard");
+    assert.deepEqual(await page.locator("#sessions .name").allTextContents(), ["Fix keyboard focus"]);
+
+    // Find can arrive before the resize notification. In a narrow window it must
+    // reveal the filtered list instead of toggling the wide search box closed.
+    await page.setViewportSize({ width: 560, height: 620 });
+    await page.keyboard.press(shortcut);
+    assert.ok(await search.isVisible());
+    assert.ok(await search.evaluate(el => el === document.activeElement));
+    assert.equal(await search.inputValue(), "keyboard");
+    assert.deepEqual(await page.locator("#sessions .name").allTextContents(), ["Fix keyboard focus"]);
+  });
+}
 
 test("Mac Find Session leaves other shortcuts and modal input alone", async t => {
   const page = await sessionPage(t, "Macintosh");
