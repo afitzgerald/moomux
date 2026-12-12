@@ -12,7 +12,7 @@ import ChatRecap from "./ChatRecap.vue";
 const props = defineProps({ chat: { type: Object, required: true } });
 const { host, id, root, invoke, Channel } = props.chat;
 const OLD_CORE = 'unknown method "Conversation"';
-const feed = createFeed(root);
+const feed = createFeed(root, host, id);
 // A live single choice moves to the footer until it is answered. Keep the
 // original node in the feed so its result still joins it in history.
 const menu = shallowRef(null);
@@ -92,7 +92,7 @@ function restore(anchor) {
 async function apply(frame) {
   const wasAtBottom = atBottom();
   const anchor = frame.reset && !wasAtBottom && readingPosition(frame.items || []);
-  status.value = "";
+  status.value = frame.reset && !frame.items?.length ? "No messages yet. Start with a question below." : "";
   // A result can reach us before the pane stops echoing the old choices.
   const pending = question.value && feed.list.at(-1);
   if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;
@@ -111,7 +111,9 @@ function connect() {
     if (!live) return;
     const text = String(error);
     if (text.includes(OLD_CORE)) { status.value = "Chat needs a newer moomux on this computer."; return; }
-    status.value = text;
+    status.value = text.includes("chat works with claude sessions only") ? "Chat is unavailable for this agent. Use Terminal instead."
+      : text.includes("no claude conversation") ? "Waiting for Claude to start. You can also open Terminal."
+      : "Reconnecting to chat…";
     // A fixed 2 s retry like watch; back off if a refusing core gets hammered.
     retry = setTimeout(connect, 2000);
   });
@@ -153,6 +155,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   live = false;
+  feed.leave();
   clearTimeout(retry);
   fit?.disconnect();
   invoke("conversation_stop").catch(() => {});
@@ -162,17 +165,19 @@ onBeforeUnmount(() => {
 <template>
   <ChatRecap v-if="recap" :recap="recap" :id="id" :root="root" />
   <div ref="scroll" class="chat-scroll" @scroll="onScroll">
-    <p class="chat-status" role="status">{{ status }}</p>
     <div v-if="history" class="chat-history">
       <button type="button" :disabled="history.busy" @click="loadEarlier">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
       <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again or open Terminal.</p>
     </div>
     <div class="chat-list" role="log"><ChatItem v-for="node in messages" :key="node.key" :node="node" :chat="chat" /></div>
+    <p v-if="messages.at(-1)?.matched" role="status" class="chat-recorded">In chat</p>
     <div class="chat-sent">
       <template v-for="node in feed.sent" :key="node.key">
         <ChatItem :node="node" :chat="chat" />
+        <div v-if="node.pending && node.returned && !node.submitted" class="chat-receipt" role="status">Sending…</div>
         <div v-if="node.pending && node.submitted" class="chat-receipt">
-          <span role="status">Awaiting confirmation</span>
+          <span role="status">{{ node.uncertain ? "Connection lost. Check before sending again." : "Awaiting confirmation" }}</span>
+          <button type="button" @click="chat.onTerminal">Check in Terminal</button>
           <button type="button" aria-label="Dismiss unconfirmed message" @click="feed.dismiss(node)">Dismiss</button>
         </div>
       </template>
@@ -180,5 +185,6 @@ onBeforeUnmount(() => {
     <p class="chat-running" :hidden="!feed.shells.size">{{ running }}</p>
   </div>
   <div class="chat-jump-anchor"><button type="button" class="chat-jump" :hidden="!away" aria-label="Scroll to latest" title="Scroll to latest" @click="toBottom"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button></div>
+  <p class="chat-status" role="status">{{ status }}</p>
   <ChatFoot ref="foot" :chat="chat" />
 </template>

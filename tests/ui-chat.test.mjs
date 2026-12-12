@@ -1031,6 +1031,54 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
   });
 }
 
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": delivery follows the exact chat across switches without sending twice", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    const current = { reset: true, transcript: "one", items: [item("old", "text", { role: "user", text: "Please check" })] };
+    const reopen = async frame => {
+      await press(page, button(page, "Terminal"));
+      await page.evaluate(() => { window.chat = null; });
+      await press(page, button(page, "Chat"));
+      await page.waitForFunction(() => window.chat);
+      await push(page, frame);
+    };
+    await push(page, current);
+    await page.evaluate(() => { window.reply = a => a.method === "SendPrompt" ? new Promise(r => { window.finish = r; }) : {}; });
+    await field.fill("Please check");
+    await press(page, button(page, "Send"));
+    assert.equal(await page.getByText("Sending…", { exact: true }).count(), 1);
+    await reopen(current);
+    assert.equal(await field.inputValue(), "");
+    await page.evaluate(() => window.finish({}));
+    await page.getByText("Awaiting confirmation", { exact: true }).waitFor({ timeout: 3000 });
+    await reopen({ ...current, transcript: "two" });
+    assert.equal(await page.locator(".chat-sent .pending").count(), 0);
+    await reopen(current);
+    assert.equal(await page.locator(".chat-sent .pending").count(), 1);
+    await reopen({ ...current, items: current.items.concat(item("seen", "text", { role: "user", text: "Please check" })) });
+    assert.equal(await page.locator(".chat-sent .pending").count(), 0);
+    assert.equal(await page.getByText("In chat", { exact: true }).count(), 1);
+    await push(page, { items: [item("answer", "text", { text: "Done" })] });
+    assert.equal(await page.getByText("In chat", { exact: true }).count(), 0);
+    assert.equal((await sent(page, "SendPrompt")).length, 1);
+  });
+}
+
+test("delivery after a lost connection stays uncertain until the transcript catches up", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, transcript: "same", items: [item("start", "text", { text: "Ready" })] });
+  await page.evaluate(() => { window.reply = a => { if (a.method === "SendPrompt") throw "connection reset by peer"; return {}; }; });
+  const field = page.getByRole("textbox", { name: "Message" });
+  await field.fill("check build");
+  await button(page, "Send").click();
+  assert.equal(await field.inputValue(), "");
+  assert.equal(await page.locator(".chat-receipt [role=status]").innerText(), "Connection lost. Check before sending again.");
+  await push(page, { items: [item("u", "text", { role: "user", text: "check build" })] });
+  assert.equal(await page.locator(".chat-receipt").count(), 0);
+  assert.equal((await sent(page, "SendPrompt")).length, 1);
+});
+
 test("a refused message stays in the composer with the reason", async t => {
   const page = await openApp(t);
   await openChat(page);
