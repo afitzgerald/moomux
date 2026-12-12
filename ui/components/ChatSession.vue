@@ -4,6 +4,7 @@ import { createFeed } from "../chat-feed.js";
 import { matchingQuestion } from "../chat-menu.js";
 import ChatFoot from "./ChatFoot.vue";
 import ChatItem from "./ChatItem.vue";
+import ChatRecap from "./ChatRecap.vue";
 
 // One session's chat: the core's conversation as messages that scroll in their own area, and the
 // composer below them. ChatView.vue mounts it for store.chat and unmounts it to close the chat, which
@@ -19,6 +20,8 @@ const question = computed(() => matchingQuestion(feed.list.at(-1), menu.value));
 const messages = computed(() => question.value ? feed.list.slice(0, -1) : feed.list);
 provide("chatMenu", { menu, question });
 const status = ref("");
+const history = ref(null);
+const recap = ref(null);
 const running = computed(() => `${feed.shells.size} shell${feed.shells.size === 1 ? "" : "s"} running: ${[...feed.shells.values()].join(", ")}`);
 const scroll = useTemplateRef("scroll");
 const foot = useTemplateRef("foot");
@@ -37,15 +40,53 @@ const toBottom = () => scroll.value.scrollTo({ top: scroll.value.scrollHeight, b
 // so keep a visible row at its offset instead of keeping the old scrollTop.
 const rows = () => scroll.value.querySelectorAll(".chat-list > [data-chat-id]");
 function readingPosition(items) {
-  const ids = new Set(items.map(item => item.id));
+  const ids = items && new Set(items.map(item => item.id));
   const view = scroll.value.getBoundingClientRect();
   for (const row of rows()) {
     const bounds = row.getBoundingClientRect();
     if (bounds.top >= view.bottom) break;
-    if (bounds.bottom > view.top && ids.has(row.dataset.chatId)) {
+    if (bounds.bottom > view.top && (!ids || ids.has(row.dataset.chatId))) {
       return { id: row.dataset.chatId, offset: bounds.top - view.top };
     }
   }
+}
+
+function setHistory(frame) {
+  history.value = frame.more && frame.before ? { before: frame.before, busy: false, error: false } : null;
+}
+
+async function loadEarlier() {
+  const request = history.value;
+  if (!request || request.busy) return;
+  request.busy = true;
+  request.error = false;
+  let page;
+  try {
+    page = await props.chat.action("ConversationHistory", { id, before: request.before });
+    if (!page?.items?.length || (page.more && (!page.before || page.before === request.before))) throw new Error();
+  } catch {
+    request.busy = false;
+    request.error = true;
+    return;
+  }
+  // Any stream reset replaces the request, even if a reconnect reuses its cursor.
+  if (!live || history.value !== request) return;
+  const anchor = readingPosition();
+  const bottom = scroll.value.scrollHeight - scroll.value.scrollTop;
+  setHistory(page);
+  feed.prepend(page);
+  await nextTick();
+  if (!live) return;
+  // A split work log can lose its old first row when the call and result rejoin.
+  if (!restore(anchor)) scroll.value.scrollTop = scroll.value.scrollHeight - bottom;
+  onScroll();
+}
+
+function restore(anchor) {
+  const row = anchor && [...rows()].find(el => el.dataset.chatId === anchor.id);
+  if (!row) return false;
+  scroll.value.scrollTop += row.getBoundingClientRect().top - scroll.value.getBoundingClientRect().top - anchor.offset;
+  return true;
 }
 
 async function apply(frame) {
@@ -55,12 +96,12 @@ async function apply(frame) {
   // A result can reach us before the pane stops echoing the old choices.
   const pending = question.value && feed.list.at(-1);
   if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;
+  if (frame.reset) setHistory(frame);
+  if (frame.reset || frame.recap) recap.value = frame.recap || null;
   feed.apply(frame);
   await nextTick();
   if (!live) return;
-  const row = anchor && [...rows()].find(el => el.dataset.chatId === anchor.id);
-  if (row) scroll.value.scrollTop += row.getBoundingClientRect().top - scroll.value.getBoundingClientRect().top - anchor.offset;
-  else if (frame.reset || wasAtBottom) scroll.value.scrollTop = scroll.value.scrollHeight;
+  if (!restore(anchor) && (frame.reset || wasAtBottom)) scroll.value.scrollTop = scroll.value.scrollHeight;
   away.value = !atBottom();
 }
 function connect() {
@@ -119,8 +160,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <ChatRecap v-if="recap" :recap="recap" :id="id" :root="root" />
   <div ref="scroll" class="chat-scroll" @scroll="onScroll">
     <p class="chat-status" role="status">{{ status }}</p>
+    <div v-if="history" class="chat-history">
+      <button type="button" :disabled="history.busy" @click="loadEarlier">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
+      <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again or open Terminal.</p>
+    </div>
     <div class="chat-list" role="log"><ChatItem v-for="node in messages" :key="node.key" :node="node" :chat="chat" /></div>
     <div class="chat-sent"><ChatItem v-for="node in feed.sent" :key="node.key" :node="node" :chat="chat" /></div>
     <p class="chat-running" :hidden="!feed.shells.size">{{ running }}</p>
