@@ -36,7 +36,7 @@ const relative = path => props.root && path.startsWith(props.root + "/") ? path.
     </summary>
     <dl>
       <template v-if="recap.request"><dt>Original request</dt><dd>{{ recap.request }}</dd></template>
-      <template v-if="recap.latest"><dt>Latest from Claude</dt><dd>{{ recap.latest }}</dd></template>
+      <template v-if="recap.latest"><dt>Latest reply</dt><dd>{{ recap.latest }}</dd></template>
       <template v-if="recap.files?.length">
         <dt>Recent edits</dt>
         <dd><code v-for="path in recap.files" :key="path">{{ relative(path) }}</code></dd>

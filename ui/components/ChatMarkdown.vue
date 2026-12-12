@@ -10,9 +10,13 @@ import { copyText } from "../clipboard.js";
 const props = defineProps({ html: String, chat: Object, diagrams: Boolean, enrich: Boolean, cut: Boolean, onTerminal: Function });
 const el = useTemplateRef("el");
 const addToDraft = inject("chatDraft", null);
-const markup = computed(() => props.cut
-  ? `${props.html}<p class="chat-cut">Shortened. Open in terminal for all of it. <button type="button" class="chat-open-terminal">Open in terminal</button></p>`
-  : props.html);
+const markup = computed(() => {
+  if (!props.cut) return props.html;
+  const hint = props.onTerminal
+    ? 'Shortened. Open in terminal for all of it. <button type="button" class="chat-open-terminal">Open in terminal</button>'
+    : "Message shortened.";
+  return `${props.html}<p class="chat-cut">${hint}</p>`;
+});
 
 // A Copy button on each code block. It copies the fence's text as written,
 // without the newline before the closing fence.

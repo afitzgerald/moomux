@@ -273,7 +273,8 @@ function paste(event) {
 // A phone holds the mic to talk; a computer clicks it to start and again to stop.
 const micLabel = recording => desktop ? (recording ? "Click to stop" : "Click to talk") : "Hold to talk";
 const holdHint = "Hold the mic to talk, and let go to stop.";
-const recording = ref(false), micDisabled = ref(false), placeholder = ref("Message Claude");
+const messageHint = "Write a message";
+const recording = ref(false), micDisabled = ref(false), placeholder = ref(messageHint);
 let talk = null;
 const micOff = t => t.stream?.getTracks().forEach(track => track.stop());
 // A tap under the finger as the mic starts and stops listening, as messaging apps do.
@@ -330,7 +331,7 @@ function cancel() {
 async function transcribe(t) {
   talk = null;
   recording.value = false;
-  placeholder.value = "Message Claude";
+  placeholder.value = messageHint;
   if (!live || t.cancelled) return;
   if (!desktop && Date.now() - t.at < 300) return say(holdHint);
   micDisabled.value = true;
@@ -346,7 +347,7 @@ async function transcribe(t) {
       : String(e).replace(/^Transcribe: /, "The clip didn't transcribe: "));
   } finally {
     micDisabled.value = false;
-    placeholder.value = "Message Claude";
+    placeholder.value = messageHint;
   }
 }
 // The core says what is missing on its computer and how to set it up there. An

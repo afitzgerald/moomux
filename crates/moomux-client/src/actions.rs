@@ -253,9 +253,13 @@ pub enum Action {
     Capture {
         ids: Vec<String>,
     },
-    /// A read-only snapshot of recent messages in the pinned Codex thread.
+    /// Read a Codex chat, optionally accepting a choice of live conversations.
     CodexMessages {
         id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        allow_choices: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        choice: Option<String>,
     },
     /// A page preceding the opaque cursor on a conversation frame.
     ConversationHistory {
@@ -397,6 +401,8 @@ mod chat_tests {
             json!({"method":"SendText","args":{"id":"p:a","key":"3","text":"2 days"}}),
             json!({"method":"Capture","args":{"ids":["p:a"]}}),
             json!({"method":"CodexMessages","args":{"id":"p:a"}}),
+            json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true}}),
+            json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true,"choice":"example"}}),
             json!({"method":"ConversationHistory","args":{"id":"p:a","before":"cursor"}}),
             json!({"method":"Transcribe","args":{"data":"Y2xpcA=="}}),
         ] {

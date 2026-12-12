@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { patchLines } from "@afitzgerald/hunkwork-web";
+import { canAnswerInChat } from "../chat-source.js";
 import { store } from "../store.js";
 import { patchFiles } from "../desktop-changes-files.js";
 
@@ -27,7 +28,7 @@ const base = computed(() => props.result.base_commit || props.result.commit || p
 const label = computed(() => revision.value ? "Revision " + revision.value.slice(0, 12)
   : "Working tree" + (base.value ? " vs " + base.value.slice(0, 12) : ""));
 const valid = () => store.host === host && store.online && !store.switching && store.selected === target
-  && store.snapshot.sessions.some(s => s.id === target && (s.agent || "claude") === "claude")
+  && store.snapshot.sessions.some(s => s.id === target && canAnswerInChat(s))
   && !!store.snapshot.views?.[target]?.state && store.snapshot.views[target].state !== "parked";
 
 function open() {

@@ -58,6 +58,7 @@ import { bindPullRefresh, createRowMenu, installAndroidBack, installStatusBarTap
 import { confirmInDialog } from "./pilot-confirmation.js";
 import { showAlert } from "./refusals.js";
 import { installSessionEdit } from "./session-edit.js";
+import { chatSource } from "./chat-source.js";
 import { chatImageReader } from "./chat-images.js";
 import { installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
 import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles } from "./mac-terminal-drop.js";
@@ -307,6 +308,17 @@ function snippetsItem(target, agent) {
       run: () => target.insertSnippet(choice, agent) })),
     { label: "Edit Snippets…", group: "edit", run: () => target.editSnippets() }] };
 }
+function openSessionChat(id) {
+  if (store.switching || !canAttach(store.snapshot.views[id])) return;
+  selectSession(id, { autoAttach: false, explicit: true });
+  if (store.selected === id) showChat(true);
+}
+
+function chatMenuItems(session) {
+  const { id } = session;
+  if (session.archived || store.chat?.id === id || !canAttach(store.snapshot.views[id])) return [];
+  return [{ label: "Open in Chat", run: () => openSessionChat(id) }];
+}
 const refreshMacMenu = desktop && installPilotMenu($("sessions"),
   id => store.online && !store.switching && store.snapshot.sessions?.find(s => s.id === id),
   session => {
@@ -358,6 +370,7 @@ const refreshMacMenu = desktop && installPilotMenu($("sessions"),
     }
     return [
       ...links,
+      ...chatMenuItems(session),
       { label: "Folder", children: [folder(""), ...organization.folderNames().map(folder),
         { label: "New Folder…", group: "create", run: () => organization.openNewFolder(id) }] },
       command(session.pinned ? "Unpin" : "Pin to Top", "pin"),
@@ -530,7 +543,8 @@ const phoneRowActions = phoneClient && installRowActions($("sessions"), {
   gitActions: phoneGitActions, runGit: runPhoneGit,
 });
 const refreshPhoneRowMenu = phoneClient ?
-  installPilotMenu($("sessions"), phoneRowSession, phoneRowActions, showAlert, undefined, { phone: true }) : null;
+  installPilotMenu($("sessions"), phoneRowSession, session => [...chatMenuItems(session), ...phoneRowActions(session)],
+    showAlert, undefined, { phone: true }) : null;
 // Null on a WebView without the native bridge; the chooser then only takes typing.
 const androidScan = android ? installAndroidScanner() : null;
 const androidLinks = android ? installAndroidPairingLinks() : null;
@@ -612,8 +626,8 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
   if (phoneClient && !document.body.classList.contains("selected")) phoneListScroll = $("sessions").scrollTop;
   document.body.classList.add("selected");
   draw();
-  if (!detailsOnly && canAttach(store.snapshot.views[id]) && !codexSelected() && chatSessions.has(chatKey(id)) && (explicit || !manualAttach.has(id))) openChat();
-  else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !store.pane && canAttach(store.snapshot.views[id]) &&
+  if (!detailsOnly && canAttach(store.snapshot.views[id]) && chatSessions.has(chatKey(id)) && (explicit || !manualAttach.has(id))) openChat();
+  else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !store.pane && !store.chat && canAttach(store.snapshot.views[id]) &&
       (phoneClient || matchMedia("(min-width:651px)").matches)) openPane();
 }
 
@@ -896,7 +910,7 @@ store.rowActions = {
     // ⌘-click on the Mac, Ctrl-click elsewhere, adds a row to the selection.
     const add = macDesktop ? event.metaKey : event.ctrlKey;
     if (desktop && (add || event.shiftKey) && store.online) return macBatch.pick(id, event.shiftKey);
-    // A phone row is a direct request for its terminal when the session is live.
+    // A phone row opens the last view for a live session.
     if (!(macDesktop && event.ctrlKey)) selectSession(id, { explicit: phoneClient });
   },
   // Swift's DoubleClickCatcher: attach a live session, or start a parked one.
@@ -984,9 +998,14 @@ async function watch() {
       retained.awaitingLive = false;
       if (!next.views[id] || next.views[id].state === "parked") release(id, retained);
     }
-    if (store.chat && !canAttach(next.views[store.chat.id])) {
-      closeChat();
-      if (phoneClient) details(); else updateInspector();
+    if (store.chat) {
+      const active = next.sessions?.find(s => s.id === store.chat.id);
+      if (!active || active.archived || !canAttach(next.views[active.id])) {
+        closeChat();
+        if (phoneClient) details(); else updateInspector();
+      } else if (store.chat.agent !== active.agent || store.chat.root !== active.worktree_path) {
+        openChat();
+      }
     }
     showSessionCount();
     focusCreatedSession();
@@ -1092,7 +1111,11 @@ function closeChat() {
 }
 // Chat replaces the terminal: no tmux client stays attached behind it.
 function openChat() {
-  if (store.chat?.id === store.selected) return;
+  const host = store.host, id = store.selected;
+  const session = store.snapshot.sessions?.find(s => s.id === id);
+  if (!session || session.archived) return;
+  const { agent, worktree_path: root } = session;
+  if (store.chat?.id === id && store.chat.agent === agent && store.chat.root === root) return;
   closePane();
   closeChat();
   $("placeholder").hidden = true;
@@ -1100,14 +1123,11 @@ function openChat() {
   // The terminal's header, with Terminal in place of Chat.
   $("detach").hidden = false;
   $("pane-changes").hidden = !phoneClient;
-  const root = store.snapshot.sessions?.find(s => s.id === store.selected)?.worktree_path;
-  const host = store.host, id = store.selected;
+  const source = chatSource(agent);
   store.chat = markRaw({
-    invoke, Channel, host, id, root, action: sessionAction, onTerminal: () => showChat(false),
-    openWaiting(nextId) {
-      selectSession(nextId, { autoAttach: false });
-      openChat();
-    },
+    instance: Symbol("chat"), invoke, Channel, host, id, root, agent, source, action: sessionAction,
+    onTerminal: source.readOnly ? undefined : () => showChat(false),
+    openWaiting: openSessionChat,
     readImage: chatImageReader(root, path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
     openImage(name, src) {
       const image = new Image();
@@ -1137,18 +1157,14 @@ function updateViewToggle() {
   // agent gets it. The core verifies the active agent before returning any messages.
   toggle.hidden = !session || store.showingPaneDetails ||
     ($("terminal").hidden && !store.chat);
-  const label = store.chat ? "Terminal" : session?.agent === "codex" ? "Codex chat" : "Chat";
+  const label = store.chat ? "Terminal" : "Chat";
   toggle.dataset.mode = store.chat ? "chat" : "terminal";
   toggle.setAttribute("aria-label", label);
   toggle.title = label;
   toggle.querySelector(".header-label").textContent = label;
   toggle.querySelector("path").setAttribute("d", store.chat ? "M4 6l6 6-6 6m8 0h8" : "M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7l-5 4v-4a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z");
 }
-const codexSelected = () => store.snapshot.sessions?.find(s => s.id === store.selected)?.agent === "codex";
-$("view-toggle").onclick = () => {
-  if (!store.chat && codexSelected()) store.codexReader = !store.codexReader;
-  else showChat(!store.chat);
-};
+$("view-toggle").onclick = () => showChat(!store.chat);
 
 function openPane({ justLaunched = false } = {}) {
   phoneNavigation++;
@@ -2140,7 +2156,7 @@ store.toggleSearch = toggleSearch;
 function focusCreatedSession() {
   // The Create reply can beat the snapshot where tmux is up, so the new
   // session opens parked on details. Attach once it goes live, if still there.
-  if (attachWhenLive && (attachWhenLive !== store.selected || store.pane || store.switching ||
+  if (attachWhenLive && (attachWhenLive !== store.selected || store.pane || store.chat || store.switching ||
       (phoneClient && !document.body.classList.contains("selected")))) attachWhenLive = null;
   if (attachWhenLive && canAttach(store.snapshot.views[attachWhenLive])) {
     attachWhenLive = null;
@@ -2198,7 +2214,7 @@ const { phoneChanges, openFile, showTerminalFile, askDelete, askKill } = install
     if (host !== store.host || id !== store.selected || !canAttach(store.snapshot.views[id]) || store.switching) return false;
     showChat(true);
     await nextTick();
-    if (store.chat?.host !== host || store.chat?.id !== id) return false;
+    if (store.chat?.host !== host || store.chat?.id !== id || store.chat.source.readOnly) return false;
     await store.forms.appendReview(text);
     return true;
   },

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appUrl, dismissRefusal, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
-import { sendTouches } from "./ui-phone-row-details.mjs";
+import { appUrl, dismissRefusal, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
 // A refused action reads the same everywhere: a modal alert with the core's reason, and the
 // Base branch field outlined when the core blames it. REFUSAL_SHOT saves the iPhone alert.
@@ -50,18 +49,17 @@ for (const [platform, userAgent] of platforms) {
       await row.click({ button: "right" });
       await page.getByRole("menuitem", { name: "Pin to Top", exact: true }).click();
     } else if (!desktop) {
-      const box = await row.boundingBox();
-      const cdp = await touchscreen(page);
-      const x = box.x + box.width / 2, y = box.y + box.height / 2;
-      await sendTouches(cdp, [["touchStart", [{ x, y }]],
-        ...[0.25, 0.5, 0.75, 1].map(step => ["touchMove", [{ x: x - 84 * step, y }]]), ["touchEnd"]]);
-      await page.getByRole("group", { name: "Actions for Row A", exact: true }).getByRole("button", { name: "Pin", exact: true }).tap();
+      // Use the same session menu as Open in Chat. The gesture suite tests swipe-to-pin.
+      const actions = { name: "Actions for Row A", exact: true };
+      await page.getByRole("button", actions).tap();
+      await page.getByRole("menu", actions).getByRole("menuitem", { name: "Pin", exact: true }).tap();
     } else {
       // Windows and Ubuntu have no native menu: the shared project fold is their refused write.
       await page.locator(".list-disclosure", { hasText: "Demo" }).first().click();
     }
     const alert = page.getByRole("alertdialog");
     await alert.getByText("Fixture refusal").waitFor();
+    assert.equal(await page.evaluate(() => window.refusals), 1);
     if (platform === "iPhone" && process.env.REFUSAL_SHOT) await page.screenshot({ path: process.env.REFUSAL_SHOT });
     if (!desktop) {
       const box = await alert.boundingBox(), ok = await alert.getByRole("button", { name: "OK" }).boundingBox();

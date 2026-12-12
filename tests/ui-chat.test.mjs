@@ -242,8 +242,8 @@ test("Terminal goes back to an attached terminal", async t => {
   assert.equal(await button(page, "Chat").isVisible(), true);
 });
 
-async function openCodex(page, error = "") {
-  await page.evaluate(error => {
+async function openCodex(page, { error = "", saved = false, choices } = {}) {
+  await page.evaluate(({ error, choices }) => {
     window.publish("working", [{ id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" }]);
     window.thread = { thread: "pin", items: [
       { id: "1", role: "user", text: "Can we retry the failed upload?" },
@@ -252,45 +252,103 @@ async function openCodex(page, error = "") {
     window.reply = a => {
       if (a.method !== "CodexMessages") return {};
       if (error) throw error;
-      return window.thread;
+      if (choices && !a.args.choice) return { choices };
+      return a.args.choice ? { ...window.thread, thread: a.args.choice } : window.thread;
     };
-  }, error);
+  }, { error, choices });
   await press(page, button(page, "Lens: working"));
-  await page.waitForFunction(() => window.calls.includes("attach"));
-  await button(page, "Codex chat").waitFor({ timeout: 4000 });
-  await press(page, button(page, "Codex chat"));
-  return page.locator(".codex-reader");
+  if (!saved) {
+    await page.waitForFunction(() => window.calls.includes("attach"));
+    await press(page, button(page, "Chat"));
+  }
+  return page.locator("#chat");
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
-  test(platform + ": Codex chat keeps the terminal attached and reads only the linked thread", async t => {
+  test(platform + ": Open in Chat starts with the same view for either agent and never attaches", async t => {
     const page = await openApp(t, { device, csp: true });
-    const reader = await openCodex(page);
-    await reader.getByText(/Only the failed file/).waitFor({ timeout: 4000 });
-    assert.deepEqual(await reader.locator(".chat-msg.assistant strong").allTextContents(), ["Yes."]);
-    assert.equal(await reader.getByRole("textbox").count(), 0);
-    if (!device.isMobile) {
-      const terminal = await page.locator("#terminal").boundingBox();
-      const panel = await reader.boundingBox();
-      assert.ok(panel.y >= terminal.y - 1 && terminal.x + terminal.width <= panel.x + 1);
+    await page.evaluate(() => {
+      window.snapshot({
+        sessions: [
+          { id: "7", project: "Test", name: "Lens", worktree_path: "/w", agent: "codex" },
+          { id: "8", project: "Test", name: "Build", worktree_path: "/f", agent: "claude" },
+        ],
+        views: { 7: { state: "working" }, 8: { state: "working" } },
+      });
+      window.reply = a => a.method === "CodexMessages"
+        ? { thread: "verified", items: [{ id: "1", role: "assistant", text: "The first response" }] } : {};
+    });
+    const chat = page.locator("#chat");
+    async function open(name) {
+      if (device.isMobile) await button(page, "Actions for " + name).tap({ timeout: 3000 });
+      else await button(page, name + ": working").click({ button: "right", timeout: 3000 });
+      const action = page.getByRole("menuitem", { name: "Open in Chat", exact: true });
+      await action.waitFor({ timeout: 2200 });
+      await press(page, action);
+      await chat.waitFor({ timeout: 2000 });
+      assert.ok(await page.locator("#terminal").isHidden());
+      assert.equal(await page.locator("#chat dialog[open]").count(), 0);
     }
-    assert.equal(await reader.getByRole("button", { name: /Send|Stop|Approve/ }).count(), 0);
-    assert.ok(await reader.getByText("Read only", { exact: true }).isVisible());
+    await open("Lens");
+    await chat.getByText("The first response").waitFor({ timeout: 2200 });
+    assert.equal(await chat.getByRole("textbox").count(), 0);
+    if (device.isMobile) await press(page, page.locator("#back"));
+    await open("Build");
+    await page.waitForFunction(() => window.chat?.frames && window.chat.id === "8", null, { timeout: 2300 });
+    await push(page, { reset: true, items: [item("a", "text", { text: "The next response" })] });
+    await chat.getByText("The next response").waitFor({ timeout: 2400 });
+    assert.doesNotMatch(await chat.innerText(), /The first response|Read only/);
+    assert.ok(await chat.getByRole("textbox").isVisible());
+    assert.equal(await chat.getByRole("textbox").getAttribute("placeholder"), "Write a message");
+    if (device.isMobile) await press(page, page.locator("#back"));
+    await press(page, button(page, "Lens: working"));
+    await chat.getByText("The first response").waitFor({ timeout: 2400 });
+    assert.doesNotMatch(await chat.innerText(), /The next response/);
+    assert.ok(!(await calls(page)).some(c => ["attach", "detach", "write"].includes(c)));
+  });
+
+  test(platform + ": Codex reopens directly in Chat without a terminal connection", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true });
+    await chat.getByText(/Only the failed file/).waitFor({ timeout: 3500 });
+    assert.ok(await page.locator("#terminal").isHidden());
+    assert.equal(await page.locator(".terminal-surface, #chat dialog[open]").count(), 0);
+    assert.equal(await button(page, "Terminal").count(), 1);
+    assert.equal(await page.locator("#chat").evaluate(el => el.clientWidth >= el.parentElement.clientWidth - 2), true);
     await page.evaluate(() => window.thread.items.push({ id: "3", role: "assistant", text: "Tests passed." }));
     await press(page, button(page, "Refresh messages"));
-    await reader.getByText("Tests passed.").waitFor({ timeout: 3000 });
+    await chat.getByText("Tests passed.").waitFor({ timeout: 3000 });
+    assert.ok(!(await calls(page)).some(c => ["attach", "detach", "conversation", "conversation_stop", "write"].includes(c)));
+    await press(page, button(page, "Terminal"));
+    await page.waitForFunction(() => window.calls.includes("attach"));
+    assert.equal(await chat.isHidden(), true);
+    assert.equal(await button(page, "Chat").count(), 1);
+  });
+
+  test(platform + ": Codex uses the same Chat switch and remembers it across reloads", async t => {
+    const page = await openApp(t, { device, csp: true });
+    const chat = await openCodex(page);
+    await chat.getByText(/Only the failed file/).waitFor({ timeout: 4000 });
+    assert.ok(await page.locator("#terminal").isHidden());
+    assert.equal(await page.locator(".terminal-surface, #chat dialog[open]").count(), 0);
+    assert.equal((await calls(page)).filter(c => c === "attach").length, 1);
+    assert.equal((await calls(page)).filter(c => c === "detach").length, 1);
+    assert.equal(await button(page, "Terminal").count(), 1);
+    assert.equal(await chat.getByRole("textbox").count(), 0);
+    assert.equal(await chat.getByRole("button", { name: /Send|Stop|Approve|Terminal/ }).count(), 0);
+    assert.ok(await chat.getByText("Read only", { exact: true }).isVisible());
+    await page.reload();
+    await openCodex(page, { saved: true });
+    await chat.getByText(/Only the failed file/).waitFor({ timeout: 3500 });
+    assert.ok(!(await calls(page)).some(c => ["attach", "detach", "conversation", "write"].includes(c)));
     await page.evaluate(() => { window.thread = { thread: "other", items: [{ id: "4", role: "user", text: "Other task" }] }; });
     await press(page, button(page, "Refresh messages"));
-    await reader.getByText(/conversation changed/i).waitFor({ timeout: 3000 });
-    assert.doesNotMatch(await reader.innerText(), /Other task|Tests passed/);
-    assert.equal(await button(page, "Retry").count(), 0);
-    await press(page, button(page, "Close Codex chat"));
-    await reader.waitFor({ state: "hidden" });
-    assert.equal((await calls(page)).filter(c => c === "attach").length, 1);
-    assert.equal((await calls(page)).includes("detach"), false);
-    assert.equal((await calls(page)).includes("conversation"), false);
+    await chat.getByText(/conversation changed/i).waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await chat.innerText(), /Other task|Tests passed|failed file|Terminal/);
+    await press(page, button(page, "Open conversation"));
+    await chat.getByText("Other task").waitFor({ timeout: 3500 });
     for (const method of ["SendPrompt", "SendKeys", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
-    assert.ok((await sent(page, "CodexMessages")).every(a => JSON.stringify(a.args) === '{"id":"7"}'));
+    assert.ok((await sent(page, "CodexMessages")).every(a => a.args.id === "7"));
   });
 
   test(platform + ": Codex shares chat replies and reading position without draft actions", async t => {
@@ -301,10 +359,10 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await reader.locator(".chat-msg.assistant strong").innerText(), "Yes.");
     assert.equal(await button(page, "Copy").count(), 1);
     assert.equal(await button(page, "Quote").count(), 0);
-    await press(page, button(page, "Close Codex chat"));
+    await press(page, button(page, "Terminal"));
     await page.evaluate(() => window.thread.items.push({ id: "3", role: "assistant",
       text: "See `/check` and [the result](https://example.com/result).\n\n```sh\necho ok\n```" }));
-    await press(page, button(page, "Codex chat"));
+    await press(page, button(page, "Chat"));
     const since = reader.locator(".chat-since");
     await since.waitFor({ timeout: 5000 });
     assert.match(await since.innerText(), /1 reply/);
@@ -318,12 +376,12 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, since.locator("summary"));
     await press(page, button(page, "Mark as read"));
     assert.equal(await since.count(), 0);
-    await press(page, button(page, "Close Codex chat"));
+    await press(page, button(page, "Terminal"));
     await page.evaluate(() => {
       window.thread.thread = "fork";
       window.thread.items.push({ id: "4", role: "assistant", text: "Another chat" });
     });
-    await press(page, button(page, "Codex chat"));
+    await press(page, button(page, "Chat"));
     await reader.getByText("Another chat").waitFor({ timeout: 5000 });
     assert.equal(await since.count(), 0);
     assert.deepEqual(await sent(page, "SendPrompt"), []);
@@ -338,7 +396,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
       window.oldChat = window.chat;
       window.endChat("connection lost");
     });
-    await button(page, "Return to Terminal").waitFor();
+    await button(page, "Retry").waitFor();
+    assert.equal(await button(page, "Return to Terminal").count(), 0);
     await press(page, button(page, "Retry"));
     await page.waitForFunction(() => window.chat !== window.oldChat);
     await push(page, { reset: true, items: [item("a", "text", { text: "Current reply" })] });
@@ -350,15 +409,110 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.deepEqual(await sent(page, "SendPrompt"), []);
   });
 
-  test(platform + ": retry opens the same Codex conversation without sending input", async t => {
-    const page = await openApp(t, { device, csp: true });
-    const reader = await openCodex(page, "no saved Codex thread");
+  test(platform + ": Codex conversation choices stay in Chat and refresh only the selected chat", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const choices = [
+      { thread: "choice-1", title: "Fix the missing receipt", started_at: "2025-11-01T12:30:00Z" },
+      { thread: "choice-2", title: "Retry failed uploads", started_at: "2025-11-01T12:00:00Z" },
+    ];
+    const chat = await openCodex(page, { saved: true, choices });
+    const pick = chat.getByRole("button", { name: /Retry failed uploads/ });
+    await pick.waitFor({ timeout: 3500 });
+    assert.ok((await pick.boundingBox()).height >= 44);
+    assert.doesNotMatch(await chat.innerText(), /Terminal|\/status|choice-[12]|Only the failed/);
+    assert.equal(await chat.locator(".chat-msg").count(), 0);
+    assert.deepEqual((await sent(page, "CodexMessages")).map(a => a.args), [{ id: "7", allow_choices: true }]);
+    await press(page, pick);
+    await chat.getByText(/Only the failed file/).waitFor({ timeout: 3500 });
+    assert.equal(await chat.getByRole("textbox").count(), 0);
+    await press(page, button(page, "Refresh messages"));
+    await page.waitForFunction(() => window.actions.filter(a => a.method === "CodexMessages").length === 3);
+    const requests = await sent(page, "CodexMessages");
+    assert.deepEqual(requests.slice(1).map(a => a.args.choice), ["choice-2", "choice-2"]);
+    await press(page, button(page, "Choose another conversation"));
+    await pick.waitFor({ timeout: 3500 });
+    assert.equal(await chat.locator(".chat-msg").count(), 0);
+    await page.evaluate(() => { window.reply = a => a.method === "CodexMessages" ? {
+      thread: "other", items: [{ id: "1", role: "assistant", text: "Wrong conversation" }],
+    } : {}; });
+    await press(page, pick);
+    await chat.getByText(/no longer available/i).waitFor({ timeout: 3500 });
+    assert.doesNotMatch(await chat.innerText(), /Wrong conversation|Only the failed file|Terminal/);
+    assert.ok(!(await calls(page)).some(c => ["attach", "detach", "conversation", "conversation_stop", "write"].includes(c)));
+    for (const method of ["SendPrompt", "SendKeys", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
+  });
+
+  test(platform + ": Chat distinguishes conversations with identical names and close start times", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const title = "Review the new layout";
+    const choices = [
+      { thread: "newest", title, started_at: "2025-11-01T12:00:43Z" },
+      { thread: "other", title, started_at: "2025-11-01T12:00:04Z" },
+      { thread: "same-second", title, started_at: "2025-11-01T12:00:04Z" },
+    ];
+    const chat = await openCodex(page, { saved: true, choices });
+    const options = chat.locator(".chat-choices button");
+    await options.nth(2).waitFor({ timeout: 2600 });
+    const labels = await options.allInnerTexts();
+    assert.equal(new Set(labels).size, 3);
+    assert.match(labels[0], /:43\b/);
+    assert.match(labels[1], /:04\b/);
+    assert.doesNotMatch(labels.join(" "), /newest|other|same-second/);
+    await press(page, chat.getByRole("button", { name: /Chat 2 .*Review the new layout/ }));
+    await chat.getByText(/Only the failed file/).waitFor({ timeout: 3000 });
+    assert.match(await chat.getByRole("status").innerText(), /Chat 2 .*Review the new layout/);
+    assert.equal((await sent(page, "CodexMessages")).at(-1).args.choice, "other");
+    await press(page, button(page, "Choose another conversation"));
+    await options.nth(2).waitFor({ timeout: 2600 });
+    assert.deepEqual(await options.allInnerTexts(), labels);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex lets you leave a single empty chat from the conversation picker", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true, choices: [{ thread: "private-id" }] });
+    await chat.getByText("Is this your conversation?").waitFor({ timeout: 2300 });
+    const only = chat.getByRole("button", { name: "Conversation 1" });
+    await page.evaluate(() => { window.thread.items = []; });
+    await press(page, only);
+    await chat.getByText("No messages yet").waitFor({ timeout: 2200 });
+    await press(page, button(page, "Choose another conversation"));
+    await only.waitFor({ timeout: 2200 });
+    assert.doesNotMatch(await chat.innerText(), /Terminal|private-id|Invalid Date/);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex discards a late refresh after the session changes agents", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true });
+    await chat.getByText(/Only the failed file/).waitFor({ timeout: 3500 });
+    await page.evaluate(() => {
+      window.reply = a => a.method === "CodexMessages" ? new Promise(resolve => { window.resolveChat = resolve; }) : {};
+    });
+    await press(page, button(page, "Refresh messages"));
+    await page.waitForFunction(() => !!window.resolveChat);
+    await page.evaluate(() => window.publish("working"));
+    await page.waitForFunction(() => !!window.chat?.frames, null, { timeout: 2800 });
+    await push(page, { reset: true, transcript: "new", items: [item("1", "text", { text: "The new conversation" })] });
+    await page.evaluate(() => window.resolveChat({ thread: "pin", items: [
+      { id: "5", role: "assistant", text: "Old response" },
+    ] }));
+    await chat.getByText("The new conversation").waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await chat.innerText(), /Old response|Only the failed file|Read only/);
+    assert.ok(await chat.getByRole("textbox").isVisible());
+    await page.evaluate(() => window.publish("working", [{ id: "7", name: "Lens", project: "Test", archived: true }]));
+    await chat.waitFor({ state: "hidden", timeout: 2000 });
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex verification and retry stay in Chat without a connected terminal", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { error: "no saved Codex thread", saved: true });
     const retry = button(page, "Retry");
-    await reader.getByRole("status").getByText(/which conversation/).waitFor({ timeout: 3000 });
-    assert.doesNotMatch(await reader.innerText(), /Start fresh|hook|linked thread/);
+    await chat.getByRole("status").getByText(/which conversation/).waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await chat.innerText(), /Start fresh|hook|linked thread|Terminal|\/status/);
     assert.equal(await button(page, "Refresh messages").count(), 0);
     assert.ok((await retry.boundingBox()).height >= 44);
-    if (device.isMobile) assert.ok((await reader.boundingBox()).height < device.viewport.height / 2);
     await page.evaluate(() => {
       window.reply = a => a.method === "CodexMessages" ? new Promise(resolve => { window.resolveChat = resolve; }) : {};
     });
@@ -366,18 +520,17 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await page.waitForFunction(() => !!window.resolveChat);
     assert.ok(await button(page, "Checking…").isDisabled());
     await page.evaluate(() => window.resolveChat(window.thread));
-    await reader.getByText(/Only the failed file/).waitFor({ timeout: 3000 });
+    await chat.getByText(/Only the failed file/).waitFor({ timeout: 3000 });
     assert.equal(await retry.count(), 0);
     assert.equal(await button(page, "Refresh messages").count(), 1);
-    assert.deepEqual((await sent(page, "CodexMessages")).map(a => a.args), [{ id: "7" }, { id: "7" }]);
-    await page.evaluate(() => { window.reply = () => { throw "cannot verify the saved Codex thread"; }; });
+    assert.deepEqual((await sent(page, "CodexMessages")).map(a => a.args.id), ["7", "7"]);
+    await page.evaluate(() => { window.reply = () => { throw "cannot verify the saved Codex thread: show /status in Codex"; }; });
     await press(page, button(page, "Refresh messages"));
     await retry.waitFor({ timeout: 3000 });
-    assert.equal(await reader.locator(".chat-msg").count(), 0);
-    await press(page, button(page, "Return to Terminal"));
-    await reader.waitFor({ state: "hidden" });
-    assert.equal((await calls(page)).filter(c => c === "attach").length, 1);
-    assert.ok(!(await calls(page)).some(c => ["detach", "conversation", "write"].includes(c)));
+    assert.match(await chat.innerText(), /Update Moomux/);
+    assert.equal(await chat.locator(".chat-msg").count(), 0);
+    assert.doesNotMatch(await chat.innerText(), /Terminal|\/status/);
+    assert.ok(!(await calls(page)).some(c => ["attach", "detach", "conversation", "write"].includes(c)));
     for (const method of ["SendPrompt", "SendKeys", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
   });
 }
@@ -391,7 +544,8 @@ test("Codex chat clears the last message when verification fails and explains ol
   await reader.getByText(/Update Moomux/).waitFor({ timeout: 3000 });
   assert.doesNotMatch(await reader.innerText(), /Only the failed file/);
   assert.equal(await button(page, "Retry").count(), 0);
-  assert.ok(await button(page, "Return to Terminal").isVisible());
+  assert.ok(await button(page, "Terminal").isVisible());
+  assert.equal(await button(page, "Return to Terminal").count(), 0);
 });
 
 test("an older core says to update, and Terminal still works", async t => {
@@ -2326,7 +2480,7 @@ for (const [name, device] of phones) {
     await page.evaluate(() => window.transcribed({ text: "check the logs" }));
     await page.waitForFunction(() => document.querySelector("#chat textarea").value !== "hey  please");
     assert.equal(await box.inputValue(), "hey check the logs please");
-    assert.equal(await box.getAttribute("placeholder"), "Message Claude");
+    assert.equal(await box.getAttribute("placeholder"), "Write a message");
     assert.equal(await button(page, "Hold to talk").isDisabled(), false);
     assert.deepEqual(await sent(page, "SendPrompt"), []);
   });
@@ -2809,7 +2963,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     const box = page.getByRole("textbox", { name: "Message" });
     const tab = page.locator("#chat .chat-suggestion-tab");
     const use = page.getByRole("button", { name: "Use the suggested message" });
-    assert.equal(await box.getAttribute("placeholder"), "Message Claude", "nothing while Claude works");
+    assert.equal(await box.getAttribute("placeholder"), "Write a message", "nothing while Claude works");
     await page.evaluate(() => window.publish("done"));
     await page.waitForFunction(() => document.querySelector("#chat textarea").placeholder === "commit and push");
     // Tab is a computer's key; a phone gets a Use button in the box.
@@ -2827,11 +2981,11 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
       await page.keyboard.press("Tab");
     } else await press(page, use);
     assert.equal(await box.inputValue(), "commit and push");
-    assert.equal(await box.getAttribute("placeholder"), "Message Claude");
+    assert.equal(await box.getAttribute("placeholder"), "Write a message");
     // A new turn drops it.
     await box.fill("");
     await page.evaluate(() => window.publish("working"));
-    assert.equal(await box.getAttribute("placeholder"), "Message Claude");
+    assert.equal(await box.getAttribute("placeholder"), "Write a message");
     assert.ok(await tab.isHidden() && await use.isHidden());
   });
 }
@@ -2854,7 +3008,7 @@ test("an empty input box is no suggestion, and Tab then leaves the box", async t
   await page.evaluate(() => window.publish("done"));
   await page.waitForTimeout(500);
   const box = page.getByRole("textbox", { name: "Message" });
-  assert.equal(await box.getAttribute("placeholder"), "Message Claude");
+  assert.equal(await box.getAttribute("placeholder"), "Write a message");
   await box.focus();
   await page.keyboard.press("Tab");
   assert.equal(await box.inputValue(), "");
