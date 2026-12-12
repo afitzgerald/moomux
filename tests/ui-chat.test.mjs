@@ -2919,19 +2919,101 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
-  test(`${platform}: Chat shows clickable previews for image paths`, async t => {
+  test(`${platform}: Chat previews worktree-relative image paths`, async t => {
     const page = await openApp(t, { device, chatOn: true, csp: true });
     const previewImage = await readFile(new URL("../Resources/PeekabooPlate.png", import.meta.url), "base64");
-    const path = platform === "Windows" ? "C:\\Temp\\moomux-images\\snap.png"
-      : "/var/folders/fixture/T/moomux-images/snap.png";
-    const missing = "/tmp/moomux-images/missing.png";
-    await page.evaluate(({ previewImage, path }) => {
+    const windows = platform === "Windows";
+    const root = windows ? "C:\\Work\\fixture\\" : "/fixture/worktree/";
+    const path = windows ? "C:\\Work\\fixture\\images\\example.png" : "/fixture/worktree/images/example.png";
+    const relative = "./images/example.png";
+    await page.evaluate(({ previewImage, root, path }) => {
+      window.publish("working", [{ id: "7", project: "Test", name: "Lens", worktree_path: root }]);
       window.reply = action => {
         if (action.method === "ReadFile" && action.args.path === path) return { path, data: previewImage };
         if (action.method === "ReadFile") throw Error("File unavailable");
         return {};
       };
-    }, { previewImage, path });
+    }, { previewImage, root, path });
+    await press(page, button(page, "Lens: working"));
+    await page.waitForFunction(() => window.chat);
+    const chat = page.locator("#chat");
+    await push(page, { reset: true, items: [item("a:0", "text", { text: `Screenshot ready.\n\n${relative}` })] });
+    const link = chat.getByRole("link", { name: relative });
+    assert.equal(await link.count(), 1);
+    await chat.locator(".chat-image-preview:not([hidden]) img").waitFor();
+    const screenshots = process.env.MOOMUX_CHAT_IMAGE_SCREENSHOTS;
+    if (screenshots && platform === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/relative-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(page, link);
+    const viewer = page.getByRole("dialog", { name: "example.png" });
+    const image = viewer.getByRole("img", { name: "example.png" });
+    await image.waitFor();
+    const back = viewer.getByRole("button", { name: "Back to chat" });
+    assert.equal(await back.evaluate(button => button.classList.contains("chrome-glass-button")), true);
+    assert.ok((await back.boundingBox()).height >= 44);
+    const resetZoom = viewer.getByRole("button", { name: "Reset image zoom" });
+    const zoomOut = viewer.getByRole("button", { name: "Zoom out" });
+    const bounds = await image.boundingBox();
+    assert.equal(await zoomOut.isDisabled(), true);
+    await press(page, viewer.getByRole("button", { name: "Zoom in" }));
+    assert.equal(await resetZoom.textContent(), "125%");
+    assert.ok(Math.abs((await image.boundingBox()).width - bounds.width * 1.25) < 1);
+    await press(page, zoomOut);
+    assert.equal(await resetZoom.textContent(), "100%");
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + Math.min(bounds.height / 2, 80);
+    if (device.isMobile) {
+      const { send: touch } = await touchscreen(page);
+      const points = span => [-1, 1].map((sign, id) => ({ id, x: x + sign * span / 2, y }));
+      await touch("touchStart", points(40));
+      await touch("touchMove", points(80));
+      await touch("touchEnd");
+    } else {
+      await image.dispatchEvent("wheel", { ctrlKey: true, deltaY: -150 * Math.log(2), clientX: x, clientY: y, cancelable: true, bubbles: true });
+    }
+    assert.equal(await resetZoom.textContent(), "200%");
+    assert.ok(await viewer.getByRole("region", { name: "File contents" }).evaluate(body => body.scrollWidth > body.clientWidth));
+    if (screenshots && platform === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/zoom-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(page, resetZoom);
+    assert.equal(await resetZoom.textContent(), "100%");
+    await press(page, viewer.getByRole("button", { name: "Zoom in" }));
+    await press(page, back);
+    await viewer.waitFor({ state: "hidden" });
+    await press(page, link);
+    assert.equal(await resetZoom.textContent(), "100%");
+    await press(page, back);
+
+    await push(page, { reset: false, items: [item("a:1", "text", { text: "![Screenshot](images/example.png)" })] });
+    await chat.locator('[data-chat-id="a:1"] .chat-image-preview:not([hidden]) img').waitFor();
+    assert.deepEqual(await sent(page, "ReadFile"), [{ method: "ReadFile", args: { id: "7", path } }]);
+  });
+
+  test(`${platform}: Chat shows clickable previews for image paths`, async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const previewImage = await readFile(new URL("../Resources/PeekabooPlate.png", import.meta.url), "base64");
+    const path = platform === "Windows" ? "C:\\Temp\\moomux-images\\snap.png"
+      : "/var/folders/fixture/T/moomux-images/snap.png";
+    const markdownPath = platform === "Windows" ? "C:/Temp/moomux-images/screen shot.png"
+      : "/tmp/moomux-images/screen shot.png";
+    const missing = "/tmp/moomux-images/missing.png";
+    await page.evaluate(({ previewImage, path, markdownPath }) => {
+      window.reply = action => {
+        if (action.method === "ReadFile" && [path, markdownPath].includes(action.args.path)) {
+          return { path: action.args.path, data: previewImage };
+        }
+        if (action.method === "ReadFile") throw Error("File unavailable");
+        return {};
+      };
+    }, { previewImage, path, markdownPath });
     await press(page, button(page, "Lens: working"));
     await page.waitForFunction(() => window.chat);
     const chat = page.locator("#chat");
@@ -2939,12 +3021,13 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await push(page, { reset: true, items: [
       message("u:0", `See ${path}`),
       item("a:0", "text", { text: `The attachment is at \`${path}\`. [Web image](https://example.test/cat.png).` }),
+      item("a:2", "text", { text: `[Open screenshot](<${markdownPath}>) ![Inline screenshot](<${markdownPath}>) ![Remote screenshot](https://example.test/remote.png)` }),
       item("a:1", "text", { text: `Old attachment: ${missing}` }),
     ] });
     const links = chat.locator(".chat-image-link");
-    assert.equal(await links.count(), 3);
+    assert.equal(await links.count(), 5);
     await page.waitForFunction(() =>
-      [...document.querySelectorAll(".chat-image-preview:not([hidden]) img")].filter(img => img.naturalWidth > 0).length === 2);
+      [...document.querySelectorAll(".chat-image-preview:not([hidden]) img")].filter(img => img.naturalWidth > 0).length === 4);
     const aligned = await chat.locator(".chat-image-preview:not([hidden])").evaluateAll(previews => previews.map(preview => {
       const message = preview.closest(".chat-msg");
       const bubble = message.getBoundingClientRect();
@@ -2953,8 +3036,16 @@ for (const [platform, device] of [...desktops, ...phones]) {
         ? Math.abs(bubble.right - parseFloat(getComputedStyle(message).paddingRight) - image.right) < 1
         : Math.abs(bubble.left - image.left) < 1;
     }));
-    assert.deepEqual(aligned, [true, true], "user thumbnails align right and assistant thumbnails align left");
+    assert.deepEqual(aligned, [true, true, true, true], "user thumbnails align right and assistant thumbnails align left");
     assert.equal(await chat.getByRole("link", { name: "Web image" }).getAttribute("href"), "https://example.test/cat.png");
+    assert.equal(await chat.getByRole("img", { name: "Remote screenshot" }).count(), 0);
+    await press(page, chat.getByRole("link", { name: "Inline screenshot" }));
+    const screenshot = page.getByRole("dialog", { name: "screen shot.png" });
+    await screenshot.getByRole("img", { name: "screen shot.png" }).waitFor();
+    await press(page, screenshot.getByRole("button", { name: "Back to chat" }));
+    await press(page, chat.getByRole("link", { name: "Open screenshot" }));
+    await screenshot.getByRole("img", { name: "screen shot.png" }).waitFor();
+    await press(page, screenshot.getByRole("button", { name: "Back to chat" }));
     const screenshots = process.env.MOOMUX_CHAT_IMAGE_SCREENSHOTS;
     if (screenshots && platform === "Mac") {
       for (const colorScheme of ["light", "dark"]) {

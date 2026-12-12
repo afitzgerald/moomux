@@ -2,6 +2,7 @@
 // It never reaches a real core or the network, and it is never a saved computer, so the
 // phones' background refresh never hears of it.
 import { agents, config, git, sessions, stories, views } from "./demo-data.js";
+import sampleImage from "../Resources/PeekabooPlate.png?inline";
 
 export const demoMode = localStorage.getItem("demo") === "1";
 // normalizeHost lowercases every saved address, so no saved computer can equal this one.
@@ -43,6 +44,12 @@ function patch(path, before, after) {
 }
 
 const story = id => stories[id] ?? { prompt: "Pick up where we left off.", steps: [{ text: "Ready." }] };
+const chatItem = (id, role, kind, fields) => ({ id, role, kind, ts: "2026-12-01T15:00:00Z", ...fields });
+
+function questionPane(question) {
+  return [`${"─".repeat(48)}`, `Ask · ${question.header}`, question.question, "",
+    ...question.options.map(({ label }, i) => `${i ? "  " : "❯ "}${i + 1}. ${label}`), "", "Esc to cancel"].join("\n");
+}
 
 function screen(id) {
   const session = sessions.find(s => s.id === id);
@@ -59,14 +66,17 @@ function screen(id) {
 }
 
 function conversation(id) {
-  const { prompt, steps } = story(id);
-  const at = (n, role, kind, fields) => ({ id: `${kind}:${n}`, ts: "2026-12-01T10:00:00Z", role, kind, ...fields });
+  const { prompt, steps, question } = story(id);
+  const at = (n, role, kind, fields) => chatItem(`${kind}:${n}`, role, kind, fields);
   const items = [at(0, "user", "text", { text: prompt })];
   steps.forEach((step, n) => {
     if (!step.tool) return items.push(at(n + 1, "assistant", "text", { text: step.text }));
-    items.push(at(n, "assistant", "tool_call", { tool: step.tool, summary: step.summary, tool_id: `t${n}` }),
-      at(n, "user", "tool_result", { tool_id: `t${n}`, text: step.result }));
+    items.push(at(n, "assistant", "tool_call", { tool: step.tool, summary: step.summary, tool_id: `t${n}`,
+      ...(step.input && { text: JSON.stringify(step.input) }) }),
+    at(n, "user", "tool_result", { tool_id: `t${n}`, text: step.result, patch: step.patch }));
   });
+  if (question) items.push(chatItem("question", "assistant", "tool_call", { tool: "AskUserQuestion", tool_id: "question",
+    text: JSON.stringify({ questions: [question] }) }));
   return items;
 }
 
@@ -113,6 +123,80 @@ export function demoBridge(core) {
   if (!demoMode) return core;
   let publish;
   const terminals = new Map();
+  const frames = new Map();
+  const replies = new Map();
+  const answered = new Set();
+  const uploads = new Map();
+  let sequence = 0;
+
+  function append(id, items) {
+    replies.set(id, (replies.get(id) || []).concat(items));
+    frames.get(id)?.onmessage({ reset: false, items });
+  }
+
+  function sessionAction(request) {
+    const { method, args = {} } = request;
+    // SaveFile is computer-scoped. In the demo, its files belong to the open chat.
+    const id = args.id ?? (method === "SaveFile" ? frames.keys().next().value : undefined);
+    const session = sessions.find(row => row.id === id);
+    const { earlier, question } = story(id);
+    if (method === "Capture") {
+      const captured = action(request);
+      for (const key of args.ids || []) {
+        const { question, suggestion } = story(key);
+        if (question && !answered.has(key)) captured.screens[key] = questionPane(question);
+        else if (suggestion && captured.screens[key]) captured.screens[key] += `\n────\n❯ ${suggestion}\n────`;
+      }
+      return captured;
+    }
+    if (!session) return action(request);
+    switch (method) {
+      case "ReadFile": {
+        const uploaded = uploads.get(args.path);
+        if (uploaded?.id === id) return { path: args.path, data: uploaded.data };
+        if (args.path === `${session.worktree_path}/sample.png`) return { path: args.path, data: sampleImage.split(",", 2)[1] };
+        break;
+      }
+      case "SaveFile": {
+        const name = args.name.replace(/[^\w.-]+/g, "-");
+        const path = `${session.worktree_path}/uploads/${++sequence}-${name}`;
+        if (uploads.size >= 8) uploads.delete(uploads.keys().next().value);
+        uploads.set(path, { id, data: args.data });
+        return { path };
+      }
+      case "SendPrompt": {
+        const sent = ++sequence;
+        setTimeout(() => append(id, [
+          chatItem(`sent:${sent}`, "user", "text", { text: args.prompt }),
+          chatItem(`reply:${sent}`, "assistant", "text", { text: "This demo received your message. You can quote this reply or open the work log to draft a review." }),
+        ]), 450);
+        return { ok: true };
+      }
+      case "ConversationHistory":
+        if (earlier && args.before === "earlier") return { more: false,
+          items: earlier.map(({ role, text }, n) => chatItem(`earlier:${n}`, role, "text", { text })) };
+        break;
+      case "SendKeys": {
+        const choice = question?.options[Number(args.keys?.[0]) - 1];
+        if (!choice || answered.has(id)) break;
+        answered.add(id);
+        views[id].state = "done";
+        views[id].quip = "Tax registration selected";
+        append(id, [chatItem("question-result", "user", "tool_result", { tool_id: "question",
+          text: `${JSON.stringify(question.question)}=${JSON.stringify(choice.label)}` }),
+        chatItem("question-reply", "assistant", "text", { text: `I’ll use the **${choice.label}** in the footer.` })]);
+        publish?.();
+        return { ok: true };
+      }
+      case "CodexMessages":
+        if (session.agent === "codex") return { thread: id, more: false,
+          items: conversation(id).filter(item => item.kind === "text") };
+        break;
+      case "Transcribe": return { text: "Please review the checkout total." };
+    }
+    return action(request);
+  }
+
   async function invoke(command, args = {}) {
     switch (command) {
       case "watch":
@@ -122,7 +206,7 @@ export function demoBridge(core) {
       case "refresh_watch": publish?.(); return;
       // Choosing a real computer leaves the demo: switchComputer reloads next. A restore is the demo's own start.
       case "switch_computer": if (!args.restoring) localStorage.removeItem("demo"); return;
-      case "session_action": return action(args.action);
+      case "session_action": return sessionAction(args.action);
       case "attach": {
         const { id, instance } = args.request;
         return new Promise(end => {
@@ -137,10 +221,16 @@ export function demoBridge(core) {
         return;
       }
       case "detach": terminals.get(args.instance)?.end(); terminals.delete(args.instance); return;
-      case "resize": case "conversation_stop": case "sweep_phone_browsers": return;
-      case "conversation":
-        args.frames.onmessage({ reset: true, more: false, items: conversation(args.id) });
+      case "resize": case "sweep_phone_browsers": return;
+      case "conversation_stop": frames.clear(); return;
+      case "conversation": {
+        const { id } = args;
+        const { earlier, recap } = story(id);
+        frames.set(id, args.frames);
+        args.frames.onmessage({ reset: true, more: !!earlier, ...(earlier && { before: "earlier" }), recap,
+          items: conversation(id).concat(replies.get(id) || []) });
         return new Promise(() => {});
+      }
     }
     if (refused.has(command)) return refuse();
     return core.invoke(command, args);

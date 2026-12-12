@@ -66,9 +66,14 @@
   white-space: nowrap;
   font-size: calc(14rem / var(--rem-px));
 }
-.file-reader button { min-height: 44px }
-#file-open { justify-self: end }
-.file-reader > header > button {
+.file-back-icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.5;
+  stroke-linecap: round; stroke-linejoin: round }
+#file-zoom { display: flex; grid-area: 2 / 2; justify-self: end; gap: 4px }
+#file-sheet > header:has(#file-zoom) h2 { grid-column: 1; align-self: center }
+#file-content.file-image img { width: var(--file-image-width); max-width: var(--file-image-limit) }
+:is(#file-open, #file-source) {
+  justify-self: end;
+  min-height: 44px;
   border: 0;
   padding: 0;
   background: transparent;

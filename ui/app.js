@@ -1108,7 +1108,7 @@ function openChat() {
       selectSession(nextId, { autoAttach: false });
       openChat();
     },
-    readImage: chatImageReader(path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
+    readImage: chatImageReader(root, path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
     openImage(name, src) {
       const image = new Image();
       image.alt = name;
