@@ -1020,7 +1020,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
   test(platform + ": review in chat collects numbered lines without sending", async t => {
     const page = await openSavedChat(t, device);
     const dialog = await openReview(page, device);
-    const note = dialog.getByRole("textbox", { name: "Note for Claude" });
+    const note = dialog.getByRole("textbox", { name: "Review note" });
     const file = dialog.getByLabel("Changed file");
     await file.selectOption("src/queue.ts");
     await press(page, dialog.getByRole("button", { name: /Added line 1/ }));
@@ -1031,11 +1031,15 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await note.inputValue(), "Keep retries configurable.");
     await press(page, dialog.getByRole("button", { name: /Removed line 16/ }));
     await press(page, dialog.getByRole("button", { name: /Added line 16/ }));
-    await press(page, button(page, "Save note"));
+    await press(page, button(page, "Save & add another"));
+    assert.equal(await note.inputValue(), "");
+    assert.equal(await dialog.getByRole("status").innerText(), "1 note saved in this review");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
     await file.selectOption("src/queue.ts");
     await press(page, dialog.getByRole("button", { name: /Added line 1/ }));
     await note.fill("Skip completed uploads.");
-    await press(page, button(page, "Add to draft"));
+    assert.ok(await button(page, "Add 2 notes to draft").isEnabled());
+    await press(page, button(page, "Add 2 notes to draft"));
     await dialog.waitFor({ state: "hidden", timeout: 4500 });
     const field = page.getByRole("textbox", { name: "Message" });
     const draft = await field.inputValue();
@@ -1724,9 +1728,11 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const draft = await message.inputValue();
     assert.equal(draft, "Check this /tmp/moomux-uploads/uploads.png ");
     const edit = button(page, "Mark up uploads.png");
+    assert.match(await edit.innerText(), /In draft/);
     await press(page, edit);
     const area = page.getByRole("dialog", { name: "Mark up screenshot" }).locator("canvas");
-    const save = button(page, "Use marked copy");
+    const save = button(page, "Use in draft");
+    assert.match(await page.locator(".chat-markup").innerText(), /original is already uploaded/);
     await area.waitFor();
     assert.ok(await save.isDisabled());
     await press(page, area);
@@ -1765,7 +1771,7 @@ test("a markup save failure keeps the attachment, draft and marks for retry", as
   await canvas.press("ArrowRight");
   await canvas.press("Enter");
   await page.evaluate(() => { window.reply = a => { if (a.method === "SaveFile") throw "Offline"; return {}; }; });
-  await button(page, "Use marked copy").click();
+  await button(page, "Use in draft").click();
   await page.getByText(/Couldn’t save the copy/).waitFor({ timeout: 2500 });
   assert.equal(await page.locator("#chat textarea").inputValue(), "/tmp/moomux-uploads/uploads.png ");
   assert.ok(await button(page, "Undo").isEnabled());

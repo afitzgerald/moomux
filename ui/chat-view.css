@@ -266,6 +266,7 @@
 #chat .chat-thumb { display: flex; align-items: center; gap: 8px; border-radius: 10px; border: 1px solid var(--edge);
   background: transparent; color: light-dark(#1159b5, #8ab9ff); padding: 3px 10px 3px 3px; cursor: pointer; font: inherit; font-size: 14px }
 #chat .chat-thumb img { display: block; height: 56px; max-width: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--edge) }
+#chat .chat-thumb small { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px }
 #chat .chat-thumb:not([data-path]) { opacity: .5 }
 #chat .chat-compose-error { margin: 0 0 6px; color: #c0392b; font-size: 12px }
 #chat .chat-compose-error:empty { display: none }
