@@ -171,7 +171,7 @@ provide("chatSent", {
   fail: mine => feed.fail(mine),
 });
 
-defineExpose({ focus: () => foot.value.focus() });
+defineExpose({ focus: () => foot.value.focus(), appendDraft: text => foot.value.appendDraft(text) });
 
 onMounted(() => {
   fit = new ResizeObserver(() => {

@@ -845,6 +845,69 @@ test("an artifact link shows when the result has text after its JSON", async t =
   assert.equal(await page.locator("#chat .chat-link a").getAttribute("href"), "https://claude.ai/artifact/abc-1");
 });
 
+async function openReview(page, device) {
+  const changed = { ok: true, base_commit: "a".repeat(40), hunkwork_files: [
+    { path: "src/upload.ts", status: "modified", additions: 1, deletions: 1,
+      patch: "@@ -15,3 +15,3 @@\n function upload() {\n-  retry(1);\n+  retry(3);\n }" },
+    { path: "src/queue.ts", status: "added", additions: 1, deletions: 0,
+      patch: "@@ -0,0 +1 @@\n+queue.resume();" },
+  ] };
+  await page.evaluate(diff => {
+    window.publish("working", undefined, { git_ok: true, dirty: true });
+    window.diff = diff;
+    window.reply = a => a.method === "Changes" ? (a.args.request.kind === "working" ? structuredClone(window.diff) : { commits: [] }) : {};
+  }, changed);
+  await page.getByRole("textbox", { name: "Message" }).fill("One more thing.");
+  await press(page, page.locator(device.isMobile ? "#pane-changes" : "#desktop-changes-open"));
+  await button(page, "Review in chat").waitFor({ timeout: 5000 });
+  await press(page, button(page, "Review in chat"));
+  return page.getByRole("dialog", { name: "Review in chat" });
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": review in chat collects numbered lines without sending", async t => {
+    const page = await openSavedChat(t, device);
+    const dialog = await openReview(page, device);
+    const note = dialog.getByRole("textbox", { name: "Note for Claude" });
+    const file = dialog.getByLabel("Changed file");
+    await file.selectOption("src/queue.ts");
+    await press(page, dialog.getByRole("button", { name: /Added line 1/ }));
+    await note.fill("Keep retries configurable.");
+    await press(page, button(page, "Clear selection"));
+    assert.ok(await file.isEnabled());
+    await file.selectOption("src/upload.ts");
+    assert.equal(await note.inputValue(), "Keep retries configurable.");
+    await press(page, dialog.getByRole("button", { name: /Removed line 16/ }));
+    await press(page, dialog.getByRole("button", { name: /Added line 16/ }));
+    await press(page, button(page, "Save note"));
+    await file.selectOption("src/queue.ts");
+    await press(page, dialog.getByRole("button", { name: /Added line 1/ }));
+    await note.fill("Skip completed uploads.");
+    await press(page, button(page, "Add to draft"));
+    await dialog.waitFor({ state: "hidden", timeout: 4500 });
+    const field = page.getByRole("textbox", { name: "Message" });
+    const draft = await field.inputValue();
+    for (const text of ["One more thing.", "src/upload.ts", "aaaaaaaa", "old 16", "new 16",
+      "Keep retries configurable.", "src/queue.ts", "Skip completed uploads."]) assert.ok(draft.includes(text), text);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.ok(await field.isVisible());
+  });
+}
+
+test("review in chat warns on changed lines and keeps the original quote", async t => {
+  const page = await openSavedChat(t);
+  const dialog = await openReview(page, mac);
+  await dialog.getByLabel("Changed file").selectOption("src/upload.ts");
+  await dialog.getByRole("button", { name: /Added line 16/ }).click();
+  await dialog.getByRole("textbox").fill("Keep this.");
+  await page.evaluate(() => { window.diff.hunkwork_files[0].patch = "@@ -0,0 +1 @@\\n+New line"; });
+  await button(page, "Add to draft").click();
+  await button(page, "Use saved lines").waitFor({ timeout: 3000 });
+  assert.deepEqual(await sent(page, "SendPrompt"), []);
+  await button(page, "Use saved lines").click();
+  assert.match(await page.getByRole("textbox", { name: "Message" }).inputValue(), /retry\(3\)/);
+});
+
 test("a plan saved to a file shows for approval, then as approved", async t => {
   const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [

@@ -8,6 +8,7 @@ import ChatWaiting from "./ChatWaiting.vue";
 // ({ host, id, root, invoke, Channel, openUrl, action, onTerminal, openWaiting }) and closes it by clearing it.
 // #chat stays in the page, hidden, while no chat is open: the header's CSS looks for it.
 const session = useTemplateRef("session");
+store.forms.appendReview = text => session.value.appendDraft(text);
 
 // The Mac's right-click menu offers Open Link, which would load the page in the app.
 const contextmenu = event => { if (event.target.closest?.("a[href]")) event.preventDefault(); };

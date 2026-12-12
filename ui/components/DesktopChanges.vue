@@ -17,6 +17,7 @@ import { readBaseText, readWorktreeText } from "../iphone-markdown.js";
 import { imageReader } from "../diff-image.js";
 import { registerDialogCommands } from "../mac-session-commands.js";
 import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
+import ChangesNotes from "./ChangesNotes.vue";
 import CommitHistory from "./CommitHistory.vue";
 import MarkdownPreview from "./MarkdownPreview.vue";
 
@@ -490,7 +491,9 @@ function onListKey(event, which) {
   else settleCommit = setTimeout(() => { if (document.activeElement === buttons[next]) buttons[next].click(); }, 150);
 }
 
+const review = shallowRef(null);
 function showResult(result, prefer) {
+  review.value = { session, result, check: () => readChanges(session.id, { kind: "working" }) };
   files.value = patchFiles(result);
   lastResult = result;
   readContext = contextReader(session, result);
@@ -781,6 +784,7 @@ function onClose() {
   if (dialog.value.open) return;
   request++;
   patchRequest++;
+  review.value = null;
   viewer.suspend();
   if (!document.querySelector("dialog[open]")) f.hideSurface(false);
 }
@@ -832,6 +836,8 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
   <header class="changes-header">
     <h2 id="desktop-changes-title">Changes</h2>
     <p id="desktop-changes-session">{{ sessionLabel }}</p>
+    <ChangesNotes v-if="review && files.length" :key="request + '-' + patchRequest" v-bind="review" :current="selectedFile?.path"
+      @finish="dialog.close()" />
     <div class="changes-controls"><button data-refresh v-bind="keys.refresh" :disabled="refreshDisabled" @click="loadSources(true)">Refresh</button><button ref="closeButton" data-close @click="dialog.close()">Close</button></div>
   </header>
   <div class="changes-scopes">
