@@ -5,6 +5,7 @@ import { matchingQuestion } from "../chat-menu.js";
 import ChatFoot from "./ChatFoot.vue";
 import ChatItem from "./ChatItem.vue";
 import ChatRecap from "./ChatRecap.vue";
+import { readingProgress } from "../chat-read.js";
 
 // One session's chat: the core's conversation as messages that scroll in their own area, and the
 // composer below them. ChatView.vue mounts it for store.chat and unmounts it to close the chat, which
@@ -22,6 +23,8 @@ provide("chatMenu", { menu, question });
 const status = ref("");
 const history = ref(null);
 const recap = ref(null);
+const progress = readingProgress(host, id);
+const since = shallowRef(null);
 const running = computed(() => `${feed.shells.size} shell${feed.shells.size === 1 ? "" : "s"} running: ${[...feed.shells.values()].join(", ")}`);
 const scroll = useTemplateRef("scroll");
 const foot = useTemplateRef("foot");
@@ -49,6 +52,37 @@ function readingPosition(items) {
       return { id: row.dataset.chatId, offset: bounds.top - view.top };
     }
   }
+}
+
+function remember() {
+  if (!scroll.value || !scroll.value.clientHeight) return;
+  if (atBottom()) return progress.latest();
+  const view = scroll.value.getBoundingClientRect();
+  for (const row of [...rows()].reverse()) {
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom <= view.bottom && rect.bottom > view.top) {
+      progress.visible(row.dataset.chatId);
+      break;
+    }
+  }
+}
+
+function visibilityChanged() {
+  if (document.hidden) remember();
+  else if (!since.value) since.value = progress.resume(feed.list);
+}
+
+function firstNewReply() {
+  pinned = false;
+  const divider = scroll.value.querySelector(".chat-unread");
+  divider?.focus({ preventScroll: true });
+  divider?.scrollIntoView({ block: "start" });
+  onScroll();
+}
+
+function markRead() {
+  progress.latest();
+  since.value = null;
 }
 
 function setHistory(frame) {
@@ -99,10 +133,16 @@ async function apply(frame) {
   if (frame.reset) setHistory(frame);
   if (frame.reset || frame.recap) recap.value = frame.recap || null;
   feed.apply(frame);
+  const update = progress.frame(frame, feed.list);
+  if (update !== undefined) since.value = update;
+  if (since.value?.first && !feed.list.some(n => n.t === "assistant" && n.itemId === since.value.first)) {
+    since.value = progress.resume(feed.list);
+  }
   await nextTick();
   if (!live) return;
   if (!restore(anchor) && (frame.reset || wasAtBottom)) scroll.value.scrollTop = scroll.value.scrollHeight;
   away.value = !atBottom();
+  if (!document.hidden && !since.value && !away.value) progress.latest();
 }
 function connect() {
   const frames = new Channel();
@@ -147,6 +187,7 @@ onMounted(() => {
     scroll.value.scrollTop = scroll.value.scrollHeight - scroll.value.clientHeight - 1;
     scroll.value.scrollTop = scroll.value.scrollHeight;
   });
+  document.addEventListener("visibilitychange", visibilityChanged);
   fit.observe(scroll.value);
   // A thumbnail may finish loading after its conversation frame is rendered.
   fit.observe(scroll.value.querySelector(".chat-list"));
@@ -154,6 +195,8 @@ onMounted(() => {
   connect();
 });
 onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", visibilityChanged);
+  if (!document.hidden) remember();
   live = false;
   feed.leave();
   clearTimeout(retry);
@@ -163,13 +206,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ChatRecap v-if="recap" :recap="recap" :id="id" :root="root" />
+  <ChatRecap v-if="recap || since" :recap="recap" :id="id" :root="root" :since="since" :question="!!question"
+    @first="firstNewReply" @read="markRead" />
   <div ref="scroll" class="chat-scroll" @scroll="onScroll">
     <div v-if="history" class="chat-history">
       <button type="button" :disabled="history.busy" @click="loadEarlier">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
       <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again or open Terminal.</p>
     </div>
-    <div class="chat-list" role="log"><ChatItem v-for="node in messages" :key="node.key" :node="node" :chat="chat" /></div>
+    <div class="chat-list" role="log">
+      <template v-for="node in messages" :key="node.key">
+        <div v-if="since?.first && node.itemId === since.first" class="chat-unread" tabindex="-1">New replies</div>
+        <ChatItem :node="node" :chat="chat" />
+      </template>
+    </div>
     <p v-if="messages.at(-1)?.matched" role="status" class="chat-recorded">In chat</p>
     <div class="chat-sent">
       <template v-for="node in feed.sent" :key="node.key">

@@ -1585,6 +1585,62 @@ const many = n => Array.from({ length: n }, (_, i) => item(`a:${i}`, "text", { t
 // The first frame measures the resized scroll area. The next frame sees
 // the scroll position applied by ResizeObserver, even under load.
 const afterResize = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+async function returnToChat(page, frame) {
+  await press(page, button(page, "Terminal"));
+  await page.evaluate(() => { window.chat = null; });
+  await press(page, button(page, "Chat"));
+  await page.waitForFunction(() => window.chat);
+  await push(page, frame);
+  await afterResize(page);
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": since you left finds the first reply and successful edits in this transcript", async t => {
+    const page = await openSavedChat(t, device);
+    const start = { reset: true, transcript: "one", items: many(10) };
+    await push(page, start);
+    await afterResize(page);
+    const summary = page.getByText("Since you left", { exact: true });
+    assert.equal(await summary.count(), 0);
+    const next = { ...start, items: [...start.items,
+      item("r", "tool_result", { patch: [{ file: "/w/lib/retry.ts" }] }),
+      item("bad", "tool_result", { error: true, patch: [{ file: "/w/bad.ts" }] }),
+      item("first", "text", { text: "Retries now stop after three attempts." }),
+      ...many(20).map((m, i) => ({ ...m, id: "later-" + i, text: "Update " + i }))] };
+    await returnToChat(page, next);
+    assert.equal(await summary.count(), 1);
+    await press(page, summary);
+    const details = page.locator(".chat-recap");
+    assert.match(await details.innerText(), /lib\/retry.ts/);
+    assert.doesNotMatch(await details.innerText(), /bad.ts/);
+    await press(page, button(page, "First new reply"));
+    await afterResize(page);
+    const top = (await box(page, ".chat-unread")).top;
+    assert.ok(Math.abs(top - (await box(page, ".chat-scroll")).top) < 16);
+    assert.equal(await page.locator(".chat-unread + [data-chat-id]").getAttribute("data-chat-id"), "first");
+    await press(page, summary);
+    await press(page, button(page, "Mark as read"));
+    assert.equal(await summary.count(), 0);
+    await returnToChat(page, next);
+    assert.equal(await summary.count(), 0);
+    await returnToChat(page, { ...next, transcript: "fork", items: next.items.concat(item("z", "text", { text: "Other thread" })) });
+    assert.equal(await summary.count(), 0);
+    assert.equal(await page.locator("#chat").evaluate(el => el.scrollWidth > el.clientWidth), false);
+  });
+}
+
+test("since you left ignores ambiguous boundaries, older cores and missing pages", async t => {
+  const page = await openSavedChat(t);
+  const start = { reset: true, transcript: "one", items: many(2) };
+  await push(page, start);
+  await afterResize(page);
+  for (const frame of [{ ...start, items: [...many(2), ...many(3)] }, { ...paged(), transcript: "one", items: many(60).slice(8) },
+                       { reset: true, items: many(85) }]) {
+    await returnToChat(page, frame);
+    assert.equal(await page.getByText("Since you left", { exact: true }).count(), 0);
+  }
+});
+
 const paged = () => ({
   reset: true, more: true, before: "p2", items: many(55),
   recap: { request: "Check the retry count", latest: "All checks finished.", files: ["/w/queue/retry.go"] },
