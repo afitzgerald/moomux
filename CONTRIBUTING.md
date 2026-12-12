@@ -53,23 +53,46 @@ session browser, notifications, the tray and drag and drop, run the
 
 ## Build and test
 
+### While iterating
+
+Run `npm ci` once per worktree and again when dependencies change. Build the UI once
+for both engines. Reuse `dist/` when only the test changed. Run **one focused test per
+engine**. Pick the profile that exercises the change and match its full test name.
+Check that each engine reports one passing test.
+
 ```sh
-npm ci
-npm run build                                        # bundles ui/ into dist/
-cargo test -p moomux-client                          # RPC client and transport
-npm run test:ui    # builds dist, then runs four test files at a time in one shared headless browser
-MOOMUX_TEST_ENGINE=webkit npm run test:ui            # the same suite in WebKit
+pattern='^Mac: a chat reconnect keeps the message being read in place$'
+npm run test:ui:both -- --test-name-pattern "$pattern" tests/ui-chat.test.mjs
 ```
 
-Run them all, in both engines, before you open a pull request. Tauri embeds `dist/` at compile time, so build
-the UI before `cargo check` or `cargo test` on the app crate. Chromium runs need Google
+After editing only the test, skip the build and run the same case again.
+
+```sh
+node tests/run-ui-both.mjs --test-name-pattern "$pattern" tests/ui-chat.test.mjs
+```
+
+### Before finalizing
+
+Run both full UI suites before opening the PR. Check that the changed behavior has
+coverage on Mac, iPhone, Android, Windows and Ubuntu in each engine. For a shared case,
+that means ten browser runs. Report any native checks separately.
+
+```sh
+npm run test:ui:both       # one fresh build, both full suites
+cargo test -p moomux-client
+```
+
+These commands reuse the same build across engines. `npm run test:ui` includes its own
+build when running a single engine. Tauri embeds `dist/` at compile time, so build the
+UI before `cargo check` or `cargo test` on the app crate. Chromium runs need Google
 Chrome, or Chromium through `CHROME_BIN`. WebKit runs need Playwright's WebKit build:
 `npx playwright-core install webkit` (add `--with-deps` on Ubuntu). On a Mac, WebKit tabs to buttons only
 with keyboard navigation on (System Settings > Keyboard, or `defaults write -g AppleKeyboardUIMode -int 2`). On macOS, CI builds the Rust tests with
 `RUSTFLAGS='-D warnings'` using `cargo test --workspace --all-targets` and
-`cargo test --workspace --doc`. CI runs three browser shards per engine on Ubuntu and runs the
-files that exercise Mac native bridges in a dedicated macOS job. Both engines run every file.
-`npm run test:ui` runs every test locally. Drive touches with `touchscreen(page)` from
+`cargo test --workspace --doc`. CI builds `dist/` once per run. Ubuntu runs three browser
+shards per engine. A macOS job tests the Mac native bridges in both engines. These jobs
+and the native checks on macOS, Windows and Ubuntu download the same UI. Each native job
+compiles for its own platform. Both engines run every UI test file. Drive touches with `touchscreen(page)` from
 `tests/ui-browser.mjs`, which works in both. Skip a test in WebKit only when it needs a Chromium-only
 override with no WebKit equivalent (safe-area insets, a trusted file drop, a hidden page), with
 `{ skip: chromiumOnly("reason") }`; branch on `engine` when only one step needs it. CI assigns files using `tests/ui-shard-seconds.json`. When

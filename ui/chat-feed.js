@@ -188,7 +188,7 @@ export function createFeed(root, host, id) {
   function plan(args) {
     const text = typeof args?.plan === "string" ? args.plan : planText;
     if (typeof text !== "string") return null;
-    return make({ t: "ask", plan: true, html: renderSafeMarkdown(text, { links: true }), tail: [], toolId: null, group: null, box: null });
+    return make({ t: "ask", plan: true, html: renderSafeMarkdown(text, { links: true, imageLinks: true }), tail: [], toolId: null, group: null, box: null });
   }
 
   // An answered question or plan: each answer under its question, or
@@ -359,7 +359,7 @@ export function createFeed(root, host, id) {
     const took = agent.start && !Number.isNaN(end) && end >= agent.start ? ` in ${duration(end - agent.start)}` : "";
     const text = plain(item.text || "").trim();
     Object.assign(agent, { running: false, failed: !!item.error, status: `${item.error ? "Failed" : "Done"}${took}`,
-      html: text ? renderSafeMarkdown(text, { links: true }) : "" });
+      html: text ? renderSafeMarkdown(text, { links: true, imageLinks: true }) : "" });
   }
   // The API's own tools come as content blocks the core can't name: server_tool_use, then its result.
   function serverCall(item) {
@@ -405,7 +405,7 @@ export function createFeed(root, host, id) {
           activity.agents.clear();
           break;
         }
-        row = make({ t: "assistant", html: renderSafeMarkdown(item.text || "", { links: true }), cut: !!(item.cut || item.images),
+        row = make({ t: "assistant", html: renderSafeMarkdown(item.text || "", { links: true, imageLinks: true }), cut: !!(item.cut || item.images),
           text: item.text || "", meta: replyMeta(item.ts), narration: false });
         activity.call = null;
         break;

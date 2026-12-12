@@ -1080,6 +1080,7 @@ function release(id, retained, streamEnded = true) {
   } else updateInspector();
 }
 
+store.openChatLink = url => iosClient && phoneTag ? phoneTag.open(url) : openWeb(url);
 const chatKey = id => `${store.host}|${id}`;
 // The selected session's chat, shown in place of its terminal, is store.chat: ChatView.vue draws it
 // while it is set, and its teardown ends the conversation stream.
@@ -1100,15 +1101,14 @@ function openChat() {
   $("detach").hidden = false;
   $("pane-changes").hidden = !phoneClient;
   const root = store.snapshot.sessions?.find(s => s.id === store.selected)?.worktree_path;
-  const openUrl = url => iosClient && phoneTag ? phoneTag.open(url) : openWeb(url);
   const host = store.host, id = store.selected;
   store.chat = markRaw({
-    invoke, Channel, host, id, root, openUrl, action: sessionAction, onTerminal: () => showChat(false),
+    invoke, Channel, host, id, root, action: sessionAction, onTerminal: () => showChat(false),
     openWaiting(nextId) {
       selectSession(nextId, { autoAttach: false });
       openChat();
     },
-    readImage: chatImageReader(path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
+    readImage: chatImageReader(root, path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
     openImage(name, src) {
       const image = new Image();
       image.alt = name;
@@ -1134,7 +1134,7 @@ function updateViewToggle() {
   const session = store.snapshot.sessions?.find(s => s.id === store.selected);
   const toggle = $("view-toggle");
   // A terminal action, like Detach: shown while the terminal or chat is. Every
-  // agent gets it: the core checks the pane and refuses chat when claude isn't running there.
+  // agent gets it. The core verifies the active agent before returning any messages.
   toggle.hidden = !session || store.showingPaneDetails ||
     ($("terminal").hidden && !store.chat);
   const label = store.chat ? "Terminal" : session?.agent === "codex" ? "Codex chat" : "Chat";

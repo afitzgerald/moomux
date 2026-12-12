@@ -54,7 +54,7 @@ async function openApp(t, { device = mac, oldCore = false, state = "working", ch
       if (method === "conversation") {
         if (oldCore) throw 'unknown method "Conversation"';
         window.chat = args;
-        return new Promise(() => {});
+        return new Promise((_, reject) => { window.endChat = reject; });
       }
       if (method === "session_action") {
         (window.actions ||= []).push(args.action);
@@ -242,15 +242,19 @@ test("Terminal goes back to an attached terminal", async t => {
   assert.equal(await button(page, "Chat").isVisible(), true);
 });
 
-async function openCodex(page) {
-  await page.evaluate(() => {
+async function openCodex(page, error = "") {
+  await page.evaluate(error => {
     window.publish("working", [{ id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" }]);
     window.thread = { thread: "pin", items: [
       { id: "1", role: "user", text: "Can we retry the failed upload?" },
       { id: "2", role: "assistant", text: "**Yes.** Only the failed file goes back into the queue. The two completed uploads stay untouched." },
     ] };
-    window.reply = a => a.method === "CodexMessages" ? window.thread : {};
-  });
+    window.reply = a => {
+      if (a.method !== "CodexMessages") return {};
+      if (error) throw error;
+      return window.thread;
+    };
+  }, error);
   await press(page, button(page, "Lens: working"));
   await page.waitForFunction(() => window.calls.includes("attach"));
   await button(page, "Codex chat").waitFor({ timeout: 4000 });
@@ -263,7 +267,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const page = await openApp(t, { device, csp: true });
     const reader = await openCodex(page);
     await reader.getByText(/Only the failed file/).waitFor({ timeout: 4000 });
-    assert.deepEqual(await reader.locator("article strong").allTextContents(), ["Yes."]);
+    assert.deepEqual(await reader.locator(".chat-msg.assistant strong").allTextContents(), ["Yes."]);
     assert.equal(await reader.getByRole("textbox").count(), 0);
     if (!device.isMobile) {
       const terminal = await page.locator("#terminal").boundingBox();
@@ -277,8 +281,9 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await reader.getByText("Tests passed.").waitFor({ timeout: 3000 });
     await page.evaluate(() => { window.thread = { thread: "other", items: [{ id: "4", role: "user", text: "Other task" }] }; });
     await press(page, button(page, "Refresh messages"));
-    await reader.getByText(/thread changed/i).waitFor({ timeout: 3000 });
+    await reader.getByText(/conversation changed/i).waitFor({ timeout: 3000 });
     assert.doesNotMatch(await reader.innerText(), /Other task|Tests passed/);
+    assert.equal(await button(page, "Retry").count(), 0);
     await press(page, button(page, "Close Codex chat"));
     await reader.waitFor({ state: "hidden" });
     assert.equal((await calls(page)).filter(c => c === "attach").length, 1);
@@ -287,25 +292,113 @@ for (const [platform, device] of [...desktops, ...phones]) {
     for (const method of ["SendPrompt", "SendKeys", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
     assert.ok((await sent(page, "CodexMessages")).every(a => JSON.stringify(a.args) === '{"id":"7"}'));
   });
+
+  test(platform + ": Codex shares chat replies and reading position without draft actions", async t => {
+    const page = await openApp(t, { device, csp: true });
+    const reader = await openCodex(page);
+    await reader.getByText(/Only the failed file/).waitFor({ timeout: 5000 });
+    assert.equal(await reader.locator(".chat-list > .chat-msg.user").count(), 1);
+    assert.equal(await reader.locator(".chat-msg.assistant strong").innerText(), "Yes.");
+    assert.equal(await button(page, "Copy").count(), 1);
+    assert.equal(await button(page, "Quote").count(), 0);
+    await press(page, button(page, "Close Codex chat"));
+    await page.evaluate(() => window.thread.items.push({ id: "3", role: "assistant",
+      text: "See `/check` and [the result](https://example.com/result).\n\n```sh\necho ok\n```" }));
+    await press(page, button(page, "Codex chat"));
+    const since = reader.locator(".chat-since");
+    await since.waitFor({ timeout: 5000 });
+    assert.match(await since.innerText(), /1 reply/);
+    await press(page, since.locator("summary"));
+    await press(page, button(page, "First new reply"));
+    assert.ok(await reader.locator(".chat-unread").evaluate(el => document.activeElement === el));
+    assert.equal(await reader.locator(".chat-code .chat-copy").count(), 1);
+    assert.equal(await reader.locator(".chat-command, textarea, .chat-foot").count(), 0);
+    await press(page, reader.getByRole("link", { name: "the result" }));
+    await page.waitForFunction(() => window.opened.includes("https://example.com/result"));
+    await press(page, since.locator("summary"));
+    await press(page, button(page, "Mark as read"));
+    assert.equal(await since.count(), 0);
+    await press(page, button(page, "Close Codex chat"));
+    await page.evaluate(() => {
+      window.thread.thread = "fork";
+      window.thread.items.push({ id: "4", role: "assistant", text: "Another chat" });
+    });
+    await press(page, button(page, "Codex chat"));
+    await reader.getByText("Another chat").waitFor({ timeout: 5000 });
+    assert.equal(await since.count(), 0);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.equal((await calls(page)).includes("conversation_stop"), false);
+  });
+
+  test(platform + ": reconnecting chat keeps the draft and ignores a closed stream", async t => {
+    const page = await openSavedChat(t, device);
+    const text = page.getByRole("textbox", { name: "Message" });
+    await text.fill("Keep this draft");
+    await page.evaluate(() => {
+      window.oldChat = window.chat;
+      window.endChat("connection lost");
+    });
+    await button(page, "Return to Terminal").waitFor();
+    await press(page, button(page, "Retry"));
+    await page.waitForFunction(() => window.chat !== window.oldChat);
+    await push(page, { reset: true, items: [item("a", "text", { text: "Current reply" })] });
+    await page.evaluate(() => window.oldChat.frames.onmessage({ reset: true, items: [] }));
+    await afterResize(page);
+    assert.deepEqual(await page.locator(".chat-msg.assistant").allInnerTexts(), ["Current reply"]);
+    assert.equal(await text.inputValue(), "Keep this draft");
+    assert.equal(await button(page, "Retry").count(), 0);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+  });
+
+  test(platform + ": retry opens the same Codex conversation without sending input", async t => {
+    const page = await openApp(t, { device, csp: true });
+    const reader = await openCodex(page, "no saved Codex thread");
+    const retry = button(page, "Retry");
+    await reader.getByRole("status").getByText(/which conversation/).waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await reader.innerText(), /Start fresh|hook|linked thread/);
+    assert.equal(await button(page, "Refresh messages").count(), 0);
+    assert.ok((await retry.boundingBox()).height >= 44);
+    if (device.isMobile) assert.ok((await reader.boundingBox()).height < device.viewport.height / 2);
+    await page.evaluate(() => {
+      window.reply = a => a.method === "CodexMessages" ? new Promise(resolve => { window.resolveChat = resolve; }) : {};
+    });
+    await press(page, retry);
+    await page.waitForFunction(() => !!window.resolveChat);
+    assert.ok(await button(page, "Checking…").isDisabled());
+    await page.evaluate(() => window.resolveChat(window.thread));
+    await reader.getByText(/Only the failed file/).waitFor({ timeout: 3000 });
+    assert.equal(await retry.count(), 0);
+    assert.equal(await button(page, "Refresh messages").count(), 1);
+    assert.deepEqual((await sent(page, "CodexMessages")).map(a => a.args), [{ id: "7" }, { id: "7" }]);
+    await page.evaluate(() => { window.reply = () => { throw "cannot verify the saved Codex thread"; }; });
+    await press(page, button(page, "Refresh messages"));
+    await retry.waitFor({ timeout: 3000 });
+    assert.equal(await reader.locator(".chat-msg").count(), 0);
+    await press(page, button(page, "Return to Terminal"));
+    await reader.waitFor({ state: "hidden" });
+    assert.equal((await calls(page)).filter(c => c === "attach").length, 1);
+    assert.ok(!(await calls(page)).some(c => ["detach", "conversation", "write"].includes(c)));
+    for (const method of ["SendPrompt", "SendKeys", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
+  });
 }
 
 test("Codex chat clears the last message when verification fails and explains older cores", async t => {
   const page = await openApp(t);
   const reader = await openCodex(page);
   await reader.getByText(/Only the failed file/).waitFor({ timeout: 3000 });
-  for (const [error,notice] of [['unknown method "CodexMessages"', /Update Moomux/], ["no saved Codex thread", /no linked thread.+Start fresh/]]) {
-    await page.evaluate(error => { window.reply = () => { throw error; }; }, error);
-    await button(page, "Refresh messages").click();
-    await reader.getByText(notice).waitFor({ timeout: 3000 });
-    assert.doesNotMatch(await reader.innerText(), /Only the failed file/);
-  }
+  await page.evaluate(() => { window.reply = () => { throw 'unknown method "CodexMessages"'; }; });
+  await button(page, "Refresh messages").click();
+  await reader.getByText(/Update Moomux/).waitFor({ timeout: 3000 });
+  assert.doesNotMatch(await reader.innerText(), /Only the failed file/);
+  assert.equal(await button(page, "Retry").count(), 0);
+  assert.ok(await button(page, "Return to Terminal").isVisible());
 });
 
 test("an older core says to update, and Terminal still works", async t => {
   const page = await openApp(t, { oldCore: true });
   await press(page, page.getByRole("button", { name: "Lens: working" }));
   await press(page, button(page, "Chat"));
-  await page.locator("#chat").getByText("Chat needs a newer moomux on this computer.").waitFor();
+  await page.locator("#chat").getByText("Update Moomux on the computer running Claude to read this chat.").waitFor();
   await press(page, button(page, "Terminal"));
   await page.locator("#terminal:not([hidden])").waitFor();
 });
@@ -927,7 +1020,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
   test(platform + ": review in chat collects numbered lines without sending", async t => {
     const page = await openSavedChat(t, device);
     const dialog = await openReview(page, device);
-    const note = dialog.getByRole("textbox", { name: "Note for Claude" });
+    const note = dialog.getByRole("textbox", { name: "Review note" });
     const file = dialog.getByLabel("Changed file");
     await file.selectOption("src/queue.ts");
     await press(page, dialog.getByRole("button", { name: /Added line 1/ }));
@@ -938,11 +1031,15 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await note.inputValue(), "Keep retries configurable.");
     await press(page, dialog.getByRole("button", { name: /Removed line 16/ }));
     await press(page, dialog.getByRole("button", { name: /Added line 16/ }));
-    await press(page, button(page, "Save note"));
+    await press(page, button(page, "Save & add another"));
+    assert.equal(await note.inputValue(), "");
+    assert.equal(await dialog.getByRole("status").innerText(), "1 note saved in this review");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
     await file.selectOption("src/queue.ts");
     await press(page, dialog.getByRole("button", { name: /Added line 1/ }));
     await note.fill("Skip completed uploads.");
-    await press(page, button(page, "Add to draft"));
+    assert.ok(await button(page, "Add 2 notes to draft").isEnabled());
+    await press(page, button(page, "Add 2 notes to draft"));
     await dialog.waitFor({ state: "hidden", timeout: 4500 });
     const field = page.getByRole("textbox", { name: "Message" });
     const draft = await field.inputValue();
@@ -1276,6 +1373,46 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
   });
 }
 
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": a delayed capture cannot bring back a question answered on another device", async t => {
+    const page = await openSavedChat(t, device);
+    const draft = page.getByRole("textbox", { name: "Message" });
+    await draft.fill("Still editing");
+    await page.evaluate(screen => {
+      window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {};
+      window.publish("needs-input");
+      window.visible = shown => {
+        Object.defineProperty(document, "hidden", { configurable: true, value: !shown });
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+    }, screenAsk);
+    const menu = page.locator("#chat .chat-menu");
+    await menu.waitFor();
+    // Two quick returns. The older capture finishes last, after the pane has moved on.
+    await page.evaluate(() => {
+      window.visible(false);
+      window.reply = a => a.method === "Capture" ? new Promise(r => { window.earlier = r; }) : {};
+      window.visible(true);
+    });
+    await page.waitForFunction(() => !!window.earlier);
+    assert.ok(await menu.isHidden(), "wait for a current question before allowing an answer");
+    await page.evaluate(() => {
+      window.visible(false);
+      window.reply = a => a.method === "Capture" ? new Promise(r => { window.later = r; }) : {};
+      window.visible(true);
+    });
+    await page.waitForFunction(() => !!window.later);
+    await page.evaluate(() => window.later({ screens: { 7: "Working" } }));
+    await afterResize(page);
+    await page.evaluate(screen => window.earlier({ screens: { 7: screen } }), screenAsk);
+    await afterResize(page);
+    assert.equal(await menu.getByRole("button").count(), 0);
+    assert.equal(await draft.inputValue(), "Still editing");
+    assert.deepEqual(await sent(page, "SendKeys"), []);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+  });
+}
+
 test("a plan's own numbered steps are not menu options; Next moves between questions", async t => {
   const page = await openApp(t);
   await openChat(page);
@@ -1591,9 +1728,11 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const draft = await message.inputValue();
     assert.equal(draft, "Check this /tmp/moomux-uploads/uploads.png ");
     const edit = button(page, "Mark up uploads.png");
+    assert.match(await edit.innerText(), /In draft/);
     await press(page, edit);
     const area = page.getByRole("dialog", { name: "Mark up screenshot" }).locator("canvas");
-    const save = button(page, "Use marked copy");
+    const save = button(page, "Use in draft");
+    assert.match(await page.locator(".chat-markup").innerText(), /original is already uploaded/);
     await area.waitFor();
     assert.ok(await save.isDisabled());
     await press(page, area);
@@ -1632,7 +1771,7 @@ test("a markup save failure keeps the attachment, draft and marks for retry", as
   await canvas.press("ArrowRight");
   await canvas.press("Enter");
   await page.evaluate(() => { window.reply = a => { if (a.method === "SaveFile") throw "Offline"; return {}; }; });
-  await button(page, "Use marked copy").click();
+  await button(page, "Use in draft").click();
   await page.getByText(/Couldn’t save the copy/).waitFor({ timeout: 2500 });
   assert.equal(await page.locator("#chat textarea").inputValue(), "/tmp/moomux-uploads/uploads.png ");
   assert.ok(await button(page, "Undo").isEnabled());
@@ -2780,19 +2919,101 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
-  test(`${platform}: Chat shows clickable previews for image paths`, async t => {
+  test(`${platform}: Chat previews worktree-relative image paths`, async t => {
     const page = await openApp(t, { device, chatOn: true, csp: true });
     const previewImage = await readFile(new URL("../Resources/PeekabooPlate.png", import.meta.url), "base64");
-    const path = platform === "Windows" ? "C:\\Temp\\moomux-images\\snap.png"
-      : "/var/folders/fixture/T/moomux-images/snap.png";
-    const missing = "/tmp/moomux-images/missing.png";
-    await page.evaluate(({ previewImage, path }) => {
+    const windows = platform === "Windows";
+    const root = windows ? "C:\\Work\\fixture\\" : "/fixture/worktree/";
+    const path = windows ? "C:\\Work\\fixture\\images\\example.png" : "/fixture/worktree/images/example.png";
+    const relative = "./images/example.png";
+    await page.evaluate(({ previewImage, root, path }) => {
+      window.publish("working", [{ id: "7", project: "Test", name: "Lens", worktree_path: root }]);
       window.reply = action => {
         if (action.method === "ReadFile" && action.args.path === path) return { path, data: previewImage };
         if (action.method === "ReadFile") throw Error("File unavailable");
         return {};
       };
-    }, { previewImage, path });
+    }, { previewImage, root, path });
+    await press(page, button(page, "Lens: working"));
+    await page.waitForFunction(() => window.chat);
+    const chat = page.locator("#chat");
+    await push(page, { reset: true, items: [item("a:0", "text", { text: `Screenshot ready.\n\n${relative}` })] });
+    const link = chat.getByRole("link", { name: relative });
+    assert.equal(await link.count(), 1);
+    await chat.locator(".chat-image-preview:not([hidden]) img").waitFor();
+    const screenshots = process.env.MOOMUX_CHAT_IMAGE_SCREENSHOTS;
+    if (screenshots && platform === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/relative-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(page, link);
+    const viewer = page.getByRole("dialog", { name: "example.png" });
+    const image = viewer.getByRole("img", { name: "example.png" });
+    await image.waitFor();
+    const back = viewer.getByRole("button", { name: "Back to chat" });
+    assert.equal(await back.evaluate(button => button.classList.contains("chrome-glass-button")), true);
+    assert.ok((await back.boundingBox()).height >= 44);
+    const resetZoom = viewer.getByRole("button", { name: "Reset image zoom" });
+    const zoomOut = viewer.getByRole("button", { name: "Zoom out" });
+    const bounds = await image.boundingBox();
+    assert.equal(await zoomOut.isDisabled(), true);
+    await press(page, viewer.getByRole("button", { name: "Zoom in" }));
+    assert.equal(await resetZoom.textContent(), "125%");
+    assert.ok(Math.abs((await image.boundingBox()).width - bounds.width * 1.25) < 1);
+    await press(page, zoomOut);
+    assert.equal(await resetZoom.textContent(), "100%");
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + Math.min(bounds.height / 2, 80);
+    if (device.isMobile) {
+      const { send: touch } = await touchscreen(page);
+      const points = span => [-1, 1].map((sign, id) => ({ id, x: x + sign * span / 2, y }));
+      await touch("touchStart", points(40));
+      await touch("touchMove", points(80));
+      await touch("touchEnd");
+    } else {
+      await image.dispatchEvent("wheel", { ctrlKey: true, deltaY: -150 * Math.log(2), clientX: x, clientY: y, cancelable: true, bubbles: true });
+    }
+    assert.equal(await resetZoom.textContent(), "200%");
+    assert.ok(await viewer.getByRole("region", { name: "File contents" }).evaluate(body => body.scrollWidth > body.clientWidth));
+    if (screenshots && platform === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/zoom-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(page, resetZoom);
+    assert.equal(await resetZoom.textContent(), "100%");
+    await press(page, viewer.getByRole("button", { name: "Zoom in" }));
+    await press(page, back);
+    await viewer.waitFor({ state: "hidden" });
+    await press(page, link);
+    assert.equal(await resetZoom.textContent(), "100%");
+    await press(page, back);
+
+    await push(page, { reset: false, items: [item("a:1", "text", { text: "![Screenshot](images/example.png)" })] });
+    await chat.locator('[data-chat-id="a:1"] .chat-image-preview:not([hidden]) img').waitFor();
+    assert.deepEqual(await sent(page, "ReadFile"), [{ method: "ReadFile", args: { id: "7", path } }]);
+  });
+
+  test(`${platform}: Chat shows clickable previews for image paths`, async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const previewImage = await readFile(new URL("../Resources/PeekabooPlate.png", import.meta.url), "base64");
+    const path = platform === "Windows" ? "C:\\Temp\\moomux-images\\snap.png"
+      : "/var/folders/fixture/T/moomux-images/snap.png";
+    const markdownPath = platform === "Windows" ? "C:/Temp/moomux-images/screen shot.png"
+      : "/tmp/moomux-images/screen shot.png";
+    const missing = "/tmp/moomux-images/missing.png";
+    await page.evaluate(({ previewImage, path, markdownPath }) => {
+      window.reply = action => {
+        if (action.method === "ReadFile" && [path, markdownPath].includes(action.args.path)) {
+          return { path: action.args.path, data: previewImage };
+        }
+        if (action.method === "ReadFile") throw Error("File unavailable");
+        return {};
+      };
+    }, { previewImage, path, markdownPath });
     await press(page, button(page, "Lens: working"));
     await page.waitForFunction(() => window.chat);
     const chat = page.locator("#chat");
@@ -2800,12 +3021,13 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await push(page, { reset: true, items: [
       message("u:0", `See ${path}`),
       item("a:0", "text", { text: `The attachment is at \`${path}\`. [Web image](https://example.test/cat.png).` }),
+      item("a:2", "text", { text: `[Open screenshot](<${markdownPath}>) ![Inline screenshot](<${markdownPath}>) ![Remote screenshot](https://example.test/remote.png)` }),
       item("a:1", "text", { text: `Old attachment: ${missing}` }),
     ] });
     const links = chat.locator(".chat-image-link");
-    assert.equal(await links.count(), 3);
+    assert.equal(await links.count(), 5);
     await page.waitForFunction(() =>
-      [...document.querySelectorAll(".chat-image-preview:not([hidden]) img")].filter(img => img.naturalWidth > 0).length === 2);
+      [...document.querySelectorAll(".chat-image-preview:not([hidden]) img")].filter(img => img.naturalWidth > 0).length === 4);
     const aligned = await chat.locator(".chat-image-preview:not([hidden])").evaluateAll(previews => previews.map(preview => {
       const message = preview.closest(".chat-msg");
       const bubble = message.getBoundingClientRect();
@@ -2814,8 +3036,16 @@ for (const [platform, device] of [...desktops, ...phones]) {
         ? Math.abs(bubble.right - parseFloat(getComputedStyle(message).paddingRight) - image.right) < 1
         : Math.abs(bubble.left - image.left) < 1;
     }));
-    assert.deepEqual(aligned, [true, true], "user thumbnails align right and assistant thumbnails align left");
+    assert.deepEqual(aligned, [true, true, true, true], "user thumbnails align right and assistant thumbnails align left");
     assert.equal(await chat.getByRole("link", { name: "Web image" }).getAttribute("href"), "https://example.test/cat.png");
+    assert.equal(await chat.getByRole("img", { name: "Remote screenshot" }).count(), 0);
+    await press(page, chat.getByRole("link", { name: "Inline screenshot" }));
+    const screenshot = page.getByRole("dialog", { name: "screen shot.png" });
+    await screenshot.getByRole("img", { name: "screen shot.png" }).waitFor();
+    await press(page, screenshot.getByRole("button", { name: "Back to chat" }));
+    await press(page, chat.getByRole("link", { name: "Open screenshot" }));
+    await screenshot.getByRole("img", { name: "screen shot.png" }).waitFor();
+    await press(page, screenshot.getByRole("button", { name: "Back to chat" }));
     const screenshots = process.env.MOOMUX_CHAT_IMAGE_SCREENSHOTS;
     if (screenshots && platform === "Mac") {
       for (const colorScheme of ["light", "dark"]) {

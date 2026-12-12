@@ -1,4 +1,4 @@
-# Run the native checks and the browser shards, once per engine, in parallel.
+# Build the shared web UI once, then run native checks and browser shards in parallel.
 name: CI
 
 on:
@@ -15,17 +15,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Tauri embeds the same static files that both browser engines test.
+  ui-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-dist
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
   native:
+    needs: ui-build
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Before the Rust steps: tauri embeds dist/ at compile time.
-      - name: Build the UI
-        run: |
-          npm ci
-          npm run build
+      # The Rust hunkwork_viewer test also drives the UI with Playwright.
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-dist
+          path: dist
 
       # The app crate's tests include the phones' notification rules and the local tmux attach,
       # which needs tmux; the runner image has none.
@@ -43,6 +60,7 @@ jobs:
 
   # The browser-only suite runs in Chromium and WebKit on Ubuntu.
   ui-shard:
+    needs: ui-build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -58,17 +76,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-dist
+          path: dist
 
       # Chromium runs in the runner's Chrome. WebKit is Playwright's build, pinned by playwright-core.
       - name: Install WebKit
         if: matrix.engine == 'webkit'
         run: npx playwright-core install --with-deps webkit
 
-      - name: Build and test the UI
+      - name: Test the UI
         timeout-minutes: 15
-        run: npm run test:ui
+        run: node tests/run-ui.mjs --suite
 
   ui-mac-native:
+    needs: ui-build
     runs-on: macos-latest
     timeout-minutes: 20
     env:
@@ -85,21 +108,15 @@ jobs:
       - name: Turn on keyboard navigation
         run: defaults write -g AppleKeyboardUIMode -int 2
 
-      - name: Prepare the native UI tests
-        id: prepare
-        run: |
-          npm ci
-          npx playwright-core install webkit
-          npm run build
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-dist
+          path: dist
+      - run: npx playwright-core install webkit
 
-      - name: Test the native UI in Chromium
-        run: node tests/run-ui.mjs --suite
-
-      - name: Test the native UI in WebKit
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        env:
-          MOOMUX_TEST_ENGINE: webkit
-        run: node tests/run-ui.mjs --suite
+      - name: Test the native UI in both engines
+        run: node tests/run-ui-both.mjs --suite
 
   # Keep the single UI check for branch protection and require both suites.
   ui:
@@ -116,6 +133,7 @@ jobs:
   # Windows and Ubuntu code sits behind cfg, so the macOS jobs never compile it. Check both
   # here, warnings as errors, so a desktop change can't break the release builds unseen.
   desktop:
+    needs: ui-build
     strategy:
       fail-fast: false
       matrix:
@@ -133,12 +151,10 @@ jobs:
           sudo apt-get install -y build-essential cmake file pkg-config libwebkit2gtk-4.1-dev \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libfontconfig1-dev
 
-      # tauri embeds dist/ at compile time.
-      - name: Build the UI
-        shell: bash
-        run: |
-          npm ci
-          npm run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-dist
+          path: dist
 
       - name: Warnings are errors
         shell: bash

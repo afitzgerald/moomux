@@ -1,5 +1,5 @@
 import "@afitzgerald/hunkwork-web/patch.css";
-import "./iphone-diff.css";
+import "./file-review.css";
 import "@afitzgerald/hunkwork-web/comparison.css";
 import "./iphone-reader-parity.css";
 import { store } from "./store.js";

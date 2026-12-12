@@ -128,6 +128,10 @@ const samples = [
         { tool: "Read", summary: "app/invoices/footer.html", result: "Read 3 lines" },
         { text: "The settings have two tax lines: the VAT number and the local sales tax ID. Which one should the footer show?" },
       ],
+      question: { header: "Tax registration", question: "Which tax ID should the footer show?", options: [
+        { label: "VAT number", description: "Use the VAT registration number from the invoice settings." },
+        { label: "Local sales tax ID", description: "Use the registration for the invoice’s local tax jurisdiction." },
+      ] },
     },
   },
   {
@@ -146,6 +150,37 @@ const samples = [
   {
     project: "billing-api", name: "Proration spike", branch: "spike/proration", agent: "claude",
     archived: true, state: "parked", quip: "", files: {}, local: [], commits: 0,
+  },
+  {
+    project: "shop-web", name: "Explore Chat features", branch: "demo/chat", agent: "claude",
+    state: "done", quip: "Review a patch, a diagram, and an image",
+    pr: "https://example.com/shop-web/pull/132",
+    view: { pr: { state: "OPEN", mergeable: "MERGEABLE", ci: "PASSING", unresolved: 0 } },
+    files: { "src/cart/format.ts": ["export const format = cents => '$' + cents / 100;\n",
+      "export const format = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);\n"] },
+    local: ["src/cart/format.ts"], commits: 0,
+    story: {
+      prompt: "Make checkout totals easier to scan and show me how to review the change.",
+      earlier: [
+        { role: "user", text: "Can we display every checkout total with two decimal places?" },
+        { role: "assistant", text: "Yes. The formatter can change while the cart still stores whole cents." },
+      ],
+      recap: { request: "Make checkout totals easier to scan.", latest: "The formatter and sample preview are ready.", files: ["src/cart/format.ts"] },
+      suggestion: "Show me the updated total.",
+      steps: [
+        { tool: "ExitPlanMode", input: { plan: "# Checkout display\n\n1. Keep the cart in cents.\n2. Format the total when drawing the checkout." }, result: "User approved your plan." },
+        { text: "I’ll keep calculations separate from formatting.\n\n```mermaid\nflowchart LR\n  Cents --> Formatter --> Checkout\n```" },
+        { tool: "Edit", summary: "src/cart/format.ts", result: "Updated the total formatter.", patch: [{
+          file: "src/cart/format.ts", hunks: [{ old_start: 1, new_start: 1, lines: [
+            "-export const format = cents => '$' + cents / 100;",
+            "+export const format = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);",
+          ] }],
+        }] },
+        { tool: "Bash", summary: "Run checkout tests", input: { description: "Run checkout tests", command: "npm test -- checkout" }, result: "3 checks passed." },
+        { text: "The **checkout tests passed**.\n\n| Cents | Display |\n| ---: | ---: |\n| 5 | $0.05 |\n| 1299 | $12.99 |\n\n```js\nformat(1299) // $12.99\n```" },
+        { text: "Here’s a sample image to open and zoom.\n\n![Sample image](./sample.png)\n\nUse **Quote** to turn part of this reply into a draft, or send a message to try delivery. The Invoice PDF footer chat has a question waiting for an answer." },
+      ],
+    },
   },
 ];
 

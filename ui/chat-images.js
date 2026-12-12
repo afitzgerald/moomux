@@ -1,6 +1,7 @@
 import { terminalImageUrl } from "./terminal-file.js";
 
-const imagePath = /(?<![^\s(`"'\[<{])(?:("(?:\/(?!\/)|[a-z]:[\\/])[^"\r\n]+\.(?:png|jpe?g|gif|webp)"|'(?:\/(?!\/)|[a-z]:[\\/])[^'\r\n]+\.(?:png|jpe?g|gif|webp)')|((?:\/(?!\/)|[a-z]:[\\/])[^\s`"'<>]+\.(?:png|jpe?g|gif|webp)))(?=$|[\s`"'<>\])},.!?;:])/gi;
+const imagePath = /(?<![^\s(`"'\[<{])(?:("(?:\/(?!\/)|[a-z]:[\\/]|\.[\\/])[^"\r\n]+\.(?:png|jpe?g|gif|webp)"|'(?:\/(?!\/)|[a-z]:[\\/]|\.[\\/])[^'\r\n]+\.(?:png|jpe?g|gif|webp)')|((?:\/(?!\/)|[a-z]:[\\/]|\.[\\/])[^\s`"'<>]+\.(?:png|jpe?g|gif|webp)))(?=$|[\s`"'<>\])},.!?;:])/gi;
+const absolutePath = /^(?:\/(?!\/)|[a-z]:[\\/])/i;
 
 export function chatImagePaths(text) {
   return Array.from(text.matchAll(imagePath), match => ({
@@ -8,9 +9,32 @@ export function chatImagePaths(text) {
   }));
 }
 
-export function chatImageReader(read) {
+export function chatImageDestination(destination) {
+  if (!destination) return null;
+  try {
+    const path = decodeURIComponent(destination);
+    if (/[\0\r\n]/.test(path) || !/\.(?:png|jpe?g|gif|webp)$/i.test(path)) return null;
+    return absolutePath.test(path) || /^[^\\/:?#][^:?#]*$/.test(path) ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+function worktreeImagePath(root, path) {
+  if (absolutePath.test(path)) return path;
+  if (!root) throw Error("Worktree unavailable");
+  const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(root);
+  const separator = windows && root.includes("\\") ? "\\" : "/";
+  const parts = path.split(windows ? /[\\/]+/ : /\/+/).filter(part => part && part !== ".");
+  if (parts.includes("..")) throw Error("Image path leaves the worktree");
+  const base = root.replace(windows ? /[\\/]+$/ : /\/+$/, "");
+  return [base, ...parts].join(separator);
+}
+
+export function chatImageReader(root, read) {
   const images = new Map();
-  return path => {
+  return source => {
+    const path = worktreeImagePath(root, source);
     if (!images.has(path)) {
       if (images.size >= 8) images.delete(images.keys().next().value);
       const request = read(path).then(reply => {
@@ -26,11 +50,54 @@ export function chatImageReader(read) {
 
 function mount(root, chat) {
   if (!chat?.readImage) return;
+  const loads = new Map();
+  const previews = document.createDocumentFragment();
+  function imageLink(path) {
+    const link = document.createElement("a");
+    link.className = "chat-image-link";
+    link.href = "#file-sheet";
+    const thumbnail = document.createElement("a");
+    thumbnail.className = "chat-image-preview";
+    thumbnail.href = link.href;
+    thumbnail.hidden = true;
+    previews.append(thumbnail);
+    const load = () => chat.readImage(path);
+    let currentLoad;
+    loads.set(link, async () => {
+      try {
+        const { src, name } = await (currentLoad ||= load());
+        if (!link.isConnected) return;
+        const image = new Image();
+        image.alt = name;
+        image.addEventListener("load", () => { thumbnail.hidden = false; }, { once: true });
+        image.src = src;
+        thumbnail.append(image);
+      } catch { currentLoad = undefined; }
+    });
+    thumbnail.onclick = link.onclick = async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      try {
+        const { src, name } = await (currentLoad ||= load());
+        if (link.isConnected) chat.openImage(name, src);
+      } catch {
+        currentLoad = undefined;
+        if (link.isConnected) chat.imageUnavailable(path);
+      }
+    };
+    return link;
+  }
+
+  for (const marker of root.querySelectorAll("[data-chat-image-path]")) {
+    if (marker.closest("a, pre, button")) continue;
+    const link = imageLink(marker.dataset.chatImagePath);
+    link.append(...marker.childNodes);
+    marker.replaceWith(link);
+  }
+
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
-  const loads = new Map();
-  const previews = document.createDocumentFragment();
   for (const node of nodes) {
     if (node.parentElement.closest("a, pre, button")) continue;
     const paths = chatImagePaths(node.data);
@@ -40,40 +107,9 @@ function mount(root, chat) {
     for (const { index, text, path } of paths) {
       content.append(node.data.slice(end, index));
       end = index + text.length;
-      const link = document.createElement("a");
-      link.className = "chat-image-link";
-      link.href = "#file-sheet";
+      const link = imageLink(path);
       link.textContent = text;
       content.append(link);
-      const thumbnail = document.createElement("a");
-      thumbnail.className = "chat-image-preview";
-      thumbnail.href = link.href;
-      thumbnail.hidden = true;
-      previews.append(thumbnail);
-      const load = () => chat.readImage(path);
-      let currentLoad;
-      loads.set(link, async () => {
-        try {
-          const { src, name } = await (currentLoad ||= load());
-          if (!link.isConnected) return;
-          const image = new Image();
-          image.alt = name;
-          image.addEventListener("load", () => { thumbnail.hidden = false; }, { once: true });
-          image.src = src;
-          thumbnail.append(image);
-        } catch { currentLoad = undefined; }
-      });
-      thumbnail.onclick = link.onclick = async event => {
-        event.preventDefault();
-        event.stopPropagation();
-        try {
-          const { src, name } = await (currentLoad ||= load());
-          if (link.isConnected) chat.openImage(name, src);
-        } catch {
-          currentLoad = undefined;
-          if (link.isConnected) chat.imageUnavailable(path);
-        }
-      };
     }
     content.append(node.data.slice(end));
     node.replaceWith(content);

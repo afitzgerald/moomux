@@ -26,6 +26,21 @@ mean they work: check the Rust and native commands the change calls on each plat
 one platform and offer the rest as a follow-up. When a change really cannot reach Windows or
 Ubuntu, add or update their row in docs/platform-parity.md with a plan and a size.
 
+## UI testing
+
+- While iterating, run **one focused test per engine**. Choose one relevant profile
+  and run that case once in Chromium and once in WebKit. See the
+  [focused test example](CONTRIBUTING.md#while-iterating).
+- Before finalizing, run the full UI suite in both engines and verify the change on
+  all five profiles in each. Keep the required native checks. Report browser profiles
+  separately from devices, simulators and native apps.
+
+## Chat across agents
+
+Keep the same interaction and shared UI for capabilities that agents have in common.
+Adapt each agent's data at the boundary. Reuse the transcript, reading position, message
+actions and recovery controls. Show an action only when the session supports it.
+
 ## Shared Liquid Glass pieces go to glass-controls
 
 Moomux takes its Liquid Glass look from
