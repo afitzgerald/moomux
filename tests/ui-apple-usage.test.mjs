@@ -197,7 +197,8 @@ for (const [name, ua, desktop] of [
     const codex = { kind: "codex_scoped", name: "Spark 5h", percent: 70, resets_at: resetIn(150), level: "ok" };
     const initial = { ...frame, usage: { status: "ok", windows: [session, weekly] },
       codex_usage: { status: "ok", windows: [{ ...weekly, percent: 40, level: "ok" }, codex] } };
-    await page.clock.install({ time: at });
+    await page.clock.install({ time: new Date(+at - 60000) });
+    await page.clock.pauseAt(at);
     await page.addInitScript(initial => {
       window.moomuxDesktop = initial.desktop;
       window.moomuxNativeMacMenus = false;
@@ -222,11 +223,11 @@ for (const [name, ua, desktop] of [
     assert.match(await codexSummary.locator(".quota-warn").innerText(), desktop ? /Spark 5h 70%/ : /!/);
     await quotaSummary.click();
     await usage.waitFor({ state: "visible" });
-    assert.match(await usage.innerText(), /Runs out ~(49|50)m before reset at this pace/);
+    assert.match(await usage.innerText(), /Runs out ~50m before reset at this pace/);
     assert.match(await usage.innerText(), /On pace to use 99% by reset/);
     assert.match(await usage.innerText(), /Runs out ~1h 25m before reset at this pace/);
     const track = usage.locator(".quota-pace-track").first();
-    assert.ok(Math.abs(parseFloat(await track.evaluate(el => el.style.getPropertyValue("--quota-pace"))) - 50) < 0.01);
+    assert.equal(await track.evaluate(el => el.style.getPropertyValue("--quota-pace")), "50%");
     const capture = async screen => {
       if (!process.env.QUOTA_PACE_CAPTURE || !["Mac", "iPhone"].includes(name)) return;
       for (const colorScheme of ["light", "dark"]) {
@@ -244,7 +245,7 @@ for (const [name, ua, desktop] of [
     assert.match(await claude.locator(".quota-critical").innerText(), /5h 100%/);
     await publishClaude([session, weekly], "stale");
     assert.equal(await claude.locator(".quota-warn,.quota-critical").count(), 0);
-    assert.equal(await usage.getByText(/(49|50)m before reset/).count(), 0);
+    assert.equal(await usage.getByText(/50m before reset/).count(), 0);
     await publishClaude([session, weekly]);
     await page.clock.fastForward("00:31:00");
     assert.equal(await claude.locator(".quota-warn").count(), 0);
