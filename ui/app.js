@@ -75,7 +75,7 @@ import { installPhoneSelection } from "./phone-selection.js";
 import { installPhoneTerminalCursor } from "./phone-terminal-cursor.js";
 import { installMacXtermSwipe } from "./mac-xterm-swipe.js";
 import "./mac-toolbar.css";
-import { busy, showSidebar, toggleSidebar } from "./mac-toolbar.js";
+import { busy, showSidebar, toggleSidebar, wideNow } from "./mac-toolbar.js";
 import { installSessionBatch } from "./session-batch.js";
 import { normalizeHost } from "./host.js";
 import { store } from "./store.js";
@@ -477,7 +477,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "report-issue": return $("report-issue").click();
     case "select-sessions": return macBatch.toggle();
     case "next": case "previous": return selectSession(value);
-    case "find": return focusSearch();
+    case "find": return toggleSearch();
     case "edit": case "tags": return sessionEdit.open(id, command === "tags");
     case "up": case "down": return organization.move(id, command === "up" ? -1 : 1);
     case "pin": case "archive":
@@ -822,6 +822,17 @@ function noPhoneProjects() {
   return phoneClient && !!phoneProjects && Object.keys(phoneProjects).length === 0;
 }
 
+function rowView(s, query) {
+  const view = store.snapshot.views[s.id];
+  const badges = sessionBadges(s, view, supportsLenses, phoneClient);
+  if (supportsLenses && s.archived && query) badges.push({kind:"archived", text:"▤", title:"Archived"});
+  return {
+    id: s.id, name: s.name, state: supportsLenses ? knownState(view?.state) : view?.state || "unknown",
+    stateHelp: stateLabel(view), showDetails: phoneClient && canAttach(view),
+    pinned: Boolean(s.pinned), subgroup: s.folder || "", badges,
+  };
+}
+
 function draw() {
   if (phoneListToolbar) {
     const state = noComputer ? "No computer" : store.online && !store.snapshot.err ? "Connected"
@@ -837,15 +848,12 @@ function draw() {
   for (const s of store.snapshot.sessions || []) {
     if (!matchesFilter(s, query, store.archived)) continue;
     if (!projects.has(s.project)) projects.set(s.project, []);
-    const view = store.snapshot.views[s.id];
-    const badges = sessionBadges(s, view, supportsLenses, phoneClient);
-    if (supportsLenses && s.archived && query) badges.push({text:"▤", title:"Archived"});
-    projects.get(s.project).push({
-      id: s.id, name: s.name, state: supportsLenses ? knownState(view?.state) : view?.state || "unknown",
-      stateHelp: stateLabel(view), showDetails: phoneClient && canAttach(view),
-      pinned: Boolean(s.pinned), subgroup: s.folder || "", badges,
-    });
+    projects.get(s.project).push(rowView(s, query));
   }
+  // The selected session shows in the toolbar pill whatever the search hides (MacToolbar.vue).
+  const current = desktop && (store.snapshot.sessions || []).find(s => s.id === store.selected);
+  const selectedRow = current ? rowView(current, "") : null;
+  if (JSON.stringify(selectedRow) !== JSON.stringify(store.selectedRow)) store.selectedRow = selectedRow;
   const folderFirst = folderFirstOn();
   organization?.update?.();
   if (sessionEdit) sessionEdit.update();
@@ -1625,6 +1633,16 @@ $("settings-renderer").textContent = supportsGhostty
   : "This build includes xterm.js only.";
 renderer.onchange = () => localStorage.setItem("macTerminalRenderer", renderer.value);
 $("detach").onclick = () => detachPane();
+// Find and ⌘F toggle the find box like the sidebar's Find button: a second press hides it and clears the search.
+function toggleSearch() {
+  // A narrow window has no Find button and always shows the box, so there it only focuses.
+  if (desktop && wideNow() && store.searchShown) {
+    store.searchShown = false;
+    store.search = "";
+    return;
+  }
+  focusSearch();
+}
 function focusSearch() {
   if (desktop) {
     showSidebar();
@@ -1648,7 +1666,7 @@ if (desktop) {
     if (!macDesktop && document.activeElement.closest("#terminal .xterm")) return;
     event.preventDefault();
     event.stopPropagation();
-    focusSearch();
+    toggleSearch();
   }, { capture: true });
 }
 // Terminal text size: the Mac's View menu sends these commands; elsewhere Ctrl +, − and 0.
@@ -2215,7 +2233,7 @@ const openSettings = installDesktopSettings({
 });
 const openDesktopSettings = desktop ? openSettings : null;
 store.openSettings = openDesktopSettings;
-store.focusSearch = () => focusSearch();
+store.toggleSearch = toggleSearch;
 function focusCreatedSession() {
   // The Create reply can beat the snapshot where tmux is up, so the new
   // session opens parked on details. Attach once it goes live, if still there.

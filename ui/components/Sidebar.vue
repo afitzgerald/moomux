@@ -66,10 +66,10 @@
         <input id="search" type="search" placeholder="Find a session" aria-label="Find a session" v-model="store.search"
           @input="store.search && (store.searchShown = true)" @blur="searchLeft" @keydown.escape="searchEscape">
         <Teleport to=".mac-toolbar-actions" :disabled="!desktop" defer>
-          <label id="lens-control" :hidden="!(desktop || phoneClient)"><input id="folder-first" type="checkbox" :disabled="store.list.lensDisabled" :checked="store.list.lensChecked" @change="store.folderFirst = $event.target.checked"> Group by Folder</label>
+          <label id="lens-control" :hidden="!(desktop || phoneClient) || nativeMenu"><input id="folder-first" type="checkbox" :disabled="store.list.lensDisabled" :checked="store.list.lensChecked" @change="store.folderFirst = $event.target.checked"> Group by Folder</label>
         </Teleport>
         <Teleport to=".mac-toolbar-actions" :disabled="!desktop" defer>
-          <label><input id="archived" type="checkbox" v-model="store.archived"> Archived Only</label>
+          <label :hidden="nativeMenu"><input id="archived" type="checkbox" v-model="store.archived"> Archived Only</label>
         </Teleport>
         <Teleport v-if="desktop" to=".mac-toolbar-actions" defer>
           <span ref="refreshSlot"></span>
@@ -121,6 +121,9 @@ import ReleaseNotes from "./ReleaseNotes.vue";
 import SessionBatch from "./SessionBatch.vue";
 import "../sidebar-rail.css";
 
+// With the native Mac menu, Show Archived and Group by Folder live in its View menu, so their toolbar buttons go.
+// The inputs stay: the menu clicks them.
+const nativeMenu = macDesktop && !!window.moomuxNativeMacMenus;
 const refreshSlot = useTemplateRef("refreshSlot");
 const menu = useTemplateRef("menu");
 const options = useTemplateRef("options");
@@ -131,7 +134,7 @@ watch(refreshSlot, slot => slot && mountToolbarRefresh(slot, phoneListToolbar
 // The phone list's class: the project emoji, status line and select mode come from the store.
 const asideClass = computed(() => phoneListToolbar ? ["phone-list", {
   "hide-project-emoji": !store.phoneEmoji, "show-status": store.statusShown, "selecting-sessions": store.batch.active }]
-  // The desktop sidebar is glass-controls' compact sidebar: a rail of icons that opens as a shelf on hover.
+  // The desktop sidebar is glass-controls' compact sidebar: an edge strip that opens as a shelf on hover.
   : ["chrome-sidebar", { "show-search": store.searchShown }]);
 
 // The desktop find box shows only while searching: Find or ⌘F opens it, and it hides once it is empty and

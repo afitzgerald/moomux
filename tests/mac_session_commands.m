@@ -88,7 +88,7 @@ static void testSettingsAndDiff(void) {
     NSMenu *file = [main itemWithTitle:@"File"].submenu;
     NSMenu *view = [main itemWithTitle:@"View"].submenu;
     assert(file.numberOfItems == 1);
-    assert(view.numberOfItems == 9);
+    assert(view.numberOfItems == 10);
     commands.state = @{@"revision":@"keyboard", @"actions":@{
         @"new":@YES, @"refresh":@YES, @"show-archived":@"on", @"group":@"project", @"sidebar":@YES,
         @"attach":@YES, @"detach":@YES, @"info":@YES, @"zoom-in":@YES, @"zoom-out":@YES, @"zoom-reset":@YES}};
@@ -96,7 +96,7 @@ static void testSettingsAndDiff(void) {
     [view update];
     [session update];
     assert([hide.keyEquivalent isEqual:@"h"]);
-    assert([session itemWithTitle:@"Show Archived"].state == NSControlStateValueOn);
+    assert([view itemWithTitle:@"Show Archived"].state == NSControlStateValueOn);
     assert([view itemWithTitle:@"Group by Project"].enabled);
     NSArray *bindings = @[
         @[@"new", @"n", @45, @0],
@@ -160,7 +160,7 @@ int main(void) {
             assert(item.target == commands && item.action == @selector(runCommand:));
             [commandsInOrder addObject:item.representedObject];
         }
-        assert(([commandsInOrder isEqual:@[@"next",@"previous",@"collapse",@"find",@"select-sessions",@"refresh",@"show-archived",
+        assert(([commandsInOrder isEqual:@[@"next",@"previous",@"collapse",@"find",@"select-sessions",@"refresh",
                                              @"attach",@"detach",@"info",@"terminal-actions",@"review",@"diff",@"edit",@"tags",
                                               @"merge",@"pin",@"protect",@"archive",@"up",@"down",@"kill",@"delete",@"select-finished",
                                               @"diff-file-previous",@"diff-file-next"]]));

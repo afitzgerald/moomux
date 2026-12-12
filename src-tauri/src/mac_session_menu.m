@@ -106,7 +106,6 @@
     add(@"select-sessions", @"Select Sessions", @"", 0);
     [menu addItem:NSMenuItem.separatorItem];
     add(@"refresh", @"Refresh", @"r", 0);
-    add(@"show-archived", @"Show Archived", @"a", NSEventModifierFlagShift);
     add(@"attach", @"Attach", @"\r", 0);
     add(@"detach", @"Detach from tmux", @"d", NSEventModifierFlagShift);
     add(@"info", @"Session Info", @"i", 0);
@@ -158,6 +157,7 @@
     if (![view itemWithTitle:@"Toggle Sidebar"]) {
         [self addCommand:@"sidebar" title:@"Toggle Sidebar" key:@"s" modifiers:NSEventModifierFlagControl toMenu:view];
         [self addCommand:@"group" title:@"Group by Folder" key:@"f" modifiers:NSEventModifierFlagShift toMenu:view];
+        [self addCommand:@"show-archived" title:@"Show Archived" key:@"a" modifiers:NSEventModifierFlagShift toMenu:view];
         [view addItem:NSMenuItem.separatorItem];
         [self addCommand:@"zoom-in" title:@"Increase Terminal Text Size" key:@"=" modifiers:0 toMenu:view];
         NSMenuItem *plus = [self addCommand:@"zoom-in" title:@"Increase Terminal Text Size (+)" key:@"+"
@@ -262,6 +262,16 @@
     self.state = [state[@"revision"] isKindOfClass:NSString.class] &&
         [state[@"actions"] isKindOfClass:NSDictionary.class] ? state : nil;
     if (NSApp.mainMenu) [self installMenus:NSApp.mainMenu];
+    // The check and title follow the page as soon as it says so, not only when AppKit next validates the item.
+    NSDictionary *actions = state[@"actions"][@"show-archived"] ? state[@"actions"] : state[@"terminal"][@"actions"];
+    for (NSMenuItem *item in [self menuNamed:@"View" inMenu:NSApp.mainMenu].itemArray) {
+        id value = actions[item.representedObject];
+        if (!value) continue;
+        if ([item.representedObject isEqual:@"show-archived"])
+            item.state = [value isEqual:@"on"] ? NSControlStateValueOn : NSControlStateValueOff;
+        if ([item.representedObject isEqual:@"group"])
+            item.title = [value isEqual:@"project"] ? @"Group by Project" : @"Group by Folder";
+    }
 }
 @end
 

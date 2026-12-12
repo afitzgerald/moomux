@@ -14,6 +14,8 @@
         "title": "Moomux",
         "width": 1040,
         "height": 680,
+        "minWidth": 680,
+        "minHeight": 420,
         "dragDropEnabled": false,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

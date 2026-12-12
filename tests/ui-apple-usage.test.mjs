@@ -11,7 +11,7 @@ after(async () => { await browser?.close(); });
 for (const mac of [true, false]) {
   test(`${mac ? "Mac" : "iPhone"} renders synthetic Watch quota, resets and stale detail`, async t => {
     const page = await browser.newPage({ userAgent: mac ? "Macintosh" : "iPhone",
-      viewport: { width: mac ? 1000 : 393, height: 850 } });
+      viewport: { width: mac ? 1500 : 393, height: 850 } });
     t.after(() => page.close());
     await page.clock.install({ time: new Date("2026-09-30T19:24:00Z") });
     await page.addInitScript(({ mac, frame }) => {
@@ -177,3 +177,42 @@ for (const mac of [true, false]) {
     assert.match(await summary.innerText(), mac ? /5h 18%/ : /47%|5h 18%/);
   });
 }
+
+test("Mac hides the usage pill with the least used quota first, and only when room runs short", async t => {
+  const page = await browser.newPage({ userAgent: "Macintosh", viewport: { width: 1900, height: 600 } });
+  t.after(() => page.close());
+  await page.addInitScript(({ frame }) => {
+    window.moomuxDesktop = true;
+    localStorage.setItem("host", "fixture.example");
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+      if (cmd === "take_pairing_links") return [];
+      if (cmd === "watch") {
+        window.publish = metadata => args.snapshots.onmessage({ sessions: frame.sessions, views: frame.views, ...metadata });
+        window.publish(frame);
+        return new Promise(() => {});
+      }
+      if (cmd === "session_action" && args.action.method === "Config") return { cfg: { projects: { Demo: {} } } };
+    } } };
+  }, { frame });
+  await gotoStoredApp(page);
+  const shown = () => page.locator("#agent-usage .mac-quota-agent").evaluateAll(list =>
+    list.filter(el => el.getClientRects().length).map(el => el.title));
+  const widen = width => page.setViewportSize({ width, height: 600 });
+  const windowAt = (index, percent) => ({ ...frame.usage.windows[index], percent, level: "ok" });
+  const publish = (claude, codex) => page.evaluate(data => window.publish(data), { usage: { status: "ok", windows: [windowAt(0, claude)] },
+    codex_usage: { status: "ok", windows: [windowAt(0, codex)] } });
+  // Pills stay while there is room. As the window narrows the least used goes first, and the last pill stays while it fits.
+  const seen = async () => {
+    const steps = [];
+    for (let width = 1900; width >= 651; width -= 20) {
+      await widen(width);
+      await page.waitForTimeout(80);
+      steps.push((await shown()).join("+"));
+    }
+    return [...new Set(steps)];
+  };
+  await publish(80, 10);
+  assert.deepEqual(await seen(), ["Claude+Codex", "Claude"]);
+  await publish(10, 80);
+  assert.deepEqual(await seen(), ["Claude+Codex", "Codex"]);
+});

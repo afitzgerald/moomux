@@ -4,7 +4,7 @@ import { store } from "../store.js";
 import { appearanceSetting, setAppearance } from "../appearance.js";
 import { solidChrome, systemSolid } from "../chrome-pref.js";
 import { installSidebarResize } from "../mac-sidebar-resize.js";
-import { setCollapsed } from "../mac-toolbar.js";
+import { setSidebarStyle } from "../mac-toolbar.js";
 import { autofocusNewSession, mergeRightLinks, settingsHooks as hooks } from "../mac-settings.js";
 import { core, load, hiddenModelCount, saveTheme, saveVisibility, savePreference, syncCore } from "../mac-core-settings.js";
 import { setFreeQuota, usageAdvice } from "../usage.js";
@@ -254,18 +254,18 @@ onMounted(() => {
       <fieldset aria-label="Sidebar">
         <div class="settings-row"><span id="settings-sidebar-label">Sidebar</span>
           <div id="sidebar-style" class="settings-segments" role="radiogroup" aria-labelledby="settings-sidebar-label">
-            <label><input type="radio" name="sidebar-style" :checked="store.sidebarCollapsed" @change="setCollapsed(true)"><span>Icons</span></label>
-            <label><input type="radio" name="sidebar-style" :checked="!store.sidebarCollapsed" @change="setCollapsed(false)"><span>Full List</span></label>
+            <label><input type="radio" name="sidebar-style" :checked="store.sidebarStyle" @change="setSidebarStyle(true)"><span>Shelf</span></label>
+            <label><input type="radio" name="sidebar-style" :checked="!store.sidebarStyle" @change="setSidebarStyle(false)"><span>Full List</span></label>
           </div>
         </div>
-        <label class="settings-row"><input id="sidebar-shelf" type="checkbox" switch :checked="store.sidebarShelf" :disabled="!store.sidebarCollapsed"
+        <label class="settings-row"><input id="sidebar-shelf" type="checkbox" switch :checked="store.sidebarShelf" :disabled="!store.sidebarStyle"
           @change="setShelf($event.target.checked)"> Show the Full List on Hover</label>
         <label class="settings-row">Hover Delay<select id="sidebar-shelf-delay" aria-label="Hover Delay" :value="store.shelfDelayMs"
-          :disabled="!store.sidebarCollapsed || !store.sidebarShelf" @change="setShelfDelay($event.target.value)">
+          :disabled="!store.sidebarStyle || !store.sidebarShelf" @change="setShelfDelay($event.target.value)">
           <option :value="0">None</option><option :value="150">150 ms</option><option :value="300">300 ms</option><option :value="600">600 ms</option>
         </select></label>
       </fieldset>
-      <p class="settings-caption">Icons narrows the sidebar to a column of icons; resting the pointer on it shows the full list over the workspace. The toolbar’s sidebar button switches between the two. These settings apply to this app.</p>
+      <p class="settings-caption">Shelf hides the sidebar until the pointer reaches the window edge, where the full list opens over the workspace. The toolbar’s sidebar button switches between the two. These settings apply to this app.</p>
     </div>
     <div class="settings-section" id="menu-bar-settings" :hidden="!macDesktop"><h3>Menu Bar</h3>
       <fieldset aria-label="Menu Bar">

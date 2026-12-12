@@ -1395,6 +1395,12 @@ for (const [platform, device] of [...phones, ["Mac", mac]]) {
     await page.locator("#chat .chat-scroll").evaluate(s => { s.scrollTop = 0; });
     await jump.waitFor();
     const at = await box(page, "#chat .chat-jump");
+    // The arrow sits in the middle of the round button.
+    const offset = await page.locator("#chat .chat-jump").evaluate(el => {
+      const b = el.getBoundingClientRect(), a = el.querySelector("svg").getBoundingClientRect();
+      return [a.x + a.width / 2 - (b.x + b.width / 2), a.y + a.height / 2 - (b.y + b.height / 2)].map(Math.abs);
+    });
+    assert.ok(offset.every(d => d <= 1), `arrow off centre: ${offset}`);
     const foot = await box(page, "#chat .chat-foot");
     assert.ok(at.bottom <= foot.top, `above the message box: ${JSON.stringify([at, foot])}`);
     await press(page, jump);

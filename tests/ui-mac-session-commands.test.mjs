@@ -78,6 +78,9 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   assert.ok(await page.locator("#archived").isChecked());
   await page.waitForFunction(() => menu.actions["show-archived"] === "on");
   assert.equal(await route("show-archived"), true);
+  assert.ok(!(await page.locator("#archived").isChecked()));
+  // The menu's check follows the filter both ways.
+  await page.waitForFunction(() => menu.actions["show-archived"] === "off");
   assert.equal(await route("sidebar"), true);
   assert.ok(await page.locator("#sessions").isHidden());
   assert.equal(await route("sidebar"), true);
@@ -212,6 +215,13 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   assert.equal(await route("diff", "stale-pane"), false);
   assert.equal(await route("diff", native), true);
   await page.waitForFunction(() => menu.terminal?.actions.diff?.id === "One");
+  // The menu's check follows the filter while the native terminal has focus, too.
+  const archivedCheck = () => page.evaluate(() => menu.terminal?.actions["show-archived"]);
+  assert.equal(await archivedCheck(), "off");
+  assert.equal(await route("show-archived", native), true);
+  await page.waitForFunction(() => menu.terminal?.actions["show-archived"] === "on");
+  assert.equal(await route("show-archived", native), true);
+  await page.waitForFunction(() => menu.terminal?.actions["show-archived"] === "off");
   assert.equal(await route("settings", native), true);
   await settings.getByRole("button", {name: "Done"}).click();
   assert.equal(await page.evaluate(() => focusedNative), native);

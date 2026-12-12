@@ -54,10 +54,10 @@ const legacySymbols = { pull:"⑂", merged:"◉", closed:"⊘", conflicts:"⚠",
 
 export function sessionBadges(session, view, apple, phone) {
   const badges = [];
-  if (apple && session.protected) badges.push({symbol:"lock", title:"Protected from deletion"});
+  if (apple && session.protected) badges.push({kind:"protected", symbol:"lock", title:"Protected from deletion"});
   if (session.ticket && apple) {
     const number = ticketNumber(session.ticket);
-    badges.push({ text: number && `#${number}`, symbol: number ? null : "ticket",
+    badges.push({ kind: "ticket", text: number && `#${number}`, symbol: number ? null : "ticket",
       label: number ? `Ticket ${number}` : "Ticket", title: session.ticket,
       tone: number && "ticket-number", url: tagUrl(session.ticket) });
   } else if (session.ticket) badges.push({ text:"♯", title:session.ticket });
@@ -65,13 +65,13 @@ export function sessionBadges(session, view, apple, phone) {
     const [symbol, help, tone] = prBadge(view?.pr);
     const summary = apple && prStatus(view?.pr);
     const title = summary ? `${help} — ${summary}` : help;
-    badges.push(apple ? { symbol, tone, title, label: title, url: tagUrl(session.pr) } :
-      { text:legacySymbols[symbol], tone, title });
+    badges.push(apple ? { kind: "pr", symbol, tone, title, label: title, url: tagUrl(session.pr) } :
+      { kind: "pr", text:legacySymbols[symbol], tone, title });
   }
   if (view?.git_ok && view.dirty)
-    badges.push({text:"±", symbol: phone ? "dirty" : null, title:"Uncommitted changes", tone:"warn"});
+    badges.push({kind:"dirty", text:"±", symbol: phone ? "dirty" : null, title:"Uncommitted changes", tone:"warn"});
   if (view?.git_ok && view.unpushed)
-    badges.push({text:"↑", symbol: phone ? "unpushed" : null, title:"Unpushed commits", tone:"warn"});
+    badges.push({kind:"unpushed", text:"↑", symbol: phone ? "unpushed" : null, title:"Unpushed commits", tone:"warn"});
   return badges;
 }
 
