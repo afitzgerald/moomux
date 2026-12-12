@@ -53,16 +53,36 @@ session browser, notifications, the tray and drag and drop, run the
 
 ## Build and test
 
+### While iterating
+
+Run `npm ci` once per worktree and again when dependencies change. Build the UI once
+for both engines. Reuse `dist/` when only the test changed. Run **one focused test per
+engine**. Pick the profile that exercises the change and match its full test name.
+Check that each engine reports one passing test.
+
 ```sh
-npm ci
-npm run build                                        # bundles ui/ into dist/
-cargo test -p moomux-client                          # RPC client and transport
-npm run test:ui    # builds dist, then runs four test files at a time in one shared headless browser
-MOOMUX_TEST_ENGINE=webkit npm run test:ui            # the same suite in WebKit
+npm run build  # Skip when dist/ is current and only tests changed.
+pattern='^Mac: a chat reconnect keeps the message being read in place$'
+MOOMUX_TEST_ENGINE=chromium node tests/run-ui.mjs --test-name-pattern "$pattern" tests/ui-chat.test.mjs
+MOOMUX_TEST_ENGINE=webkit node tests/run-ui.mjs --test-name-pattern "$pattern" tests/ui-chat.test.mjs
 ```
 
-Run them all, in both engines, before you open a pull request. Tauri embeds `dist/` at compile time, so build
-the UI before `cargo check` or `cargo test` on the app crate. Chromium runs need Google
+### Before finalizing
+
+Run both full UI suites before opening the PR. Check that the changed behavior has
+coverage on Mac, iPhone, Android, Windows and Ubuntu in each engine. For a shared case,
+that means ten browser runs. Report any native checks separately.
+
+```sh
+npm run build                                        # bundles ui/ into dist/
+cargo test -p moomux-client                          # RPC client and transport
+MOOMUX_TEST_ENGINE=chromium node tests/run-ui.mjs --suite
+MOOMUX_TEST_ENGINE=webkit node tests/run-ui.mjs --suite
+```
+
+These commands reuse the same build across engines. `npm run test:ui` includes its own
+build when running a single engine. Tauri embeds `dist/` at compile time, so build the
+UI before `cargo check` or `cargo test` on the app crate. Chromium runs need Google
 Chrome, or Chromium through `CHROME_BIN`. WebKit runs need Playwright's WebKit build:
 `npx playwright-core install webkit` (add `--with-deps` on Ubuntu). On a Mac, WebKit tabs to buttons only
 with keyboard navigation on (System Settings > Keyboard, or `defaults write -g AppleKeyboardUIMode -int 2`). On macOS, CI builds the Rust tests with
