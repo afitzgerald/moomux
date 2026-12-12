@@ -16,7 +16,7 @@ const $ = id => document.getElementById(id);
 // The Changes sheet is DiffSheet.vue; it publishes open/back/connectionChanged/openInline as store.forms.diffSheet.
 export function installForms({ call, host, selection, canCreate, hideSurface, notice, alert, inspectFiles, prepareSessionCreated, phoneGit,
   organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, phoneTag, onManageRefresh,
-  sessionById = reviewTarget, onDeleting, onDeleted }) {
+  sessionById = reviewTarget, onDeleting, onDeleted, openInteractiveHtml }) {
   const f = store.forms;
   function show(dialog) {
     hideSurface(true);
@@ -48,19 +48,24 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     $("file-reader-body").scrollTo(0, 0);
     return request;
   }
-  async function openFile(id, path, title, back, reply, current = () => true, open = null) {
+  async function openFile(id, path, title, back, reply, current = () => true) {
     const request = openFileSheet(showFile(back, title, "Loading…"));
     try {
       const result = reply ?? await call("ReadFile", { id, path });
       if (request !== fileRequest || !$("file-sheet").open || !current()) return;
       if (!result.path) throw Error("No file path in the reply.");
       const bytes = Uint8Array.from(atob(result.data ?? ""), char => char.charCodeAt(0));
-      showFile(back, title, bytes.length ? "" : "Empty file", new TextDecoder().decode(bytes), open);
+      showFile(back, title, bytes.length ? "" : "Empty file", new TextDecoder().decode(bytes));
     } catch (e) {
       if (request === fileRequest && $("file-sheet").open && current()) showFile(back, title, String(e));
     }
   }
   const sheet = () => f.diffSheet;
+  function showTerminalFile(name, content, open, { title = name, back = "Back to terminal" } = {}) {
+    if (typeof content === "string" && /\.html?$/i.test(name)) return openInteractiveHtml(name, content);
+    showFile(back, title, content === "" ? "Empty file" : "", content, open);
+    openFileSheet();
+  }
   const phoneChanges = phoneGit ? {
     open: (...args) => sheet().open(...args),
     back: () => sheet().back(),
@@ -74,9 +79,5 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   }
   return { phoneChanges, openFile, askDelete: session => f.askAction("DeleteSession", session),
     askKill: session => f.askAction("KillTmux", session),
-    openTerminalFile: (id, path, reply, open) => openFile(id, path, path, "Back to terminal", reply, undefined, open),
-    showTerminalFile: (name, content, open, back = "Back to terminal") => {
-      showFile(back, name, content === "" ? "Empty file" : "", content, open);
-      openFileSheet();
-    } };
+    showTerminalFile };
 }

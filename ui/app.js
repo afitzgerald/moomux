@@ -65,6 +65,7 @@ import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles, uploa
 import { activatePhoneTerminalLink, installPhoneTerminalLinks, iphoneTerminalText, isDevServer } from "./phone-terminal-links.js";
 import { mergeRightURL } from "./mergeright-link.js";
 import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
+import { interactiveHtmlDocument } from "./terminal-file.js";
 import { openPhoneGhostty } from "./phone-ghostty.js";
 import { installPhoneWindowSwipe } from "./phone-window-swipe.js";
 import { installPhoneTerminalScroll } from "./phone-terminal-scroll.js";
@@ -1117,7 +1118,7 @@ function openChat() {
       image.alt = name;
       image.addEventListener("error", () => image.replaceWith("Unable to display this image."), { once: true });
       image.src = src;
-      showTerminalFile(name, image, undefined, "Back to chat");
+      showTerminalFile(name, image, undefined, { back: "Back to chat" });
     },
     imageUnavailable: path => showAlert(`Unable to preview ${path}`),
   });
@@ -1235,7 +1236,7 @@ function openPane({ justLaunched = false } = {}) {
   // or PDF with the system's default app (the same command). Ubuntu shows the folder on failure.
   const readMacLink = desktop && macTerminalFileReader({
     capture: capturePane, read: path => sessionAction("ReadFile", { id, path }),
-    preview: (path, reply, open) => openTerminalFile(id, path, reply, open),
+    preview: (path, name, text, open) => showTerminalFile(name, text, open, { title: path }),
     openCopy: (name, data, text) => invoke("open_mac_terminal_binary", { host: store.host, instance, name, data, ...(text && { text }) }),
     reveal: !store.host && (path => invoke("reveal_mac_terminal_file", { instance, id, path })),
     notice: showAlert,
@@ -1256,7 +1257,7 @@ function openPane({ justLaunched = false } = {}) {
       if (destination.file) {
         const text = iphoneTerminalText(destination.file);
         if (text !== null) {
-          // Quick Look opens the same file in the system viewer, where it can be shared or saved.
+          // Keep the inert copy available to share or save through Quick Look.
           return showTerminalFile(destination.file.name, text,
             () => invoke("phone_terminal_link", { destination: { file: destination.file } }));
         }
@@ -1729,10 +1730,27 @@ function returnToList() {
   if (phoneClient && returning) $("sessions").scrollTop = phoneListScroll;
   detailStatusKey = null;
 }
-let leavingPhonePane = false;
-function goBackPhone(steps = 1) {
-  if (leavingPhonePane) return;
-  leavingPhonePane = true;
+let completePhoneBack;
+function goBackPhone(steps = 1, toTerminal = false) {
+  if (completePhoneBack) return;
+  const revision = phoneNavigation;
+  const route = toTerminal ? {phoneSession:store.selected, host:store.host} : null;
+  // A subframe history entry can consume the traversal without moving the
+  // app's route or delivering popstate to the main frame.
+  function complete(state, timedOut = false) {
+    clearTimeout(timer);
+    completePhoneBack = null;
+    const arrived = route
+      ? state?.phoneSession === route.phoneSession && state.host === route.host && !state.paneDetails && !state.phoneChanges
+      : !state?.phoneSession && !state?.phoneChanges;
+    if (!timedOut && arrived) return false;
+    if (revision !== phoneNavigation) return false;
+    history.replaceState(route, "");
+    if (!toTerminal) returnToList();
+    return true;
+  }
+  const timer = setTimeout(() => complete(null, true), 400);
+  completePhoneBack = complete;
   history.go(-steps);
 }
 function leavePhoneSession() {
@@ -1771,13 +1789,14 @@ function setPaneDetails(show) {
 }
 $("back").onclick = () => {
   if (!phoneClient || !history.state?.phoneSession) return returnToList();
-  if (leavingPhonePane) return;
+  if (completePhoneBack) return;
+  const toTerminal = store.showingPaneDetails;
   // Restore keyboard focus inside the user's tap (WKWebView gesture requirement).
-  if (store.showingPaneDetails) {
+  if (toTerminal) {
     phoneNavigation++;
     setPaneDetails(false);
   }
-  goBackPhone();
+  goBackPhone(1, toTerminal);
 };
 if (phoneClient) {
   $("detail-folder").onclick = () => organization.open(store.selected, $("detail-folder"));
@@ -1828,7 +1847,7 @@ if (phoneClient) {
   history.scrollRestoration = "manual";
   history.replaceState(null, "");
   window.addEventListener("popstate", ({state}) => {
-    leavingPhonePane = false;
+    if (completePhoneBack?.(state)) return;
     if (removingChangesHistory) {
       removingChangesHistory = false;
       if ($("diff-sheet").open) pushChangesHistory();
@@ -2274,7 +2293,11 @@ function focusCreatedSession() {
   selectSession(id);
   if (!store.pane && store.snapshot.views[id].state === "parked") attachWhenLive = id;
 }
-const { phoneChanges, openFile, openTerminalFile, showTerminalFile, askDelete, askKill } = installForms({
+const { phoneChanges, openFile, showTerminalFile, askDelete, askKill } = installForms({
+  openInteractiveHtml(name, source) {
+    const request = { name, html: interactiveHtmlDocument(source) };
+    return android ? androidPreview.openInteractive(request) : invoke("open_terminal_html", request);
+  },
   canCreate: () => store.online && !store.switching && !noPhoneProjects(),
   reviewTarget: id => store.online && !store.switching && store.selected === id &&
     store.snapshot.sessions?.find(s => s.id === id),
