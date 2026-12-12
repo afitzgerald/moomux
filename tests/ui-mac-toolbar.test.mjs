@@ -16,12 +16,13 @@ test("Mac unified toolbar leaves search and the first project at the Swift windo
   assert.ok(await page.locator("#search").isHidden());
   const top = (await box("#sessions")).y;
   await page.locator("#mac-sidebar-find").click();
+  
   assert.equal((await box("#search")).y, 60);
   assert.equal((await box("#sessions")).y, 98);
   assert.ok(top < 98);
   await page.keyboard.press("Escape");
   await page.locator("#search").waitFor({ state: "hidden" });
-  // The sidebar icon row (find, settings, toggle) shares the workspace toolbar's 8pt line.
+  // The sidebar icon row (find, toggle) shares the workspace toolbar's 8pt line.
   assert.equal((await box(".mac-sidebar-actions")).y, 8);
   assert.equal((await box(".mac-toolbar-actions")).y, 8);
   assert.equal(await page.locator("#new").evaluate(el => getComputedStyle(el).fontSize), "0px");
@@ -38,9 +39,9 @@ test("Mac unified toolbar leaves search and the first project at the Swift windo
   const toggle = page.getByRole("button", { name: "Toggle session sidebar" });
   await toggle.click();
   assert.ok(await page.locator("#search").isHidden());
-  // Collapsed, the sidebar is a rail; its toggle sits below the window controls.
+  // Collapsed, the sidebar is a rail; its icon row stays on the toolbar line.
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-  assert.ok((await toggle.boundingBox()).y >= 40);
+  assert.equal((await toggle.boundingBox()).y, 9);
   await page.keyboard.press("Meta+f");
   assert.ok(await page.locator("#search").evaluate(el => el === document.activeElement));
   await page.getByRole("checkbox", { name: "Archived Only" }).check();

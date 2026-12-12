@@ -6,7 +6,7 @@
         @click="onSummary">
         <span id="usage-line">
           <template v-for="a in agents" :key="a.agent">
-            <span v-if="mac" class="mac-quota-agent" :title="a.agent">
+            <span v-if="mac" class="mac-quota-agent" :title="a.agent" :data-rank="rank(a)">
               <span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>
               <span v-if="a.signedOut || !a.inline.length">{{ a.signedOut ? "Signed out" : "Tokens" }}</span>
               <template v-if="!a.signedOut">
@@ -83,13 +83,16 @@
 
 <script setup>
 import DrawerGrabber from "./DrawerGrabber.vue";
-import { computed, onUnmounted, reactive, useTemplateRef, watch, watchEffect } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, reactive, useTemplateRef, watch, watchEffect } from "vue";
 import { desktop } from "../platform.js";
 import { store } from "../store.js";
 import { agents, now, setFreeQuota, usageAdvice } from "../usage.js";
 import { anchorPopover, layout } from "../mac-toolbar.js";
 
 const mac = desktop;
+// The toolbar hides the pill with the least used quota first (rank 0 is the most used).
+const used = a => Math.max(0, ...a.rows.map(w => store.freeQuota ? 100 - w.percent : w.percent));
+const rank = a => agents.value.filter(b => used(b) > used(a) || used(b) === used(a) && agents.value.indexOf(b) < agents.value.indexOf(a)).length;
 const root = useTemplateRef("root");
 const summary = useTemplateRef("summary");
 const detail = useTemplateRef("detail");
@@ -98,6 +101,29 @@ const settings = useTemplateRef("settings");
 const expanded = reactive(new Set());
 const tokenKinds = [["input", "Input"], ["output", "Output"], ["cache_read", "Cache read"], ["cache_write", "Cache write"]];
 // The Mac shows usage in whichever toolbar is over the workspace; the phone's own list code places it.
+// Hide pills only while the toolbar is short of room: least used first, then the whole summary.
+// Short of room means the header overflows, or the session pill or its quip is cut off.
+function fit() {
+  const el = root.value, header = el?.parentElement;
+  if (!mac || !header) return;
+  const pills = [...el.querySelectorAll(".mac-quota-agent")].sort((a, b) => b.dataset.rank - a.dataset.rank);
+  const cut = node => node && node.getClientRects().length && node.scrollWidth > node.clientWidth + 1;
+  // The session pill's own width cap also ellipsises a long name; that is not a shortage of room.
+  const capped = () => { const pill = header.querySelector(".mac-session-pill"); return pill && pill.getBoundingClientRect().width >= parseFloat(getComputedStyle(pill).maxWidth) - 1; };
+  const tight = () => header.scrollWidth > header.clientWidth + 1 || [...header.querySelectorAll("#selected-quip, #agent-usage summary")].some(cut) ||
+    cut(header.querySelector(".mac-session-pill-name")) && !capped();
+  for (const pill of pills) pill.removeAttribute("data-fit-hidden");
+  el.removeAttribute("data-fit-hidden");
+  for (const pill of pills) {
+    if (!tight()) return;
+    pill.setAttribute("data-fit-hidden", "");
+  }
+  if (tight()) el.setAttribute("data-fit-hidden", "");
+}
+let resize;
+onMounted(() => { if (mac) { resize = new ResizeObserver(() => fit()); watchEffect(() => { usageHeader.value; nextTick(() => { resize.disconnect(); const h = root.value?.parentElement; if (h) resize.observe(h); }); }); } });
+onUnmounted(() => resize?.disconnect());
+watch([agents, () => store.selectedRow, () => store.freeQuota], () => nextTick(fit), { flush: "post" });
 const usageHeader = computed(() => layout.wide || layout.selected ? "#detail > header" : "main > aside > header");
 const computer = computed(() => store.computerName?.(store.activeComputer) || "the connected computer");
 const online = computed(() => store.online && !store.switching);

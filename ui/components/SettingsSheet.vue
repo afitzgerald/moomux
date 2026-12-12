@@ -254,7 +254,7 @@ onMounted(() => {
       <fieldset aria-label="Sidebar">
         <div class="settings-row"><span id="settings-sidebar-label">Sidebar</span>
           <div id="sidebar-style" class="settings-segments" role="radiogroup" aria-labelledby="settings-sidebar-label">
-            <label><input type="radio" name="sidebar-style" :checked="store.sidebarStyle" @change="setSidebarStyle(true)"><span>Icons</span></label>
+            <label><input type="radio" name="sidebar-style" :checked="store.sidebarStyle" @change="setSidebarStyle(true)"><span>Shelf</span></label>
             <label><input type="radio" name="sidebar-style" :checked="!store.sidebarStyle" @change="setSidebarStyle(false)"><span>Full List</span></label>
           </div>
         </div>
@@ -265,7 +265,7 @@ onMounted(() => {
           <option :value="0">None</option><option :value="150">150 ms</option><option :value="300">300 ms</option><option :value="600">600 ms</option>
         </select></label>
       </fieldset>
-      <p class="settings-caption">Icons narrows the sidebar to a column of icons; resting the pointer on it shows the full list over the workspace. The toolbar’s sidebar button switches between the two. These settings apply to this app.</p>
+      <p class="settings-caption">Shelf hides the sidebar until the pointer reaches the window edge, where the full list opens over the workspace. The toolbar’s sidebar button switches between the two. These settings apply to this app.</p>
     </div>
     <div class="settings-section" id="menu-bar-settings" :hidden="!macDesktop"><h3>Menu Bar</h3>
       <fieldset aria-label="Menu Bar">

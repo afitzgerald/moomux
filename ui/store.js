@@ -13,6 +13,7 @@ export const store = shallowReactive({
   coreMissing: "",                                 // this device's own core never answered: its connection error (SetupPanel.vue)
   openWeb: null,                                   // app.js's openWeb(url), reporting a failure itself; every outside link goes through it
   switching: false,                                // a computer switch is in flight
+  selectedRow: null,                               // the selected session's row view, shown above the list and in the rail (app.js draw)
   selected: null,                                  // selected session id
   pane: null,                                      // the attached terminal pane for `selected`
   showingPaneDetails: false,                       // the phone shows details over a live pane
@@ -37,7 +38,7 @@ export const store = shallowReactive({
   shelfDelayMs: (() => { try { return [0, 150, 300, 600].find(ms => String(ms) === localStorage.getItem("sidebarShelfDelay")) ?? 150; } catch { return 150; } })(), // the hover delay (Settings)
   searchShown: false,                              // the desktop sidebar shows its find box, opened by Find or ⌘F (Sidebar.vue)
   openSettings: null,                              // app.js's openDesktopSettings, for the sidebar's Settings button
-  focusSearch: null,                               // app.js's focusSearch, for the sidebar's Find button
+  toggleSearch: null,                              // app.js's toggleSearch, for the sidebar's Find button
   busy: [],                                        // running writes shown in the Mac toolbar: { label }
   refreshWorkspace: null,                          // app.js's refreshWorkspace, for the Mac toolbar's refresh button
   detail: null,                                    // what the detail pane shows, assembled by app.js details() (see DetailPane.vue)

@@ -251,7 +251,7 @@
 #chat .chat-foot { position: relative }
 #chat .chat-jump {
   position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 2;
-  padding: 6px 14px; border-radius: 999px; border: 1px solid var(--edge); font: inherit; font-size: 12px;
+  padding: 0; border-radius: 999px; border: 1px solid var(--edge); font: inherit; font-size: 12px;
   color: CanvasText; background: Canvas; box-shadow: 0 2px 10px #0002; cursor: pointer; white-space: nowrap;
 }
 #chat .chat-jump[hidden] { display: none }

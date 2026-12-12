@@ -160,7 +160,7 @@ test("Mac: double-click attaches and starts a parked session; Detach does not ou
 test("Mac: MergeRight appears in the inspector and row menu only for an installed link", async t => {
   const { page, row, menu, item } = await fixture(t);
   await row("pr1").click();
-  await page.locator("#detach").click();
+  await page.evaluate(() => document.getElementById("detach").click()); // the native menu's Detach routes here; the toolbar button is hidden
   await page.locator("#inspector-mergeright").click();
   await page.waitForFunction(() => calls.some(c => c[0] === "mergeright_link" && c[1] === true));
   await row("pr1").click({ button: "right" });
@@ -171,7 +171,7 @@ test("Mac: MergeRight appears in the inspector and row menu only for an installe
   assert.equal(await menu().getByRole("menuitem", { name: "Open in MergeRight" }).count(), 0);
   await page.keyboard.press("Escape");
   await row("a").click();
-  await page.locator("#detach").click();
+  await page.evaluate(() => document.getElementById("detach").click()); // the native menu's Detach routes here; the toolbar button is hidden
   assert.ok(await page.locator("#inspector-mergeright").isHidden());
 });
 
@@ -196,11 +196,11 @@ test("Mac: Session menu offers Protect, Collapse Project and Select Merged or Cl
 test("Mac: Review is off for a plain project and reports its hint", async t => {
   const { page, row } = await fixture(t);
   await row("plain").click();
-  await page.locator("#detach").click();
+  await page.evaluate(() => document.getElementById("detach").click()); // the native menu's Detach routes here; the toolbar button is hidden
   await page.locator("#inspector-review").waitFor();
   assert.ok(await page.locator("#inspector-review").isDisabled());
   await row("a").click();
-  await page.locator("#detach").click();
+  await page.evaluate(() => document.getElementById("detach").click()); // the native menu's Detach routes here; the toolbar button is hidden
   await page.waitForFunction(() => !document.getElementById("inspector-review").disabled);
   await page.locator("#inspector-review").click();
   await page.locator("#create-hint-text").getByText("Review window ready.").waitFor();

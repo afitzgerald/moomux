@@ -29,6 +29,7 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings header > #agent-usage {
   min-width: 0; max-height: none; padding: 0; margin-inline: auto; overflow: visible; border: 0;
 }
+.mac-settings #detail > header > #agent-usage { margin-inline: auto 8px } /* against the toolbar buttons, not centred */
 .mac-settings header > #agent-usage summary {
   display: block; padding: 4px; border-radius: 6px; overflow: hidden;
 }
@@ -85,7 +86,7 @@ html.mac-settings { overscroll-behavior: none }
   background: var(--quip-fill); font-size: var(--chrome-font-label); line-height: 15px;
   white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-.mac-settings #detail > header:has(> #agent-usage:not([hidden])) > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: 0 }
+.mac-settings #detail > header:has(> #agent-usage:not([hidden], [data-fit-hidden])) > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: 0 }
 /* Each action group (and the sidebar toggle) is one control group from glass-controls/tokens.css, backed once.
    The terminal actions nested inside the workspace group share its backing. */
 .mac-settings header > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions, .mac-sidebar-actions) {
@@ -96,7 +97,42 @@ html.mac-settings { overscroll-behavior: none }
   box-shadow: var(--control-group-shadow);
   -webkit-backdrop-filter: var(--control-group-blur); backdrop-filter: var(--control-group-blur);
 }
+/* The selected session's pill, in the look of the usage pills, sits centred in the toolbar's free space, between the title
+   and the usage and action groups. It yields in a narrow window. */
+.mac-settings #detail > header > .mac-session-pill {
+  display: inline-flex; align-items: center; flex: 0 10 auto; margin-inline: auto; min-width: 36px; max-width: min(480px, 100%);
+  box-sizing: border-box; gap: 9px; padding: 5px 9px; border-radius: 9px; /* the usage pills' look */
+  background: color-mix(in srgb, CanvasText 5.5%, transparent); font-size: 12px; line-height: 1.2;
+}
+.mac-settings #detail > header:has(> .mac-session-pill) > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: 0 }
+.mac-settings #detail > header:has(> .mac-session-pill) > #agent-usage { margin-inline: 0 8px }
+/* With no session selected, the cow and app name sit in the same centre of the free space. */
+.mac-settings.mac-desktop #detail > header:not(:has(> .mac-session-pill)):has(> #title) > #title { flex: none; margin-inline: auto }
+.mac-settings.mac-desktop #detail > header:not(:has(> .mac-session-pill)):has(> #title) > :is(.mac-toolbar-actions, .mac-toolbar-terminal-actions) { margin-inline-start: 0 }
+.mac-settings.mac-desktop #detail > header:not(:has(> .mac-session-pill)):has(> #title) > #agent-usage { margin-inline: 0 8px }
+.mac-settings .mac-session-pill .agent-state { width: 16px; height: 16px }
+/* The row's badges, as the list draws them. The ID selectors outrank the toolbar's button rules. */
+.mac-settings #detail > header > .mac-session-pill {
+  --row-orange: light-dark(#ff8d28, #ffb64b); --row-green: light-dark(#34c759, #57f880);
+}
+.mac-settings #detail > header > .mac-session-pill .row-badge {
+  display: inline-flex; align-items: center; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0;
+  border-radius: 0; background: none; box-shadow: none; color: var(--muted); font: inherit; font-size: 11px; cursor: default;
+}
+.mac-settings #detail > header > .mac-session-pill button.row-badge { cursor: pointer }
+.mac-settings #detail > header > .mac-session-pill .row-badge.warn { color: var(--session-warn, var(--row-orange)) }
+.mac-settings #detail > header > .mac-session-pill .row-badge.done { color: var(--session-done, var(--row-green)) }
+.mac-settings #detail > header > .mac-session-pill .row-badge.ticket-number { color: light-dark(#166238, #8ef0b5); font-weight: 600 }
+.mac-settings .mac-session-pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* The title keeps only its mascot beside the pill, which names the session (the text stays for screen readers). The quip and the
+   pill share what is left, the pill giving way first (its name ellipsises). */
+.mac-settings #detail > header:has(> .mac-session-pill) > #title { flex: none; font-size: 0 }
+.mac-settings #detail > header:has(> .mac-session-pill) > #title::after { display: none }
+.mac-settings #detail > header:has(> .mac-session-pill) > #selected-quip { flex: 0 1 auto }
+/* AgentUsage.vue marks a pill, or the whole summary, data-fit-hidden when the toolbar has no room for it. */
+.mac-settings #detail > header > #agent-usage[data-fit-hidden], .mac-settings #agent-usage .mac-quota-agent[data-fit-hidden] { display: none }
 /* Teleported parts arrive in the order they mount. This sets the order they show in. */
+.mac-settings #detail > header > .mac-sidebar-actions { order: -1; margin-inline-end: 8px }
 .mac-settings :is(main > aside, #detail) > header > #agent-usage { order: 1 }
 .mac-settings :is(main > aside, #detail) > header > .mac-toolbar-actions { order: 2 }
 .mac-settings :is(main > aside, #detail) > header > .mac-toolbar-terminal-actions { order: 3 }
@@ -124,6 +160,8 @@ html.mac-settings { overscroll-behavior: none }
   width: 36px;
   --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='16' height='14' rx='2'/%3E%3Cpath d='M10 3v14M4.5 10h3M12.5 10h3m-1.5-1.5v3'/%3E%3C/svg%3E");
 }
+.native-mac-menu.mac-settings #detail > header .mac-toolbar-terminal-actions #detach,
+.native-mac-menu.mac-settings :is(#detail, main > aside) > header .mac-toolbar-actions #mac-refresh { display: none }
 .mac-settings .mac-toolbar-terminal-actions #detach {
   width: 39px;
   --toolbar-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 6V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2M8 10h10m-3-3 3 3-3 3'/%3E%3C/svg%3E");
