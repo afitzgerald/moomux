@@ -90,7 +90,6 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.getByRole("searchbox").fill("render");
     await button(`${name}: needs-input`).waitFor();
     // The first populated Watch loads Config, then the cached list theme catalogue.
-    // GhosttyConfig belongs to terminal attachment later in the workflow.
     await page.waitForFunction(() => calls.some(c => c.method === "Themes"));
     const startupTrace = await trace();
     assert.deepEqual(startupTrace.filter(c => ["watch", "Config", "Themes"].includes(c.method)).map(c => c.method),
@@ -146,7 +145,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     const checks = calls.filter(c => ["WorktreeStatus", "ChangeSummary"].includes(c.method));
     assert.ok(checks.length >= 2 && checks.every(c => c.args.id === id));
     const task = actions(calls).slice(startup.length).filter(c => !checks.includes(c));
-    assert.deepEqual(task.map(c => c.method), ["Changes", "Diff", "ReadFile", "attach", "GhosttyConfig", "keys", "keys", "keys", "keys", "detach", "KillTmux"]);
+    assert.deepEqual(task.map(c => c.method), ["Changes", "Diff", "ReadFile", "attach", "keys", "keys", "keys", "keys", "detach", "KillTmux"]);
     const [probe, diff, file, attach] = task;
     assert.deepEqual(probe.args, { id, request: { kind: "working" } });
     assert.deepEqual(diff.args, { id });

@@ -10,15 +10,7 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   await page.addInitScript(() => {
     window.moomuxDesktop = window.moomuxLocalSocket = true;
     window.moomuxNativeMacMenus = true;
-    if (localStorage.getItem("macTerminalRenderer") === null) localStorage.setItem("macTerminalRenderer", "web");
     window.webkit = { messageHandlers: { moomuxSessionMenu: { postMessage(state) { window.menu = state; } } } };
-    window.nativeInput = (instance, data) => window.dispatchEvent(new CustomEvent("ghostty-input", { detail: { instance, data } }));
-    window.nativeModal = [];
-    window.webkit.messageHandlers.moomuxGhostty = { postMessage({ op, instance, blocked }) {
-      if (op === "open") queueMicrotask(() => nativeInput(instance, { cols: 80, rows: 24 }));
-      if (op === "show") window.focusedNative = instance;
-      if (op === "modal") nativeModal.push({ instance, blocked });
-    } };
     window.attaches = [];
     window.detaches = [];
     window.inputs = [];
@@ -39,7 +31,7 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
       }
       if (cmd === "attach") {
         attaches.push(args.request);
-        if (!args.request.native) args.bytes.onmessage(new TextEncoder().encode(`Attached to ${args.request.id}\r\n$ `).buffer);
+        args.bytes.onmessage(new TextEncoder().encode(`Attached to ${args.request.id}\r\n$ `).buffer);
         return new Promise(() => {});
       }
       if (cmd === "keys") inputs.push([args.instance, new TextDecoder().decode(Uint8Array.from(args.data))]);
@@ -56,8 +48,8 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   const info = page.locator("#terminal-info");
   const fields = page.locator("#mac-inspector-fields");
   const row = id => page.locator(`.row[data-session-id="${id}"]`);
-  const route = (command, instance = "", revision) => page.evaluate(([cmd, pane, rev]) =>
-    moomuxSessionCommand(cmd, rev ?? menu.revision, pane), [command, instance, revision]);
+  const route = (command, revision) => page.evaluate(([cmd, rev]) =>
+    moomuxSessionCommand(cmd, rev ?? menu.revision), [command, revision]);
   const shortcut = () => route("info");
   const focusIsTerminal = () => page.evaluate(() => document.activeElement.matches(".xterm-helper-textarea"));
   assert.ok(await info.isHidden());
@@ -156,7 +148,7 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   ]);
   await revealSearch(page);
   await page.locator("#search").focus();
-  assert.equal(await route("diff", "", previous), false);
+  assert.equal(await route("diff", previous), false);
   assert.equal(await route("diff"), false);
   await shortcut();
   assert.ok(await fields.isHidden());
@@ -189,62 +181,6 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   assert.ok(await info.isHidden());
   assert.deepEqual(await page.evaluate(() => detaches), [one]);
 
-  // A late callback from a retained trial renderer cannot open Info on another session.
-  assert.equal(await route("settings"), true);
-  await settings.getByRole("button", { name: "Terminal", exact: true }).click();
-  await settings.getByRole("combobox", { name: "Terminal renderer" }).selectOption("native");
-  await settings.getByRole("button", { name: "Done" }).click();
-  await row("One").click();
-  // A manual Detach is forgotten once the selection moves away (Swift re-attaches).
-  await page.waitForFunction(() => attaches.at(-1)?.native);
-  const native = await page.evaluate(() => attaches.at(-1).instance);
-  await page.evaluate(() => {
-    window.unmanagedModal = document.body.appendChild(document.createElement("dialog"));
-    unmanagedModal.showModal();
-  });
-  await page.waitForFunction(instance => nativeModal.at(-1)?.instance === instance && nativeModal.at(-1)?.blocked, native);
-  await page.evaluate(() => {
-    const nested = document.body.appendChild(document.createElement("dialog"));
-    nested.showModal();
-    unmanagedModal.close();
-    window.remainingModal = nested;
-  });
-  assert.equal(await page.evaluate(() => nativeModal.length), 1);
-  await page.evaluate(() => remainingModal.close());
-  await page.waitForFunction(instance => nativeModal.at(-1)?.instance === instance && nativeModal.at(-1)?.blocked === false, native);
-  assert.equal(await route("diff", "stale-pane"), false);
-  assert.equal(await route("diff", native), true);
-  await page.waitForFunction(() => menu.terminal?.actions.diff?.id === "One");
-  // The menu's check follows the filter while the native terminal has focus, too.
-  const archivedCheck = () => page.evaluate(() => menu.terminal?.actions["show-archived"]);
-  assert.equal(await archivedCheck(), "off");
-  assert.equal(await route("show-archived", native), true);
-  await page.waitForFunction(() => menu.terminal?.actions["show-archived"] === "on");
-  assert.equal(await route("show-archived", native), true);
-  await page.waitForFunction(() => menu.terminal?.actions["show-archived"] === "off");
-  assert.equal(await route("settings", native), true);
-  await settings.getByRole("button", {name: "Done"}).click();
-  assert.equal(await page.evaluate(() => focusedNative), native);
-  assert.deepEqual(await page.evaluate(() => diffCalls.map(call => call.id)), ["One", "One"]);
-  await page.evaluate(id => nativeInput(id, { toggleInfo: true }), native);
-  await fields.getByText("topic/One").waitFor();
-  assert.equal(await page.evaluate(() => focusedNative), native);
-  assert.equal(await route("settings", native), true);
-  await settings.getByRole("button", { name: "Terminal", exact: true }).click();
-  const renderer = settings.getByRole("combobox", { name: "Terminal renderer" });
-  assert.equal(await renderer.inputValue(), "native");
-  await renderer.selectOption("web");
-  assert.equal(await page.evaluate(() => localStorage.getItem("macTerminalRenderer")), "web");
-  assert.ok(await page.evaluate(() => !detaches.includes(attaches.at(-1).instance)));
-  if (process.env.MAC_MENU_EVIDENCE) await settings.screenshot({ path: `${process.env.MAC_MENU_EVIDENCE}/renderer.png` });
-  await settings.getByRole("button", { name: "Done" }).click();
-  assert.equal(await page.evaluate(() => focusedNative), native);
-  await row("Two").click();
-  assert.equal(await route("diff", native), false);
-  assert.equal(await page.locator("#renderer").inputValue(), "web");
-  await page.evaluate(id => nativeInput(id, { toggleInfo: true }), native);
-  assert.ok(await fields.isHidden());
-  assert.ok(await focusIsTerminal());
 });
 
 test("Mac Session commands only open the current eligible selection’s editor", async t => {

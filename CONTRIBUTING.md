@@ -59,12 +59,10 @@ npm run build                                        # bundles ui/ into dist/
 cargo test -p moomux-client                          # RPC client and transport
 npm run test:ui    # builds dist, then runs four test files at a time in one shared headless browser
 MOOMUX_TEST_ENGINE=webkit npm run test:ui            # the same suite in WebKit
-swift test --package-path native/ghostty --configuration release   # tests and builds the Mac Ghostty library
 ```
 
 Run them all, in both engines, before you open a pull request. Tauri embeds `dist/` at compile time, so build
-the UI before `cargo check` or `cargo test` on the app crate. On a Mac, the app crate also
-needs the Ghostty library: run the release-mode Swift test above first. Chromium runs need Google
+the UI before `cargo check` or `cargo test` on the app crate. Chromium runs need Google
 Chrome, or Chromium through `CHROME_BIN`. WebKit runs need Playwright's WebKit build:
 `npx playwright-core install webkit` (add `--with-deps` on Ubuntu). On a Mac, WebKit tabs to buttons only
 with keyboard navigation on (System Settings > Keyboard, or `defaults write -g AppleKeyboardUIMode -int 2`). On macOS, CI builds the Rust tests with
@@ -99,19 +97,15 @@ Browser-test notes:
 The scripts in `tests/` drive the real app. Each starts from state it sets itself, so their order does
 not matter.
 
-- **Mac** (`tests/mac_*.py`). Build the debug app with the WebDriver plugin and, for the native Ghostty
-  renderer, the `ghostty-trial` feature (it adds the renderer switch the scripts use):
-  `cargo build -p moomux-tauri --features desktop-webdriver,ghostty-trial`. Each run uses a scratch
-  `HOME` and resets the one saved window-frame key of the dev build (`moomux-tauri` defaults domain).
+- **Mac** (`tests/mac_*.py`). Build with `cargo build -p moomux-tauri --features desktop-webdriver`.
+  Each run uses a scratch `HOME` and resets the one saved window-frame key of the dev build (`moomux-tauri` defaults domain).
   Keep the Mac unlocked and awake (`caffeinate -d`): a locked screen stops WebKit from painting, so the
-  scripts print `SKIP (needs a human)` and exit 77. Two checks need macOS permissions for the terminal you run them from: reading the native terminal
-  from its accessibility value (`mac_smoke.py --retention --ghostty`) needs Accessibility, and the paint
-  benchmark (`--paint`) needs Screen Recording and Accessibility. Without them the script prints
-  `SKIP (needs a human)` and exits 77. Run those from a foreground terminal with the permissions granted
+  scripts print `SKIP (needs a human)` and exit 77. The paint benchmark (`--paint`) needs Screen Recording
+  and Accessibility. Without them, it prints the same status. Run it from a foreground terminal with the permissions granted
   (System Settings > Privacy & Security). From a Moomux session, macOS checks the permissions against
   **tmux** (`realpath $(command -v tmux)`), because the session runs in a tmux server the core started;
   granting the terminal app or Moomux does not reach it. A grant applies only to a tmux server started
-  after it, and restarting the session's server ends every session. Run the two checks in a fresh tmux
+  after it, and restarting the session's server ends every session. Run the paint check in a fresh tmux
   server that launchd starts instead (keep the socket path short; Unix sockets allow about 100 characters):
 
   ```sh

@@ -19,7 +19,7 @@ async function launch(t, platform, userAgent) {
   await page.addInitScript(desktop => {
     localStorage.setItem("host", "fixture");
     window.refusals = 0;
-    if (desktop) { window.moomuxDesktop = window.moomuxLocalSocket = true; localStorage.setItem("macTerminalRenderer", "web"); }
+    if (desktop) { window.moomuxDesktop = window.moomuxLocalSocket = true; }
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
       if (cmd === "take_pairing_links") return [];
       if (cmd === "watch") {

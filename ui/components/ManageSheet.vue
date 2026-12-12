@@ -43,7 +43,7 @@
         <p class="manage-extra-heading" aria-hidden="true">More Tools</p>
         <button id="review" :disabled="mutating || ui.disabled.review" @click="review"><ManageIcon name="review" />Review in tmux</button><button id="changes" :disabled="mutating || ui.disabled.changes" @click="changes"><ManageIcon name="changes" />View Changes</button>
         <button id="pane-computer" type="button" :disabled="mutating" hidden><ManageIcon name="pane-computer" />Choose Computer</button>
-        <label id="manage-reader" hidden><ManageIcon name="manage-reader" /><input id="terminal-screen-reader" type="checkbox" :disabled="mutating"><span>Screen Reader Mode for Web Terminals</span></label>
+        <label id="manage-reader" hidden><ManageIcon name="manage-reader" /><input id="terminal-screen-reader" type="checkbox" :disabled="mutating"><span>Terminal Screen Reader Mode</span></label>
       </div>
     </div>
     <p class="error" role="alert">{{ error }}</p>

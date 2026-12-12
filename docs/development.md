@@ -33,9 +33,6 @@ working tree and installs it on a connected phone. No Apple team ID lives in
 the repository: `tools/apple-team.sh` finds yours from the Apple Development
 certificate in your keychain, or `DEVELOPMENT_TEAM`.
 
-The Mac build bundles Ghostty from `native/ghostty` (a Swift package that
-wraps `libghostty-spm`). Build it with `swift build --package-path native/ghostty --product MoomuxGhostty`.
-
 ## Tests
 
 ```sh

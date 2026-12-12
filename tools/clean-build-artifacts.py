@@ -13,7 +13,6 @@ RECEIPTS = ("comparison", "identity", "inventory", "proof", "receipt", "verifica
 CACHE_NAMES = {"DerivedData", "derived", "ModuleCache", "ModuleCache.noindex"}
 LOCAL_CACHES = (
     ROOT / "target",
-    ROOT / "native/ghostty/.build/out",
     ROOT / "src-tauri/gen/apple/Externals/arm64/debug",
     ROOT / "src-tauri/gen/apple/Externals/arm64/release",
     ROOT / "src-tauri/gen/apple/Externals/x86_64/debug",

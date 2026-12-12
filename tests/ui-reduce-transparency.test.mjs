@@ -7,14 +7,13 @@ import {join} from "node:path";
 import {engine, gotoStoredApp, launchBrowser, phoneUserAgents} from "./ui-browser.mjs";
 import {installDemoBrowser} from "./ui-demo-browser.mjs";
 
-// The Mac and iPhone share src-tauri/src/reduce_transparency.m. A native check with no app page: run it
-// once, in the Chromium pass.
-test("the system Reduce Transparency bridge marks the open page and every later one", {skip:process.platform !== "darwin" || engine !== "chromium", timeout:60000}, async () => {
+// Run the shared Apple bridges against a native WKWebView once.
+test("the native accessibility bridges update the open page and later documents", {skip:process.platform !== "darwin" || engine !== "chromium", timeout:60000}, async () => {
   const directory = await mkdtemp(join(tmpdir(), "moomux-transparency-"));
   try {
     const binary = join(directory, "check");
     execFileSync("clang", ["-fobjc-arc", "-framework", "AppKit", "-framework", "WebKit",
-      "tests/mac_reduce_transparency.m", "src-tauri/src/reduce_transparency.m", "-o", binary]);
+      "tests/mac_reduce_transparency.m", "src-tauri/src/reduce_transparency.m", "src-tauri/src/apple_voice_over.m", "-o", binary]);
     execFileSync(binary, {timeout:50000});
   } finally {
     await rm(directory, {recursive:true, force:true});

@@ -11,8 +11,7 @@ const license = read("LICENSE");
 const rowMenuNotices = () => read("dist/LICENSE.md").split(/^(?=## )/m)
   .filter(block => !listed.has(block.match(/^## (\S+)/)?.[1] ?? "")).join("");
 const config = json("src-tauri/tauri.conf.json");
-// LICENSE is the plain MIT text, so GitHub can name it. The palette notice sits beside the palettes.
-const sections = [section("Moomux and terminal palettes", `${license}\n${read("ui/ghostty-palettes-NOTICE.txt")}`)];
+const sections = [section("Moomux · MIT", license)];
 const listed = new Set();
 for (const [path, entry] of Object.entries(json("package-lock.json").packages)) {
   // The Mermaid build tool also copies this dev dependency's renderer into dist.
@@ -35,17 +34,6 @@ for (const [path, entry] of Object.entries(json("package-lock.json").packages)) 
 sections.push(section("Symbols Nerd Font Mono (Nerd Fonts 3.4.0) · MIT", read("ui/fonts/SymbolsNerdFont-LICENSE.txt")));
 sections.push(section("Apple native components", read("ui/apple-native-notices.txt")));
 sections.push(section("Bundled web dependencies", rowMenuNotices()));
-if (process.env.MOOMUX_BUNDLE_GHOSTTY === "1") {
-  const directory = "native/ghostty";
-  sections.push(
-    section("Ghostty terminal renderer", read(`${directory}/NOTICE`)),
-    section("libghostty-spm", read(`${directory}/.build/checkouts/libghostty-spm/LICENSE`)),
-    section("DisplayLink", read(`${directory}/.build/checkouts/DisplayLink/LICENSE`)),
-    section("GNU gettext license (LGPL-2.1)", read(`${directory}/LICENSE-LGPL-2.1`)),
-    section("Embedded terminal fonts (OFL 1.1)", read(`${directory}/LICENSE-OFL-1.1`)),
-    section("Ghostty themes (iTerm2-Color-Schemes) · MIT", read(`${directory}/themes-LICENSE.txt`)),
-  );
-}
 writeFileSync("dist/about.html", `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Acknowledgements</title>
 <style>:root{color-scheme:light dark;font:14px system-ui;--edge:color-mix(in srgb,CanvasText 12%,transparent)}

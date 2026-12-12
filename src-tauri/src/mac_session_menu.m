@@ -16,24 +16,13 @@
         [responder isKindOfClass:NSView.class] && [(NSView *)responder isDescendantOf:self.web] &&
         (![responder respondsToSelector:@selector(hasMarkedText)] || ![(id<NSTextInputClient>)responder hasMarkedText]);
 }
-- (NSString *)focusedTerminalInstance {
-    NSWindow *window = self.web.window;
-    NSView *view = (NSView *)window.firstResponder;
-    NSString *instance = self.state[@"terminal"][@"instance"];
-    if (!instance.length || !window.isKeyWindow || window.attachedSheet || NSApp.modalWindow ||
-        ![view isKindOfClass:NSView.class] || view.hiddenOrHasHiddenAncestor) return nil;
-    if ([view respondsToSelector:@selector(hasMarkedText)] && [(id<NSTextInputClient>)view hasMarkedText]) return nil;
-    while (view && view.superview != self.web.superview) view = view.superview;
-    return view != self.web && [view.identifier isEqual:instance] ? instance : nil;
-}
 - (BOOL)validateMenuItem:(NSMenuItem *)sender {
     if (sender.action == @selector(showReleaseHistory:)) {
         return self.web.window.isKeyWindow && !self.web.window.attachedSheet && !NSApp.modalWindow;
     }
     NSString *command = sender.representedObject;
     BOOL webFocused = [self ownsResponder];
-    id value = webFocused ? self.state[@"actions"][command] :
-        [self focusedTerminalInstance] ? self.state[@"terminal"][@"actions"][command] : nil;
+    id value = webFocused ? self.state[@"actions"][command] : nil;
     if ([command isEqual:@"select-sessions"]) sender.title = [value isEqual:@"finish"] ? @"Finish Selecting Sessions" : @"Select Sessions";
     if ([command isEqual:@"group"]) sender.title = [value isEqual:@"project"] ? @"Group by Project" : @"Group by Folder";
     if ([command isEqual:@"show-archived"]) sender.state = [value isEqual:@"on"] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -72,9 +61,8 @@
     if (event.type == NSEventTypeKeyDown && event.isARepeat) return;
     NSDictionary *state = self.state;
     NSString *command = sender.representedObject;
-    NSString *instance = [self ownsResponder] ? @"" : [self focusedTerminalInstance];
-    [self.web callAsyncJavaScript:@"return window.moomuxSessionCommand?.(command, revision, instance)"
-        arguments:@{@"command":command, @"revision":state[@"revision"], @"instance":instance}
+    [self.web callAsyncJavaScript:@"return window.moomuxSessionCommand?.(command, revision)"
+        arguments:@{@"command":command, @"revision":state[@"revision"]}
         inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id allowed, NSError *error) {
             if ([command isEqual:@"merge"] && !error && [allowed isEqual:@YES] && self.state == state && [self ownsResponder]) {
                 NSURL *url = [self mergeDestination];
@@ -263,7 +251,7 @@
         [state[@"actions"] isKindOfClass:NSDictionary.class] ? state : nil;
     if (NSApp.mainMenu) [self installMenus:NSApp.mainMenu];
     // The check and title follow the page as soon as it says so, not only when AppKit next validates the item.
-    NSDictionary *actions = state[@"actions"][@"show-archived"] ? state[@"actions"] : state[@"terminal"][@"actions"];
+    NSDictionary *actions = state[@"actions"];
     for (NSMenuItem *item in [self menuNamed:@"View" inMenu:NSApp.mainMenu].itemArray) {
         id value = actions[item.representedObject];
         if (!value) continue;

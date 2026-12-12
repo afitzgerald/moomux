@@ -3,7 +3,7 @@
     python3 tests/iphone_entry_keyboard.py --udid <simulator-udid>
 
 Requires AXe and an installed build on a disposable simulator. Runs with the
-renderer chosen in Settings (xterm.js by default; repeat with Ghostty on).
+xterm.js terminal.
 """
 import argparse
 from pathlib import Path

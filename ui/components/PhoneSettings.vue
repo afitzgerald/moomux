@@ -5,7 +5,6 @@ import { store } from "../store.js";
 import { agentLabel } from "../labels.js";
 import { appearanceSetting, setAppearance } from "../appearance.js";
 import { solidChrome, systemSolid } from "../chrome-pref.js";
-import { phoneUsesGhostty, ghosttyPreference } from "../phone-settings.js";
 import { settingsHooks as hooks } from "../mac-settings.js";
 import { showProjectConfig } from "../mac-core-settings.js";
 import { applyPalette } from "../session-state.js";
@@ -36,7 +35,6 @@ const emoji = ref(localStorage.getItem("showProjectEmoji") === "true");
 const mergeRight = ref(false);
 const appearance = ref(appearanceSetting());
 const glass = ref(solidChrome.level());
-const ghostty = ref(phoneUsesGhostty());
 
 const computer = computed(() => store.computerName?.(store.activeComputer) || "the connected computer");
 const connected = computed(() => store.online && !store.switching);
@@ -234,7 +232,7 @@ watch(connected, () => {
         <label><select id="phone-core-theme" aria-label="Theme" :value="theme" :disabled="busy"
           @change="theme = $event.target.value; save('SetTheme', { theme, appearance: coreAppearance }, 'Theme')"><option v-for="name in themes" :key="name" :value="name">{{ name }}</option></select>Theme</label>
       </fieldset>
-      <p>Sorting and theme are shared with every device connected to this computer.</p>
+      <p>Sorting and session status colors are shared across devices connected to this computer.</p>
       <fieldset id="phone-device-prefs">
         <legend>This Device</legend>
         <label><input id="phone-list-emoji" type="checkbox" switch v-model="emoji" @change="setEmoji">Show Project Emoji</label>
@@ -247,11 +245,6 @@ watch(connected, () => {
         </select>Transparency</label>
       </fieldset>
       <p v-if="systemSolid" id="phone-chrome-note">Solid while the system reduces transparency.</p>
-      <fieldset id="phone-renderer-prefs" :hidden="!store.phoneGhostty">
-        <legend>Terminal Renderer</legend>
-        <label><input id="phone-use-ghostty" type="checkbox" switch role="switch" aria-describedby="phone-renderer-help" v-model="ghostty" @change="device(ghosttyPreference, ghostty)">Use Ghostty</label>
-        <p id="phone-renderer-help">Turn off to use xterm.js. Both use the same colors, from the Ghostty config file on the computer. Applies the next time you open a terminal.</p>
-      </fieldset>
       <button id="list-usage-settings" class="destination" type="button" @click="store.usageSettingsOpen = true">Usage Settings</button>
     </section>
     <section id="phone-settings-projects" :hidden="page !== 'projects'"><ProjectList v-if="page === 'projects'" phone /></section>

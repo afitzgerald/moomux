@@ -365,10 +365,7 @@ fi
 
 if [[ $with_testflight = true && $platform != macos ]]; then
     # The Xcode project's Rust build phase (build-rust.sh) embeds dist/ but does not build it.
-    # The iPhone links Ghostty, so its About sheet carries Ghostty's notices, read from the
-    # resolved package checkouts.
-    swift package resolve --package-path native/ghostty
-    MOOMUX_BUNDLE_GHOSTTY=1 npm run build
+    npm run build
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $mac_version" \
         -c "Set :CFBundleVersion $XC_BUILD" "$ios_info"
     archive=$dir/moomux.xcarchive

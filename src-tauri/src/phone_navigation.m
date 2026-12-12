@@ -1,6 +1,8 @@
 #import <WebKit/WebKit.h>
+#import <UIKit/UIApplication.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <UIKit/UIViewController.h>
+#import <UIKit/UIWindowScene.h>
 #import <objc/runtime.h>
 
 // WebKit asks WKWebView for its form navigation strip. Keep that strip for
@@ -180,7 +182,7 @@ static void moomux_install_cursor_input(UIView *view) {
             NSString *token = objc_getAssociatedObject(input, &terminalCursorDrag);
             WKWebView *web = token ? moomux_cursor_webview(input) : nil;
             if (![token isEqual:moomux_cursor_focus(input, web)]) return rect;
-            // The helper textarea has one line. As in Ghostty, let UIKit
+            // The helper textarea has one line. Let UIKit
             // move vertically for the duration of the drag.
             CGRect bounds = [input convertRect:web.bounds fromView:web];
             return CGRectMake(rect.origin.x, CGRectGetMinY(bounds), rect.size.width, CGRectGetHeight(bounds));
@@ -394,6 +396,18 @@ static void moomux_install_status_bar_tap(WKWebView *web) {
 }
 
 extern void moomux_register_phone_page(void *webview);
+
+// The web view, status bar and keyboard follow the window's appearance.
+void moomux_set_appearance(int32_t style) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:UIWindowScene.class]) continue;
+            for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+                window.overrideUserInterfaceStyle = (UIUserInterfaceStyle)style;
+            }
+        }
+    });
+}
 
 void moomux_enable_phone_navigation(void *webview) {
     WKWebView *web = (__bridge WKWebView *)webview;

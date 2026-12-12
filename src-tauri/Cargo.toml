@@ -55,6 +55,5 @@ jni = "0.21"
 clipboard-win = "5.4"
 
 [features]
-ghostty-trial = []
 desktop-webdriver = ["dep:tauri-plugin-wdio-webdriver"]
 custom-protocol = ["tauri/custom-protocol"]

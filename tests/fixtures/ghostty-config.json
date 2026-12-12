@@ -1,8 +1,0 @@
-{
-  "result": {
-    "ghostty": {
-      "files": ["/synthetic/config", "/synthetic/config.ghostty"],
-      "text": "# Synthetic concatenated legacy and current config\nforeground = 112233\ntheme = light:GitHub Light Default,dark:Dracula\nforeground = #abcdef\npalette = 1=#123456\npalette = 201=#654321\ncursor-color = #eef011\ncursor-text = 231044\ncursor-style = bar\ncursor-style-blink = false\nselection-background = #384858\nselection-foreground = #fefefe\nfont-size = 44\nconfig-file = /synthetic/ignored\ncommand = ignored\nkeybind = ctrl+a=text:ignored\nbackground-image = https://fixture.invalid/not-loaded\nbackground = url(https://fixture.invalid/not-a-color)\n"
-    }
-  }
-}

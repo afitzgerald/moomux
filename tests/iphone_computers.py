@@ -189,26 +189,6 @@ class Phone:
         self.axe("swipe", "--start-x", str(width // 2), "--start-y", str(round(height * 0.11)),
                  "--end-x", str(width // 2), "--end-y", str(round(height * 0.97)), "--duration", "0.3")
 
-    def set_ghostty(self, on):
-        """Turn Settings > Use Ghostty on or off from the session list. It applies to the next
-        attach, and the setting is kept in the app, so a fresh simulator starts with xterm.js."""
-        self.tap("List options")
-        self.tap("Settings…")
-        for _ in range(6):
-            snapshot, _ = self.wait_for("Done")
-            rows = [r for r in snapshot["data"]["capture"]["rows"] if "|Use Ghostty|" in r]
-            if rows:
-                if rows[0].split("|")[-1] != ("1" if on else "0"):
-                    self.tap("Use Ghostty")
-                break
-            _, width, height, _ = snapshot["data"]["capture"]["screen"]
-            self.axe("swipe", "--start-x", str(width // 2), "--start-y", str(round(height * 0.8)),
-                     "--end-x", str(width // 2), "--end-y", str(round(height * 0.3)), "--duration", "0.4")
-            time.sleep(0.5)
-        else:
-            raise AssertionError("Settings has no Use Ghostty switch")
-        self.drag_sheet_down(self.tree())
-
     def tap(self, label):
         snapshot, _ = self.wait_for(label)
         data = snapshot["data"]
