@@ -9,6 +9,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./terminal-fonts.css";
 import "./style.css";
 import { draftKey } from "./chat-draft.js";
+import { readKey } from "./chat-read.js";
 import { helpUrl, issuesUrl } from "./brand.mjs";
 import "./chat-view.css";
 import "./iphone-terminal-type.css";
@@ -2171,6 +2172,7 @@ const { phoneChanges, openFile, showTerminalFile, askDelete, askKill } = install
   onDeleting: id => { deletingSession = id; },
   onDeleted: id => {
     localStorage.removeItem(draftKey(store.host, id));
+    localStorage.removeItem(readKey(store.host, id));
     if (phoneClient && store.selected === id) leavePhoneSession();
   },
   reviewLive: id => ["working", "needs-input", "background", "done"].includes(store.snapshot.views[id]?.state),
