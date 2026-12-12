@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
   <div ref="scroll" class="chat-scroll" @scroll="onScroll">
     <div v-if="history" class="chat-history">
       <button type="button" :disabled="history.busy" @click="loadEarlier">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
-      <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again or open Terminal.</p>
+      <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again.</p>
     </div>
     <div class="chat-list" role="log" aria-label="Messages">
       <template v-for="node in messages" :key="node.key">

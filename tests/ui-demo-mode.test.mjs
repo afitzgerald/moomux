@@ -187,7 +187,7 @@ for (const { name, options, touch = false, bridge } of chooserPlatforms.filter(p
     await chat.getByText("I’ll use the", { exact: false }).waitFor();
     if (touch) await page.locator("#back").tap();
     await press(page.getByRole("button", { name: /^Faster search suggestions/ }), touch);
-    await press(page.getByRole("button", { name: "Codex chat", exact: true }), touch);
+    await press(page.getByRole("button", { name: "Chat", exact: true }), touch);
     await page.getByRole("log", { name: "Messages" }).getByText("Search suggestions feel slow", { exact: false }).waitFor();
     const calls = await page.evaluate(() => JSON.parse(sessionStorage.getItem("bridgeCalls") || "[]"));
     assert.deepEqual(calls.filter(([command, demo]) => demo && ["conversation", "session_action"].includes(command)), []);

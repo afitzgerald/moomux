@@ -25,8 +25,9 @@ and check the pull request.
 - **See which sessions need you.** Every session shows its state: working, needs input, done
   or parked. The Mac menu bar and the Windows and Ubuntu tray count the ones that wait.
   Phones notify you.
-- **Answer in chat or in the terminal.** Chat shows the agent's work log and takes
-  attachments and voice input. The live terminal is one tap away, with a key bar on phones.
+- **Open a session in Chat.** Choose **Open in Chat** from the session menu. Moomux
+  remembers the view for that session. Chat supports messages, attachments and voice
+  input with Claude. Codex messages are read-only. You can switch to Terminal at any time.
 - **Review before you merge.** Read the working tree, the unpushed commits and the history.
   The pull request's state, checks and unresolved comments sit beside the session.
 - **Open the session's dev server.** From a phone or another computer, the session's

@@ -37,9 +37,11 @@ Ubuntu, add or update their row in docs/platform-parity.md with a plan and a siz
 
 ## Chat across agents
 
-Keep the same interaction and shared UI for capabilities that agents have in common.
-Adapt each agent's data at the boundary. Reuse the transcript, reading position, message
-actions and recovery controls. Show an action only when the session supports it.
+Chat is a Moomux view shared by all agents. Open it directly from the session list.
+It replaces Terminal and works with no terminal client attached. Keep entry, navigation,
+the transcript, reading position, message actions and recovery in the shared view.
+Adapt each agent's data at the boundary. Show an action only when the session supports
+it. Test moving between agents without attaching a terminal.
 
 ## Shared Liquid Glass pieces go to glass-controls
 

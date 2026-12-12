@@ -11,8 +11,9 @@ const shows = (entry, at) => entry.k === "answer" ? (at === undefined ? entry.at
       <pre v-if="e.k === 'result'" :class="e.error ? 'chat-result error' : 'chat-result'">{{ e.text }}</pre>
       <p v-else-if="e.k === 'approved'" class="chat-ask-a">Approved</p>
       <p v-else-if="e.k === 'answer'" class="chat-ask-a">{{ e.text }}</p>
+      <p v-else-if="e.k === 'cut' && !onTerminal" class="chat-cut">Message shortened.</p>
       <p v-else-if="e.k === 'cut'" class="chat-cut">Shortened. Open in terminal for all of it. <button type="button" class="chat-open-terminal" @click="onTerminal()">Open in terminal</button></p>
-      <button v-else type="button" class="chat-open-terminal" @click="onTerminal()">Open in terminal</button>
+      <button v-else-if="onTerminal" type="button" class="chat-open-terminal" @click="onTerminal()">Open in terminal</button>
     </template>
   </template>
 </template>

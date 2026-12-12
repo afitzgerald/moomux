@@ -65,7 +65,7 @@ test("Mac row menu keeps its target across Watch moves without selecting or atta
   assert.equal(await row("0").getAttribute("aria-current"),"false");
   assert.equal(await menu.getAttribute("aria-label"),"Actions for Compare terminal renderers");
   assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [
-    "Ticket", "Pull Request", "Folder", "Pin to Top", "Protect from Deletion", "Archive", "Edit Session…", "Tags…",
+    "Ticket", "Pull Request", "Open in Chat", "Folder", "Pin to Top", "Protect from Deletion", "Archive", "Edit Session…", "Tags…",
     "Open in Diff Tool", "Review in tmux", "Copy Path", "Move Up", "Move Down", "Kill tmux", "Delete Session…",
   ]);
   assert.equal(await menu.getByRole("separator").count(), 3);

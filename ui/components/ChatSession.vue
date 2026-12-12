@@ -1,0 +1,62 @@
+<script setup>
+import { useTemplateRef } from "vue";
+import { createFeed } from "../chat-feed.js";
+import ChatWaiting from "./ChatWaiting.vue";
+import ChatFoot from "./ChatFoot.vue";
+import ChatTranscript from "./ChatTranscript.vue";
+import ChatNotice from "./ChatNotice.vue";
+
+const { chat } = defineProps({ chat: { type: Object, required: true } });
+const feed = createFeed(chat.root, chat.host, chat.id);
+const transcript = useTemplateRef("transcript");
+const foot = useTemplateRef("foot");
+const { readOnly, useConversation } = chat.source;
+const { notice, status, connecting, connect, question, choices, selected, select } = useConversation(chat, feed, transcript, foot);
+function started(value) {
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? new Date(date).toLocaleString(undefined, {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "shortGeneric",
+  }) : "";
+}
+defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value?.appendDraft(text) });
+</script>
+
+<template>
+  <ChatWaiting :chat="chat" />
+  <ChatTranscript v-if="!readOnly || !notice" ref="transcript" :chat="chat" :feed="feed" :question="!!question" />
+  <ChatNotice v-if="notice" :class="{ standalone: readOnly }" :notice="notice" :busy="connecting" @retry="connect">
+    <div v-if="choices?.length" class="chat-choices">
+      <button v-for="(choice, i) in choices" :key="choice.thread" type="button" :disabled="connecting" @click="select(choice)">
+        <span>{{ choice.title || ('Conversation ' + (i + 1)) }}</span>
+        <small v-if="started(choice.started_at)">Started {{ started(choice.started_at) }}</small>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 3 5 5-5 5"/></svg>
+      </button>
+    </div>
+  </ChatNotice>
+  <p v-else-if="!readOnly" class="chat-status" role="status">{{ status }}</p>
+  <ChatFoot v-if="!readOnly" ref="foot" :chat="chat" />
+  <div v-else-if="!notice || (selected && notice.retry && !notice.action)" class="chat-controls">
+    <span role="status"><strong v-if="selected?.title">{{ selected.title }}</strong>{{ notice ? "Read only" : status }}</span>
+    <button v-if="selected" type="button" :disabled="connecting" aria-label="Choose another conversation" @click="select(null)">Switch chat</button>
+    <button v-if="!notice" type="button" :disabled="connecting" aria-label="Refresh messages" @click="connect">{{ connecting ? "Checking…" : "Refresh" }}</button>
+  </div>
+</template>
+
+<style scoped>
+.standalone { width: min(100% - 32px, 480px); box-sizing: border-box; margin: auto; padding: 20px; overflow: auto }
+.chat-choices { display: grid; gap: 8px; margin-top: 16px }
+.chat-choices button { display: grid; grid-template-columns: minmax(0, 1fr) 16px; align-items: center; gap: 4px 12px;
+  text-align: left; min-height: 52px; border-radius: 12px; cursor: pointer; padding: 12px; border: 1px solid var(--edge);
+  font: inherit; font-weight: 600; background: Canvas; color: CanvasText }
+.chat-choices span { overflow-wrap: anywhere }
+.chat-choices button:hover { border-color: AccentColor }
+.chat-choices small { grid-column: 1; font-size: 13px; color: var(--muted); font-weight: 400 }
+.chat-choices svg { grid-area: 1 / 2 / 3; color: var(--muted) }
+.chat-controls { display: flex; align-items: center; gap: 12px; justify-content: space-between;
+  width: min(100% - 32px, 820px); margin: 0 auto; border-top: 1px solid var(--edge); font-size: 13px; color: var(--muted) }
+.chat-controls span { min-width: 0; padding-block: 6px }
+.chat-controls strong { display: block; font-weight: 600; color: CanvasText; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.chat-controls button { flex-shrink: 0; min-height: 44px; cursor: pointer; border: none; background: transparent; font: inherit;
+  font-size: 14px; font-weight: 600; color: light-dark(#1159b5, #8ab9ff) }
+.chat-controls button:disabled { opacity: .6; cursor: default }
+</style>

@@ -1,0 +1,76 @@
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from "vue";
+import { matchingQuestion } from "./chat-menu.js";
+
+export function useClaudeConversation(chat, feed, transcript, foot) {
+  const { host, id, invoke, Channel } = chat;
+  const OLD_CORE = 'unknown method "Conversation"';
+  // A live single choice moves to the footer until it is answered. Keep the
+  // original node in the feed so its result still joins it in history.
+  const menu = shallowRef(null);
+  const question = computed(() => matchingQuestion(feed.list.at(-1), menu.value));
+  provide("chatMenu", { menu, question });
+  const status = ref("");
+  const notice = shallowRef(null);
+  const connecting = ref(false);
+  let live = true, retry;
+
+  function apply(frame) {
+    connecting.value = false;
+    notice.value = null;
+    status.value = frame.reset && !frame.items?.length ? "No messages yet. Start with a question below." : "";
+    // A result can reach us before the pane stops echoing the old choices.
+    const pending = question.value && feed.list.at(-1);
+    if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;
+    transcript.value.apply(frame);
+  }
+  function connect() {
+    clearTimeout(retry);
+    connecting.value = true;
+    const frames = new Channel();
+    frames.onmessage = frame => { if (live) apply(frame); };
+    invoke("conversation", { host, id, frames }).catch(error => {
+      // Late frames from a dropped stream must not overwrite the next one.
+      frames.onmessage = () => {};
+      if (!live) return;
+      connecting.value = false;
+      const text = String(error);
+      status.value = "";
+      if (text.includes(OLD_CORE)) {
+        notice.value = { title: "Update required", text: "Update Moomux on the computer running Claude to read this chat." };
+        return;
+      }
+      if (text.includes("chat works with claude sessions only")) {
+        notice.value = { title: "Chat unavailable", text: "This session can’t share messages yet.", retry: true };
+        return;
+      }
+      notice.value = text.includes("no claude conversation")
+        ? { title: "Waiting for Claude", text: "Chat will open when Claude starts.", retry: true }
+        : { title: "Reconnecting to chat…", text: "Your draft will stay here while Moomux reconnects.", retry: true };
+      retry = setTimeout(connect, 2000);
+    });
+  }
+
+  // Commands, quotes and review notes all go through the same editable draft.
+  provide("chatDraft", text => foot.value.appendDraft(text));
+  // What Claude runs now, for the busy line; and the questions shown, so the menu needs no copy of one.
+  provide("chatActivity", feed.activity);
+  provide("chatAsked", () => feed.list.filter(n => n.t === "ask" && !n.plan).flatMap(n => n.questions.map(q => q.q)).slice(-4));
+  provide("chatSent", {
+    add(prompt) {
+      const mine = feed.send(prompt);
+      nextTick(() => transcript.value?.latest());
+      return mine;
+    },
+    fail: mine => feed.fail(mine),
+  });
+
+  onMounted(connect);
+  onBeforeUnmount(() => {
+    live = false;
+    feed.leave();
+    clearTimeout(retry);
+    invoke("conversation_stop").catch(() => {});
+  });
+
+  return { notice, status, connecting, connect, question };
+}
