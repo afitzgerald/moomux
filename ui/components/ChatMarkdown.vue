@@ -4,7 +4,7 @@ import { mountMarkdownDiagrams } from "../markdown.js";
 import { chatImageLinks as vImageLinks } from "../chat-images.js";
 import { copyText } from "../clipboard.js";
 
-// Claude's Markdown, as the safe markup renderSafeMarkdown serializes (markdown.js builds only
+// Assistant Markdown, as the safe markup renderSafeMarkdown serializes (markdown.js builds only
 // allowlisted nodes). The markup is set whole; after it is in, each code block gets a Copy button and
 // each mermaid fence its diagram. The buttons answer one click listener on the message.
 const props = defineProps({ html: String, chat: Object, diagrams: Boolean, enrich: Boolean, cut: Boolean, onTerminal: Function });
@@ -28,7 +28,7 @@ function copyButtons() {
     box.append(pre, b);
   }
 }
-// Claude's reply, made easier to act on: bullets that each start with a bold
+// Enrich replies: bullets that each start with a bold
 // label read as a definition list, a pull request's bare URL as a card, and a
 // slash command in code as a button that puts it in the draft.
 function enrichReply() {
@@ -64,7 +64,7 @@ function enrichReply() {
     a.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M12 10.8V7a2 2 0 0 0-2-2H8.5M10 3.3L8.3 5 10 6.7"/></svg>`;
     a.append(node("span", "chat-pr-name", `${pr[1]} #${pr[2]}`), node("span", "chat-pr-open", "View on GitHub"));
   }
-  // ponytail: any one-word /name in code, so `/tmp` would be a button too; the session's command list would settle it.
+  if (!addToDraft) return;
   for (const code of el.value.querySelectorAll(":not(pre) > code")) {
     if (!/^\/[a-z][\w:-]*$/.test(code.textContent) || /^\/(tmp|etc|usr|var|opt|bin|sbin|dev|home|root|private|proc|sys|lib|mnt|srv)$/.test(code.textContent)) continue;
     const b = node("button", "chat-command");

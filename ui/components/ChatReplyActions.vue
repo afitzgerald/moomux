@@ -2,8 +2,7 @@
 import { inject, ref } from "vue";
 import { copyText } from "../clipboard.js";
 
-// Under Claude's reply: when it came and how long it took, Copy (the reply as Claude wrote it) and
-// Quote (the selection, or its opening lines, in the message box).
+// Copy uses the original text. Quote requires an editable draft.
 const props = defineProps({ text: String, meta: String });
 const addToDraft = inject("chatDraft", null);
 const copied = ref("Copy");
@@ -36,7 +35,7 @@ function quote(event) {
   <div class="chat-actions">
     <span v-if="meta" class="chat-meta">{{ meta }}</span>
     <button type="button" class="chat-action" title="Copy the reply" @click="copy">{{ copied }}</button>
-    <button type="button" class="chat-action" title="Quote the selection or reply in your message"
+    <button v-if="addToDraft" type="button" class="chat-action" title="Quote the selection or reply in your message"
       @pointerdown="picked = selected($event)" @pointercancel="picked = ''" @click="quote">Quote</button>
   </div>
 </template>
