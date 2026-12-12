@@ -1836,8 +1836,107 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
   });
 }
 
-// A question Claude asked: the card shows it once, with its header and each option's
-// description under its label; the menu over the box adds only the buttons.
+// Claude sends the question in the transcript and draws its controls in the pane.
+const colorQuestion = item("q:0", "tool_call", { tool: "AskUserQuestion", tool_id: "color", text: JSON.stringify({ questions: [{
+  header: "Color", question: "Pick a color", options: [
+    { label: "Red", description: "Use a warm accent." }, { label: "Green", description: "Use a cool accent." },
+  ],
+}] }) });
+const colorAnswer = item("r:0", "tool_result", { tool_id: "color", role: "user", text: '"Pick a color"="Green"' });
+const colorPane = screenAsk.replace("☐ Color", "Ask · Color").replace("Type something.", "Type something else");
+
+async function showColors(page, question = colorQuestion, pane = colorPane) {
+  await push(page, { reset: true, items: [question] });
+  await page.evaluate(screen => {
+    window.pane = screen;
+    window.reply = a => a.method === "Capture" ? { screens: { 7: window.pane } } : {};
+    window.publish("needs-input");
+  }, pane);
+  await page.locator(".chat-menu").waitFor();
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: a live single choice puts descriptions inside the buttons and returns to history`, async t => {
+    const page = await openSavedChat(t, device);
+    await showColors(page);
+    const menu = page.locator("#chat .chat-menu");
+    const green = menu.getByRole("button", { name: "2. Green" });
+    assert.equal(await green.locator("strong").count(), 1);
+    assert.equal(await green.locator("strong").textContent(), "Green");
+    assert.equal(await green.locator(".chat-ask-d").textContent(), "Use a cool accent.");
+    assert.equal(await page.locator(".chat-list .chat-ask").count(), 0);
+    assert.equal(await menu.getByText("Pick a color", { exact: true }).count(), 1);
+    assert.ok((await green.boundingBox()).height >= 44);
+    assert.equal(await menu.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    await press(page, green);
+    await page.waitForFunction(() => window.actions.some(a => a.method === "SendKeys"));
+    assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["2"] } }]);
+    await push(page, { reset: false, items: [colorAnswer] });
+    await page.evaluate(() => window.publish("working"));
+    await menu.waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".chat-list .chat-ask-a").textContent(), "Answer: Green");
+    assert.equal(await page.getByText("Pick a color", { exact: true }).count(), 1);
+  });
+}
+
+test("a live single choice offers the existing typed answer, discussion and cancel actions", async t => {
+  const page = await openSavedChat(t, { ...phones[0][1], viewport: { width: 320, height: 568 } });
+  await showColors(page);
+  const actions = page.locator(".chat-menu button");
+  assert.deepEqual((await actions.allTextContents()).slice(2), ["Other…", "Chat about this", "Cancel"]);
+  await typeAnswer(page, "Other…", "Blue");
+  assert.deepEqual((await sent(page, "SendKeys")).map(a => a.args.keys), [["Down", "Down"]]);
+  assert.deepEqual((await sent(page, "SendText")).map(a => a.args), [{ id: "7", key: "3", text: "Blue" }]);
+});
+
+test("a live single choice refuses a changed option and shows the original transcript again", async t => {
+  const page = await openSavedChat(t);
+  await showColors(page);
+  assert.equal(await page.locator(".chat-list .chat-ask").count(), 0);
+  await page.evaluate(() => { window.pane = window.pane.replace("2. Green", "2. Blue"); });
+  await press(page, button(page, "2. Green"));
+  await button(page, "2. Blue").waitFor();
+  assert.deepEqual(await sent(page, "SendKeys"), []);
+  assert.equal(await page.locator(".chat-list .chat-ask").count(), 1);
+});
+
+test("a live single choice keeps discussion separate from selecting an answer", async t => {
+  const page = await openSavedChat(t);
+  await showColors(page);
+  await press(page, button(page, "Chat about this"));
+  await page.waitForFunction(() => window.actions.some(a => a.method === "SendKeys"));
+  assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["4"] } }]);
+  assert.deepEqual(await sent(page, "SendText"), []);
+});
+
+test("a live single choice answered elsewhere while the pane is being checked sends no key", async t => {
+  const page = await openSavedChat(t);
+  await showColors(page);
+  await page.evaluate(() => {
+    window.reply = a => a.method === "Capture" ? new Promise(resolve => {
+      window.finishCheck = () => resolve({ screens: { 7: window.pane } });
+    }) : {};
+  });
+  await press(page, button(page, "2. Green"));
+  await page.waitForFunction(() => window.finishCheck);
+  await push(page, { reset: false, items: [colorAnswer] });
+  await page.locator(".chat-ask-a").waitFor();
+  await page.evaluate(() => window.finishCheck());
+  assert.equal(await page.locator(".chat-menu").isVisible(), false);
+  assert.deepEqual(await sent(page, "SendKeys"), []);
+});
+
+test("a live single choice named like the custom answer action still selects its digit", async t => {
+  const page = await openSavedChat(t);
+  await showColors(page, { ...colorQuestion, text: colorQuestion.text.replace("Red", "Type something short") },
+    colorPane.replace("1. Red", "1. Type something short"));
+  await press(page, button(page, "1. Type something short"));
+  assert.equal(await page.getByRole("textbox", { name: "Your answer" }).count(), 0);
+  await page.waitForFunction(() => window.actions.some(a => a.method === "SendKeys"));
+  assert.deepEqual((await sent(page, "SendKeys")).map(a => a.args.keys), [["1"]]);
+});
+
+// The pane and transcript can arrive in either order.
 for (const [platform, device] of [["Mac", mac], ...phones]) {
   test(`${platform}: a question shows once, in its card, with the buttons below`, async t => {
     const page = await openApp(t, { device });

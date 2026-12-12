@@ -1,6 +1,7 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useTemplateRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useTemplateRef } from "vue";
 import { createFeed } from "../chat-feed.js";
+import { matchingQuestion } from "../chat-menu.js";
 import ChatFoot from "./ChatFoot.vue";
 import ChatItem from "./ChatItem.vue";
 
@@ -11,6 +12,12 @@ const props = defineProps({ chat: { type: Object, required: true } });
 const { host, id, root, invoke, Channel } = props.chat;
 const OLD_CORE = 'unknown method "Conversation"';
 const feed = createFeed(root);
+// A live single choice moves to the footer until it is answered. Keep the
+// original node in the feed so its result still joins it in history.
+const menu = shallowRef(null);
+const question = computed(() => matchingQuestion(feed.list.at(-1), menu.value));
+const messages = computed(() => question.value ? feed.list.slice(0, -1) : feed.list);
+provide("chatMenu", { menu, question });
 const status = ref("");
 const running = computed(() => `${feed.shells.size} shell${feed.shells.size === 1 ? "" : "s"} running: ${[...feed.shells.values()].join(", ")}`);
 const scroll = useTemplateRef("scroll");
@@ -45,6 +52,9 @@ async function apply(frame) {
   const wasAtBottom = atBottom();
   const anchor = frame.reset && !wasAtBottom && readingPosition(frame.items || []);
   status.value = "";
+  // A result can reach us before the pane stops echoing the old choices.
+  const pending = question.value && feed.list.at(-1);
+  if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;
   feed.apply(frame);
   await nextTick();
   if (!live) return;
@@ -110,7 +120,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="scroll" class="chat-scroll" @scroll="onScroll">
     <p class="chat-status" role="status">{{ status }}</p>
-    <div class="chat-list" role="log"><ChatItem v-for="node in feed.list" :key="node.key" :node="node" :chat="chat" /></div>
+    <div class="chat-list" role="log"><ChatItem v-for="node in messages" :key="node.key" :node="node" :chat="chat" /></div>
     <div class="chat-sent"><ChatItem v-for="node in feed.sent" :key="node.key" :node="node" :chat="chat" /></div>
     <p class="chat-running" :hidden="!feed.shells.size">{{ running }}</p>
   </div>

@@ -56,6 +56,28 @@ export function readMenu(screen) {
   };
 }
 
+const flat = text => text.replace(/\s+/g, " ").trim();
+
+// The transcript supplies descriptions, but only the pane tells us what each
+// key does. Join them only when the complete question and ordered labels agree.
+export function matchingQuestion(last, menu) {
+  if (!menu || menu.preview || menu.next || last?.t !== "ask" || last.plan || !last.toolId ||
+      last.tail.length || last.questions.length !== 1) return null;
+  const [q] = last.questions;
+  if (typeof q.q !== "string" || !q.q.trim() || q.multiSelect || !q.options.length) return null;
+  const text = flat(menu.text);
+  if (text !== flat(q.q) && (!q.header || text !== flat(`Ask · ${q.header} ${q.q}`))) return null;
+  if (menu.options.some((row, i) => row.key !== String(i + 1))) return null;
+  for (const [i, option] of q.options.entries()) {
+    const row = menu.options[i];
+    if (!row || typeof option.label !== "string" || !option.label.trim() || option.preview ||
+        flat(row.label) !== flat(`${row.key}. ${option.label}`)) return null;
+  }
+  const extras = menu.options.slice(q.options.length);
+  if (extras.some(o => !/^\d\. (?:Type something(?: else)?\.?|Chat about this)$/.test(o.label))) return null;
+  return q;
+}
+
 // The next message Claude Code suggests after a reply: dim text in its input box, the ❯ line
 // between the last two rules ("✻ Worked for 16s", rule, "❯ commit and push", rule, footer).
 // A plain screen has no dim, so it is read only while the session is idle; in the chat
