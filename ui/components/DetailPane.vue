@@ -57,7 +57,6 @@
       <MacInspector v-if="desktop" />
     </div>
     <div id="terminal" hidden></div>
-    <CodexReader v-if="store.codexReader" @close="store.codexReader = false" />
     <ChatView />
     <template id="terminal-keys"></template>
   </section>
@@ -73,7 +72,6 @@ import MacInspector from "./MacInspector.vue";
 import SetupPanel from "./SetupPanel.vue";
 import ParkedAttach from "./ParkedAttach.vue";
 import DomNode from "./DomNode.vue";
-import CodexReader from "./CodexReader.vue";
 import ChatView from "./ChatView.vue";
 
 // app.js's details() fills store.detail; it owns the state this pane cannot see (create hints, renderers, in-flight launches).
