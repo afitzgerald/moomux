@@ -27,6 +27,16 @@
 #chat .chat-recap dd { margin: 2px 0 10px; font-size: 14px; line-height: 1.4; white-space: pre-wrap }
 #chat .chat-recap dd:last-child { margin-bottom: 0 }
 #chat .chat-recap code { display: block; font-size: 13px }
+#chat .chat-unread { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; scroll-margin-top: 8px;
+  color: light-dark(#1259a9, #93c5ff) }
+#chat .chat-unread::before, #chat .chat-unread::after { content: ""; flex: 1; height: 1px; opacity: .45; background: currentColor }
+#chat .chat-since summary strong { color: light-dark(#1259a9, #93c5ff) }
+#chat .chat-since summary strong::before { content: ""; display: inline-block; background: currentColor;
+  height: 8px; width: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px }
+#chat .chat-since-buttons { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px }
+#chat .chat-since-buttons button { min-height: 44px; background: transparent; padding: 0 12px; border: 0;
+  color: light-dark(#1259a9, #93c5ff); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer }
+#chat .chat-since-buttons button:first-child { background: color-mix(in srgb, AccentColor 11%, Canvas); border-radius: 20px }
 #chat .chat-msg { line-height: 1.45; overflow-wrap: anywhere; color: CanvasText }
 #chat .chat-image-link { color: LinkText }
 #chat .chat-image-preview:not([hidden]) { display: block; width: fit-content; max-width: 100%; margin: 4px 0 6px }
