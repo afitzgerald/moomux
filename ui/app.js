@@ -1103,6 +1103,10 @@ function openChat() {
   const host = store.host, id = store.selected;
   store.chat = markRaw({
     invoke, Channel, host, id, root, openUrl, action: sessionAction, onTerminal: () => showChat(false),
+    openWaiting(nextId) {
+      selectSession(nextId, { autoAttach: false });
+      openChat();
+    },
     readImage: chatImageReader(path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
     openImage(name, src) {
       const image = new Image();

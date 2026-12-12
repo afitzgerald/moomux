@@ -2,9 +2,10 @@
 import { useTemplateRef } from "vue";
 import { store } from "../store.js";
 import ChatSession from "./ChatSession.vue";
+import ChatWaiting from "./ChatWaiting.vue";
 
 // The selected session's chat, shown in place of its terminal. app.js opens it by setting store.chat
-// ({ host, id, root, invoke, Channel, openUrl, action, onTerminal }) and closes it by clearing it.
+// ({ host, id, root, invoke, Channel, openUrl, action, onTerminal, openWaiting }) and closes it by clearing it.
 // #chat stays in the page, hidden, while no chat is open: the header's CSS looks for it.
 const session = useTemplateRef("session");
 
@@ -32,6 +33,7 @@ function click(event) {
 
 <template>
   <div id="chat" :hidden="!store.chat" @click="click" @contextmenu="contextmenu">
+    <ChatWaiting v-if="store.chat" :key="`waiting|${store.chat.host}|${store.chat.id}`" :chat="store.chat" />
     <ChatSession v-if="store.chat" :key="`${store.chat.host}|${store.chat.id}`" ref="session" :chat="store.chat" />
   </div>
 </template>

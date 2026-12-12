@@ -43,6 +43,7 @@ async function openApp(t, { device = mac, oldCore = false, state = "working", ch
       // The iPhone's haptic.rs; Android's MainActivity bridge records into the same list.
       if (method === "haptic") window.haptics.push(args.release ? "release" : "press");
       if (method === "watch") {
+        window.snapshot = snap => args.snapshots.onmessage(snap);
         window.publish = (state, sessions = [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w" }], view = {}) =>
           args.snapshots.onmessage({ sessions, views: state ? { 7: { state, ...view } } : {} });
         window.publish(state);
@@ -91,6 +92,94 @@ async function openSavedChat(t, device = mac) {
 }
 
 const item = (id, kind, fields) => ({ id, ts: "2026-12-04T10:00:00Z", role: "assistant", kind, ...fields });
+
+const waitingSnapshot = {
+  sessions: [
+    { id: "7", project: "Test", name: "Lens", worktree_path: "/w" },
+    { id: "8", project: "Test", name: "Backoff", agent: "claude" },
+    { id: "9", project: "Test", name: "Build" },
+    { id: "10", project: "Test", name: "Other", agent: "codex" },
+    { id: "11", project: "Test", name: "Old", archived: true },
+    { id: "12", project: "Test", name: "Footer" },
+  ],
+  views: {
+    7: { state: "working" }, 8: { state: "needs-input" }, 9: { state: "done", pr: { ci: "FAILING" } },
+    10: { state: "needs-input" }, 11: { state: "needs-input" }, 12: { state: "needs-input" },
+  },
+};
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": other waiting chats preview only on demand and open without answering", async t => {
+    const page = await openSavedChat(t, device);
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("Keep with Lens");
+    await page.evaluate(snap => {
+      window.reply = a => a.method === "Capture" ? { screens: {
+        8: "────\n ☐ Delay\n\n│ Which delay?\n\n❯ 1. One\n  2. Two\nEsc to cancel\n",
+        12: "raw terminal output",
+      } } : {};
+      window.snapshot(snap);
+    }, waitingSnapshot);
+    const list = page.locator(".chat-waiting");
+    const toggle = button(page, "2 chats waiting for you");
+    assert.equal(await toggle.count(), 1);
+    assert.deepEqual(await sent(page, "Capture"), []);
+    await press(page, toggle);
+    const next = list.getByRole("button", { name: /Backoff.*Which delay\?/ });
+    await next.waitFor();
+    assert.deepEqual((await sent(page, "Capture")).map(a => a.args.ids), [["8", "12"]]);
+    assert.doesNotMatch(await list.innerText(), /raw terminal|Other|Build|Old|Lens/);
+    assert.match(await list.innerText(), /Open to review/);
+    if (device.isMobile) {
+      await page.evaluate(() => {
+        Object.defineProperty(visualViewport, "height", { configurable: true, value: 332 });
+        visualViewport.dispatchEvent(new Event("resize"));
+      });
+      await page.locator("html.docked-keyboard").waitFor({ state: "attached" });
+      assert.equal(await list.isVisible(), false, "leave room for the message box");
+      await page.evaluate(() => {
+        Object.defineProperty(visualViewport, "height", { configurable: true, value: innerHeight });
+        visualViewport.dispatchEvent(new Event("resize"));
+      });
+    }
+    await press(page, next);
+    await page.waitForFunction(() => window.chat.id === "8", null, { timeout: 5000 });
+    assert.equal(await box.inputValue(), "");
+    assert.equal(await page.evaluate(() => localStorage.getItem("chatDraft|fixture.invalid|7")), "Keep with Lens");
+    assert.equal(await button(page, "1 chat waiting for you").count(), 1);
+    assert.equal(await button(page, "Next waiting chat").count(), 0, "finish the active decision first");
+    await page.evaluate(snap => {
+      snap.views[8].state = "working";
+      window.snapshot(snap);
+    }, waitingSnapshot);
+    const another = button(page, "Next waiting chat");
+    assert.equal(await another.count(), 1);
+    await press(page, another);
+    await page.waitForFunction(() => window.chat.id === "12", null, { timeout: 5000 });
+    assert.equal(await list.count(), 0);
+    assert.equal((await calls(page)).includes("attach"), false);
+    for (const method of ["SendPrompt", "SendKeys"]) assert.deepEqual(await sent(page, method), []);
+  });
+}
+
+test("a delayed waiting chat preview disappears when the session stops waiting", async t => {
+  const page = await openSavedChat(t);
+  await page.evaluate(snap => {
+    window.reply = a => a.method === "Capture" ? new Promise(resolve => { window.previews = resolve; }) : {};
+    window.snapshot(snap);
+  }, waitingSnapshot);
+  const toggle = button(page, "2 chats waiting for you");
+  assert.equal(await toggle.count(), 1);
+  await press(page, toggle);
+  await page.waitForFunction(() => window.previews);
+  await page.evaluate(snap => {
+    snap.views[8].state = snap.views[12].state = "done";
+    window.snapshot(snap);
+    window.previews({ screens: { 8: "────\nA stale choice\n❯ 1. Yes\n  2. No" } });
+  }, waitingSnapshot);
+  assert.equal(await page.locator(".chat-waiting").count(), 0);
+  assert.equal(await page.evaluate(() => window.chat.id), "7");
+});
 
 test("chat renders each kind of message, with tool output as text", async t => {
   const page = await openApp(t);
