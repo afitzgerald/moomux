@@ -24,6 +24,7 @@ COPY crates crates
 COPY src-tauri src-tauri
 COPY tools tools
 COPY ui ui
+COPY Resources Resources
 COPY vite.config.js ./
 # tauri.conf.json already carries the release version (tools/desktop-installers.sh).
 ARG VERSION
