@@ -20,9 +20,10 @@ test("the longest UI files are distributed across the jobs", () => {
 
 test("the Linux and macOS UI suites cover every test file once", () => {
   const browserFiles = uiTestFiles("browser");
-  const macNativeFiles = uiTestFiles("mac-native");
-  assert.deepEqual([...browserFiles, ...macNativeFiles].sort(), uiTestFiles());
-  assert.ok(macNativeFiles.includes("tests/ui-mac-window-swipe.test.mjs"));
+  const macosFiles = uiTestFiles("macos");
+  assert.deepEqual([...browserFiles, ...macosFiles].sort(), uiTestFiles());
+  assert.ok(macosFiles.includes("tests/ui-mac-window-swipe.test.mjs"));
+  assert.ok(browserFiles.includes("tests/ui-apple-usage.test.mjs"));
   assert.throws(() => uiTestFiles("unknown"), /Invalid UI suite/);
   assert.throws(() => selectUiShard(uiTestFiles(), "4/3"), /Invalid UI shard/);
 });

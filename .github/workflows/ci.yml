@@ -59,7 +59,7 @@ jobs:
           cargo test --workspace --doc
 
   # The browser-only suite runs in Chromium and WebKit on Ubuntu.
-  ui-shard:
+  ui-browser:
     needs: ui-build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -90,12 +90,12 @@ jobs:
         timeout-minutes: 15
         run: node tests/run-ui.mjs --suite
 
-  ui-mac-native:
+  ui-macos:
     needs: ui-build
     runs-on: macos-latest
     timeout-minutes: 20
     env:
-      MOOMUX_TEST_SUITE: mac-native
+      MOOMUX_TEST_SUITE: macos
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -115,20 +115,20 @@ jobs:
           path: dist
       - run: npx playwright-core install webkit
 
-      - name: Test the native UI in both engines
+      - name: Test the macOS UI suite in both engines
         run: node tests/run-ui-both.mjs --suite
 
   # Keep the single UI check for branch protection and require both suites.
   ui:
     if: ${{ always() }}
-    needs: [ui-shard, ui-mac-native]
+    needs: [ui-browser, ui-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
-          SHARDS_RESULT: ${{ needs.ui-shard.result }}
-          MAC_NATIVE_RESULT: ${{ needs.ui-mac-native.result }}
-        run: test "$SHARDS_RESULT" = success && test "$MAC_NATIVE_RESULT" = success
+          BROWSER_RESULT: ${{ needs.ui-browser.result }}
+          MACOS_RESULT: ${{ needs.ui-macos.result }}
+        run: test "$BROWSER_RESULT" = success && test "$MACOS_RESULT" = success
 
   # Windows and Ubuntu code sits behind cfg, so the macOS jobs never compile it. Check both
   # here, warnings as errors, so a desktop change can't break the release builds unseen.

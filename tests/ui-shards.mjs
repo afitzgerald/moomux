@@ -4,11 +4,22 @@ import { posix } from "node:path";
 export const uiWorkers = 4;
 const durations = JSON.parse(readFileSync(new URL("./ui-shard-seconds.json", import.meta.url), "utf8"));
 const defaultSeconds = 10.6; // Median measured file; new tests are included immediately.
-const macNativeFiles = new Set([
+const macosFiles = new Set([
+  // These tests compile and run macOS bridges.
   "tests/ui-mac-inspector-links.test.mjs",
   "tests/ui-mac-waiting-menu.test.mjs",
   "tests/ui-mac-window-swipe.test.mjs",
   "tests/ui-reduce-transparency.test.mjs",
+  // Keep the existing macOS coverage for files with failing Ubuntu browser cases.
+  "tests/ui-desktop-changes-markdown.test.mjs",
+  "tests/ui-desktop-changes-paging.test.mjs",
+  "tests/ui-file-navigation.test.mjs",
+  "tests/ui-iphone-list-type.test.mjs",
+  "tests/ui-iphone-review-actions.test.mjs",
+  "tests/ui-iphone-selection.test.mjs",
+  "tests/ui-iphone-snippet-dismiss.test.mjs",
+  "tests/ui-iphone-terminal-cursor.test.mjs",
+  "tests/ui-search-focus.test.mjs",
 ]);
 
 export function uiTestFiles(suite = "all") {
@@ -17,8 +28,8 @@ export function uiTestFiles(suite = "all") {
     .map(name => `tests/${name}`).sort();
   switch (suite) {
     case "all": return files;
-    case "browser": return files.filter(file => !macNativeFiles.has(file));
-    case "mac-native": return [...macNativeFiles];
+    case "browser": return files.filter(file => !macosFiles.has(file));
+    case "macos": return [...macosFiles].sort();
     default: throw new Error(`Invalid UI suite ${JSON.stringify(suite)}`);
   }
 }

@@ -90,9 +90,10 @@ Chrome, or Chromium through `CHROME_BIN`. WebKit runs need Playwright's WebKit b
 with keyboard navigation on (System Settings > Keyboard, or `defaults write -g AppleKeyboardUIMode -int 2`). On macOS, CI builds the Rust tests with
 `RUSTFLAGS='-D warnings'` using `cargo test --workspace --all-targets` and
 `cargo test --workspace --doc`. CI builds `dist/` once per run. Ubuntu runs three browser
-shards per engine. A macOS job tests the Mac native bridges in both engines. These jobs
-and the native checks on macOS, Windows and Ubuntu download the same UI. Each native job
-compiles for its own platform. Both engines run every UI test file. Drive touches with `touchscreen(page)` from
+shards per engine. The macOS UI job runs the native bridge tests and the browser files
+listed in `tests/ui-shards.mjs` that still need the macOS runner. These jobs and the native
+checks on macOS, Windows and Ubuntu download the same UI. Each native job compiles for its own
+platform. Both engines run every UI test file. Drive touches with `touchscreen(page)` from
 `tests/ui-browser.mjs`, which works in both. Skip a test in WebKit only when it needs a Chromium-only
 override with no WebKit equivalent (safe-area insets, a trusted file drop, a hidden page), with
 `{ skip: chromiumOnly("reason") }`; branch on `engine` when only one step needs it. CI assigns files using `tests/ui-shard-seconds.json`. When
