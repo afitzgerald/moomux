@@ -45,6 +45,8 @@ mod desktop_browser;
 mod linux_drop;
 #[cfg(any(target_os = "ios", target_os = "android", target_os = "macos", target_os = "linux", windows))]
 mod web_url;
+#[cfg(not(target_os = "android"))]
+mod terminal_html;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod swift_defaults;
 #[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", target_os = "windows"))]
@@ -763,6 +765,10 @@ pub fn run() {
         Some(port) => builder.plugin(tauri_plugin_wdio_webdriver::init_with_port(port)),
         None => builder,
     };
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    let builder = builder
+        .manage(terminal_html::Documents::default())
+        .register_uri_scheme_protocol("moomux-preview", terminal_html::serve);
     let app = builder
         .setup(|_app| {
             #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -808,7 +814,8 @@ pub fn run() {
         })
         .manage(ActiveComputer::default())
         .manage(PairingLinks::default())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler({
+            let handle: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
             set_appearance,
             #[cfg(any(target_os = "ios", target_os = "macos"))]
             swift_defaults::swift_defaults,
@@ -856,6 +863,8 @@ pub fn run() {
             phone_refresh::set_phone_visible,
             #[cfg(target_os = "ios")]
             phone_terminal_link::phone_terminal_link,
+            #[cfg(not(target_os = "android"))]
+            terminal_html::open_terminal_html,
             #[cfg(target_os = "ios")]
             phone_browser::phone_browser,
             #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -883,7 +892,16 @@ pub fn run() {
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", windows))]
             open_url::open_external_url,
             session_action
-        ])
+            ];
+            move |invoke| {
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                if invoke.message.webview().label().starts_with(terminal_html::WINDOW_PREFIX) {
+                    invoke.resolver.reject("Interactive previews cannot call native commands.");
+                    return true;
+                }
+                handle(invoke)
+            }
+        })
         .build(tauri::generate_context!())
         .expect("could not run Moomux");
     #[cfg(target_os = "ios")]

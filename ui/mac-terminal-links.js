@@ -1,3 +1,5 @@
+import { decodeTerminalText } from "./terminal-file.js";
+
 // Treat OSC 8 targets and detected paths as terminal output, not as trusted URLs.
 export function terminalLinkTarget(value) {
   const text = value.trim();
@@ -99,14 +101,8 @@ export function macTerminalFileReader({ capture, read, preview, openCopy, reveal
       const bytes = atob(data);
       const known = bytes.startsWith("\x89PNG\r\n\x1a\n") || bytes.startsWith("\xff\xd8\xff") ||
         bytes.startsWith("GIF87a") || bytes.startsWith("GIF89a") || bytes.startsWith("%PDF-");
-      if (!known) {
-        if (bytes.includes("\0")) throw Error("Unsupported binary file.");
-        try { new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes, c => c.charCodeAt(0))); }
-        catch { throw Error("Unsupported binary file."); }
-        const name = reply.path.split("/").at(-1);
-        return await preview(path, reply, () => openCopy(name, data, true));
-      }
       const name = reply.path.split("/").at(-1);
+      if (!known) return await preview(path, name, decodeTerminalText(bytes), () => openCopy(name, data, true));
       await openCopy(name, data);
     } catch (error) {
       if (!valid()) return;

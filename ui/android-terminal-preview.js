@@ -44,6 +44,7 @@ export function installAndroidTerminalPreview() {
   };
   // Whether an installed app opens mergeright:// links (MergeRight's Android app).
   preview.mergeRightInstalled = () => open({ probe: "mergeright" }).then(answer => answer.installed === true, () => false);
+  preview.openInteractive = interactive => open({ interactive });
   // The computer's live sessions, so the in-app browser can drop the others' profiles.
   preview.sweep = (host, sessions) => open({ sweep: { host, sessions } });
   return preview;
