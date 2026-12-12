@@ -11,6 +11,7 @@ test("Mac Ghostty forwards a complete link target to ReadFile", async t => {
     localStorage.setItem("host", "fixture.invalid");
     localStorage.setItem("macTerminalRenderer", "native");
     window.reads = [];
+    window.interactive = [];
     window.webkit = { messageHandlers: { moomuxGhostty: {
       postMessage({ op, instance }) {
         if (op !== "open") return;
@@ -25,6 +26,7 @@ test("Mac Ghostty forwards a complete link target to ReadFile", async t => {
       });
       if (method === "take_pairing_links") return [];
       if (method === "attach") return new Promise(() => {});
+      if (method === "open_terminal_html") interactive.push(args);
       if (args?.action?.method === "ReadFile") {
         reads.push([args.host, args.action.args]);
         return { path: "/fixture/reports/review.html", data: btoa("fixture") };
@@ -38,7 +40,11 @@ test("Mac Ghostty forwards a complete link target to ReadFile", async t => {
     follow("ssh://fixture.invalid/refused");
     follow("./reports/review.html");
   });
-  assert.equal(await page.locator("#file-content").textContent(), "fixture");
+  await page.waitForFunction(() => interactive.length === 1);
+  const [preview] = await page.evaluate(() => interactive);
+  assert.equal(preview.name, "review.html");
+  assert.ok(preview.html.endsWith("fixture"));
+  assert.equal(await page.locator("#file-sheet").isVisible(), false);
   assert.deepEqual(await page.evaluate(() => reads), [["fixture.invalid", { id: "7", path: "./reports/review.html" }]]);
 });
 

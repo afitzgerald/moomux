@@ -1,4 +1,9 @@
 const maxBytes = 8 * 1024 * 1024;
+const previewPolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+
+export function interactiveHtmlDocument(text) {
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${previewPolicy}; script-src 'unsafe-inline'">${text}`;
+}
 
 export function terminalFileBytes(data) {
   if (data.length > Math.ceil(maxBytes / 3) * 4) throw Error("File exceeds 8 MiB.");

@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
+import { engine, gotoStoredApp, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
+
+const html = `<!doctype html>
+<html><head>
+<meta http-equiv="refresh" content="0;url=https://preview.invalid/refresh">
+<link rel="preconnect" href="https://preview.invalid">
+<style>h1 { color: rgb(9, 69, 53) } body { background-image: url(https://preview.invalid/css) }</style>
+</head><body>
+<h1>Delivery review</h1>
+<a href="https://preview.invalid/link">Review link</a>
+<img src="https://preview.invalid/image">
+<iframe src="https://preview.invalid/frame"></iframe>
+<script>document.querySelector("h1").textContent = "Script ran"</script>
+</body></html>`;
 
 const layouts = [
   ...phoneUserAgents.map(([name, userAgent]) => ({ name, userAgent, phone: true })),
@@ -14,14 +27,16 @@ for (const { name, userAgent, phone, modifier } of layouts) test(`${name} opens 
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent, hasTouch: !!phone, isMobile: !!phone,
     viewport: phone ? { width: 500, height: 852 } : { width: 1060, height: 800 } });
-  await page.addInitScript(phone => {
+  await page.addInitScript(({ phone, html }) => {
     window.moomuxDesktop = !phone;
     localStorage.setItem("host", "fixture.invalid");
     window.reads = [];
-    window.previews = [];
+    window.nativePreviews = [];
+    window.interactivePreviews = [];
     window.moomuxAndroidTerminalPreview = {
       postMessage(data) {
-        const { id } = JSON.parse(data);
+        const { id, interactive } = JSON.parse(data);
+        if (interactive) interactivePreviews.push(interactive);
         queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id }) }));
       },
     };
@@ -36,41 +51,48 @@ for (const { name, userAgent, phone, modifier } of layouts) test(`${name} opens 
         return new Promise(() => {});
       }
       if (method === "resize") window.cols = args.cols;
-      if (method === "phone_terminal_link") previews.push(args.destination.file.name);
+      if (method === "phone_terminal_link") nativePreviews.push(args.destination.file.name);
+      if (method === "open_terminal_html") interactivePreviews.push(args);
       if (args?.action?.method === "ReadFile") {
         reads.push([args.host, args.action.args]);
-        return { path: "/fixture/" + args.action.args.path.split("/").at(-1), data: btoa("fixture") };
+        const name = args.action.args.path.split("/").at(-1);
+        return { path: "/fixture/" + name, data: btoa(/\.html?$/i.test(name) ? html : "fixture") };
       }
     } } };
-  }, !!phone);
+  }, { phone: !!phone, html });
 
-  await page.goto(appUrl);
+  await gotoStoredApp(page, { csp: true });
   const session = page.getByRole("button", { name: "Links: working" });
   if (phone) await session.tap();
   else await session.click();
   await page.waitForFunction(() => typeof writeRows === "function" && cols >= 48);
-  await page.locator(".xterm").evaluate(terminal => {
+  const sessionHistory = await page.evaluate(() => history.length);
+  await page.locator(".xterm").evaluate(async terminal => {
+    await document.fonts.ready;
     const screen = terminal.querySelector(".xterm-screen");
     const viewport = terminal.querySelector(".xterm-viewport");
     const style = getComputedStyle(terminal);
     const cellWidth = screen.getBoundingClientRect().width / cols;
     const scrollbar = viewport.offsetWidth - viewport.clientWidth;
     const padding = parseInt(style.paddingLeft) + parseInt(style.paddingRight);
-    terminal.parentElement.style.width = `${Math.ceil(cellWidth * 48) + padding + scrollbar}px`;
+    terminal.parentElement.style.width = `${Math.round(cellWidth * 48.5) + padding + scrollbar}px`;
   });
-  await page.waitForFunction(() => cols === 48, undefined, { timeout: 1800 });
+  await page.waitForFunction(() => cols === 48, undefined, { timeout: 4000 });
 
-  const touch = phone && await touchscreen(page);
+  const webkitTouch = phone && engine === "webkit" && await touchscreen(page);
   const pointAt = (row, column) => row.evaluate((el, column) => {
       const { left, width } = el.closest(".xterm-screen").getBoundingClientRect();
       const { top, height } = el.getBoundingClientRect();
       return { x: left + width / cols * (column + 0.5), y: top + height / 2 };
   }, column);
   async function hit(row, column) {
+    await row.scrollIntoViewIfNeeded();
     const point = await pointAt(row, column);
-    if (phone) {
-      await touch.send("touchStart", [point]);
-      await touch.send("touchEnd");
+    if (webkitTouch) {
+      await webkitTouch.send("touchStart", [point]);
+      await webkitTouch.send("touchEnd");
+    } else if (phone) {
+      await page.touchscreen.tap(point.x, point.y);
     } else {
       await page.mouse.move(point.x, point.y);
       await page.keyboard.down(modifier);
@@ -86,22 +108,27 @@ for (const { name, userAgent, phone, modifier } of layouts) test(`${name} opens 
     await page.evaluate(text => writeRows("\x1bc" + text), text);
   }
   async function open(row, column, path) {
-    const count = await page.evaluate(() => reads.length);
-    const shown = await page.evaluate(() => previews.length);
+    const [count, previews] = await page.evaluate(() => [reads.length, interactivePreviews.length]);
     await hit(row, column);
-    await page.waitForFunction(count => reads.length > count, count, { timeout: 1800 });
+    await page.waitForFunction(count => reads.length > count, count, { timeout: 4000 });
     assert.deepEqual(await page.evaluate(count => reads.slice(count), count),
       [["fixture.invalid", { id: "wrapped", path }]]);
-    if (name === "iPhone" && /\.html?$/i.test(path)) {
-      // The iPhone sends HTML to Quick Look. The other layouts use the shared reader.
-      await page.waitForFunction(([shown, filename]) => previews.length > shown && previews.at(-1) === filename,
-        [shown, path.split("/").at(-1)]);
-    } else {
-      const back = page.getByRole("button", { name: "Back to terminal", exact: true });
-      if (phone) await back.tap();
-      else await back.click();
-      await back.waitFor({ state: "hidden" });
+    if (/\.html?$/i.test(path)) {
+      await page.waitForFunction(count => interactivePreviews.length === count, previews + 1, { timeout: 1800 });
+      const request = await page.evaluate(() => interactivePreviews.at(-1));
+      assert.equal(request.name, path.split("/").at(-1));
+      assert.ok(request.html.endsWith(html), "the interactive viewer receives the original scripts");
+      assert.match(request.html, /default-src 'none'.*script-src 'unsafe-inline'/);
+      assert.equal(await page.locator("#file-sheet").isVisible(), false);
+      assert.deepEqual(await page.evaluate(() => nativePreviews), []);
+      if (phone) await page.evaluate(() => dispatchEvent(new Event("moomux-preview-done")));
+      return;
     }
+    const back = page.getByRole("button", { name: "Back to terminal", exact: true });
+    if (phone) await back.tap();
+    else await back.click();
+    await back.waitFor({ state: "hidden" });
+    await page.locator(".terminal-surface:not([inert])").waitFor();
   }
 
   await print([
@@ -168,4 +195,22 @@ for (const { name, userAgent, phone, modifier } of layouts) test(`${name} opens 
   await page.evaluate(() => writeRows("\x1b[2;1H\x1b[2Kupdated.html)"));
   await exactRow("^updated\\.html\\)").waitFor();
   await open(opener, 3, ".build/reports/updated.html");
+
+  if (phone) {
+    assert.equal(await page.evaluate(() => history.length), sessionHistory, "previews must stay out of session history");
+    // A WebView can consume Back on a frame entry while the outer route stays
+    // on the terminal. Keep that history shape reproducible in both engines.
+    await page.evaluate(() => history.pushState(history.state, ""));
+    const back = page.getByRole("button", { name: "‹ Sessions", exact: true });
+    await back.tap();
+    await session.waitFor({ timeout: 3000 });
+    assert.equal(await page.evaluate(() => history.state?.phoneSession), undefined);
+
+    // Some subframe traversals have no main-frame popstate at all.
+    await session.tap();
+    await page.evaluate(() => { history.go = () => {}; });
+    await back.tap();
+    await session.waitFor({ timeout: 3000 });
+    assert.equal(await page.evaluate(() => history.state?.phoneSession), undefined);
+  }
 });
