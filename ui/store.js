@@ -44,7 +44,7 @@ export const store = shallowReactive({
   detailLinks: { ticket: "", pr: "", merge: "", open: null }, // the phone's ticket, pull request and MergeRight links
   inspector: null,                                 // { session, view, connected, force } for the Mac inspector; a new object per update
   inspectorTools: null,                            // calls the Mac inspector needs from app.js (set once by app.js)
-  chat: null,                                      // the open chat: { host, id, root, invoke, Channel, openUrl, action, onTerminal } (markRaw), drawn by ChatView.vue; app.js opens and closes it
+  chat: null,                                      // the open chat (markRaw), drawn by ChatView.vue; app.js opens and closes it
   paneError: "",                                   // the detail pane's alert text
   search: "",                                      // the session list's find box
   archived: false,                                 // Archived Only
