@@ -2811,16 +2811,46 @@ for (const [platform, device] of [...desktops, ...phones]) {
     }
     await press(page, link);
     const viewer = page.getByRole("dialog", { name: "example.png" });
-    await viewer.getByRole("img", { name: "example.png" }).waitFor();
+    const image = viewer.getByRole("img", { name: "example.png" });
+    await image.waitFor();
     const back = viewer.getByRole("button", { name: "Back to chat" });
     assert.equal(await back.evaluate(button => button.classList.contains("chrome-glass-button")), true);
     assert.ok((await back.boundingBox()).height >= 44);
+    const resetZoom = viewer.getByRole("button", { name: "Reset image zoom" });
+    const zoomOut = viewer.getByRole("button", { name: "Zoom out" });
+    const bounds = await image.boundingBox();
+    assert.equal(await zoomOut.isDisabled(), true);
+    await press(page, viewer.getByRole("button", { name: "Zoom in" }));
+    assert.equal(await resetZoom.textContent(), "125%");
+    assert.ok(Math.abs((await image.boundingBox()).width - bounds.width * 1.25) < 1);
+    await press(page, zoomOut);
+    assert.equal(await resetZoom.textContent(), "100%");
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + Math.min(bounds.height / 2, 80);
+    if (device.isMobile) {
+      const { send: touch } = await touchscreen(page);
+      const points = span => [-1, 1].map((sign, id) => ({ id, x: x + sign * span / 2, y }));
+      await touch("touchStart", points(40));
+      await touch("touchMove", points(80));
+      await touch("touchEnd");
+    } else {
+      await image.dispatchEvent("wheel", { ctrlKey: true, deltaY: -150 * Math.log(2), clientX: x, clientY: y, cancelable: true, bubbles: true });
+    }
+    assert.equal(await resetZoom.textContent(), "200%");
+    assert.ok(await viewer.getByRole("region", { name: "File contents" }).evaluate(body => body.scrollWidth > body.clientWidth));
     if (screenshots && platform === "Mac") {
       for (const colorScheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme });
-        await page.screenshot({ path: `${screenshots}/back-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+        await page.screenshot({ path: `${screenshots}/zoom-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
       }
     }
+    await press(page, resetZoom);
+    assert.equal(await resetZoom.textContent(), "100%");
+    await press(page, viewer.getByRole("button", { name: "Zoom in" }));
+    await press(page, back);
+    await viewer.waitFor({ state: "hidden" });
+    await press(page, link);
+    assert.equal(await resetZoom.textContent(), "100%");
     await press(page, back);
 
     await push(page, { reset: false, items: [item("a:1", "text", { text: "![Screenshot](images/example.png)" })] });
