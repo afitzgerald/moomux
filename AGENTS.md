@@ -43,6 +43,11 @@ the transcript, reading position, message actions and recovery in the shared vie
 Adapt each agent's data at the boundary. Show an action only when the session supports
 it. Test moving between agents without attaching a terminal.
 
+Build on the messages the app already receives from `Conversation` and `CodexMessages`.
+Keep features such as finding text in loaded messages in the shared UI. Change the core
+only for missing session data or operations the host must verify. A conversation chosen
+for reading does not authorize sending a message, stopping a turn or answering a prompt.
+
 ## Shared Liquid Glass pieces go to glass-controls
 
 Moomux takes its Liquid Glass look from

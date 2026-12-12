@@ -1,5 +1,5 @@
 <script setup>
-import { useTemplateRef } from "vue";
+import { computed, useTemplateRef } from "vue";
 import { createFeed } from "../chat-feed.js";
 import ChatWaiting from "./ChatWaiting.vue";
 import ChatFoot from "./ChatFoot.vue";
@@ -12,12 +12,23 @@ const transcript = useTemplateRef("transcript");
 const foot = useTemplateRef("foot");
 const { readOnly, useConversation } = chat.source;
 const { notice, status, connecting, connect, question, choices, selected, select } = useConversation(chat, feed, transcript, foot);
-function started(value) {
-  const date = Date.parse(value);
-  return Number.isFinite(date) ? new Date(date).toLocaleString(undefined, {
-    month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "shortGeneric",
-  }) : "";
-}
+// A repeated prompt can give two chats the same title within one minute.
+// Keep the label while reading, but select and refresh only by thread ID.
+const options = computed(() => {
+  const list = choices?.value || [];
+  const counts = new Map();
+  for (const { title } of list) counts.set(title, (counts.get(title) || 0) + 1);
+  return list.map((choice, i) => {
+    const duplicate = choice.title && counts.get(choice.title) > 1;
+    const label = duplicate ? `Chat ${i + 1} · ${choice.title}` : choice.title || `Conversation ${i + 1}`;
+    const date = Date.parse(choice.started_at);
+    const started = Number.isFinite(date) ? new Date(date).toLocaleString(undefined, {
+      month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+      second: duplicate ? "2-digit" : undefined, timeZoneName: "shortGeneric",
+    }) : "";
+    return { ...choice, label, started };
+  });
+});
 defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value?.appendDraft(text) });
 </script>
 
@@ -25,10 +36,10 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value
   <ChatWaiting :chat="chat" />
   <ChatTranscript v-if="!readOnly || !notice" ref="transcript" :chat="chat" :feed="feed" :question="!!question" />
   <ChatNotice v-if="notice" :class="{ standalone: readOnly }" :notice="notice" :busy="connecting" @retry="connect">
-    <div v-if="choices?.length" class="chat-choices">
-      <button v-for="(choice, i) in choices" :key="choice.thread" type="button" :disabled="connecting" @click="select(choice)">
-        <span>{{ choice.title || ('Conversation ' + (i + 1)) }}</span>
-        <small v-if="started(choice.started_at)">Started {{ started(choice.started_at) }}</small>
+    <div v-if="options.length" class="chat-choices">
+      <button v-for="choice in options" :key="choice.thread" type="button" :disabled="connecting" @click="select(choice)">
+        <span>{{ choice.label }}</span>
+        <small v-if="choice.started">Started {{ choice.started }}</small>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 3 5 5-5 5"/></svg>
       </button>
     </div>
@@ -36,7 +47,7 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value
   <p v-else-if="!readOnly" class="chat-status" role="status">{{ status }}</p>
   <ChatFoot v-if="!readOnly" ref="foot" :chat="chat" />
   <div v-else-if="!notice || (selected && notice.retry && !notice.action)" class="chat-controls">
-    <span role="status"><strong v-if="selected?.title">{{ selected.title }}</strong>{{ notice ? "Read only" : status }}</span>
+    <span role="status"><strong v-if="selected">{{ selected.label }}</strong>{{ notice ? "Read only" : status }}</span>
     <button v-if="selected" type="button" :disabled="connecting" aria-label="Choose another conversation" @click="select(null)">Switch chat</button>
     <button v-if="!notice" type="button" :disabled="connecting" aria-label="Refresh messages" @click="connect">{{ connecting ? "Checking…" : "Refresh" }}</button>
   </div>

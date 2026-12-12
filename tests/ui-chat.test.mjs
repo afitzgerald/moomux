@@ -442,6 +442,32 @@ for (const [platform, device] of [...desktops, ...phones]) {
     for (const method of ["SendPrompt", "SendKeys", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
   });
 
+  test(platform + ": Chat distinguishes conversations with identical names and close start times", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const title = "Review the new layout";
+    const choices = [
+      { thread: "newest", title, started_at: "2025-11-01T12:00:43Z" },
+      { thread: "other", title, started_at: "2025-11-01T12:00:04Z" },
+      { thread: "same-second", title, started_at: "2025-11-01T12:00:04Z" },
+    ];
+    const chat = await openCodex(page, { saved: true, choices });
+    const options = chat.locator(".chat-choices button");
+    await options.nth(2).waitFor({ timeout: 2600 });
+    const labels = await options.allInnerTexts();
+    assert.equal(new Set(labels).size, 3);
+    assert.match(labels[0], /:43\b/);
+    assert.match(labels[1], /:04\b/);
+    assert.doesNotMatch(labels.join(" "), /newest|other|same-second/);
+    await press(page, chat.getByRole("button", { name: /Chat 2 .*Review the new layout/ }));
+    await chat.getByText(/Only the failed file/).waitFor({ timeout: 3000 });
+    assert.match(await chat.getByRole("status").innerText(), /Chat 2 .*Review the new layout/);
+    assert.equal((await sent(page, "CodexMessages")).at(-1).args.choice, "other");
+    await press(page, button(page, "Choose another conversation"));
+    await options.nth(2).waitFor({ timeout: 2600 });
+    assert.deepEqual(await options.allInnerTexts(), labels);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
   test(platform + ": Codex lets you leave a single empty chat from the conversation picker", async t => {
     const page = await openApp(t, { device, chatOn: true, csp: true });
     const chat = await openCodex(page, { saved: true, choices: [{ thread: "private-id" }] });
