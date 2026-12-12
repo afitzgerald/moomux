@@ -583,8 +583,8 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 }
 
 // The reply to act on: labelled bullets read as terms, a pull request as a card that opens
-// in the browser, and a slash command as a button that sends it and leaves the draft alone.
-for (const [platform, device] of [["Mac", mac], ...phones]) {
+// in the browser, and a slash command that can be edited before sending.
+for (const [platform, device] of [...desktops, ...phones]) {
   test(`${platform}: your message, one work log, and a reply with terms, a PR card and a command button`, async t => {
     const page = await openApp(t, { device });
     await openChat(page);
@@ -619,9 +619,12 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     assert.notEqual(focusedBorder, idle, "focus darkens the box's border");
     assert.equal(glow, "none", "no ring around the focused box");
     await press(page, reply.getByRole("button", { name: "/steward" }));
-    await page.waitForFunction(() => (window.actions || []).some(a => a.method === "SendPrompt"));
-    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["/steward"]);
-    assert.equal(await box.inputValue(), "my draft", "the draft stays");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.equal(await box.inputValue(), "my draft\n\n/steward");
+    await box.fill("/steward --help");
+    await press(page, button(page, "Send"));
+    await page.waitForFunction(() => window.actions.some(a => a.method === "SendPrompt"));
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["/steward --help"]);
     // The composer is one box: attach, message, mic and send inside one border.
     const form = await chat.locator(".chat-compose").boundingBox();
     for (const name of ["Attach", "Send"]) {
@@ -632,6 +635,87 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     assert.equal(await box.evaluate(b => getComputedStyle(b).borderTopWidth), "0px");
   });
 }
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: draft from a recorded patch keeps old and new line numbers and waits for Send`, async t => {
+    const page = await openSavedChat(t, device);
+    await page.evaluate(() => {
+      window.reply = a => a.method === "ReadFile"
+        ? { path: "/w/src/queue.js", data: btoa("\n".repeat(9) + "limit < 4") } : {};
+    });
+    await push(page, { reset: true, items: [
+      item("e", "tool_call", { tool: "Edit", tool_id: "e", summary: "src/queue.js", text: "{}" }),
+      { ...item("r", "tool_result", { tool_id: "e", text: "done", patch: [{ file: "/w/src/queue.js", hunks: [
+        { old_start: 12, new_start: 10, lines: ["-limit <= 3", "+limit < 3"] },
+        { old_start: 18, new_start: 16, lines: [" return limit"] },
+      ] }] }), role: "user" },
+    ] });
+    await press(page, page.locator(".chat-steps > summary"));
+    const edit = button(page, "Review lines");
+    assert.equal(await edit.count(), 1);
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("Check this boundary.");
+    assert.deepEqual(await sent(page, "ReadFile"), []);
+    await press(page, edit);
+    assert.deepEqual((await sent(page, "ReadFile")).map(a => a.args), [{ id: "7", path: "/w/src/queue.js" }]);
+    const add = button(page, "Add to draft");
+    assert.equal(await add.isDisabled(), true);
+    assert.equal(await page.locator(".chat-diff button").count(), 3, "the hunk gap cannot be selected");
+    await press(page, button(page, "Added line 10: limit < 3"));
+    await press(page, button(page, "Removed line 12: limit <= 3"));
+    assert.match(await page.locator(".chat-review").innerText(), /Line 10 has changed/);
+    await press(page, add);
+    assert.equal(await box.inputValue(), "Check this boundary.\n\nRecorded patch for src/queue.js\n> 12 -limit <= 3\n> 10 +limit < 3\n\n");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.equal(await page.locator(".chat-diff button").count(), 0);
+    await press(page, edit);
+    await press(page, button(page, "Context line 16: return limit"));
+    await press(page, button(page, "Cancel review"));
+    assert.doesNotMatch(await box.inputValue(), /return limit/);
+  });
+
+  test(`${platform}: selected reply text can be quoted without sending anything`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, items: [item("msg", "text", { text: "First part. **Keep this part.** Last part." })] });
+    const quote = button(page, "Quote");
+    await page.locator(".chat-msg strong").evaluate(el => {
+      const r = document.createRange(); r.selectNodeContents(el);
+      getSelection().removeAllRanges(); getSelection().addRange(r);
+    });
+    await press(page, quote);
+    assert.equal(await page.getByRole("textbox", { name: "Message" }).inputValue(), "> Keep this part.\n\n");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    if (device.hasTouch) for (const name of ["Copy", "Quote"]) {
+      const b = await button(page, name).boundingBox();
+      assert.ok(b.width >= 44 && b.height >= 44);
+    }
+  });
+}
+
+test("reviewing a recorded patch never reads an outside path or quotes today's content", async t => {
+  const page = await openSavedChat(t);
+  await page.evaluate(() => {
+    window.reply = a => a.method === "ReadFile" ? { path: "/w/wrong", data: btoa("current value") } : {};
+  });
+  const patch = ["/w/../other", "/elsewhere", "/w/src/queue.js"].map(file => ({
+    file, hunks: [{ old_start: 1, new_start: 1, lines: ["+original"] }],
+  }));
+  await push(page, { reset: true, items: [
+    item("c", "tool_call", { tool: "Edit", tool_id: "c", summary: "edit", text: "{}" }),
+    { ...item("r", "tool_result", { tool_id: "c", text: "done", patch }), role: "user" },
+  ] });
+  await press(page, page.locator(".chat-steps > summary"));
+  for (let i = 0; i < 3; i++) {
+    await press(page, button(page, "Review lines").nth(i));
+    await press(page, button(page, "Added line 1: original"));
+    assert.match(await page.locator(".chat-review").innerText(), /Couldn’t check/);
+    await press(page, button(page, "Add to draft"));
+  }
+  assert.deepEqual((await sent(page, "ReadFile")).map(a => a.args.path), ["/w/src/queue.js"]);
+  const draft = await page.getByRole("textbox", { name: "Message" }).inputValue();
+  assert.match(draft, /original/);
+  assert.doesNotMatch(draft, /current value/);
+});
 
 test("a background shell shows as running until it finishes", async t => {
   const page = await openSavedChat(t);

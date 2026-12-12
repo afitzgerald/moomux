@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { agentsSummary, stepsSummary } from "../chat-feed.js";
 import { chatImageLinks as vImageLinks } from "../chat-images.js";
 import ChatMarkdown from "./ChatMarkdown.vue";
+import ChatPatch from "./ChatPatch.vue";
 import ChatTail from "./ChatTail.vue";
 import ChatReplyActions from "./ChatReplyActions.vue";
 import DomNode from "./DomNode.vue";
@@ -57,10 +58,7 @@ const summary = computed(() => props.node.t === "steps" ? stepsSummary(props.nod
     <pre v-if="node.diff" class="chat-diff"><span v-for="(l, i) in node.diff" :key="i" :class="l.cls">{{ l.text }}</span></pre>
     <DomNode v-if="node.chart" :node="node.chart" />
     <div v-for="(patch, i) in node.patches" :key="i" class="chat-patch">
-      <template v-for="(file, j) in patch.files" :key="j">
-        <p v-if="file.name !== null" class="chat-diff-file">{{ file.name }}</p>
-        <pre class="chat-diff"><span v-for="(l, k) in file.lines" :key="k" :class="l.cls">{{ l.text }}</span></pre>
-      </template>
+      <ChatPatch v-for="(file, j) in patch.files" :key="j" :file="file" :chat="chat" />
       <p v-if="patch.more" class="chat-cut">{{ patch.more }} more files</p>
     </div>
     <ChatTail v-if="node.cut" :tail="[{ k: 'cut' }]" :on-terminal="onTerminal" />

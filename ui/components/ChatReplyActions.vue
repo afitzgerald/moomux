@@ -3,9 +3,9 @@ import { inject, ref } from "vue";
 import { copyText } from "../clipboard.js";
 
 // Under Claude's reply: when it came and how long it took, Copy (the reply as Claude wrote it) and
-// Quote (its opening lines into the message box, to answer a part of it).
+// Quote (the selection, or its opening lines, in the message box).
 const props = defineProps({ text: String, meta: String });
-const quoteInBox = inject("chatQuote", null);
+const addToDraft = inject("chatDraft", null);
 const copied = ref("Copy");
 let reset;
 async function copy() {
@@ -14,9 +14,21 @@ async function copy() {
   clearTimeout(reset);
   reset = setTimeout(() => { copied.value = "Copy"; }, 1500);
 }
-function quote() {
-  const lines = props.text.trim().split("\n").filter(l => l.trim()).slice(0, 6);
-  quoteInBox?.(lines.map(l => `> ${l}`).join("\n"));
+// Pressing the button can collapse the selection before click fires.
+let picked = "";
+function selected(event) {
+  const reply = event.currentTarget.parentElement.previousElementSibling;
+  const selection = getSelection();
+  if (!selection?.isCollapsed && reply?.contains(selection?.anchorNode) && reply.contains(selection.focusNode)) {
+    return selection.toString().trim();
+  }
+  return "";
+}
+function quote(event) {
+  const excerpt = picked || selected(event);
+  picked = "";
+  const lines = excerpt ? excerpt.split("\n") : props.text.trim().split("\n").filter(l => l.trim()).slice(0, 6);
+  addToDraft?.(lines.map(l => `> ${l}`).join("\n") + "\n\n");
 }
 </script>
 
@@ -24,6 +36,7 @@ function quote() {
   <div class="chat-actions">
     <span v-if="meta" class="chat-meta">{{ meta }}</span>
     <button type="button" class="chat-action" title="Copy the reply" @click="copy">{{ copied }}</button>
-    <button type="button" class="chat-action" title="Quote the reply in your message" @click="quote">Quote</button>
+    <button type="button" class="chat-action" title="Quote the selection or reply in your message"
+      @pointerdown="picked = selected($event)" @pointercancel="picked = ''" @click="quote">Quote</button>
   </div>
 </template>

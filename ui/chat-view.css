@@ -124,6 +124,20 @@
 #chat .chat-diff-file { margin: 6px 0 0; font: 12px ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere }
 #chat .chat-del { background: color-mix(in srgb, #e5534b 22%, Canvas) }
 #chat .chat-add { background: color-mix(in srgb, #3fb950 22%, Canvas) }
+#chat .chat-review p { margin: 8px 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+#chat .chat-review .chat-diff { max-height: 38vh; overflow-y: auto; border: 1px solid var(--edge); border-radius: 8px }
+#chat .chat-review .chat-diff button {
+  display: flex; align-items: center; width: 100%; min-height: 44px; gap: 10px; padding: 6px 8px; border: none; text-align: start;
+  font: 13px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: CanvasText; cursor: pointer;
+}
+#chat .chat-review .chat-same { background: Canvas }
+#chat .chat-review button::before { content: ""; flex: none; display: grid; place-items: center; border-radius: 5px; width: 16px; height: 16px; background: Canvas; border: 1px solid var(--muted) }
+#chat .chat-review button[aria-pressed=true]::before { content: "✓"; background: AccentColor; color: AccentColorText; border-color: AccentColor }
+#chat .chat-review button:focus-visible { outline: 2px solid AccentColor; outline-offset: -2px }
+#chat .chat-review-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px }
+#chat .chat-review-actions button { cursor: pointer; border: 0; min-height: 36px; padding: 4px 8px; font: inherit; font-size: 13px;
+  color: light-dark(#1159b5, #8ab9ff); background: transparent }
+#chat .chat-review-actions button:disabled { cursor: default; color: var(--muted) }
 #chat .chat-cut { color: var(--muted); font-size: 12px; margin: 4px 0 0 }
 #chat .chat-open-terminal { font-size: 12px }
 .mac-settings .mac-toolbar-terminal-actions #view-toggle {
@@ -293,6 +307,9 @@
 }
 #chat .chat-action:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 8%, transparent) }
 #chat .chat-action:focus-visible { outline: 2px solid AccentColor; outline-offset: 1px }
+@media (pointer: coarse) {
+  #chat .chat-action, #chat .chat-review-actions button { min-height: 44px; min-width: 44px }
+}
 @media (hover: hover) {
   #chat .chat-msg.assistant + .chat-actions > .chat-action { opacity: 0; transition: opacity .15s }
   #chat .chat-msg.assistant:hover + .chat-actions > .chat-action,

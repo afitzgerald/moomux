@@ -217,10 +217,12 @@ export function createFeed(root) {
         for (const line of hunk.lines || []) {
           const sign = line[0];
           const number = sign === "-" ? old++ : sign === "+" ? now++ : (old++, now++);
-          lines.push({ cls: sign === "-" ? "chat-del" : sign === "+" ? "chat-add" : "chat-same", text: `${number} ${line}` });
+          lines.push({ cls: sign === "-" ? "chat-del" : sign === "+" ? "chat-add" : "chat-same",
+            number, line, text: `${number} ${line}` });
         }
       }
-      return { name: short(file.file) !== named ? short(file.file) || "" : null, lines };
+      const path = short(file.file);
+      return { path, name: path !== named ? path || "" : null, lines };
     });
     return { files, more: item.more_files };
   }
