@@ -1308,6 +1308,119 @@ for (const [platform, phone] of phones) {
 }
 
 const many = n => Array.from({ length: n }, (_, i) => item(`a:${i}`, "text", { text: `message ${i}` }));
+// The first frame measures the resized scroll area. The next frame sees
+// the scroll position applied by ResizeObserver, even under load.
+const afterResize = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const paged = () => ({
+  reset: true, more: true, before: "p2", items: many(55),
+  recap: { request: "Check the retry count", latest: "All checks finished.", files: ["/w/queue/retry.go"] },
+});
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: earlier chat keeps the visible message and the live tail`, async t => {
+    const page = await openSavedChat(t, device);
+    await page.evaluate(() => {
+      window.publish("done", [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w" }], { pr: { ci: "PASSING" } });
+      window.reply = a => a.method === "ConversationHistory" ? new Promise(resolve => { window.older = resolve; }) : {};
+    });
+    await push(page, paged());
+    const summary = page.getByText("Catch up", { exact: true });
+    assert.equal(await summary.count(), 1);
+    await press(page, summary);
+    const recap = page.locator(".chat-recap");
+    for (const text of ["Check the retry count", "All checks finished.", "queue/retry.go", "PR checks passing"]) {
+      assert.ok((await recap.innerText()).includes(text), text);
+    }
+    await press(page, summary);
+    const load = button(page, "Load earlier messages");
+    const scroll = page.locator("#chat .chat-scroll");
+    // Let the resize after closing Catch up settle before the reader scrolls up.
+    await afterResize(page);
+    await scroll.evaluate(el => el.scrollTop = 0);
+    await button(page, "Scroll to latest").waitFor();
+    const first = page.getByText("message 0", { exact: true });
+    const top = () => first.evaluate(el => el.getBoundingClientRect().top);
+    const before = await top();
+    await press(page, load);
+    await page.waitForFunction(() => window.older);
+    assert.equal(await page.locator(".chat-history button").isDisabled(), true);
+    await push(page, { reset: false, more: false, items: [item("tail", "text", { text: "New reply" })], recap: { latest: "New reply" } });
+    await page.evaluate(items => window.older({ items, more: false }), many(26).map(m => ({ ...m, id: "old-" + m.id, text: "Earlier " + m.text })));
+    await page.getByText("Earlier message 0", { exact: true }).waitFor();
+    const after = await top();
+    assert.ok(Math.abs(after - before) < 2, `the same message stays put (${before} → ${after})`);
+    assert.equal(await load.count(), 0);
+    assert.equal(await page.locator(".chat-list").getByText("New reply", { exact: true }).count(), 1);
+    assert.deepEqual(await sent(page, "ConversationHistory"), [{ method: "ConversationHistory", args: { id: "7", before: "p2" } }]);
+    await press(page, summary);
+    assert.ok((await recap.innerText()).includes("New reply"));
+    if (device.isMobile) {
+      await page.evaluate(() => {
+        window.reply = a => a.method === "Capture" ? { screens: { 7: "────\n" + "Long question\n".repeat(16) + "❯ 1. Yes\n  2. No" } } : {};
+        window.publish("needs-input");
+      });
+      await page.locator(".chat-menu").waitFor();
+      await page.evaluate(() => {
+        Object.defineProperty(visualViewport, "height", { configurable: true, value: 332 });
+        visualViewport.dispatchEvent(new Event("resize"));
+      });
+      await afterResize(page);
+      assert.ok(await page.locator(".chat-foot").evaluate(el => el.getBoundingClientRect().bottom <= 333));
+    }
+  });
+}
+
+test("chat history ignores a delayed page after the stream resets, even with the same cursor", async t => {
+  const page = await openSavedChat(t);
+  await page.evaluate(() => { window.reply = a => a.method === "ConversationHistory" ? new Promise(resolve => { window.older = resolve; }) : {}; });
+  await push(page, paged());
+  const load = button(page, "Load earlier messages");
+  assert.equal(await load.count(), 1);
+  await press(page, load);
+  await page.waitForFunction(() => window.older);
+  await push(page, { ...paged(), items: [item("new", "text", { text: "Fresh view" })] });
+  await page.evaluate(async () => {
+    window.older({ more: false, items: [{ id: "wrong", role: "user", kind: "text", text: "Stale" }] });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  });
+  assert.equal(await page.getByText("Stale").count(), 0);
+  assert.equal(await load.isEnabled(), true);
+  await push(page, { reset: true, items: [] });
+  assert.equal(await load.count(), 0);
+  assert.equal(await page.locator(".chat-recap").count(), 0);
+});
+
+test("chat history retries the same page, joins a split tool call and preserves pending text", async t => {
+  const page = await openSavedChat(t);
+  await page.evaluate(() => {
+    let attempts = 0;
+    window.reply = a => {
+      if (a.method !== "ConversationHistory") return {};
+      if (!attempts++) throw "Offline";
+      if (a.args.before === "p2") return { more: true, before: "p1", items: [
+        { id: "c", kind: "tool_call", tool: "Bash", summary: "run checks", tool_id: "b1", role: "assistant", text: "{}" },
+      ] };
+      return { more: false, items: [{ id: "old", role: "user", kind: "text", text: "repeat" }] };
+    };
+  });
+  await push(page, { ...paged(), items: [{...item("r", "tool_result", { tool_id: "b1", text: "passed" }), role: "user" }] });
+  const load = button(page, "Load earlier messages");
+  assert.equal(await load.count(), 1);
+  await page.getByRole("textbox", { name: "Message" }).fill("repeat");
+  await press(page, button(page, "Send"));
+  await page.locator(".chat-sent .pending").waitFor();
+  await press(page, load);
+  await page.locator(".chat-history [role=alert]").waitFor();
+  await press(page, load);
+  await page.locator(".chat-steps .chat-tool").waitFor({ state: "attached" });
+  await press(page, load);
+  await page.locator(".chat-list .user").waitFor();
+  assert.equal(await page.locator(".chat-sent .pending").count(), 1);
+  assert.equal(await page.locator(".chat-tool").count(), 1);
+  assert.equal(await page.locator(".chat-tool .chat-result").textContent(), "passed");
+  assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args.before), ["p2", "p2", "p1"]);
+});
+
 const box = (page, selector) => page.locator(selector).evaluate(el => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
 
 for (const [platform, device] of [...desktops, ...phones]) {
@@ -1371,7 +1484,7 @@ for (const [platform, phone] of phones) {
       root.style.setProperty("--viewport-top", "300px");
       root.style.setProperty("--viewport-height", "474px");
     });
-    await page.waitForTimeout(100);
+    await afterResize(page);
     const foot = await box(page, "#chat .chat-foot");
     assert.ok(foot.top >= 300 && Math.abs(foot.bottom - 774) < 1, `inside the visible area, on its bottom edge: ${JSON.stringify(foot)}`);
     const left = await page.locator("#chat .chat-list").evaluate(list => {

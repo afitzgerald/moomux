@@ -136,6 +136,9 @@ export function createFeed(root) {
   // What Claude is running now, for the busy line; and when the last message was sent, for each reply's time.
   const activity = reactive({ call: null, agents: new Map(), pr: null });
   let askedAt = null;
+  // Keep the original blocks only while older pages can still arrive.
+  // A page can contain the call for a result already in the feed.
+  let loaded = null;
 
   const make = fields => reactive({ key: ++serial, ...fields });
   const short = path => root && path?.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
@@ -270,6 +273,12 @@ export function createFeed(root) {
         echoedImages.set(item.id, { text, expanded });
       }
     }
+    return recordedText(item);
+  }
+
+  // Loading history must never consume a pending prompt with the same text.
+  function recordedText(item) {
+    const text = item.text || "";
     const echo = echoedImages.get(item.id);
     return echo?.text === text ? echo.expanded : text;
   }
@@ -326,12 +335,12 @@ export function createFeed(root) {
     return row;
   }
 
-  function render(item) {
+  function render(item, older) {
     let row;
     switch (item.kind) {
       case "text":
         if (item.role === "user") {
-          row = make({ t: "user", parts: userParts(echoedText(item)), tail: [] });
+          row = make({ t: "user", parts: userParts(older ? recordedText(item) : echoedText(item)), tail: [] });
           const at = Date.parse(item.ts);
           askedAt = Number.isNaN(at) ? null : at;
           activity.call = null;
@@ -449,6 +458,9 @@ export function createFeed(root) {
     shells,
     sent,
     activity,
+    prepend(page) {
+      this.apply({ ...page, items: page.items.concat(loaded), reset: true, older: true });
+    },
     // A message sent from here shows at once, faded, until the transcript brings it back.
     send(prompt) {
       // A message that didn't send makes way for the next try.
@@ -465,6 +477,7 @@ export function createFeed(root) {
       replaying = !!frame.reset;
       if (frame.reset) {
         list.splice(0);
+        loaded = frame.before ? frame.items.slice() : null;
         calls.clear();
         inputs.clear();
         shells.clear();
@@ -474,9 +487,11 @@ export function createFeed(root) {
         activity.agents.clear();
         activity.pr = null;
         askedAt = null;
-        if (frame.more) list.push(cut("Earlier messages are in the terminal.", true));
+        if (frame.more && !frame.before) list.push(cut("Earlier messages are in the terminal.", true));
+      } else if (loaded) {
+        for (const item of frame.items || []) loaded.push(item);
       }
-      for (const item of frame.items || []) render(item);
+      for (const item of frame.items || []) render(item, frame.older);
     },
   };
 }

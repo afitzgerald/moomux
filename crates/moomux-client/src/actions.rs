@@ -253,6 +253,11 @@ pub enum Action {
     Capture {
         ids: Vec<String>,
     },
+    /// A page preceding the opaque cursor on a conversation frame.
+    ConversationHistory {
+        id: String,
+        before: String,
+    },
     /// The chat's composer: a message typed into Claude's input box.
     SendPrompt {
         id: String,
@@ -387,6 +392,7 @@ mod chat_tests {
             json!({"method":"Interrupt","args":{"id":"p:a"}}),
             json!({"method":"SendText","args":{"id":"p:a","key":"3","text":"2 days"}}),
             json!({"method":"Capture","args":{"ids":["p:a"]}}),
+            json!({"method":"ConversationHistory","args":{"id":"p:a","before":"cursor"}}),
             json!({"method":"Transcribe","args":{"data":"Y2xpcA=="}}),
         ] {
             let action: Action = serde_json::from_value(wire.clone()).unwrap();
