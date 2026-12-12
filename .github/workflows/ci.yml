@@ -27,11 +27,6 @@ jobs:
           npm ci
           npm run build
 
-      # Testing the release configuration also produces the dylib and resource bundle
-      # that tauri-build checks. No separate debug build of Ghostty is needed.
-      - name: Build and test Ghostty
-        run: swift test --package-path native/ghostty --configuration release
-
       # The app crate's tests include the phones' notification rules and the local tmux attach,
       # which needs tmux; the runner image has none.
       - name: Install tmux

@@ -77,7 +77,6 @@ function action({ method, args = {} }) {
   switch (method) {
     case "Config": return structuredClone(config);
     case "AgentOptions": return structuredClone(agents);
-    case "GhosttyConfig": return {};
     case "Themes": return { themes: [] };
     case "ListUserscripts": return { userscripts: [] };
     case "SelectWindow": return {};

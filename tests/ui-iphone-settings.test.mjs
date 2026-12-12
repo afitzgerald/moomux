@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gotoStoredApp, launchBrowser, dismissRefusal, phoneUserAgents } from "./ui-browser.mjs";
+
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
   test(`${platform} Settings writes host defaults and model visibility, reads back refusals, and keeps device settings offline`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
-    const page = await browser.newPage({ userAgent, viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ userAgent, colorScheme: process.env.MOOMUX_SETTINGS_SCHEME, viewport: { width: 390, height: 844 } });
     await page.addInitScript(() => {
       localStorage.setItem("host", "studio.test");
       const cfg = { projects: { Demo: {} }, excluded_agents: [], excluded_models: { opencode: ["old/model"] } };
@@ -40,12 +41,15 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.getByRole("button", { name: "List options" }).click();
     await page.getByRole("button", { name: "Settings…", exact: true }).click();
     const sheet = page.locator("#phone-settings");
-    assert.ok(await sheet.getByRole("switch", { name: "Use Ghostty" }).isHidden());
+    assert.equal(await sheet.getByRole("switch", { name: "Use Ghostty" }).count(), 0);
     const send = sheet.getByLabel("Send First Prompt by Default");
     const terminal = sheet.getByLabel("Include a Terminal Pane");
     const local = sheet.getByLabel("Open New Sessions");
     const screenshot = process.env.PHONE_SETTINGS_EVIDENCE;
-    if (screenshot) await page.screenshot({ path: `${screenshot}/settings.png` });
+    if (screenshot) {
+      await sheet.getByRole("button", { name: "Usage Settings" }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${screenshot}/settings-${platform}.png` });
+    }
     await send.check();
     await terminal.uncheck();
     await page.evaluate(() => { window.refuse = true; });
@@ -85,65 +89,6 @@ for (const [platform, userAgent] of phoneUserAgents) {
     ]);
   });
 }
-
-// iPhone only by design: Ghostty is a native UIKit view with no Android build (docs/platform-parity.md).
-// The Android run of the test above asserts the "Use Ghostty" switch stays hidden.
-test("iPhone terminal renderer defaults to xterm.js and persists a device-only switch to Ghostty", async t => {
-  const browser = await launchBrowser();
-  t.after(() => browser.close());
-  const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 402, height: 874 } });
-  await page.addInitScript(() => {
-    window.moomuxPhoneRefresh = true;
-    window.webkit = { messageHandlers: { moomuxPhoneGhostty: {
-      postMessage({ op, instance }) {
-        if (op === "open") queueMicrotask(() => window.dispatchEvent(new CustomEvent("phone-ghostty-input", {
-          detail: { instance, data: { cols: 80, rows: 24 } },
-        })));
-      },
-    } } };
-  });
-  await installDemoBrowser(page);
-  await gotoStoredApp(page);
-  const row = page.getByRole("button", { name: "Compare terminal renderers: needs-input", exact: true });
-  const done = page.locator("#phone-settings").getByRole("button", { name: "Done" });
-  const ghostty = page.getByRole("switch", { name: "Use Ghostty" });
-  async function settings() {
-    await page.getByRole("button", { name: "List options" }).click();
-    await page.getByRole("button", { name: "Settings…", exact: true }).click();
-    await ghostty.waitFor();
-  }
-  // A dead pane has already closed its screen; a live one still needs Back.
-  async function leaveTerminal() {
-    await page.waitForTimeout(300);
-    const alert = page.getByRole("alertdialog");
-    if (await alert.isVisible()) await alert.getByRole("button", { name: "OK" }).click();
-    if (await page.locator("#back").isVisible()) await page.locator("#back").click();
-    await page.waitForFunction(() => !document.body.classList.contains("selected"));
-  }
-  async function openTerminal(native) {
-    await row.click();
-    await page.waitForFunction(expected => calls.findLast(c => c.method === "attach")?.request.native === expected, native);
-    assert.equal(await page.locator(".xterm").count(), native ? 0 : 1);
-  }
-  await settings();
-  assert.ok(!await ghostty.isChecked());
-  if (process.env.PHONE_RENDERER_EVIDENCE) await page.screenshot({ path: process.env.PHONE_RENDERER_EVIDENCE });
-  await done.click();
-  await openTerminal(false);
-  await leaveTerminal();
-  await settings();
-  await ghostty.click();
-  assert.ok(await ghostty.isChecked());
-  await done.click();
-  await openTerminal(true);
-  await leaveTerminal();
-  await page.reload();
-  await settings();
-  assert.ok(await ghostty.isChecked());
-  await ghostty.click();
-  await done.click();
-  await openTerminal(false);
-});
 
 test("iPhone Transparency picks default, tinted or solid, persists, and applies before the next render", async t => {
   const browser = await launchBrowser();

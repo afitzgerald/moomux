@@ -27,10 +27,8 @@ ios)
         device=${devices%% *}
     fi
     log=.build/ios-device-build.log
-    # Xcode's Rust build phase embeds dist/ but does not build it. The iPhone links Ghostty,
-    # so its About sheet carries Ghostty's notices.
-    { swift package resolve --package-path native/ghostty &&
-        MOOMUX_BUNDLE_GHOSTTY=1 npm run build; } > "$log" 2>&1 || { tail -30 "$log" >&2; exit 1; }
+    # Xcode's Rust build phase embeds dist/ but does not build it.
+    npm run build > "$log" 2>&1 || { tail -30 "$log" >&2; exit 1; }
     xcodebuild -project src-tauri/gen/apple/moomux-tauri.xcodeproj -scheme moomux-tauri_iOS \
         -destination "id=$device" -derivedDataPath src-tauri/gen/apple/build \
         -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" build >> "$log" 2>&1 ||

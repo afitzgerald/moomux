@@ -23,10 +23,12 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"} About shows
   const config = JSON.parse(await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
   await frame.getByText(`Moomux · Version ${config.version}`).waitFor();
   await frame.getByText(tagline, { exact: true }).waitFor();
-  await frame.getByText("Moomux and terminal palettes", { exact: true }).click();
-  await frame.getByText(/Mark Badolato/).waitFor();
-  await frame.getByText(/Alan Fitzgerald and contributors[\s\S]*Permission is hereby granted[\s\S]*Mark Badolato/).waitFor();
-  await frame.getByText("Moomux and terminal palettes", { exact: true }).click();
+  const license = frame.locator("details").filter({ has: frame.getByText("Moomux · MIT", { exact: true }) });
+  await license.locator("summary").click();
+  await license.locator("pre").waitFor();
+  const mit = await readFile(new URL("../LICENSE", import.meta.url), "utf8");
+  assert.equal(await license.locator("pre").textContent(), mit);
+  await license.locator("summary").click();
   await frame.locator("summary").filter({ hasText: "@xterm/xterm" }).click();
   await frame.getByText(/Christopher Jeffrey/).waitFor();
   const native = await frame.locator("details").filter({ has: frame.getByText("Apple native components", { exact: true }) }).textContent();

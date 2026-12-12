@@ -53,7 +53,7 @@ RUSTFLAGS="-D warnings" cargo check --workspace --all-targets
 cargo test -p moomux-client
 ```
 
-If the age check fails, pin the crate back with `cargo update -p <crate> --precise <older version>` and try again once the release is old enough. CI denies warnings, so a deprecation in an update has to be fixed in the same change. `cargo check` needs the Ghostty build output first: `swift build --package-path native/ghostty --configuration release --product MoomuxGhostty`.
+If the age check fails, pin the crate back with `cargo update -p <crate> --precise <older version>` and try again once the release is old enough. CI denies warnings, so a deprecation in an update has to be fixed in the same change.
 
 ### Your own packages
 

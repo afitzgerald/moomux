@@ -1,6 +1,6 @@
 #import <WebKit/WebKit.h>
 #import "inspector_routing.h"
-#import "../../native/ghostty/Sources/CWindowSwipe/include/WindowSwipe.h"
+#import "mac_window_swipe.h"
 
 // WKWebView's DOM wheel event doesn't carry the NSEvent phases. Observe only
 // this window and only consume a classified swipe over the registered pane.

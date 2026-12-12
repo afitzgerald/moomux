@@ -25,11 +25,9 @@ import "./mac-project-drag.css";
 import "./session-state.css";
 import "./phone-settings.css";
 import { android, desktop, ios, localCorePlace, macDesktop, phoneClient, phoneListToolbar, ubuntuDesktop } from "./platform.js";
-import { phoneUsesGhostty } from "./phone-settings.js";
 import { installKeybar } from "./keybar.js";
 import { insertSnippet, terminalSnippets } from "./snippets.js";
 import { savedPhoneTerminalSize, phoneTerminalFont, installPhoneTerminalSize } from "./phone-terminal-size.js";
-import { terminalThemes } from "./phone-terminal-theme.js";
 import { installAndroidInput } from "./android-input.js";
 import { installAndroidAppearance } from "./android-appearance.js";
 import { applyAppearance } from "./appearance.js";
@@ -60,13 +58,12 @@ import { confirmInDialog } from "./pilot-confirmation.js";
 import { showAlert } from "./refusals.js";
 import { installSessionEdit } from "./session-edit.js";
 import { chatImageReader } from "./chat-images.js";
-import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
-import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
-import { activatePhoneTerminalLink, installPhoneTerminalLinks, iphoneTerminalText, isDevServer } from "./phone-terminal-links.js";
+import { installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
+import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles } from "./mac-terminal-drop.js";
+import { installPhoneTerminalLinks, iphoneTerminalText, isDevServer } from "./phone-terminal-links.js";
 import { mergeRightURL } from "./mergeright-link.js";
 import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
 import { interactiveHtmlDocument } from "./terminal-file.js";
-import { openPhoneGhostty } from "./phone-ghostty.js";
 import { installPhoneWindowSwipe } from "./phone-window-swipe.js";
 import { installPhoneTerminalScroll } from "./phone-terminal-scroll.js";
 import { installPhoneDrawers } from "./phone-drawer.js";
@@ -121,20 +118,14 @@ function openWebMerge(url) {
 const openLink = macDesktop ? openTag : openWebMerge;
 const openRowTag = desktop && (url => openLink(url).catch(error => showAlert(String(error))));
 const macMenu = desktop && createRowMenu();
-let macMenuOccludedPane;
-function setMacMenuBounds(rects) {
-  const target = rects.length ? store.pane : null;
-  // Selection may have switched panes before the Inspector dismisses its menu.
-  if (target !== macMenuOccludedPane) macMenuOccludedPane?.setOcclusions?.([]);
-  target?.setOcclusions?.(rects);
-  macMenuOccludedPane = target;
+function refreshMenuCommands() {
   requestAnimationFrame(() => updateSessionCommands?.());
 }
 if (desktop) store.inspectorTools = {
   call: sessionAction, macDesktop, openTag: openLink,
   openDiffTool: desktop && !store.host && window.moomuxLocalSocket ? options => invoke("open_local_diff_tool", options) : null,
   mergeRight: mergeRightAvailable, openMergeRight: session => openMergeRight(session),
-  linkMenu: macMenu, onLinkMenuBounds: setMacMenuBounds,
+  linkMenu: macMenu, onLinkMenuBounds: refreshMenuCommands,
   ...(macDesktop ? {
     plain: session => folds.config.projects?.[session.project]?.kind === "plain",
     hint: showHint, renderer: id => panes.get(id)?.rendererLabel,
@@ -203,16 +194,22 @@ const swiftImport = macDesktop || iosClient
   : Promise.resolve(false);
 const supportsParked = desktop || phoneClient;
 const nativePhone = iosClient && !!window.moomuxPhoneRefresh;
-const phoneGhosttyBridge = nativePhone && window.webkit?.messageHandlers?.moomuxPhoneGhostty;
 const terminalReader = $("terminal-screen-reader");
 if (desktop || phoneClient) {
-  // xterm changes its IME/input handling in screen reader mode. Keep ordinary
-  // typing unchanged unless the user asks for accessible rows and announcements.
+  const preference = "terminalScreenReader";
+  const setScreenReader = enabled => {
+    terminalReader.checked = enabled;
+    for (const pane of panes.values()) pane.setScreenReader(enabled);
+  };
   terminalReader.parentElement.hidden = false;
-  terminalReader.checked = localStorage.getItem("terminalScreenReader") === "true";
+  const saved = localStorage.getItem(preference);
+  setScreenReader(saved === null ? window.moomuxVoiceOver === true : saved === "true");
+  window.addEventListener("moomux-voice-over", () => {
+    if (localStorage.getItem(preference) === null) setScreenReader(window.moomuxVoiceOver === true);
+  });
   terminalReader.onchange = () => {
-    localStorage.setItem("terminalScreenReader", String(terminalReader.checked));
-    for (const openPane of panes.values()) openPane.setScreenReader?.(terminalReader.checked);
+    localStorage.setItem(preference, String(terminalReader.checked));
+    setScreenReader(terminalReader.checked);
   };
 }
 const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop, phoneClient ? () => {
@@ -224,9 +221,6 @@ const updateReleaseNotes = desktop || phoneClient ? installReleaseNotes(desktop,
 if (desktop && !window.moomuxSandboxed) checkAppUpdate(openWeb, macDesktop);
 // Android sideloads its APK from GitHub, so it has no store to tell it about a new version.
 else if (android) checkAppUpdate(openWeb, false, true);
-// Every xterm.js terminal (and the iPhone's Ghostty) takes its colors from the core's Ghostty config.
-// The Mac's own Ghostty panes read the local config instead.
-const terminalColors = terminalThemes(() => sessionAction("GhosttyConfig"));
 let phoneProjects, phoneNavigation = 0, phoneRequest;
 let refreshManageActions;
 function phoneGitActions(session) {
@@ -385,7 +379,7 @@ const refreshMacMenu = desktop && installPilotMenu($("sessions"),
         run: () => attached.pickFiles() }] : []),
       command("Kill tmux", "kill", "end"), command("Delete Session…", "delete", "end"),
     ];
-  }, showAlert, setMacMenuBounds, { menu: macMenu });
+  }, showAlert, refreshMenuCommands, { menu: macMenu });
 let sidebarSteps = {};
 function updateSidebarSteps(groups) {
   const all = [], visible = new Set();
@@ -802,7 +796,7 @@ function details() {
   if (phoneClient) updateDetailStatus(session, view);
   store.detail = {
     session, view, quip: saying || "", state: knownState(view?.state), stateLabel: stateLabel(view),
-    // Which renderer draws this session's open terminal: Ghostty, or xterm.js with WebGL or DOM.
+    // Which renderer draws this session's open terminal: xterm.js with WebGL or DOM.
     drawing: session && panes.get(session.id)?.rendererLabel || "",
     // The same fields as the Mac inspector, and the check times of the pull request.
     fields: phoneClient && session ? [["Worktree", session.worktree_path],
@@ -956,7 +950,6 @@ async function watch() {
     store.coreMissing = "";
     if (next.err && !next.sessions?.length) {
       updateReleaseNotes?.(null);
-      if (terminalColors) terminalColors.disconnect();
       phoneNavigation++;
       store.online = false;
       updateUsage(null);
@@ -966,7 +959,6 @@ async function watch() {
       draw();
       return;
     }
-    if (!store.online && terminalColors) terminalColors.reconnect();
     store.online = true;
     phoneChanges?.connectionChanged();
     store.snapshot = next;
@@ -1005,7 +997,6 @@ async function watch() {
   } catch (error) {
     watching = false;
     updateReleaseNotes?.(null);
-    if (terminalColors) terminalColors.disconnect();
     themeCatalogue = undefined;
     phoneNavigation++;
     store.online = false;
@@ -1025,7 +1016,7 @@ async function watch() {
 }
 
 // A native popover light-dismisses on a click in the page, not when the window loses focus (a click
-// on another app, or on a native pane). Close every open one here; manual popovers stay.
+// on another app). Close every open one here; manual popovers stay.
 window.addEventListener("blur", () => {
   for (const popover of document.querySelectorAll(":popover-open:not([popover=manual])")) popover.hidePopover();
 });
@@ -1191,10 +1182,7 @@ function openPane({ justLaunched = false } = {}) {
     return () => foreground() && originalHost === store.host && epoch === visibilityEpoch &&
       generation === streamGeneration && disconnects === watchDisconnects;
   }
-  // The demo's fake core answers only the streamed attach that xterm.js uses.
-  const phoneGhostty = !demoMode && phoneGhosttyBridge && phoneUsesGhostty() ? phoneGhosttyBridge : null;
-  const native = (!demoMode && $("renderer").value === "native") || !!phoneGhostty;
-  const begin = (cols, rows) => !store.switching && invoke("attach", { request: {host: store.host, id, instance, cols, rows, native}, bytes, reconnected, streamNotice })
+  const begin = (cols, rows) => !store.switching && invoke("attach", { request: {host: store.host, id, instance, cols, rows}, bytes, reconnected, streamNotice })
     .catch(error => {
       if (store.pane?.instance !== instance) return;
       store.paneError = String(error);
@@ -1268,130 +1256,25 @@ function openPane({ justLaunched = false } = {}) {
     },
     notice: showAlert,
   };
-  if (phoneGhostty) {
-    let latestLink = 0;
-    store.pane = openPhoneGhostty(phoneGhostty, {
-      instance, surface, visible, send, begin, fontSize: savedPhoneTerminalSize(),
-      colors: terminalColors,
-      getAgent: () => store.snapshot.sessions?.find(session => session.id === id)?.agent || "claude",
-      activateLink: text => {
-        const request = ++latestLink;
-        const current = capturePane();
-        return activatePhoneTerminalLink(text, { ...phoneLink, current: () => request === latestLink && current() });
-      },
-      fileOptions: { capturePane, save: payload => sessionAction("SaveFile", payload),
-        trigger: $("pane-attach-files"), notice: showAlert },
-    });
-    store.pane.rendererLabel = "Ghostty";
-    panes.set(id, store.pane);
-    store.pane.awaitingLive = justLaunched && store.snapshot.views[id]?.state === "parked";
-    updateInspector();
-    store.pane.open({ keyboard: waiting });
-    return;
-  }
-  if (native) {
-    surface.classList.add("native-mac-terminal");
-    const handler = window.webkit.messageHandlers.moomuxGhostty;
-    let modalBlocked = false;
-    function syncModal() {
-      const blocked = !!document.querySelector("dialog:modal");
-      if (modalBlocked === blocked) return;
-      modalBlocked = blocked;
-      handler.postMessage({ op: "modal", instance, blocked });
-    }
-    const place = op => {
-      const rect = surface.getBoundingClientRect();
-      if (rect.width && rect.height) handler.postMessage({
-        op, instance, remote: !!store.host, ...rect.toJSON(), viewportWidth: innerWidth, viewportHeight: innerHeight,
-      });
-    };
-    const observer = new ResizeObserver(() => place("layout"));
-    let attached = false;
-    const input = ({detail}) => {
-      if (detail.instance !== instance) return;
-      if (typeof detail.data.terminalLink === "string") {
-        if (macDesktop && readMacLink && attached && foreground()) activateMacTerminalLink(detail.data.terminalLink, readMacLink, browseMac);
-        return;
-      }
-      if (detail.data.toggleInfo === true) {
-        if (foreground()) $("terminal-info").click();
-        return;
-      }
-      const { keys, cols, rows } = detail.data;
-      const delta = detail.data.windowDelta;
-      if (delta === 1 || delta === -1) {
-        if (attached) selectMacWindow(delta);
-        return;
-      }
-      if (cols > 0 && rows > 0) {
-        if (attached) send("resize", {cols, rows});
-        else { attached = true; begin(cols, rows); }
-      } else if (keys && attached) send("keys", {data: keys});
-    };
-    let currentDrop;
-    // No drop epoch here: the capturePane() guard covers a pane switch.
-    store.pane = { instance, renderer: "native", rendererLabel: "Ghostty", syncModal,
-      pickFiles: () => pickAndUploadFiles(capturePane(), payload => sessionAction("SaveFile", payload),
-        text => handler.postMessage({op:"paste", instance, text}), showAlert),
-      async drop(op, name, base64, epoch) {
-      if (op === "begin") currentDrop = capturePane();
-      if (!store.host || !currentDrop?.()) return false;
-      if (op === "error") showAlert(name);
-      if (op === "file") {
-        const same = currentDrop;
-        try {
-          const file = new File([Uint8Array.from(atob(base64), ch => ch.charCodeAt(0))], name);
-          await uploadDroppedFile(file, same, payload => sessionAction("SaveFile", payload),
-            text => handler.postMessage({op:"paste", instance, text, epoch}));
-        } catch (error) { if (same()) showAlert(`${name}: ${error}`); }
-      }
-      return currentDrop();
-    }, setOcclusions(rects) {
-      handler.postMessage({ op: "occlusion", instance, rects, viewportWidth: innerWidth, viewportHeight: innerHeight });
-    }, hide(hidden, { switchingSession = false } = {}) {
-      syncModal();
-      if (hidden) visibilityEpoch++;
-      // Modal presentation has its own visibility state. Only switching
-      // sessions hides a retained native pane beyond the life of a dialog.
-      if (hidden && !switchingSession) return;
-      if (!hidden) place("layout");
-      handler.postMessage({op: hidden ? "hide" : "show", instance});
-    }, dispose() {
-      observer.disconnect();
-      surface.remove();
-      window.removeEventListener("ghostty-input", input);
-      handler.postMessage({op: "close", instance});
-    }};
-    panes.set(id, store.pane);
-    store.pane.awaitingLive = justLaunched && store.snapshot.views[id]?.state === "parked";
-    if (desktop && revealHints.delete(id)) infoInstance = instance;
-    updateInspector();
-    window.addEventListener("ghostty-input", input);
-    place("open");
-    syncModal();
-    observer.observe(surface);
-    return;
-  }
   const desktopFontSize = macDesktop ? 13.29 : 13;
   // Remembered across panes and reloads; the reset zoom clears it.
   const savedSize = Number(localStorage.getItem("desktopTerminalFontSize"));
   const terminal = new Terminal({
     // Menlo for text; the bundled symbols font fills in Nerd Font icons.
     fontFamily: "Menlo, \"Cascadia Mono\", Consolas, \"DejaVu Sans Mono\", \"Symbols Nerd Font Mono\", monospace",
-    // Match Ghostty's 8 pt cell advance for 13 pt Menlo with xterm's fractional font metrics.
     fontSize: phoneClient ? phoneTerminalFont(savedPhoneTerminalSize()) :
       desktop && savedSize >= 8.29 && savedSize <= 40.29 ? savedSize : desktopFontSize,
     // WKWebView measures taller Menlo glyphs than the browser preview.
-    // Both multipliers target the Swift phone pane's 22-point default row.
+    // Both multipliers target a 22-point default row.
     lineHeight: nativePhone ? 1.23 : phoneClient ? 1.38 : 1,
     screenReaderMode: terminalReader.checked,
     allowProposedApi: true, // terminal.unicode, for the Unicode 11 widths below.
     // Answer size queries (CSI 14t/16t/18t): tmux needs the cell size in pixels
     // before it will send a Sixel image to this client. Read-only reports.
     windowOptions: { getWinSizePixels: true, getCellSizePixels: true, getWinSizeChars: true },
-    theme: desktop
-      ? { background: "#282c34", foreground: "#fff", green: "#b4bd68" }
-      : { background: "#181a1d" },
+    theme: { background: "#1a1b26", foreground: "#c0cbf4", green: "#b4bd68", cursor: "#c0cbf4" },
+    minimumContrastRatio: 1,
+    drawBoldTextInBrightColors: false,
   });
   // Windows and Ubuntu: a remote dev server opens in the session browser, other links in MergeRight or the browser.
   if (desktop) installMacTerminalLinks(terminal, readMacLink, macDesktop ? { browse: browseMac }
@@ -1528,7 +1411,7 @@ function openPane({ justLaunched = false } = {}) {
     if (current()) terminal.write(new Uint8Array(buffer));
   };
   const observer = new ResizeObserver(() => { if (!surface.inert && surface.clientWidth) fit.fit(); });
-  store.pane = { instance, renderer: "web", get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
+  store.pane = { instance, get rendererLabel() { return `xterm.js (${webgl ? "WebGL" : "DOM"})`; },
     insertSnippet: (choice, agent) => insertSnippet(terminal, choice, agent),
     editSnippets: () => terminalSnippets().edit(terminal),
     pickFiles: keybar.pickFiles ?? (desktop ? () => {
@@ -1577,7 +1460,6 @@ function openPane({ justLaunched = false } = {}) {
     if (!hidden) { if (staleGlyphs) refreshGlyphs(); fit.fit(); terminal.focus(); }
   }, dispose() {
     if (cancelLinks) cancelLinks();
-    if (terminalColors) terminalColors.detach(terminal);
     if (disposeSwipe) disposeSwipe();
     if (disposeMacSwipe) disposeMacSwipe();
     if (disposeSize) disposeSize();
@@ -1595,7 +1477,6 @@ function openPane({ justLaunched = false } = {}) {
   if (desktop && revealHints.delete(id)) infoInstance = instance;
   updateInspector();
   begin(terminal.cols, terminal.rows);
-  if (terminalColors) terminalColors.attach(terminal);
   terminal.onData(text => send("keys", { data: Array.from(new TextEncoder().encode(text)) }));
   terminal.onResize(size => send("resize", size));
   observer.observe(surface);
@@ -1605,9 +1486,6 @@ function openPane({ justLaunched = false } = {}) {
   // Without a tap (a notification), Android WebView keeps the keyboard down; MainActivity raises it.
   if (android && waiting) window.moomuxAndroidKeyboard?.postMessage("show");
 }
-
-if (macDesktop) window.moomuxGhosttyDrop = (instance, op, name, base64, epoch) =>
-  store.pane?.instance === instance && store.pane.drop ? store.pane.drop(op, name, base64, epoch) : false;
 
 async function launchParked(agent) {
   const id = store.selected, navigation = phoneNavigation;
@@ -1633,19 +1511,6 @@ async function launchParked(agent) {
 }
 $("attach").onclick = () => store.showingPaneDetails ? $("back").click() :
   supportsParked && store.snapshot.views[store.selected]?.state === "parked" ? launchParked() : openPane();
-const renderer = $("renderer");
-const supportsGhostty = macDesktop && !!window.webkit?.messageHandlers?.moomuxGhostty;
-if (supportsGhostty) {
-  const dialogs = new MutationObserver(() => store.pane?.syncModal?.());
-  dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
-}
-// xterm.js by default; Ghostty when chosen in Settings.
-renderer.value = supportsGhostty && localStorage.getItem("macTerminalRenderer") === "native" ? "native" : "web";
-renderer.disabled = !supportsGhostty;
-$("settings-renderer").textContent = supportsGhostty
-  ? "Changes apply the next time you attach. The current terminal stays connected."
-  : "This build includes xterm.js only.";
-renderer.onchange = () => localStorage.setItem("macTerminalRenderer", renderer.value);
 $("detach").onclick = () => detachPane();
 // Find and ⌘F toggle the find box like the sidebar's Find button: a second press hides it and clears the search.
 function toggleSearch() {
@@ -1809,10 +1674,8 @@ if (phoneClient) {
   window.addEventListener("moomux-browser-done", ({detail}) => {
     if (store.pane?.instance === detail) store.pane.restoreBrowserFocus?.();
   });
-  // xterm: iOS raises the keyboard only for a user tap, so let the next tap
-  // refocus. Ghostty's native view can take focus back right away.
-  window.addEventListener("moomux-preview-done", () =>
-    store.pane?.keyboardDismissed ? store.pane.keyboardDismissed() : store.pane?.restoreBrowserFocus?.());
+  // Wait for the next tap to raise the software keyboard after a file preview.
+  window.addEventListener("moomux-preview-done", () => store.pane?.keyboardDismissed?.());
   $("pane-browser").onclick = () => {
     if (!store.pane || !$("manage-sheet").open) return;
     const { instance } = store.pane;
@@ -1887,7 +1750,6 @@ function readComputers() {
 const computers = readComputers();
 if (phoneListToolbar) {
   const menu = $("phone-list-menu"), options = $("phone-list-options");
-  store.phoneGhostty = !!phoneGhosttyBridge;
   const settings = $("settings");
   const usageAgents = $("usage-agent-settings");
   usageAgents.hidden = false;

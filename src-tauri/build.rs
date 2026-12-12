@@ -19,6 +19,7 @@ fn main() {
             .file("src/mac_browser.m")
             .file("src/browser_stores.m")
             .file("src/reduce_transparency.m")
+            .file("src/apple_voice_over.m")
             .flag("-fobjc-arc");
         // A debug build also trusts the page `cargo tauri dev` serves (inspector_routing.h).
         if std::env::var("PROFILE").as_deref() == Ok("debug") {
@@ -26,6 +27,7 @@ fn main() {
         }
         build.compile("inspector_sheet");
         println!("cargo:rerun-if-changed=src/reduce_transparency.m");
+        println!("cargo:rerun-if-changed=src/apple_voice_over.m");
         println!("cargo:rerun-if-changed=src/mac_browser.m");
         println!("cargo:rerun-if-changed=src/browser_stores.m");
         println!("cargo:rerun-if-changed=src/browser_stores.h");
@@ -41,7 +43,7 @@ fn main() {
         println!("cargo:rerun-if-changed=src/swift_defaults.m");
         println!("cargo:rerun-if-changed=src/clipboard.m");
         println!("cargo:rerun-if-changed=src/mac_project_folder.m");
-        println!("cargo:rerun-if-changed=../native/ghostty/Sources/CWindowSwipe/include/WindowSwipe.h");
+        println!("cargo:rerun-if-changed=src/mac_window_swipe.h");
         println!("cargo:rerun-if-changed=src/mac_notifications.m");
         println!("cargo:rerun-if-changed=src/mac_notifications.h");
         println!("cargo:rerun-if-changed=src/mac_waiting_menu.m");
@@ -63,9 +65,11 @@ fn main() {
             .file("src/clipboard.m")
             .file("src/phone_haptic.m")
             .file("src/reduce_transparency.m")
+            .file("src/apple_voice_over.m")
             .flag("-fobjc-arc")
             .compile("phone_terminal_link");
         println!("cargo:rerun-if-changed=src/reduce_transparency.m");
+        println!("cargo:rerun-if-changed=src/apple_voice_over.m");
         println!("cargo:rerun-if-changed=src/phone_terminal_link.m");
         println!("cargo:rerun-if-changed=src/phone_browser.m");
         println!("cargo:rerun-if-changed=src/phone_haptic.m");
@@ -86,28 +90,6 @@ fn main() {
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_refresh_hosts");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_refresh_post");
         println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_register_phone_page");
-        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_ghostty_install");
-        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_ghostty_receive");
-        println!("cargo:rustc-cdylib-link-arg=-Wl,-U,_moomux_set_appearance");
-    }
-    if std::env::var_os("CARGO_FEATURE_GHOSTTY_TRIAL").is_some()
-        && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
-    {
-        let profile = std::env::var("PROFILE").expect("Cargo build profile");
-        let lib = std::path::Path::new("../native/ghostty/.build")
-            .join(&profile)
-            .canonicalize()
-            .expect("build Ghostty with SwiftPM for the same debug or release profile");
-        println!("cargo:rustc-link-search=native={}", lib.display());
-        println!("cargo:rustc-link-lib=dylib=MoomuxGhostty");
-        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
-        if profile == "debug" {
-            println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib.display());
-        }
-        println!(
-            "cargo:rerun-if-changed={}/libMoomuxGhostty.dylib",
-            lib.display()
-        );
     }
     tauri_build::build()
 }

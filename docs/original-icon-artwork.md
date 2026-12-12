@@ -18,7 +18,6 @@ The rest of the tracked artwork is already present at these byte-identical paths
 | `Resources/icons/moomux-terminal-nose-plate.svg` | `ui/marks/cow-plate.svg` |
 | `Resources/icons/moomux-terminal-nose.svg` | `ui/marks/cow.svg` |
 | `Sources/MoomuxiOS/Assets.xcassets/AppIcon.appiconset/Contents.json` | `src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/Contents.json` |
-| `Resources/ghostty-themes/` (all 69 themes) | `native/ghostty/themes/` |
 
 Copy the preserved files and map these counterparts back to their original
 paths to recover the exact tracked artwork layout. Earlier revisions are

@@ -89,15 +89,7 @@ Moomux connects only through [Tailscale](https://tailscale.com/download). The co
 
 ## Terminal renderer
 
-Terminals use xterm.js by default. To use Ghostty on Mac or iPhone, choose **Settings > Terminal** on Mac, or turn on **Settings > Terminal Renderer > Use Ghostty** on iPhone. Every renderer takes its colors from the Ghostty config file on the connected computer, so you do not need Ghostty installed. The change applies to the next terminal you open.
-
-| Platform | Terminal renderer |
-|---|---|
-| Mac | xterm.js (Ghostty optional) |
-| iPhone | xterm.js (Ghostty optional) |
-| Android | xterm.js |
-| Windows | xterm.js |
-| Ubuntu | xterm.js |
+All platforms use xterm.js.
 
 Local Mac terminals attach to tmux through a PTY. Remote and phone terminals use the core's streamed attach. Set `MOOMUX_STREAM_LOCAL=1` on the Mac to use the stream locally too. On the Mac, the app uses the core's Unix socket by default. Set `MOOMUX_SOCKET` to use another socket.
 

@@ -28,8 +28,6 @@
 /* WKWebView's overlay scrollbar reports zero width, so xterm reserves 15px.
    Give the fit calculation room for the last column without moving the text origin. */
 .ios .terminal-surface.native-phone-terminal { right: 2px }
-/* Ghostty supplies its own cell padding and has no WebKit scrollbar. */
-.ios .terminal-surface.phone-ghostty-surface { inset: 0 2px 0 0 }
 .ios .terminal-surface .xterm-viewport { scrollbar-gutter: stable }
 .ios .terminal-surface .xterm-viewport::-webkit-scrollbar { width: 5px }
 .ios .terminal-surface .xterm-viewport::-webkit-scrollbar-thumb { background: #ffffff4d; border-radius: 3px }
@@ -190,28 +188,6 @@
     }
     .ios .terminal-surface { inset-block: 2px }
     .ios .terminal-keybar { margin: 0 8px }
-  }
-  .ios main:has(#terminal:not([hidden]) .phone-ghostty-surface) {
-    /* The landscape navigation bar leaves a status gutter even when UIKit
-       reports no top safe-area inset. */
-    padding-top: 24px;
-  }
-  .ios.docked-keyboard main:has(#terminal:not([hidden]) .phone-ghostty-surface) {
-    /* UIKit clips the native surface at the accessory boundary. */
-    padding-bottom: 0;
-  }
-  .ios #detail:has(#terminal:not([hidden]) .phone-ghostty-surface) {
-    --ghostty-pane-left: max(env(safe-area-inset-left, 0px), env(safe-area-max-inset-left, 0px), var(--native-terminal-inset-left, 0px));
-    --ghostty-pane-right: max(env(safe-area-inset-right, 0px), env(safe-area-max-inset-right, 0px), var(--native-terminal-inset-right, 0px));
-    padding-inline: 0;
-  }
-  .ios #detail:has(#terminal:not([hidden]) .phone-ghostty-surface) > #terminal {
-    margin-left: var(--ghostty-pane-left);
-    margin-right: var(--ghostty-pane-right);
-  }
-  .ios #detail:has(#terminal:not([hidden]) .phone-ghostty-surface) > header {
-    padding-left: max(16px, calc(var(--ghostty-pane-left) - 24px));
-    padding-right: max(16px, calc(var(--ghostty-pane-right) - 24px));
   }
 }
 .ios #manage-sheet h2 {

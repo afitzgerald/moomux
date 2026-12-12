@@ -17,7 +17,6 @@ for (const [platform, userAgent] of platforms) test(`${platform} row menu insert
   await page.addInitScript(() => {
     window.moomuxDesktop = true;
     localStorage.setItem("host", "fixture.invalid");
-    localStorage.setItem("macTerminalRenderer", "web");
     const sessions = ["a", "b", "c"].map(id => ({ id, name: id, project: "Demo", worktree_path: `/demo/${id}`, agent: id === "c" ? "codex" : "claude" }));
     const views = Object.fromEntries(sessions.map(s => [s.id, { state: "working" }]));
     window.calls = [];

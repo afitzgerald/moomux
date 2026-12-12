@@ -56,9 +56,7 @@ for (const colorScheme of ["light", "dark"]) {
     await capture("appearance");
     await categories.getByRole("button", { name: "General" }).click();
     await capture("general");
-    await categories.getByRole("button", { name: "Terminal" }).click();
-    assert.equal(await sheet.getByRole("combobox", { name: "Terminal renderer" }).inputValue(), "web");
-    assert.ok(await sheet.getByRole("group", { name: "Ghostty configuration" }).isHidden());
+    assert.equal(await categories.getByRole("button", { name: "Terminal", exact: true }).count(), 0);
     await sheet.getByRole("button", { name: "Done" }).click();
     assert.ok(await selected.isVisible());
   });

@@ -242,7 +242,7 @@ with the other core host.
 For an automated check, pass `--remote CORE_IP:45876` to the Windows or Ubuntu
 smoke command above. On Mac, build the native app with the test driver:
 `cargo build --locked -p moomux-tauri --features custom-protocol,desktop-webdriver`
-(build the UI and Ghostty first; see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+(build the UI first; see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 Then run `python3 tests/mac_smoke.py --remote CORE_IP:45876`.
 
 ### Windows test signing
@@ -388,7 +388,7 @@ the first time. Its entitlements are network client access and read access to a 
 user picks (`src-tauri/macos-appstore.entitlements`).
 
 What works the same: connecting to a core over TCP, on another computer or on this Mac,
-Ghostty and xterm.js terminals through the core's streamed attach, notifications, and
+xterm.js terminals through the core's streamed attach, notifications, and
 opening web links.
 
 What does not work, and what the user does instead:

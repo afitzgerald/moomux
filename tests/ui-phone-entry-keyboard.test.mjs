@@ -10,21 +10,15 @@ const agents = {
   Android: "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36",
 };
 
-async function open(t, platform, state, { ghostty = false } = {}) {
+async function open(t, platform, state) {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: agents[platform], viewport: { width: 402, height: 874 },
     isMobile: true, hasTouch: true });
-  await page.addInitScript(({ state, ghostty }) => {
+  await page.addInitScript(state => {
     localStorage.setItem("host", "fixture.invalid");
-    window.posts = [];
     window.androidKeyboard = [];
     window.moomuxAndroidKeyboard = { postMessage: message => androidKeyboard.push(message) };
-    if (ghostty) {
-      localStorage.setItem("phoneUseGhostty", "true");
-      window.moomuxPhoneRefresh = true;
-      window.webkit = { messageHandlers: { moomuxPhoneGhostty: { postMessage: message => posts.push(message) } } };
-    }
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
       if (method === "take_pairing_links") return [];
       if (method === "watch") {
@@ -33,7 +27,7 @@ async function open(t, platform, state, { ghostty = false } = {}) {
       }
       if (method === "attach") return new Promise(() => {});
     } } };
-  }, { state, ghostty });
+  }, state);
   await page.goto(appUrl);
   await page.getByRole("button", { name: `Keys: ${state}`, exact: true }).tap();
   return page;
@@ -59,16 +53,6 @@ for (const platform of ["iPhone", "Android"]) test(`${platform} leaves the keybo
   // Android labels from the visual viewport, which only a real keyboard shrinks.
   if (platform === "iPhone") await button(page, "Hide Keyboard").waitFor();
   assert.ok(await focused(page));
-});
-
-test("iPhone Ghostty asks UIKit for the keyboard only for a session that needs input", async t => {
-  for (const [state, expected] of [["needs-input", true], ["working", false]]) {
-    const page = await open(t, "iPhone", state, { ghostty: true });
-    await page.waitForFunction(() => posts.some(p => p.op === "open"));
-    const ops = await page.evaluate(() => posts.map(p => p.op));
-    assert.equal(ops.includes("showKeyboard"), expected, state);
-    if (expected) assert.ok(ops.indexOf("open") < ops.indexOf("showKeyboard"));
-  }
 });
 
 test("Android asks MainActivity for the keyboard only for a session that needs input", async t => {

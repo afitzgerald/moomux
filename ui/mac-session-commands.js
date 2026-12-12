@@ -31,7 +31,7 @@ export function installInspectorCommands(getState, run, notice) {
   }
 }
 
-export function installMacSessionCommands(getState, getPane, run, notice, workspaceActions) {
+export function installMacSessionCommands(getState, getActivePane, run, notice, workspaceActions) {
   installInspectorCommands(getState, run, notice);
   const bridge = () => window.webkit?.messageHandlers?.moomuxSessionMenu;
   let published;
@@ -43,10 +43,9 @@ export function installMacSessionCommands(getState, getPane, run, notice, worksp
     if (owned) return { actions: Object.fromEntries(Object.keys(owned).map(command => [command, true])) };
     if (busy || workspaceMenuOpen()) return { actions: {} };
     const current = getState();
-    const pane = getPane();
     const workspace = workspaceActions();
     const available = { settings: true, ...workspace, ...current?.actions };
-    const webTerminal = pane?.renderer === "web" &&
+    const webTerminal = getActivePane() &&
       document.activeElement.matches("#terminal:not([hidden]) .xterm-helper-textarea");
     const state = { id: null, actions: {
       settings: true, about: true, help: true, "report-issue": true, "recent-messages": true, ...(workspace.computer ? { computer: true } : {}),
@@ -58,11 +57,6 @@ export function installMacSessionCommands(getState, getPane, run, notice, worksp
     }
     else if (document.activeElement.id === "search") state.actions.find = true;
     if (webTerminal) Object.assign(state.actions, { "zoom-in": true, "zoom-out": true, "zoom-reset": true });
-    // Native Ghostty is a sibling of the webview, so its real focus is only
-    // known to AppKit. Keep its actions separate from the DOM responder's.
-    if (pane?.renderer === "native" && !document.getElementById("terminal").hidden) {
-      state.terminal = { instance: pane.instance, id: current?.id ?? null, actions: available };
-    }
     return state;
   }
   function refresh() {
@@ -81,21 +75,19 @@ export function installMacSessionCommands(getState, getPane, run, notice, worksp
   window.addEventListener("pagehide", () => { published = undefined; bridge()?.postMessage(null); });
   window.addEventListener("pageshow", refresh);
   window.addEventListener("moomux-session-menu-ready", refresh);
-  window.moomuxSessionCommand = (command, expected, terminalInstance = "") => {
+  window.moomuxSessionCommand = (command, expected) => {
     refresh();
     const current = state();
-    const actions = terminalInstance
-      ? (current.terminal?.instance === terminalInstance ? current.terminal.actions : {})
-      : current.actions;
+    const actions = current.actions;
     if (expected !== token() || !Object.hasOwn(actions, command)) return false;
     if (command === "merge") return true; // Native checks the installed handler again before opening.
-    const owned = !terminalInstance && dialogOwner();
+    const owned = dialogOwner();
     if (owned) {
       owned[command]();
       return true;
     }
     const value = actions[command];
-    const id = command === "diff" ? value.id : terminalInstance ? current.terminal.id : current.id;
+    const id = command === "diff" ? value.id : current.id;
     busy = true;
     refresh();
     try {

@@ -81,7 +81,7 @@ final class RotationCore {
                 reply = ["result":["ok":true,"attach":"rotation-fixture"]]
             case "Config": reply = ["result":["cfg":["projects":["Fixture":["agent":"claude"]]]]]
             case "Themes": reply = ["result":["themes":[]]]
-            case "ResizeAttach","GhosttyConfig": reply = ["result":[:]]
+            case "ResizeAttach": reply = ["result":[:]]
             default: reply = ["err":"Unsupported fixture call"]
             }
             var bytes = (try! JSONSerialization.data(withJSONObject:reply)) + Data([10])
