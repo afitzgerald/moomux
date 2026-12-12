@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { androidUserAgent, dismissRefusal, gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
 
@@ -134,6 +135,65 @@ const chooserPlatforms = [
   { name: "iPhone", options: { userAgent: "iPhone", ...phone }, touch: true, bridge: {} },
   { name: "Android", options: { userAgent: androidUserAgent, ...phone }, touch: true, bridge: {} },
 ];
+
+for (const { name, options, touch = false, bridge } of chooserPlatforms.filter(p => p.name !== "Windows with WSL")) {
+  test(`${name} demo: explore Chat history, review, image zoom and delivery`, async t => {
+    const page = await browser.newPage(options);
+    t.after(() => page.close());
+    await install(page, bridge);
+    await page.addInitScript(() => localStorage.setItem("demo", "1"));
+    await gotoStoredApp(page);
+    await press(page.getByRole("button", { name: /^Explore Chat features/ }), touch);
+    await press(page.locator("#view-toggle"), touch);
+    const chat = page.locator("#chat");
+    const image = chat.getByRole("img", { name: "sample.png" });
+    await image.waitFor();
+    const screenshots = process.env.MOOMUX_DEMO_SCREENSHOTS;
+    if (screenshots && name === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/demo-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(image, touch);
+    const viewer = page.getByRole("dialog", { name: "sample.png" });
+    await press(viewer.getByRole("button", { name: "Zoom in" }), touch);
+    assert.equal(await viewer.getByRole("button", { name: "Reset image zoom" }).textContent(), "125%");
+    await press(viewer.getByRole("button", { name: "Back to chat" }), touch);
+
+    await press(chat.getByRole("button", { name: "Load earlier messages" }), touch);
+    await chat.getByText("Can we display every checkout total with two decimal places?").waitFor();
+    await press(chat.getByText("Work log", { exact: true }).first(), touch);
+    await press(chat.getByRole("button", { name: "Review lines" }), touch);
+    await chat.getByRole("button", { name: /Added line 1/ }).waitFor();
+
+    const message = chat.getByRole("textbox", { name: "Message" });
+    await press(chat.getByRole("button", { name: "Quote", exact: true }).last(), touch);
+    assert.match(await message.inputValue(), /sample image to open and zoom/);
+    await chat.locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../Resources/PeekabooPlate.png", import.meta.url)));
+    const markup = chat.getByRole("button", { name: /^Mark up / });
+    await press(markup, touch);
+    const editor = page.getByRole("dialog", { name: "Mark up screenshot" });
+    await editor.waitFor();
+    await press(editor.getByRole("button", { name: "Cancel" }), touch);
+    await message.fill("Show me the updated total.");
+    await press(chat.getByRole("button", { name: "Send", exact: true }), touch);
+    await chat.getByText("This demo received your message.", { exact: false }).waitFor();
+
+    if (touch) await page.locator("#back").tap();
+    await press(page.getByRole("button", { name: /^Invoice PDF footer/ }), touch);
+    await press(page.locator("#view-toggle"), touch);
+    await press(chat.getByRole("button", { name: "1. VAT number" }), touch);
+    await chat.getByText("I’ll use the", { exact: false }).waitFor();
+    if (touch) await page.locator("#back").tap();
+    await press(page.getByRole("button", { name: /^Faster search suggestions/ }), touch);
+    await press(page.getByRole("button", { name: "Codex chat", exact: true }), touch);
+    await page.getByRole("log", { name: "Messages" }).getByText("Search suggestions feel slow", { exact: false }).waitFor();
+    const calls = await page.evaluate(() => JSON.parse(sessionStorage.getItem("bridgeCalls") || "[]"));
+    assert.deepEqual(calls.filter(([command, demo]) => demo && ["conversation", "session_action"].includes(command)), []);
+  });
+}
+
 for (const { name, options, touch = false, bridge } of chooserPlatforms) {
   test(`${name} chooser offers the demo, then a way out`, { timeout: 60000 }, async t => {
     const page = await browser.newPage(options);
