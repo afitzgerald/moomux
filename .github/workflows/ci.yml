@@ -41,11 +41,9 @@ jobs:
           cargo test --workspace --all-targets
           cargo test --workspace --doc
 
-  # The UI suite runs once per browser engine: Chromium (WebView2, Android System WebView) and
-  # WebKit (WKWebView, WebKitGTK). The runner stays on macOS for the few UI files that also
-  # compile and run the Mac bridges (clang, swiftc); the engine matrix is the web coverage.
+  # The browser-only suite runs in Chromium and WebKit on Ubuntu.
   ui-shard:
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -53,6 +51,7 @@ jobs:
         engine: [chromium, webkit]
         shard: [1, 2, 3]
     env:
+      MOOMUX_TEST_SUITE: browser
       MOOMUX_TEST_ENGINE: ${{ matrix.engine }}
       MOOMUX_TEST_SHARD: ${{ matrix.shard }}/3
     steps:
@@ -63,39 +62,56 @@ jobs:
       # Chromium runs in the runner's Chrome. WebKit is Playwright's build, pinned by playwright-core.
       - name: Install WebKit
         if: matrix.engine == 'webkit'
-        run: npx playwright-core install webkit
-
-      # WebKit on macOS tabs to buttons only with keyboard navigation on (System Settings >
-      # Keyboard), as the app does for keyboard users. The tests check that keyboard flow.
-      - name: Turn on keyboard navigation
-        if: matrix.engine == 'webkit'
-        run: defaults write -g AppleKeyboardUIMode -int 2
-
-      - name: Check shard dependencies
-        id: ui-dependencies
-        run: |
-          needs_tmux=$(node tests/ui-shards.mjs "$MOOMUX_TEST_SHARD")
-          echo "needs-tmux=$needs_tmux" >> "$GITHUB_OUTPUT"
-
-      # The window-swipe tests start a private tmux server, and the runner image has no tmux.
-      - name: Install tmux
-        if: steps.ui-dependencies.outputs.needs-tmux == 'true'
-        run: brew install tmux
+        run: npx playwright-core install --with-deps webkit
 
       - name: Build and test the UI
         timeout-minutes: 15
         run: npm run test:ui
 
-  # Keep the single UI check for branch protection and require every shard.
+  ui-mac-native:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      MOOMUX_TEST_SUITE: mac-native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The window-swipe test starts a private tmux server.
+      - name: Install tmux
+        run: brew install tmux
+
+      # WebKit on macOS tabs to buttons only with keyboard navigation on (System Settings >
+      # Keyboard), as the app does for keyboard users. The tests check that keyboard flow.
+      - name: Turn on keyboard navigation
+        run: defaults write -g AppleKeyboardUIMode -int 2
+
+      - name: Prepare the native UI tests
+        id: prepare
+        run: |
+          npm ci
+          npx playwright-core install webkit
+          npm run build
+
+      - name: Test the native UI in Chromium
+        run: node tests/run-ui.mjs --suite
+
+      - name: Test the native UI in WebKit
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        env:
+          MOOMUX_TEST_ENGINE: webkit
+        run: node tests/run-ui.mjs --suite
+
+  # Keep the single UI check for branch protection and require both suites.
   ui:
     if: ${{ always() }}
-    needs: ui-shard
+    needs: [ui-shard, ui-mac-native]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           SHARDS_RESULT: ${{ needs.ui-shard.result }}
-        run: test "$SHARDS_RESULT" = success
+          MAC_NATIVE_RESULT: ${{ needs.ui-mac-native.result }}
+        run: test "$SHARDS_RESULT" = success && test "$MAC_NATIVE_RESULT" = success
 
   # Windows and Ubuntu code sits behind cfg, so the macOS jobs never compile it. Check both
   # here, warnings as errors, so a desktop change can't break the release builds unseen.
