@@ -794,6 +794,39 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
   });
 }
 
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": prompt confirmation ignores other writers, old messages and out-of-order echoes", async t => {
+    const page = await openSavedChat(t, device);
+    const user = (id, text) => item(id, "text", { role: "user", text });
+    const old = user("old", "please review");
+    await push(page, { reset: true, items: [old] });
+    const box = page.getByRole("textbox", { name: "Message" });
+    async function send(text) {
+      await box.fill(text);
+      await press(page, button(page, "Send"));
+    }
+    const pending = page.locator(".chat-sent .pending");
+    const status = page.locator(".chat-sent [role=status]");
+    await send("please review");
+    await push(page, { reset: false, items: [user("other", "from another device")] });
+    assert.deepEqual(await pending.allTextContents(), ["please review"]);
+    assert.equal(await status.innerText(), "Awaiting confirmation");
+    await send("read a.png");
+    const b = user("other2", "read b.png");
+    await push(page, { reset: true, items: [old, user("other", "from another device"), b] });
+    assert.deepEqual(await pending.allTextContents(), ["please review", "read a.png"]);
+    await push(page, { reset: false, items: [user("second", "read a.png")] });
+    assert.deepEqual(await pending.allTextContents(), ["please review"]);
+    await push(page, { reset: true, items: [old, b, user("second", "read a.png"), user("first", "please review")] });
+    assert.equal(await pending.count(), 0);
+    await send("/clear");
+    await press(page, button(page, "Dismiss unconfirmed message"));
+    assert.equal(await pending.count(), 0);
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["please review", "read a.png", "/clear"]);
+    assert.deepEqual(await sent(page, "SendKeys"), []);
+  });
+}
+
 // Leave for another session, or the list on a phone, and come back.
 async function leaveChatAndComeBack(page, device) {
   await page.evaluate(() => { window.chat = null; });

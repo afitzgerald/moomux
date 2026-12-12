@@ -131,7 +131,8 @@ export function createFeed(root) {
   // Messages sent from here that the transcript hasn't brought back yet, oldest first.
   const sent = reactive([]);
   const echoedImages = new Map();
-  let replaying = false;
+  let latestId;
+  let replayed;
   let serial = 0;
   // What Claude is running now, for the busy line; and when the last message was sent, for each reply's time.
   const activity = reactive({ call: null, agents: new Map(), pr: null });
@@ -239,35 +240,41 @@ export function createFeed(root) {
     return [group, group.steps[group.steps.length - 1]];
   }
 
-  // The transcript's user message replaces the one sent from here: the same
-  // text, or else the oldest, since a new frame's message is most likely the
-  // one just sent. A reset frame replays history, so only the same text.
-  // Ones sent before it that never came back (a command like /clear) go too.
-  // A send stays pending until a later message reaches the transcript.
-  // Claude Code turns an attached image's path into [Image #1].
-  function gist(text) {
-    for (const { index, text: path } of chatImagePaths(text).reverse()) {
-      text = text.slice(0, index) + text.slice(index + path.length);
+  // On reconnect, only messages after our last known item can confirm a send.
+  // If the new window no longer includes that item, leave the prompt pending.
+  function startFrame(frame) {
+    const items = frame.items || [];
+    replayed = null;
+    if (frame.reset && sent.length) {
+      const last = latestId ? items.findLastIndex(item => item.id === latestId) : -1;
+      replayed = new WeakSet(last < 0 ? items : items.slice(0, last + 1));
     }
-    return text.replace(/\[Image #\d+\]|\S+\.(png|jpe?g|gif|webp|heic)\b/gi, "").replace(/\s+/g, " ").trim();
+    if (frame.reset || items.length) latestId = items.at(-1)?.id;
   }
-  function echoed(text, any) {
-    const waiting = sent.filter(w => !w.failed);
-    const i = waiting.findIndex(w => gist(w.prompt) === gist(text));
-    if (i < 0 && !any) return;
-    for (const w of waiting.slice(0, Math.max(i, 0) + 1)) sent.splice(sent.indexOf(w), 1);
-    return waiting[i]?.prompt;
+
+  // Claude can replace an image path with a numbered placeholder. Keep the
+  // surrounding words and the order, including ordinary filenames in prose.
+  function imageEcho(prompt) {
+    const paths = chatImagePaths(prompt);
+    if (!paths.length) return null;
+    let words = prompt, expanded = prompt;
+    for (let i = paths.length - 1; i >= 0; i--) {
+      const { index, text: path } = paths[i];
+      words = words.slice(0, index) + words.slice(index + path.length);
+      expanded = expanded.slice(0, index) + `[Image #${i + 1}]` + expanded.slice(index + path.length);
+    }
+    // A bare placeholder cannot distinguish one image from another.
+    return words.trim() ? expanded.trim() : null;
   }
 
   function echoedText(item) {
     const text = item.text || "";
-    const prompt = echoed(text, !replaying);
-    if (prompt && text.includes("[Image #")) {
-      const paths = chatImagePaths(prompt);
-      const placeholders = [...text.matchAll(/\[Image #(\d+)\]/g)];
-      if (paths.length === placeholders.length && placeholders.every((match, i) => Number(match[1]) === i + 1)) {
-        const expanded = text.replace(/\[Image #(\d+)\]/g, (_, n) => paths[Number(n) - 1].text);
-        echoedImages.set(item.id, { text, expanded });
+    if (!replayed?.has(item)) {
+      const match = sent.find(w => w.pending && w.prompt === text)
+        || sent.find(w => w.pending && w.imageEcho === text);
+      if (match) {
+        sent.splice(sent.indexOf(match), 1);
+        if (match.prompt !== text) echoedImages.set(item.id, { text, expanded: match.prompt });
       }
     }
     const echo = echoedImages.get(item.id);
@@ -453,7 +460,7 @@ export function createFeed(root) {
     send(prompt) {
       // A message that didn't send makes way for the next try.
       for (const w of sent.filter(w => w.failed)) sent.splice(sent.indexOf(w), 1);
-      const mine = make({ t: "user", parts: userParts(prompt), tail: [], prompt, pending: true, failed: false });
+      const mine = make({ t: "user", parts: userParts(prompt), tail: [], prompt, imageEcho: imageEcho(prompt), pending: true, failed: false });
       sent.push(mine);
       return mine;
     },
@@ -461,8 +468,12 @@ export function createFeed(root) {
     fail(mine) {
       if (sent.includes(mine)) { mine.pending = false; mine.failed = true; }
     },
+    dismiss(mine) {
+      const i = sent.indexOf(mine);
+      if (i >= 0) sent.splice(i, 1);
+    },
     apply(frame) {
-      replaying = !!frame.reset;
+      startFrame(frame);
       if (frame.reset) {
         list.splice(0);
         calls.clear();
