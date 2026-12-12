@@ -1474,6 +1474,102 @@ test("options with a preview box beside them show only their own labels", async 
   assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["2", "Enter"] } }]);
 });
 
+async function attachScreenshot(page, pauseUpload = false) {
+  await page.evaluate(pause => {
+    window.reply = async a => {
+      if (a.method !== "SaveFile") return {};
+      if (pause) {
+        pause = false;
+        await new Promise(resolve => { window.finishUpload = resolve; });
+      }
+      return { path: "/tmp/moomux-uploads/" + a.args.name };
+    };
+  }, pauseUpload);
+  const png = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 860; c.height = 466;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#f3f5fa"; ctx.fillRect(0, 0, 860, 466);
+    ctx.fillStyle = "#fff"; ctx.fillRect(46, 38, 768, 382);
+    ctx.fillStyle = "#1e293b"; ctx.font = "bold 34px system-ui"; ctx.fillText("File uploads", 86, 115);
+    ctx.font = "26px system-ui";
+    ["design.png", "notes.txt", "preview.png"].forEach((name, i) => {
+      ctx.fillStyle = "#edf1f7"; ctx.fillRect(76, 151+i*82, 697, 2);
+      ctx.fillStyle = "#26334b"; ctx.fillText(name, 86, 205+i*82);
+      ctx.fillStyle = i === 1 ? "#a85306" : "#116954"; ctx.fillText(i === 1 ? "Retrying" : "Complete", 590, 205+i*82);
+    });
+    return c.toDataURL().split(",")[1];
+  });
+  await page.locator("#chat input[type=file]").setInputFiles({ name: "uploads.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  if (pauseUpload) {
+    await page.waitForFunction(() => window.finishUpload, null, { timeout: 4000 });
+    assert.equal(await button(page, "Mark up uploads.png").count(), 0);
+    assert.ok(await button(page, "Uploading uploads.png").isDisabled());
+    await page.evaluate(() => window.finishUpload());
+  }
+  await button(page, "Mark up uploads.png").waitFor({ timeout: 4000 });
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": mark up an attachment, undo and save an annotated copy in the draft", async t => {
+    const page = await openApp(t, { device, csp: true });
+    await openChat(page);
+    const message = page.getByRole("textbox", { name: "Message" });
+    await message.fill("Check this");
+    await attachScreenshot(page, true);
+    const draft = await message.inputValue();
+    assert.equal(draft, "Check this /tmp/moomux-uploads/uploads.png ");
+    const edit = button(page, "Mark up uploads.png");
+    await press(page, edit);
+    const area = page.getByRole("dialog", { name: "Mark up screenshot" }).locator("canvas");
+    const save = button(page, "Use marked copy");
+    await area.waitFor();
+    assert.ok(await save.isDisabled());
+    await press(page, area);
+    await press(page, button(page, "Undo"));
+    assert.ok(await save.isDisabled());
+    await press(page, button(page, "Cancel"));
+    assert.equal(await message.inputValue(), draft);
+    assert.equal((await sent(page, "SaveFile")).length, 1);
+    await press(page, edit);
+    await press(page, area);
+    await press(page, save);
+    await area.waitFor({ state: "hidden", timeout: 4000 });
+    assert.equal(await message.inputValue(), "Check this /tmp/moomux-uploads/uploads-marked.png ");
+    const saves = await sent(page, "SaveFile");
+    assert.equal(saves.length, 2);
+    const pixel = await page.evaluate(async data => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      const c = document.createElement("canvas");
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, -img.width / 2 + 8, -img.height / 2);
+      return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+    }, saves[1].args.data);
+    assert.ok(pixel[0] > pixel[1] * 1.4, "the exported image includes the red mark");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+  });
+}
+
+test("a markup save failure keeps the attachment, draft and marks for retry", async t => {
+  const page = await openSavedChat(t);
+  await attachScreenshot(page);
+  await press(page, button(page, "Mark up uploads.png"));
+  const canvas = page.locator(".chat-markup canvas");
+  await canvas.waitFor();
+  await canvas.press("ArrowRight");
+  await canvas.press("Enter");
+  await page.evaluate(() => { window.reply = a => { if (a.method === "SaveFile") throw "Offline"; return {}; }; });
+  await button(page, "Use marked copy").click();
+  await page.getByText(/Couldn’t save the copy/).waitFor({ timeout: 2500 });
+  assert.equal(await page.locator("#chat textarea").inputValue(), "/tmp/moomux-uploads/uploads.png ");
+  assert.ok(await button(page, "Undo").isEnabled());
+  await page.keyboard.press("Escape");
+  await canvas.waitFor({ state: "hidden" });
+  assert.deepEqual(await sent(page, "SendPrompt"), []);
+});
+
 test("an attached file's path goes into the message", async t => {
   const page = await openApp(t);
   await openChat(page);
