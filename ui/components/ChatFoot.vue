@@ -142,6 +142,7 @@ async function submit() {
   showBusy();
   try {
     await action("SendPrompt", { id, prompt });
+    mine.submitted = true;
     sentAt = Date.now();
     if (current !== "working") since = sentAt;
     // Sent, so the draft goes, unless typed on since (here or in this session's chat opened again).

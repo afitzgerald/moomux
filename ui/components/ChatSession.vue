@@ -168,7 +168,15 @@ onBeforeUnmount(() => {
       <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again or open Terminal.</p>
     </div>
     <div class="chat-list" role="log"><ChatItem v-for="node in messages" :key="node.key" :node="node" :chat="chat" /></div>
-    <div class="chat-sent"><ChatItem v-for="node in feed.sent" :key="node.key" :node="node" :chat="chat" /></div>
+    <div class="chat-sent">
+      <template v-for="node in feed.sent" :key="node.key">
+        <ChatItem :node="node" :chat="chat" />
+        <div v-if="node.pending && node.submitted" class="chat-receipt">
+          <span role="status">Awaiting confirmation</span>
+          <button type="button" aria-label="Dismiss unconfirmed message" @click="feed.dismiss(node)">Dismiss</button>
+        </div>
+      </template>
+    </div>
     <p class="chat-running" :hidden="!feed.shells.size">{{ running }}</p>
   </div>
   <div class="chat-jump-anchor"><button type="button" class="chat-jump" :hidden="!away" aria-label="Scroll to latest" title="Scroll to latest" @click="toBottom"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button></div>
