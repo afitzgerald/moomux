@@ -4,7 +4,8 @@ import { store } from "./store.js";
 
 // The Mac toolbar's moving parts. MacToolbar.vue and AgentUsage.vue place themselves from `layout`.
 const wide = matchMedia("(min-width: 651px)");
-export const wideNow = () => wide.matches;
+// Find can arrive before the resize notification updates the existing query.
+export const wideNow = () => matchMedia(wide.media).matches;
 export const layout = shallowReactive({ wide: wide.matches, selected: document.body.classList.contains("selected") });
 // MacToolbar.vue hands focus back when crossing the width moves the terminal actions (Vue teleports).
 wide.addEventListener("change", () => { layout.wide = wide.matches; });
