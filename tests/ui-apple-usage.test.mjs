@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { before, after, test } from "node:test";
-import { gotoStoredApp, launchBrowser } from "./ui-browser.mjs";
+import { engine, gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
 const frame = JSON.parse(readFileSync(new URL("./fixtures/apple-usage.json", import.meta.url)));
 let browser;
@@ -17,6 +17,7 @@ for (const mac of [true, false]) {
     await page.addInitScript(({ mac, frame }) => {
       window.moomuxDesktop = mac;
       localStorage.setItem("host", "fixture.example");
+      localStorage.setItem("quotaWarning", "threshold");
       window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
         if (cmd === "take_pairing_links") return [];
         if (cmd === "watch") {
@@ -58,8 +59,10 @@ for (const mac of [true, false]) {
       await page.locator("#agent-usage:not([open])").waitFor();
       await summary.click();
       await page.locator("#usage-detail:popover-open").waitFor();
-      assert.deepEqual(await detail.locator("p").allTextContents(), ["5h 82% · resets in 2h 26m",
-        "Week 53% · resets in 1d 18h", "Fable 0%", "Local tokens (30 days): input 1,234, output 56, cache read 78, cache write 90"]);
+      assert.deepEqual(await detail.locator(".quota-row").allInnerTexts(), ["5-hour\n82% used",
+        "Weekly\n53% used", "Fable\n0% used"]);
+      assert.match(await detail.innerText(), /Resets in 2h 26m/);
+      assert.match(await detail.innerText(), /Local tokens \(30 days\): input 1,234, output 56, cache read 78, cache write 90/);
       await publish({ ...frame, usage: { ...frame.usage,
         limit_resets: { available_count: 2, redeemable_count: 1,
           grants: [{ name: "Disposable quota reset", count: 2, is_redeemable: true }] } },
@@ -77,7 +80,7 @@ for (const mac of [true, false]) {
     assert.equal(await summary.locator(".quota-warn").innerText(), "5h 82%");
     assert.ok(!(await summary.innerText()).includes("Fable"));
     await page.clock.fastForward("02:26:00");
-    if (mac) assert.equal(await detail.locator("p").first().innerText(), "5h 82%, Fable 0%");
+    if (mac) assert.doesNotMatch(await detail.locator(".quota-block").first().innerText(), /Resets in/);
     else assert.equal(await summary.locator(".quota-ok").innerText(), "53%");
     assert.equal(await summary.locator(".quota-warn").count(), 0);
     const windows = structuredClone(frame.usage.windows);
@@ -85,13 +88,13 @@ for (const mac of [true, false]) {
     await publish({ usage: { status: "ok", windows } });
     if (mac) {
       assert.equal(await summary.locator(".quota-critical").innerText(), "Fable 96%");
-      assert.match(await detail.innerText(), /Week 53%, Fable 96% · resets in/);
+      assert.match(await detail.locator(".quota-block").filter({ hasText: "Fable" }).innerText(), /96% used.*Resets in/s);
     } else {
       assert.equal(await summary.locator(".quota-warn").innerText(), "!");
-      assert.equal(await detail.locator(".quota-block small").count(), 1);
+      assert.equal(await detail.locator(".quota-block small:not(.quota-pace-text)").count(), 1);
       const scoped = { ...windows[2], resets_at: "2026-10-03T13:59:59Z" };
       await publish({ usage: { status: "ok", windows: [windows[0], scoped, windows[1]] } });
-      assert.match(await detail.locator(".quota-scoped small").innerText(), /Resets in 2d/);
+      assert.match(await detail.locator(".quota-scoped small:not(.quota-pace-text)").innerText(), /Resets in 2d/);
     }
     await publish({ usage: { status: "stale", windows } });
     assert.match(await detail.innerText(), /numbers are old/);
@@ -175,6 +178,97 @@ for (const mac of [true, false]) {
     assert.match(await summary.innerText(), mac ? /5h 18%/ : /47%/);
     await page.reload();
     assert.match(await summary.innerText(), mac ? /5h 18%/ : /47%|5h 18%/);
+  });
+}
+
+for (const [name, ua, desktop] of [
+  ["Mac", "Macintosh", true],
+  ["Windows", "Windows NT 10.0", true],
+  ["Ubuntu", "X11; Ubuntu; Linux x86_64", true],
+  ...phoneUserAgents,
+]) {
+  test(`${name} shows included pace and remembers the quota warning setting`, async t => {
+    const page = await browser.newPage({ userAgent: ua, viewport: { width: desktop ? 1500 : 393, height: 850 } });
+    t.after(() => page.close());
+    const at = new Date("2026-09-30T19:24:00Z");
+    const resetIn = minutes => new Date(+at + minutes * 60000).toISOString();
+    const session = { ...frame.usage.windows[0], percent: 60, resets_at: resetIn(150), level: "ok" };
+    const weekly = { ...frame.usage.windows[1], percent: 95, resets_at: resetIn(360), level: "critical" };
+    const codex = { kind: "codex_scoped", name: "Spark 5h", percent: 70, resets_at: resetIn(150), level: "ok" };
+    const initial = { ...frame, usage: { status: "ok", windows: [session, weekly] },
+      codex_usage: { status: "ok", windows: [{ ...weekly, percent: 40, level: "ok" }, codex] } };
+    await page.clock.install({ time: new Date(+at - 60000) });
+    await page.clock.pauseAt(at);
+    await page.addInitScript(initial => {
+      window.moomuxDesktop = initial.desktop;
+      window.moomuxNativeMacMenus = false;
+      localStorage.setItem("host", "fixture.example");
+      window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+        if (cmd === "watch") {
+          window.publishQuota = usage => args.snapshots.onmessage({ ...initial.frame, usage });
+          window.publishQuota(initial.frame.usage);
+          return new Promise(() => {});
+        }
+        if (cmd === "session_action" && args.action.method === "Config") return { cfg: { projects: { Demo: {} } } };
+        return [];
+      } } };
+    }, { frame: initial, desktop });
+    await gotoStoredApp(page);
+    const quotaSummary = page.locator("#agent-usage summary");
+    const usage = page.locator("#usage-detail");
+    const claude = quotaSummary.locator(desktop ? ".mac-quota-agent" : ".quota-agent").first();
+    const codexSummary = quotaSummary.locator(desktop ? ".mac-quota-agent" : ".quota-agent").last();
+    assert.match(await claude.locator(".quota-warn").innerText(), /5h 60%/);
+    assert.equal(await claude.locator(".quota-critical").count(), 0);
+    assert.match(await codexSummary.locator(".quota-warn").innerText(), desktop ? /Spark 5h 70%/ : /!/);
+    await quotaSummary.click();
+    await usage.waitFor({ state: "visible" });
+    assert.match(await usage.innerText(), /Runs out ~50m before reset at this pace/);
+    assert.match(await usage.innerText(), /On pace to use 99% by reset/);
+    assert.match(await usage.innerText(), /Runs out ~1h 25m before reset at this pace/);
+    const track = usage.locator(".quota-pace-track").first();
+    assert.equal(await track.evaluate(el => el.style.getPropertyValue("--quota-pace")), "50%");
+    const capture = async screen => {
+      if (!process.env.QUOTA_PACE_CAPTURE || !["Mac", "iPhone"].includes(name)) return;
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${process.env.QUOTA_PACE_CAPTURE}/${engine}-${name}-${colorScheme}-${screen}.png` });
+      }
+    };
+    await capture("usage");
+    const publishClaude = (windows, status = "ok") => page.evaluate(
+      usage => window.publishQuota(usage), { status, windows });
+    const firstMinutes = { ...session, percent: 98, resets_at: resetIn(290), level: "critical" };
+    await publishClaude([firstMinutes, weekly]);
+    assert.equal(await claude.locator(".quota-warn,.quota-critical").count(), 0);
+    await publishClaude([{ ...firstMinutes, percent: 100 }, weekly]);
+    assert.match(await claude.locator(".quota-critical").innerText(), /5h 100%/);
+    await publishClaude([session, weekly], "stale");
+    assert.equal(await claude.locator(".quota-warn,.quota-critical").count(), 0);
+    assert.equal(await usage.getByText(/50m before reset/).count(), 0);
+    await publishClaude([session, weekly]);
+    await page.clock.fastForward("00:31:00");
+    assert.equal(await claude.locator(".quota-warn").count(), 0);
+
+    if (desktop) {
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Workspace options" }).click();
+      await page.locator("#settings").click();
+      await page.getByRole("button", { name: "General", exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: "Usage Settings" }).click();
+    }
+    const warnings = page.getByRole("dialog", { name: desktop ? "Settings" : "Usage Settings", exact: true })
+      .getByLabel("Quota warnings");
+    assert.equal(await warnings.inputValue(), "pace");
+    await capture("settings");
+    await warnings.selectOption("threshold");
+    await page.reload();
+    assert.match(await claude.locator(".quota-critical").innerText(), desktop ? /Week 95%/ : /95%/);
+    assert.equal(await claude.locator(".quota-warn").count(), 0);
+    await quotaSummary.click();
+    await usage.waitFor({ state: "visible" });
+    assert.ok(await usage.locator(".quota-pace-track").first().isVisible());
   });
 }
 

@@ -30,9 +30,16 @@
         </span>
       </summary>
       <div v-if="mac" id="usage-detail" ref="detail" popover="auto" @toggle="onDetailToggle">
+        <p v-if="hasPace" class="quota-pace-key">The tick marks even usage through the window.</p>
         <template v-for="a in agents" :key="a.agent">
-          <h3>{{ a.agent }} · {{ store.freeQuota ? "free" : "used" }}</h3>
-          <p v-for="line in a.lines" :key="line">{{ line }}</p>
+          <h3>{{ a.agent }}</h3>
+          <div v-for="w in a.rows" :key="w.label" class="quota-block">
+            <QuotaUsageRow :window="w" />
+            <small v-if="w.reset">{{ resetText(w) }}</small>
+          </div>
+          <p v-for="line in a.resetLines" :key="line">{{ line }}</p>
+          <p v-if="a.tokenSummary">{{ a.tokenSummary }}</p>
+          <p v-if="a.problem">{{ a.problem }}</p>
         </template>
       </div>
     </details>
@@ -43,16 +50,17 @@
       <DrawerGrabber />
       <header class="chrome-scroll-edge"><h2>Usage</h2><form method="dialog"><button data-close>Done</button></form></header>
       <div id="usage-detail">
+        <p v-if="hasPace" class="quota-pace-key">The tick marks even usage through the window.</p>
         <section v-for="a in agents" :key="a.agent">
           <h3>
             <button v-if="a.tokens" type="button" :aria-expanded="String(expanded.has(a.agent))" @click="toggleTokens(a.agent)"><span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>{{ a.agent }}</button>
             <template v-else><span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>{{ a.agent }}</template>
           </h3>
           <div v-for="w in blocks(a)" :key="w.label" class="quota-block">
-            <div class="quota-row"><span>{{ rowName(w) }}</span><span>{{ w.percent }}% {{ store.freeQuota ? "free" : "used" }}</span></div>
+            <QuotaUsageRow :window="w" />
             <template v-if="w.kind === 'weekly_all'">
               <div v-for="m in a.rows.filter(row => row.kind === 'weekly_scoped')" :key="m.label" class="quota-scoped">
-                <div class="quota-row"><span>{{ rowName(m) }}</span><span>{{ m.percent }}% {{ store.freeQuota ? "free" : "used" }}</span></div>
+                <QuotaUsageRow :window="m" />
                 <small v-if="m.reset !== w.reset && m.reset">{{ resetText(m) }}</small>
               </div>
             </template>
@@ -75,6 +83,11 @@
       <header class="chrome-scroll-edge"><h2>Usage Settings</h2><form method="dialog"><button data-close>Done</button></form></header>
       <h3>Display on This Device</h3>
       <label><input id="settings-free-quota" type="checkbox" switch :checked="store.freeQuota" @change="setFreeQuota($event.target.checked)"> Show Free Quota</label>
+      <label>Quota warnings
+        <select :value="store.quotaWarning" @change="setQuotaWarning($event.target.value)">
+          <option v-for="[value, label] in quotaWarningOptions" :key="value" :value="value">{{ label }}</option>
+        </select>
+      </label>
       <h3 id="phone-usage-host">Claude Usage on {{ computer }}</h3>
       <p id="phone-usage-advice">{{ online ? usageAdvice.status : `Connect to ${computer} to check usage setup.` }}</p><code id="phone-usage-command">{{ online ? usageAdvice.command : "" }}</code>
     </dialog>
@@ -83,10 +96,11 @@
 
 <script setup>
 import DrawerGrabber from "./DrawerGrabber.vue";
+import QuotaUsageRow from "./QuotaUsageRow.vue";
 import { computed, nextTick, onMounted, onUnmounted, reactive, useTemplateRef, watch, watchEffect } from "vue";
 import { desktop } from "../platform.js";
 import { store } from "../store.js";
-import { agents, now, setFreeQuota, usageAdvice } from "../usage.js";
+import { agents, now, quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
 import { anchorPopover, layout } from "../mac-toolbar.js";
 
 const mac = desktop;
@@ -127,8 +141,9 @@ watch([agents, () => store.selectedRow, () => store.freeQuota], () => nextTick(f
 const usageHeader = computed(() => layout.wide || layout.selected ? "#detail > header" : "main > aside > header");
 const computer = computed(() => store.computerName?.(store.activeComputer) || "the connected computer");
 const online = computed(() => store.online && !store.switching);
+const hasPace = computed(() => agents.value.some(a => a.rows.some(w => w.pace)));
 const description = computed(() => agents.value.map(a =>
-  `${a.agent} (${store.freeQuota ? "free" : "used"}): ${mac ? a.lines.join("; ") : a.description}`).join(". "));
+  `${a.agent} (${store.freeQuota ? "free" : "used"}): ${[a.description, mac && a.tokenSummary].filter(Boolean).join("; ")}`).join(". "));
 
 function headline(a) {
   const session = a.rows.find(w => w.headline && w.kind === "session");
@@ -137,7 +152,6 @@ function headline(a) {
 }
 // Scoped weekly rows nest under the weekly row.
 const blocks = a => a.rows.filter(w => !(w.kind === "weekly_scoped" && a.rows.some(row => row.kind === "weekly_all")));
-const rowName = w => w.kind === "weekly_all" ? "Weekly" : w.kind === "session" ? "5-hour" : w.name ?? w.kind;
 const resetText = w => w.reset.replace(/^r/, "R");
 function toggleTokens(agent) {
   if (expanded.has(agent)) expanded.delete(agent); else expanded.add(agent);

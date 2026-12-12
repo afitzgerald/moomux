@@ -26,6 +26,7 @@ export const store = shallowReactive({
   listNotice: { message: "", action: null },       // the session list's empty/offline notice, with one { label, run } way out; list-state.js writes it, ListState.vue shows it
   usage: {},                                       // { usage, codex_usage, usage_setup } from the latest snapshot (usage.js)
   freeQuota: localStorage.getItem("showFreeQuota") === "true", // show quota left instead of used
+  quotaWarning: localStorage.getItem("quotaWarning") === "threshold" ? "threshold" : "pace",
   usageSettingsOpen: false,                        // asks the phone Usage Settings sheet to open (UsageSheets.vue)
   notes: reactive({ app: null, core: null, update: "" }), // release-note panels: { subject, releases, open } or null, plus the core update text
   whatsNew: { version: undefined, releases: [] },  // the Mac What's New sheet's input (grouped core releases), replaced on every snapshot (MacNotesSheet.vue)

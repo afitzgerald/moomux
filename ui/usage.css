@@ -3,8 +3,8 @@
 #usage-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; vertical-align: middle }
 #usage-line strong { font-size: .85em }
 .quota-window { font-size: .85em; border-bottom: 3px solid transparent; border-image: linear-gradient(to right, currentColor var(--quota), var(--edge) var(--quota)) 1 }
-.quota-warn { color: var(--session-warn, #a46000) }
-.quota-critical { color: var(--session-danger, #bd3535); font-weight: 650 }
+.quota-warn { color: var(--session-warn, light-dark(#a46000, #ffb64b)) }
+.quota-critical { color: var(--session-danger, light-dark(#bd3535, #ff8585)); font-weight: 650 }
 .quota-old { color: var(--muted) }
 /* A shape as well as the colour (Differentiate Without Color). The percentage is already read out, so the mark is silent. */
 .quota-window:is(.quota-warn, .quota-critical) .quota-value::before, .quota-agent > :is(.quota-warn, .quota-critical):not(small)::before { content: "\26A0\FE0E\00A0" / "" }
@@ -41,3 +41,22 @@
 .quota-scoped { margin-inline-start: 12px; color: var(--muted) }
 .quota-block small { color: var(--muted) }
 #phone-usage-command { overflow-wrap: anywhere; user-select: all }
+#phone-usage-settings label:has(select) { justify-content: space-between }
+#phone-usage-settings select {
+  width: auto; max-width: 60%; min-height: 44px; padding: 4px 0;
+  border: 0; background: transparent; color: inherit; font: inherit; text-align: end;
+}
+.quota-pace-track {
+  position: relative; height: 4px; margin-block: 5px 3px; border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 14%, transparent);
+}
+.quota-pace-track > span {
+  display: block; width: var(--quota); height: 100%; border-radius: inherit;
+  background: currentColor;
+}
+.quota-pace-track::after {
+  content: ""; position: absolute; left: var(--quota-pace); top: -2px; bottom: -2px; width: 2px;
+  background: CanvasText; outline: 1px solid Canvas; transform: translateX(-50%);
+}
+.quota-pace-text { display: block }
+.quota-pace-key { color: var(--muted); font-size: .85em }

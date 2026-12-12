@@ -2,6 +2,8 @@
 import { computed, ref } from "vue";
 import { store } from "./store.js";
 
+export const quotaWarningOptions = [["pace", "Pace exceeded"], ["threshold", "Fixed thresholds"]];
+
 export const install = "brew install afitzgerald/agent-usage/agent-usage && brew services start agent-usage";
 const setupAdvice = new Map([
   ["not_installed", ["Not set up. Claude usage comes from agent-usage, a separate tool — install it on the Mac running moomux serve and allow Keychain access when asked.", install]],
@@ -10,12 +12,33 @@ const setupAdvice = new Map([
   ["no_claude", ["agent-usage is running but has no Claude quota yet. Sign in to Claude Code on that Mac and give it five minutes."]],
 ]);
 
-function countdown(end, now) {
-  if (!(end > now)) return "";
-  const minutes = Math.ceil((end - now) / 60000);
+function duration(minutes) {
   const hours = Math.floor(minutes / 60);
-  if (hours >= 24) return `resets in ${Math.floor(hours / 24)}d ${hours % 24}h`;
-  return hours ? `resets in ${hours}h ${minutes % 60}m` : `resets in ${minutes}m`;
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
+function windowMinutes({ kind, name }) {
+  if (kind === "session" || (kind === "codex_scoped" && name?.endsWith(" 5h"))) return 5 * 60;
+  if (kind === "weekly_all" || kind === "weekly_scoped" ||
+      (kind === "codex_scoped" && name?.endsWith(" weekly"))) return 7 * 24 * 60;
+  return 0;
+}
+
+function quotaPace(window, end, now) {
+  const length = windowMinutes(window);
+  if (!length || window.percent == null || !(end > now)) return;
+  const elapsed = length - (end - now) / 60000;
+  // Wait for a tenth of the window before extrapolating from its average rate.
+  if (elapsed < length / 10) return;
+  const used = Math.max(0, Math.min(100, window.percent));
+  const expected = elapsed / length * 100;
+  const exceeded = used > expected;
+  const early = exceeded ? Math.floor(length - elapsed * 100 / used) : 0;
+  const text = used >= 100 ? "Limit reached" : exceeded
+    ? `Runs out ${early > 0 ? `~${duration(early)} before` : "just before"} reset at this pace`
+    : `On pace to use ${Math.round(used / elapsed * length)}% by reset`;
+  return { expected, exceeded, text };
 }
 
 function bankedResets(r) {
@@ -44,7 +67,7 @@ function bankedResets(r) {
   return { count, summary, lines };
 }
 
-function reading(block, agent, free, now) {
+function reading(block, agent, free, now, warning) {
   if (!block || (block.status != null && typeof block.status !== "string")) return;
   const windows = block.windows ?? [];
   if (!Array.isArray(windows) || windows.some(w => !w || typeof w !== "object" || Array.isArray(w) ||
@@ -60,12 +83,19 @@ function reading(block, agent, free, now) {
   const resets = new Map();
   for (const w of windows) {
     const end = Date.parse(w.resets_at);
-    const reset = countdown(end, now);
+    const reset = end > now ? `resets in ${duration(Math.ceil((end - now) / 60000))}` : "";
     const percent = free ? Math.max(0, 100 - (w.percent ?? 0)) : (w.percent ?? 0);
     const label = w.name ?? w.kind ?? "";
     const text = `${label} ${percent}%`;
-    const level = block.status === "ok" && !(end <= now) && ["warn", "critical"].includes(w.level) ? w.level : "ok";
-    rows.push({ ...w, label, text, level, percent, reset });
+    const current = block.status === "ok" && !(end <= now);
+    const pace = current ? quotaPace(w, end, now) : undefined;
+    let level = "ok";
+    if (current) {
+      if (warning === "threshold") level = ["warn", "critical"].includes(w.level) ? w.level : "ok";
+      else if (w.percent >= 100) level = "critical";
+      else if (pace?.exceeded) level = "warn";
+    }
+    rows.push({ ...w, label, level, percent, reset, pace });
     if (!resets.has(reset)) resets.set(reset, []);
     resets.get(reset).push(text);
   }
@@ -75,22 +105,19 @@ function reading(block, agent, free, now) {
   const problem = signedOut ? `${agent} is signed out — run ${agent.toLowerCase()} login` :
     block.status === "failed" ? "Last update failed — showing the previous numbers" :
     old ? "agent-usage isn't updating — these numbers are old" : "";
-  const description = [...lines, problem].filter(Boolean).join("; ");
-  if (validTokens) {
-    const counts = ["input", "output", "cache_read", "cache_write"].map(k => `${k.replace("_", " ")} ${tokens[k].toLocaleString()}`);
-    lines.push(`Local tokens (${tokens.window_days} days): ${counts.join(", ")}`);
-  }
-  if (problem) lines.push(problem);
-  return { agent, signedOut, old, rows, inline: rows.filter(w => w.headline || w.level !== "ok"), lines,
-    description, problem, resetLines, tokens: validTokens ? tokens : null,
+  const tokenSummary = validTokens ? `Local tokens (${tokens.window_days} days): ` +
+    ["input", "output", "cache_read", "cache_write"].map(k => `${k.replace("_", " ")} ${tokens[k].toLocaleString()}`).join(", ") : "";
+  return { agent, signedOut, old, rows, inline: rows.filter(w => w.headline || w.level !== "ok"),
+    description: [...lines, problem].filter(Boolean).join("; "), problem, resetLines, tokenSummary, tokens: validTokens ? tokens : null,
     resetSummary: block.status === "ok" && inventory?.count > 0 ? inventory.summary : "" };
 }
 
 // Minute tick for the reset countdowns; AgentUsage.vue schedules it while any agent shows.
 export const now = ref(Date.now());
 export const readings = computed(() => {
-  const free = store.freeQuota, at = now.value;
-  return { claude: reading(store.usage.usage, "Claude", free, at), codex: reading(store.usage.codex_usage, "Codex", free, at) };
+  const { freeQuota, quotaWarning } = store, at = now.value;
+  return { claude: reading(store.usage.usage, "Claude", freeQuota, at, quotaWarning),
+    codex: reading(store.usage.codex_usage, "Codex", freeQuota, at, quotaWarning) };
 });
 export const agents = computed(() => [readings.value.claude, readings.value.codex].filter(Boolean));
 // What the Mac's Settings and the phone's Usage Settings say about the Claude reading.
@@ -103,6 +130,11 @@ export const usageAdvice = computed(() => {
 export function setFreeQuota(value) {
   store.freeQuota = value;
   localStorage.setItem("showFreeQuota", String(value));
+}
+
+export function setQuotaWarning(value) {
+  store.quotaWarning = value;
+  localStorage.setItem("quotaWarning", value);
 }
 
 let signature;
