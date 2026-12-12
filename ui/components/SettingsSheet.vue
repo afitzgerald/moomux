@@ -7,7 +7,7 @@ import { installSidebarResize } from "../mac-sidebar-resize.js";
 import { setSidebarStyle } from "../mac-toolbar.js";
 import { autofocusNewSession, mergeRightLinks, settingsHooks as hooks } from "../mac-settings.js";
 import { core, load, hiddenModelCount, saveTheme, saveVisibility, savePreference, syncCore } from "../mac-core-settings.js";
-import { setFreeQuota, usageAdvice } from "../usage.js";
+import { quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
 import { maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "../desktop-diff-preferences.js";
 import PairCore from "./PairCore.vue";
 import ProjectList from "./ProjectList.vue";
@@ -171,6 +171,11 @@ onMounted(() => {
     <div class="settings-section" id="usage-settings" :hidden="!desktop"><h3>Agent usage</h3>
       <fieldset aria-label="Agent usage">
         <label class="settings-row">Quota display<select id="quota-display" :value="store.freeQuota ? 'free' : 'used'" @change="setFreeQuota($event.target.value === 'free')"><option value="used">Used</option><option value="free">Free</option></select></label>
+        <label class="settings-row">Quota warnings
+          <select :value="store.quotaWarning" @change="setQuotaWarning($event.target.value)">
+            <option v-for="[value, label] in quotaWarningOptions" :key="value" :value="value">{{ label }}</option>
+          </select>
+        </label>
         <div class="settings-row" id="usage-advice">{{ usageAdvice.status }}</div>
         <div class="settings-row" id="usage-install" :hidden="!usageAdvice.command"><code id="usage-command" ref="usageCommand">{{ usageAdvice.command }}</code> <button type="button" id="copy-usage-command" @click="copyUsageCommand">Copy</button></div>
       </fieldset>
