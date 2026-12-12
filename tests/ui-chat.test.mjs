@@ -247,7 +247,7 @@ async function openCodex(page) {
     window.publish("working", [{ id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" }]);
     window.thread = { thread: "pin", items: [
       { id: "1", role: "user", text: "Can we retry the failed upload?" },
-      { id: "2", role: "assistant", text: "Yes. Only the failed file goes back into the queue. The two completed uploads stay untouched." },
+      { id: "2", role: "assistant", text: "**Yes.** Only the failed file goes back into the queue. The two completed uploads stay untouched." },
     ] };
     window.reply = a => a.method === "CodexMessages" ? window.thread : {};
   });
@@ -263,6 +263,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const page = await openApp(t, { device, csp: true });
     const reader = await openCodex(page);
     await reader.getByText(/Only the failed file/).waitFor({ timeout: 4000 });
+    assert.deepEqual(await reader.locator("article strong").allTextContents(), ["Yes."]);
     assert.equal(await reader.getByRole("textbox").count(), 0);
     if (!device.isMobile) {
       const terminal = await page.locator("#terminal").boundingBox();

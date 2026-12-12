@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { store } from "../store.js";
 import { desktop } from "../platform.js";
-import { renderSafeMarkdown } from "../iphone-markdown.js";
+import { renderSafeMarkdown } from "../markdown.js";
 
 // Opening the reader never creates a Conversation stream or detaches tmux.
 // On wide desktops the attached pane stays usable next to the reader.
