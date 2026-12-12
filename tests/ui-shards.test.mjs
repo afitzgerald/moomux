@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { needsTmux, planUiShards, selectUiShard, uiTestFiles } from "./ui-shards.mjs";
+import { planUiShards, selectUiShard, uiTestFiles } from "./ui-shards.mjs";
 
 test("UI shards are deterministic and cover current and future files once", () => {
-  const files = [...uiTestFiles(), "tests/ui-future-test.test.mjs"].sort();
+  const files = [...uiTestFiles("browser"), "tests/ui-future-test.test.mjs"].sort();
   const shards = planUiShards(files, 3);
   assert.deepEqual(shards.flat().sort(), files);
   assert.deepEqual(planUiShards([...files].reverse(), 3), shards);
@@ -18,9 +18,12 @@ test("the longest UI files are distributed across the jobs", () => {
   assert.deepEqual(shards.map(shard => shard.filter(file => heavy.includes(file)).length), [1, 1, 1]);
 });
 
-test("only the shard running the private tmux test needs the tmux dependency", () => {
-  const shards = planUiShards(uiTestFiles(), 3).filter(needsTmux);
-  assert.equal(shards.length, 1);
-  assert.ok(shards[0].includes("tests/ui-mac-window-swipe.test.mjs"));
+test("the Linux and macOS UI suites cover every test file once", () => {
+  const browserFiles = uiTestFiles("browser");
+  const macosFiles = uiTestFiles("macos");
+  assert.deepEqual([...browserFiles, ...macosFiles].sort(), uiTestFiles());
+  assert.ok(macosFiles.includes("tests/ui-mac-window-swipe.test.mjs"));
+  assert.ok(browserFiles.includes("tests/ui-apple-usage.test.mjs"));
+  assert.throws(() => uiTestFiles("unknown"), /Invalid UI suite/);
   assert.throws(() => selectUiShard(uiTestFiles(), "4/3"), /Invalid UI shard/);
 });

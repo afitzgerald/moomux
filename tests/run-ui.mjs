@@ -10,7 +10,7 @@ const args = process.argv.slice(2);
 const testOptions = ["--test", `--test-concurrency=${uiWorkers}`];
 const shard = process.env.MOOMUX_TEST_SHARD;
 if (args[0] === "--suite") {
-  const files = uiTestFiles();
+  const files = uiTestFiles(process.env.MOOMUX_TEST_SUITE);
   if (!files.length) throw new Error("No UI test files found");
   testOptions.push(...args.slice(1), ...(shard ? selectUiShard(files, shard) : files));
 } else {
