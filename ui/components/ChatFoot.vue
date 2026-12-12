@@ -425,7 +425,10 @@ onBeforeUnmount(() => {
     <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
     <div class="chat-thumbs" :style="sending ? { display: 'none' } : null">
       <button v-for="t in thumbs" :key="t.id" type="button" class="chat-thumb" :data-path="t.path" :disabled="!t.path"
-        :aria-label="(t.path ? 'Mark up ' : 'Uploading ') + t.alt" @click="editing = t"><img :src="t.src" :alt="t.alt">{{ t.path ? "Mark up" : "Uploading…" }}</button>
+        :aria-description="t.path ? 'Uploaded and in your draft.' : null"
+        :aria-label="(t.path ? 'Mark up ' : 'Uploading ') + t.alt" @click="editing = t"><img :src="t.src" :alt="t.alt">
+        <span v-if="t.path"><small>In draft</small>Mark up</span><span v-else>Uploading…</span>
+      </button>
     </div>
     <ChatMarkup v-if="editing" :thumb="editing" :save="saveMarkup" @close="editing = null" />
     <p class="chat-mic-hint" :hidden="!recording">{{ desktop ? "Esc to cancel" : "‹ Slide to cancel" }}</p>

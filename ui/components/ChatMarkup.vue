@@ -132,16 +132,16 @@ async function save() {
 <template>
   <dialog ref="editor" class="chat-markup" aria-labelledby="markup-title" @cancel.prevent="!saving && $emit('close')" @click.stop>
     <h2 id="markup-title">Mark up screenshot</h2>
-    <p id="markup-hint">Tap to add a number or drag to outline an area.</p>
+    <p id="markup-hint">Tap to number a spot. Drag to outline it.</p>
     <canvas ref="canvas" tabindex="0" aria-label="Screenshot. Move with arrow keys and press Enter to add a number."
       aria-describedby="markup-hint" :hidden="!ready" @pointerdown="begin" @pointermove="move" @pointerup="end"
       @pointercancel="end" @lostpointercapture="end" @keydown="key" @contextmenu.prevent></canvas>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else role="status">{{ marks.length ? marks.length === 1 ? '1 mark' : marks.length + ' marks' : 'Your original stays unchanged.' }}</p>
+    <p v-else role="status"><strong v-if="marks.length">{{ marks.length === 1 ? "1 mark" : marks.length + " marks" }} · </strong>The original is already uploaded. The marked copy replaces it in your draft.</p>
     <div class="markup-actions">
       <button type="button" :disabled="saving" @click="$emit('close')">Cancel</button>
       <button type="button" :disabled="!marks.length || saving" @click="marks.pop(); draw()">Undo</button>
-      <button type="button" :disabled="!marks.length || saving" @click="save">{{ saving ? "Saving…" : "Use marked copy" }}</button>
+      <button type="button" :disabled="!marks.length || saving" @click="save">{{ saving ? "Saving…" : "Use in draft" }}</button>
     </div>
   </dialog>
 </template>

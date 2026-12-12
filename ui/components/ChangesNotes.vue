@@ -20,6 +20,7 @@ const text = ref("");
 const notes = shallowRef([]);
 const stale = ref(false), error = ref(""), busy = ref(false);
 const ready = computed(() => selected.value.size && text.value.trim());
+const noteCount = computed(() => notes.value.length + (ready.value ? 1 : 0));
 const dirty = computed(() => selected.value.size || text.value.trim());
 const revision = computed(() => props.result.revision);
 const base = computed(() => props.result.base_commit || props.result.commit || props.result.base);
@@ -98,8 +99,9 @@ async function finish() {
   <Teleport to="body">
     <dialog ref="editor" aria-label="Review in chat" class="review-notes" @keydown.stop @cancel="busy && $event.preventDefault()">
       <h2>Review in chat</h2>
-      <p>{{ label }} · Nothing is sent until you press Send in chat.</p>
+      <p>{{ label }} · Review your draft in chat before sending.</p>
       <section v-if="notes.length" aria-label="Saved notes">
+        <p role="status">{{ notes.length === 1 ? "1 note" : notes.length + " notes" }} saved in this review</p>
         <div v-for="(n, i) in notes" :key="i" class="saved">
           <button type="button" :disabled="!!dirty || busy" @click="edit(i)">{{ n.file.path }} · {{ n.comment }}</button>
           <button type="button" :disabled="busy" :aria-label="'Remove note ' + (i+1)" @click="remove(i)">Remove</button>
@@ -123,15 +125,15 @@ async function finish() {
           </button>
         </template>
       </div>
-      <textarea v-model="text" rows="2" :disabled="busy" aria-label="Note for Claude" placeholder="What should Claude change?"></textarea>
+      <textarea v-model="text" rows="2" :disabled="busy" aria-label="Review note" placeholder="What should change?"></textarea>
       <p v-if="!valid()" role="alert">Return to this session before adding notes.</p>
       <p v-else-if="stale" role="alert">The patch changed or couldn’t be checked. Use the lines you selected earlier?</p>
       <p v-else-if="error" role="alert">{{ error }}</p>
       <div class="actions">
         <button type="button" :disabled="busy" @click="editor.close()">Back</button>
-        <button type="button" :disabled="!ready || busy" @click="save">Save note</button>
+        <button type="button" :disabled="!ready || busy" @click="save">Save &amp; add another</button>
         <button type="button" :disabled="busy || !valid() || (dirty ? !ready : !notes.length)" @click="finish">
-          {{ busy ? "Checking…" : stale ? "Use saved lines" : "Add to draft" }}
+          {{ busy ? "Checking…" : stale ? "Use saved lines" : noteCount > 1 ? `Add ${noteCount} notes to draft` : "Add to draft" }}
         </button>
       </div>
     </dialog>
@@ -171,7 +173,10 @@ code { white-space: pre-wrap; overflow-wrap: anywhere }
 .patch button[aria-pressed=true] span { font-weight: 700; color: light-dark(#1159b5,#8ab9ff) }
 .selection { justify-content: space-between }
 .actions, .saved, .selection { flex: none; display: flex; align-items: center; gap: 4px; flex-wrap: wrap }
-@media (max-width: 340px) { .actions button { padding: 0 5px } }
+@media (max-width: 440px) {
+  .actions { justify-content: space-between }
+  .actions button:last-child { width: 100% }
+}
 .actions button:last-child { margin-left: auto; background: #145ec0; color: white; border-radius: 22px; padding: 0 13px }
 .saved button:first-child { text-align: left; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 </style>
