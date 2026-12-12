@@ -253,6 +253,10 @@ pub enum Action {
     Capture {
         ids: Vec<String>,
     },
+    /// A read-only snapshot of recent messages in the pinned Codex thread.
+    CodexMessages {
+        id: String,
+    },
     /// A page preceding the opaque cursor on a conversation frame.
     ConversationHistory {
         id: String,
@@ -392,6 +396,7 @@ mod chat_tests {
             json!({"method":"Interrupt","args":{"id":"p:a"}}),
             json!({"method":"SendText","args":{"id":"p:a","key":"3","text":"2 days"}}),
             json!({"method":"Capture","args":{"ids":["p:a"]}}),
+            json!({"method":"CodexMessages","args":{"id":"p:a"}}),
             json!({"method":"ConversationHistory","args":{"id":"p:a","before":"cursor"}}),
             json!({"method":"Transcribe","args":{"data":"Y2xpcA=="}}),
         ] {

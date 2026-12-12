@@ -612,7 +612,7 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
   if (phoneClient && !document.body.classList.contains("selected")) phoneListScroll = $("sessions").scrollTop;
   document.body.classList.add("selected");
   draw();
-  if (!detailsOnly && canAttach(store.snapshot.views[id]) && chatSessions.has(chatKey(id)) && (explicit || !manualAttach.has(id))) openChat();
+  if (!detailsOnly && canAttach(store.snapshot.views[id]) && !codexSelected() && chatSessions.has(chatKey(id)) && (explicit || !manualAttach.has(id))) openChat();
   else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !store.pane && canAttach(store.snapshot.views[id]) &&
       (phoneClient || matchMedia("(min-width:651px)").matches)) openPane();
 }
@@ -1137,14 +1137,18 @@ function updateViewToggle() {
   // agent gets it: the core checks the pane and refuses chat when claude isn't running there.
   toggle.hidden = !session || store.showingPaneDetails ||
     ($("terminal").hidden && !store.chat);
-  const label = store.chat ? "Terminal" : "Chat";
+  const label = store.chat ? "Terminal" : session?.agent === "codex" ? "Codex chat" : "Chat";
   toggle.dataset.mode = store.chat ? "chat" : "terminal";
   toggle.setAttribute("aria-label", label);
   toggle.title = label;
   toggle.querySelector(".header-label").textContent = label;
   toggle.querySelector("path").setAttribute("d", store.chat ? "M4 6l6 6-6 6m8 0h8" : "M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7l-5 4v-4a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z");
 }
-$("view-toggle").onclick = () => showChat(!store.chat);
+const codexSelected = () => store.snapshot.sessions?.find(s => s.id === store.selected)?.agent === "codex";
+$("view-toggle").onclick = () => {
+  if (!store.chat && codexSelected()) store.codexReader = !store.codexReader;
+  else showChat(!store.chat);
+};
 
 function openPane({ justLaunched = false } = {}) {
   phoneNavigation++;
