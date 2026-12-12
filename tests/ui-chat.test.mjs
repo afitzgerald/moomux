@@ -1272,6 +1272,34 @@ for (const [platform, phone] of phones) {
 const many = n => Array.from({ length: n }, (_, i) => item(`a:${i}`, "text", { text: `message ${i}` }));
 const box = (page, selector) => page.locator(selector).evaluate(el => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
 
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: a chat reconnect keeps the message being read in place`, async t => {
+    const page = await openSavedChat(t, device);
+    const scroll = page.locator("#chat .chat-scroll");
+    const message = page.locator("#chat").getByText("message 20", { exact: true });
+    const top = () => message.evaluate(el => el.getBoundingClientRect().top);
+    const latest = button(page, "Scroll to latest");
+    await push(page, { reset: true, more: true, items: many(60) });
+    await message.waitFor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await message.evaluate(el => el.scrollIntoView({ block: "start" }));
+    await latest.waitFor();
+    const before = await top();
+
+    // Reconnecting replays a moving window. Even when older messages have fallen
+    // out of it, a message still in the window should stay under the reader's eye.
+    await push(page, { reset: true, more: true, items: many(65).slice(5) });
+    await page.locator("#chat").getByText("message 64", { exact: true }).waitFor();
+    assert.ok(Math.abs(await top() - before) < 2, "the same message stays put");
+    assert.equal(await latest.isVisible(), true);
+
+    // A new conversation has no such message. Open it at the latest reply.
+    await push(page, { reset: true, more: false, items: many(40).map(m => ({ ...m, id: "new-" + m.id })) });
+    await latest.waitFor({ state: "hidden" });
+    assert.ok(await scroll.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 2));
+  });
+}
+
 for (const [platform, phone] of phones) {
   test(`${platform}: the message box sits at the bottom and never scrolls with the messages`, async t => {
     const page = await openApp(t, { device: phone });
