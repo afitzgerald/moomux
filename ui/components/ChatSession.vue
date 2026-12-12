@@ -76,10 +76,8 @@ function connect() {
   });
 }
 
-// A message sent from here shows at once, faded, below the list, until the transcript brings it back.
-provide("chatSend", prompt => foot.value.submit(prompt));
-// Quote, under a reply, puts its opening lines in the message box.
-provide("chatQuote", quoted => foot.value.quote(quoted));
+// Commands, quotes and review notes all go through the same editable draft.
+provide("chatDraft", text => foot.value.appendDraft(text));
 // What Claude runs now, for the busy line; and the questions shown, so the menu needs no copy of one.
 provide("chatActivity", feed.activity);
 provide("chatAsked", () => feed.list.filter(n => n.t === "ask" && !n.plan).flatMap(n => n.questions.map(q => q.q)).slice(-4));

@@ -27,7 +27,7 @@ const activity = inject("chatActivity", null);
 // Claude Code's suggested next message (see readSuggestions below); declared before the state watcher that clears it.
 const suggested = ref("");
 let suggestionReads = [];
-defineExpose({ focus: () => box.value.focus({ preventScroll: true }), submit: prompt => submit(prompt), quote });
+defineExpose({ focus: () => box.value.focus({ preventScroll: true }), appendDraft });
 
 // What Claude runs now, from its latest call or the subagents still running, so a long turn says what it is on.
 const busyStep = computed(() => {
@@ -130,14 +130,13 @@ function enter(event) {
   event.target.form.requestSubmit();
 }
 const sendDisabled = ref(false);
-// Sends the message box, or a command Claude named in its reply.
-async function submit(prompt = text.value) {
+async function submit() {
+  const prompt = text.value;
   if (!prompt.trim() || sendDisabled.value) return;
   suggested.value = "";
   const mine = sentList.add(prompt);
   // The box empties at once too; its draft and thumbnails wait for the send.
-  const fromBox = text.value === prompt;
-  if (fromBox) text.value = "";
+  text.value = "";
   sendDisabled.value = sending.value = true;
   clearError();
   showBusy();
@@ -151,16 +150,16 @@ async function submit(prompt = text.value) {
     say(String(e));
     // It stays, marked, and its text goes back in the box to send again.
     sentList.fail(mine);
-    if (fromBox && live && !text.value) text.value = prompt;
+    if (live && !text.value) text.value = prompt;
   } finally {
     sendDisabled.value = sending.value = false;
     syncThumbs();
     showBusy();
   }
 }
-// Quote: the quoted lines at the end of what is already typed, then the cursor below them.
-async function quote(quoted) {
-  text.value = `${text.value.trimEnd() ? `${text.value.trimEnd()}\n\n` : ""}${quoted}\n\n`;
+async function appendDraft(content) {
+  const current = text.value.trimEnd();
+  text.value = current ? `${current}\n\n${content}` : content;
   keep();
   await nextTick();
   box.value.focus();

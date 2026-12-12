@@ -9,7 +9,7 @@ import { copyText } from "../clipboard.js";
 // each mermaid fence its diagram. The buttons answer one click listener on the message.
 const props = defineProps({ html: String, chat: Object, diagrams: Boolean, enrich: Boolean, cut: Boolean, onTerminal: Function });
 const el = useTemplateRef("el");
-const send = inject("chatSend", null);
+const addToDraft = inject("chatDraft", null);
 const markup = computed(() => props.cut
   ? `${props.html}<p class="chat-cut">Shortened. Open in terminal for all of it. <button type="button" class="chat-open-terminal">Open in terminal</button></p>`
   : props.html);
@@ -30,7 +30,7 @@ function copyButtons() {
 }
 // Claude's reply, made easier to act on: bullets that each start with a bold
 // label read as a definition list, a pull request's bare URL as a card, and a
-// slash command in code as a button that sends it.
+// slash command in code as a button that puts it in the draft.
 function enrichReply() {
   const node = (tag, className, text) => {
     const n = document.createElement(tag);
@@ -69,7 +69,7 @@ function enrichReply() {
     if (!/^\/[a-z][\w:-]*$/.test(code.textContent) || /^\/(tmp|etc|usr|var|opt|bin|sbin|dev|home|root|private|proc|sys|lib|mnt|srv)$/.test(code.textContent)) continue;
     const b = node("button", "chat-command");
     b.type = "button";
-    b.title = `Send ${code.textContent}`;
+    b.title = `Add ${code.textContent} to draft`;
     code.replaceWith(b);
     b.append(code);
   }
@@ -85,7 +85,7 @@ function click(event) {
   const copying = event.target.closest(".chat-copy");
   const command = event.target.closest(".chat-command");
   if (copying) copy(copying);
-  else if (command) send?.(command.textContent);
+  else if (command) addToDraft?.(command.textContent);
   else if (event.target.closest(".chat-open-terminal")) props.onTerminal?.();
 }
 
