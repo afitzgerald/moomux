@@ -12,5 +12,6 @@ src-tauri/gen/apple/build
 src-tauri/gen/android/app/build
 !tools
 !ui
+!Resources
 !vite.config.js
 src-tauri/gen/apple/Externals
