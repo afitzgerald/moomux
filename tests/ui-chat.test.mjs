@@ -242,6 +242,64 @@ test("Terminal goes back to an attached terminal", async t => {
   assert.equal(await button(page, "Chat").isVisible(), true);
 });
 
+async function openCodex(page) {
+  await page.evaluate(() => {
+    window.publish("working", [{ id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" }]);
+    window.thread = { thread: "pin", items: [
+      { id: "1", role: "user", text: "Can we retry the failed upload?" },
+      { id: "2", role: "assistant", text: "Yes. Only the failed file goes back into the queue. The two completed uploads stay untouched." },
+    ] };
+    window.reply = a => a.method === "CodexMessages" ? window.thread : {};
+  });
+  await press(page, button(page, "Lens: working"));
+  await page.waitForFunction(() => window.calls.includes("attach"));
+  await button(page, "Codex chat").waitFor({ timeout: 4000 });
+  await press(page, button(page, "Codex chat"));
+  return page.locator(".codex-reader");
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": Codex chat keeps the terminal attached and reads only the linked thread", async t => {
+    const page = await openApp(t, { device, csp: true });
+    const reader = await openCodex(page);
+    await reader.getByText(/Only the failed file/).waitFor({ timeout: 4000 });
+    assert.equal(await reader.getByRole("textbox").count(), 0);
+    if (!device.isMobile) {
+      const terminal = await page.locator("#terminal").boundingBox();
+      const panel = await reader.boundingBox();
+      assert.ok(panel.y >= terminal.y - 1 && terminal.x + terminal.width <= panel.x + 1);
+    }
+    assert.equal(await reader.getByRole("button", { name: /Send|Stop|Approve/ }).count(), 0);
+    assert.ok(await reader.getByText("Read only", { exact: true }).isVisible());
+    await page.evaluate(() => window.thread.items.push({ id: "3", role: "assistant", text: "Tests passed." }));
+    await press(page, button(page, "Refresh messages"));
+    await reader.getByText("Tests passed.").waitFor({ timeout: 3000 });
+    await page.evaluate(() => { window.thread = { thread: "other", items: [{ id: "4", role: "user", text: "Other task" }] }; });
+    await press(page, button(page, "Refresh messages"));
+    await reader.getByText(/thread changed/i).waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await reader.innerText(), /Other task|Tests passed/);
+    await press(page, button(page, "Close Codex chat"));
+    await reader.waitFor({ state: "hidden" });
+    assert.equal((await calls(page)).filter(c => c === "attach").length, 1);
+    assert.equal((await calls(page)).includes("detach"), false);
+    assert.equal((await calls(page)).includes("conversation"), false);
+    for (const method of ["SendPrompt", "SendKeys", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
+    assert.ok((await sent(page, "CodexMessages")).every(a => JSON.stringify(a.args) === '{"id":"7"}'));
+  });
+}
+
+test("Codex chat clears the last message when verification fails and explains older cores", async t => {
+  const page = await openApp(t);
+  const reader = await openCodex(page);
+  await reader.getByText(/Only the failed file/).waitFor({ timeout: 3000 });
+  for (const [error,notice] of [['unknown method "CodexMessages"', /Update Moomux/], ["no saved Codex thread", /no linked thread.+Start fresh/]]) {
+    await page.evaluate(error => { window.reply = () => { throw error; }; }, error);
+    await button(page, "Refresh messages").click();
+    await reader.getByText(notice).waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await reader.innerText(), /Only the failed file/);
+  }
+});
+
 test("an older core says to update, and Terminal still works", async t => {
   const page = await openApp(t, { oldCore: true });
   await press(page, page.getByRole("button", { name: "Lens: working" }));
