@@ -59,6 +59,7 @@ import { bindPullRefresh, createRowMenu, installAndroidBack, installStatusBarTap
 import { confirmInDialog } from "./pilot-confirmation.js";
 import { showAlert } from "./refusals.js";
 import { installSessionEdit } from "./session-edit.js";
+import { chatImageReader } from "./chat-images.js";
 import { activateMacTerminalLink, installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
 import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles, uploadDroppedFile } from "./mac-terminal-drop.js";
 import { activatePhoneTerminalLink, installPhoneTerminalLinks, iphoneTerminalText, isDevServer } from "./phone-terminal-links.js";
@@ -1107,7 +1108,19 @@ function openChat() {
   $("pane-changes").hidden = !phoneClient;
   const root = store.snapshot.sessions?.find(s => s.id === store.selected)?.worktree_path;
   const openUrl = url => iosClient && phoneTag ? phoneTag.open(url) : openWeb(url);
-  store.chat = markRaw({ invoke, Channel, host: store.host, id: store.selected, root, openUrl, action: sessionAction, onTerminal: () => showChat(false) });
+  const host = store.host, id = store.selected;
+  store.chat = markRaw({
+    invoke, Channel, host, id, root, openUrl, action: sessionAction, onTerminal: () => showChat(false),
+    readImage: chatImageReader(path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
+    openImage(name, src) {
+      const image = new Image();
+      image.alt = name;
+      image.addEventListener("error", () => image.replaceWith("Unable to display this image."), { once: true });
+      image.src = src;
+      showTerminalFile(name, image, undefined, "Back to chat");
+    },
+    imageUnavailable: path => showAlert(`Unable to preview ${path}`),
+  });
   updateInspector();
 }
 function rememberChat(on) {

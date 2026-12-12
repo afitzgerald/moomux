@@ -14,6 +14,13 @@ export function terminalImageMime(binary) {
   if (binary.startsWith("RIFF") && binary.slice(8, 12) === "WEBP") return "image/webp";
 }
 
+export function terminalImageUrl(reply) {
+  if (reply.truncated || typeof reply.data !== "string") throw Error("Image too large to preview");
+  const mime = terminalImageMime(terminalFileBytes(reply.data));
+  if (!mime) throw Error("Not a PNG, JPEG, GIF or WebP image");
+  return `data:${mime};base64,${reply.data}`;
+}
+
 export function decodeTerminalText(binary) {
   if (binary.includes("\0")) throw Error("Unsupported binary file.");
   const bytes = new Uint8Array(binary.length);
