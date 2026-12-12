@@ -1,5 +1,6 @@
 import { markRaw, reactive } from "vue";
 import { renderSafeMarkdown } from "./iphone-markdown.js";
+import { chatImagePaths } from "./chat-images.js";
 import { chartFor } from "./chat-chart.js";
 
 // The conversation feed: turns the core's chat items into the nodes ChatView draws.
@@ -129,6 +130,7 @@ export function createFeed(root) {
   let planText = null;
   // Messages sent from here that the transcript hasn't brought back yet, oldest first.
   const sent = reactive([]);
+  const echoedImages = new Map();
   let replaying = false;
   let serial = 0;
   // What Claude is running now, for the busy line; and when the last message was sent, for each reply's time.
@@ -241,14 +243,35 @@ export function createFeed(root) {
   // text, or else the oldest, since a new frame's message is most likely the
   // one just sent. A reset frame replays history, so only the same text.
   // Ones sent before it that never came back (a command like /clear) go too.
-  // ponytail: one that never comes back stays faded until a later one does.
+  // A send stays pending until a later message reaches the transcript.
   // Claude Code turns an attached image's path into [Image #1].
-  const gist = text => text.replace(/\[Image #\d+\]|\S+\.(png|jpe?g|gif|webp|heic)\b/gi, "").replace(/\s+/g, " ").trim();
+  function gist(text) {
+    for (const { index, text: path } of chatImagePaths(text).reverse()) {
+      text = text.slice(0, index) + text.slice(index + path.length);
+    }
+    return text.replace(/\[Image #\d+\]|\S+\.(png|jpe?g|gif|webp|heic)\b/gi, "").replace(/\s+/g, " ").trim();
+  }
   function echoed(text, any) {
     const waiting = sent.filter(w => !w.failed);
     const i = waiting.findIndex(w => gist(w.prompt) === gist(text));
     if (i < 0 && !any) return;
     for (const w of waiting.slice(0, Math.max(i, 0) + 1)) sent.splice(sent.indexOf(w), 1);
+    return waiting[i]?.prompt;
+  }
+
+  function echoedText(item) {
+    const text = item.text || "";
+    const prompt = echoed(text, !replaying);
+    if (prompt && text.includes("[Image #")) {
+      const paths = chatImagePaths(prompt);
+      const placeholders = [...text.matchAll(/\[Image #(\d+)\]/g)];
+      if (paths.length === placeholders.length && placeholders.every((match, i) => Number(match[1]) === i + 1)) {
+        const expanded = text.replace(/\[Image #(\d+)\]/g, (_, n) => paths[Number(n) - 1].text);
+        echoedImages.set(item.id, { text, expanded });
+      }
+    }
+    const echo = echoedImages.get(item.id);
+    return echo?.text === text ? echo.expanded : text;
   }
 
   // When a reply came, and how long after the message it answers.
@@ -308,8 +331,7 @@ export function createFeed(root) {
     switch (item.kind) {
       case "text":
         if (item.role === "user") {
-          echoed(item.text || "", !replaying);
-          row = make({ t: "user", parts: userParts(item.text || ""), tail: [] });
+          row = make({ t: "user", parts: userParts(echoedText(item)), tail: [] });
           const at = Date.parse(item.ts);
           askedAt = Number.isNaN(at) ? null : at;
           activity.call = null;

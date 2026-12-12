@@ -75,8 +75,8 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   return { phoneChanges, openFile, askDelete: session => f.askAction("DeleteSession", session),
     askKill: session => f.askAction("KillTmux", session),
     openTerminalFile: (id, path, reply, open) => openFile(id, path, path, "Back to terminal", reply, undefined, open),
-    showTerminalFile: (name, content, open) => {
-      showFile("Back to terminal", name, content === "" ? "Empty file" : "", content, open);
+    showTerminalFile: (name, content, open, back = "Back to terminal") => {
+      showFile(back, name, content === "" ? "Empty file" : "", content, open);
       openFileSheet();
     } };
 }

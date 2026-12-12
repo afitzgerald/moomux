@@ -1,15 +1,8 @@
-import { terminalFileBytes, terminalImageMime } from "./terminal-file.js";
+import { terminalImageUrl } from "./terminal-file.js";
 
 // Binary image files in Changes show the image itself instead of "Binary file.".
 export const isImagePath = path => /\.(png|jpe?g|gif|webp)$/i.test(path ?? "");
 export const showsImage = (file, readImage) => Boolean(readImage && file.binary && isImagePath(file.path));
-
-function imageUrl(reply) {
-  if (reply.truncated || typeof reply.data !== "string") throw Error("Image too large to preview");
-  const mime = terminalImageMime(terminalFileBytes(reply.data));
-  if (!mime) throw Error("Not a PNG, JPEG, GIF or WebP image");
-  return `data:${mime};base64,${reply.data}`;
-}
 
 // (file, side) => a data URL, or null when that side has no file. The old side is the file at
 // `base`; the new side is the file at `revision`, or the working file under `root`.
@@ -18,7 +11,7 @@ export function imageReader(call, id, { base, revision, root }) {
     const reply = await call("ReadBaseFile", { id, path, commit });
     if (reply.ok !== true) return null;
     if (reply.commit !== commit) throw Error("Core did not confirm the requested commit");
-    return imageUrl(reply);
+    return terminalImageUrl(reply);
   };
   return (file, side) => {
     if (side === "before") {
@@ -31,7 +24,7 @@ export function imageReader(call, id, { base, revision, root }) {
     const path = `${root}/${file.path}`;
     return call("ReadFile", { id, path }).then(reply => {
       if (reply.path !== path) throw Error("Working file unavailable");
-      return imageUrl(reply);
+      return terminalImageUrl(reply);
     });
   };
 }

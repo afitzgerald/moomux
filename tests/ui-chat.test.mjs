@@ -2115,3 +2115,72 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     assert.equal(await page.locator("#chat .chat-busy-step").textContent(), "");
   });
 }
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: Chat shows clickable previews for image paths`, async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const previewImage = await readFile(new URL("../Resources/PeekabooPlate.png", import.meta.url), "base64");
+    const path = platform === "Windows" ? "C:\\Temp\\moomux-images\\snap.png"
+      : "/var/folders/fixture/T/moomux-images/snap.png";
+    const missing = "/tmp/moomux-images/missing.png";
+    await page.evaluate(({ previewImage, path }) => {
+      window.reply = action => {
+        if (action.method === "ReadFile" && action.args.path === path) return { path, data: previewImage };
+        if (action.method === "ReadFile") throw Error("File unavailable");
+        return {};
+      };
+    }, { previewImage, path });
+    await press(page, button(page, "Lens: working"));
+    await page.waitForFunction(() => window.chat);
+    const chat = page.locator("#chat");
+    const message = (id, text) => ({ ...item(id, "text", { text }), role: "user" });
+    await push(page, { reset: true, items: [
+      message("u:0", `See ${path}`),
+      item("a:0", "text", { text: `The attachment is at \`${path}\`. [Web image](https://example.test/cat.png).` }),
+      item("a:1", "text", { text: `Old attachment: ${missing}` }),
+    ] });
+    const links = chat.locator(".chat-image-link");
+    assert.equal(await links.count(), 3);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".chat-image-preview:not([hidden]) img")].filter(img => img.naturalWidth > 0).length === 2);
+    const aligned = await chat.locator(".chat-image-preview:not([hidden])").evaluateAll(previews => previews.map(preview => {
+      const message = preview.closest(".chat-msg");
+      const bubble = message.getBoundingClientRect();
+      const image = preview.getBoundingClientRect();
+      return message.classList.contains("user")
+        ? Math.abs(bubble.right - parseFloat(getComputedStyle(message).paddingRight) - image.right) < 1
+        : Math.abs(bubble.left - image.left) < 1;
+    }));
+    assert.deepEqual(aligned, [true, true], "user thumbnails align right and assistant thumbnails align left");
+    assert.equal(await chat.getByRole("link", { name: "Web image" }).getAttribute("href"), "https://example.test/cat.png");
+    const screenshots = process.env.MOOMUX_CHAT_IMAGE_SCREENSHOTS;
+    if (screenshots && platform === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/chat-images-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(page, chat.locator(".chat-image-preview img").first());
+    const file = page.getByRole("dialog", { name: "snap.png" });
+    await file.getByRole("img", { name: "snap.png" }).waitFor();
+    assert.equal(await file.getByRole("img").evaluate(img => img.naturalWidth), 600);
+    await press(page, file.getByRole("button", { name: "Back to chat" }));
+    await press(page, links.first());
+    await file.getByRole("img", { name: "snap.png" }).waitFor();
+    await press(page, file.getByRole("button", { name: "Back to chat" }));
+    await press(page, links.last());
+    const alert = page.getByRole("alertdialog");
+    await alert.getByText(`Unable to preview ${missing}`).waitFor();
+    await press(page, alert.getByRole("button", { name: "OK" }));
+
+    await chat.getByRole("textbox", { name: "Message" }).fill(`"${path}" have a look`);
+    await press(page, button(page, "Send"));
+    await chat.locator(".chat-sent .chat-image-preview img").waitFor();
+    await push(page, { reset: false, items: [message("u:1", "[Image #1] have a look")] });
+    await chat.locator('[data-chat-id="u:1"] .chat-image-preview img').waitFor();
+    assert.equal(await chat.locator(".chat-sent .chat-image-link").count(), 0);
+    assert.deepEqual(await page.evaluate(path =>
+      window.actions.filter(a => a.method === "ReadFile" && a.args.path === path), path),
+    [{ method: "ReadFile", args: { id: "7", path } }]);
+  });
+}

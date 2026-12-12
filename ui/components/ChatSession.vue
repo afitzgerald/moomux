@@ -107,6 +107,9 @@ onMounted(() => {
     scroll.value.scrollTop = scroll.value.scrollHeight;
   });
   fit.observe(scroll.value);
+  // A thumbnail may finish loading after its conversation frame is rendered.
+  fit.observe(scroll.value.querySelector(".chat-list"));
+  fit.observe(scroll.value.querySelector(".chat-sent"));
   connect();
 });
 onBeforeUnmount(() => {
