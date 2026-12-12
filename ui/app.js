@@ -2190,6 +2190,14 @@ const { phoneChanges, openFile, showTerminalFile, askDelete, askKill } = install
       if (store.selected === id) details();
     };
   },
+  async reviewInChat(host, id, text) {
+    if (host !== store.host || id !== store.selected || !canAttach(store.snapshot.views[id]) || store.switching) return false;
+    showChat(true);
+    await nextTick();
+    if (store.chat?.host !== host || store.chat?.id !== id) return false;
+    await store.forms.appendReview(text);
+    return true;
+  },
   inspectFiles: phoneClient,
   phoneGit: phoneClient && {
     available: phoneGitActions, run: runPhoneGit,

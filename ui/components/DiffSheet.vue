@@ -17,6 +17,7 @@ import { readBaseText, readWorktreeText } from "../iphone-markdown.js";
 import { imageReader } from "../diff-image.js";
 import { relativeAge } from "../mac-inspector.js";
 import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
+import ChangesNotes from "./ChangesNotes.vue";
 import DiffFile from "./DiffFile.vue";
 import MarkdownPreview from "./MarkdownPreview.vue";
 
@@ -728,7 +729,7 @@ function refresh() {
 
 function backOne() {
   if (!dialog.value?.open) return false;
-  const nested = document.querySelector("#file-sheet[open], .markdown-revisions[open]");
+  const nested = document.querySelector("#file-sheet[open], .markdown-revisions[open], .review-notes[open]");
   if (nested) nested.close();
   else if (menu.value.matches(":popover-open")) {
     menu.value.hidePopover();
@@ -868,6 +869,8 @@ onMounted(() => {
       <label v-if="reading" :hidden="whitespaceHidden"><input type="checkbox" id="diff-whitespace" :checked="hideWhitespace" :disabled="!hasCode" @change="onWhitespace"> Hide Whitespace Changes</label>
     </div>
   </header>
+  <ChangesNotes v-if="modern && view.result && entries.length" :key="shownSeq" :result="view.result"
+    :session="target" :current="selected" :check="() => readChanges(target.id, { kind: 'working' })" @finish="dismiss" />
   <nav id="phone-diff-sources" aria-label="Review source" :hidden="!showSources || !sourceData.size">
     <button v-for="kind in kinds" :key="kind" :data-phone-source="kind" :hidden="!sourceData.has(kind)"
       :aria-pressed="String(kind === source)" @click="pickSource(kind)">{{ sourceLabels[kind] }}</button>
