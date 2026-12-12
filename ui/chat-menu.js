@@ -12,9 +12,10 @@ const unbar = line => line.replace(/^(\s*)│ ?/, "$1");
 export function readMenu(screen) {
   const lines = String(screen || "").replace(/\s+$/, "").split("\n");
   let at = lines.findLastIndex(line => /^\s*❯\s*[1-9]\.\s/.test(line));
-  // A multi-select's cursor can sit on its Next row, below the options.
-  const onNext = at < 0 ? lines.findLastIndex(line => /^\s*❯\s*Next\s*$/.test(line)) : -1;
-  if (onNext >= 0) at = lines.slice(0, onNext).findLastIndex(line => /^\s*[1-9]\.\s/.test(line));
+  // A multi-select puts the cursor below the checkboxes after a typed answer.
+  const actionRow = /^\s*❯\s*(Next|Submit)\s*$/;
+  const onAction = at < 0 ? lines.findLastIndex(line => actionRow.test(line)) : -1;
+  if (onAction >= 0) at = lines.slice(0, onAction).findLastIndex(line => /^\s*[1-9]\.\s+\[.\]\s/.test(line));
   if (at < 0) return null;
   const column = lines[at].search(/[1-9]\./);
   let start = at;
@@ -38,15 +39,20 @@ export function readMenu(screen) {
   const indent = Math.min(...head.filter(line => line.trim()).map(line => line.search(/\S/)));
   // The footer can wrap ("Esc to" / "cancel"), so its words are read as one line.
   const rest = lines.slice(at).join(" ").replace(/\s+/g, " ");
+  // Enter on a checkbox toggles it. Tab moves to the action, which needs a
+  // separate tap after Claude shows the selection and the cursor there.
+  const canTab = /Tab\/Arrow keys to navigate|Tab to switch questions|←\/→ to switch/i.test(rest)
+    || (/\[.\]/.test(lines[at]) && lines.slice(at + 1).some(line => /^\s*(Next|Submit)\s*$/.test(line)));
+  const next = onAction >= 0 ? { label: actionRow.exec(lines[onAction])[1], key: "Enter" }
+    : canTab ? { label: "Next", key: "Tab" } : null;
   return {
     text: head.map(line => line.slice(indent)).join("\n"),
     options,
     preview,
-    // The option the cursor is on; the Next row counts as the one after the option above it.
-    cursor: Number(/([1-9])\./.exec(lines[at])[1]) + (onNext >= 0),
-    // The key that moves to the next question: Enter on the Next row, Tab elsewhere.
-    next: onNext >= 0 ? "Enter" : /Tab\/Arrow keys to navigate|Tab to switch questions|←\/→ to switch/.test(rest) ? "Tab" : "",
-    cancel: /Esc to cancel/.test(rest),
+    // The action row sits one step below the last numbered option.
+    cursor: Number(/([1-9])\./.exec(lines[at])[1]) + (onAction >= 0),
+    next,
+    cancel: /Esc to cancel/i.test(rest),
   };
 }
 

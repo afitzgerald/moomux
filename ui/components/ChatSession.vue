@@ -26,12 +26,31 @@ const away = ref(false);
 const onScroll = () => { away.value = !atBottom(); if (scroll.value.clientHeight === height) pinned = !away.value; };
 const toBottom = () => scroll.value.scrollTo({ top: scroll.value.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
+// Reconnecting replays the newest items. The start of that window may have moved,
+// so keep a visible row at its offset instead of keeping the old scrollTop.
+const rows = () => scroll.value.querySelectorAll(".chat-list > [data-chat-id]");
+function readingPosition(items) {
+  const ids = new Set(items.map(item => item.id));
+  const view = scroll.value.getBoundingClientRect();
+  for (const row of rows()) {
+    const bounds = row.getBoundingClientRect();
+    if (bounds.top >= view.bottom) break;
+    if (bounds.bottom > view.top && ids.has(row.dataset.chatId)) {
+      return { id: row.dataset.chatId, offset: bounds.top - view.top };
+    }
+  }
+}
+
 async function apply(frame) {
   const wasAtBottom = atBottom();
+  const anchor = frame.reset && !wasAtBottom && readingPosition(frame.items || []);
   status.value = "";
   feed.apply(frame);
   await nextTick();
-  if (frame.reset || wasAtBottom) scroll.value.scrollTop = scroll.value.scrollHeight;
+  if (!live) return;
+  const row = anchor && [...rows()].find(el => el.dataset.chatId === anchor.id);
+  if (row) scroll.value.scrollTop += row.getBoundingClientRect().top - scroll.value.getBoundingClientRect().top - anchor.offset;
+  else if (frame.reset || wasAtBottom) scroll.value.scrollTop = scroll.value.scrollHeight;
   away.value = !atBottom();
 }
 function connect() {

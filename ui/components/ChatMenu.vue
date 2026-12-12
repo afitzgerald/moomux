@@ -59,7 +59,7 @@ const buttons = computed(() => {
   const pick = k => menu.preview ? [k, "Enter"] : [k];
   const keys = k => () => answer(() => action("SendKeys", { id, keys: k }));
   return [...menu.options.map(o => ({ label: o.label, run: typed(o.label) ? () => typeInto(o.key) : keys(pick(o.key)) })),
-    ...(menu.next ? [{ label: "Next", run: keys([menu.next]) }] : []), ...(menu.cancel ? [{ label: "Cancel", run: keys(["Escape"]) }] : [])];
+    ...(menu.next ? [{ label: menu.next.label, run: keys([menu.next.key]) }] : []), ...(menu.cancel ? [{ label: "Cancel", run: keys(["Escape"]) }] : [])];
 });
 // The menu may have changed since it was drawn, answered in the terminal
 // or followed by another: keys then go only to the menu shown now, after

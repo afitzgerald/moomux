@@ -406,8 +406,10 @@ export function createFeed(root) {
     // So do the API's own tools and anything the chat can't draw: they are part of the work.
     const fold = ["thinking", "tool_call", "tool_result", "unknown"].includes(item.kind)
       && (row.t === "card" || row.t === "agent" || (row.t === "change" && !row.chart));
-    if (!fold) { list.push(row); return; }
+    // Keep the transcript ID for scroll restoration. The Vue key is local to this render.
+    if (!fold) { row.itemId = item.id; list.push(row); return; }
     const [group, step] = stepCalls();
+    group.itemId ??= item.id;
     row.group = group;
     row.step = step;
     // Subagents started together share one block.
