@@ -16,8 +16,11 @@ need the same native logic, share one implementation (for example `refresh_ledge
 both phones' notification rules) instead of copying it. Treat a per-platform copy of shared
 logic as a bug to fix.
 
-Windows and Ubuntu follow the Mac. When a change cannot reach them, add or update
-their row in docs/platform-parity.md with a plan and a size.
+Windows and Ubuntu follow the Mac in the same change, not later. Shared UI code does not
+mean they work: check the Rust and native commands the change calls on each platform
+(for example `desktop_copy.rs` refused text while the Mac UI offered it). Never finish with
+one platform and offer the rest as a follow-up. When a change really cannot reach Windows or
+Ubuntu, add or update their row in docs/platform-parity.md with a plan and a size.
 
 ## Shared Liquid Glass pieces go to glass-controls
 

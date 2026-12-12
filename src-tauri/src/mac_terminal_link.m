@@ -25,7 +25,9 @@ static NSMutableSet<NSURL *> *pendingDirectories(void) {
 
 // The opener receives only a private regular-file copy with an inert, known
 // extension. In particular it never receives the core's filesystem path.
-BOOL MoomuxOpenTerminalBinary(NSString *name, NSData *data, NSURL *temporary, BOOL (^launch)(NSTask *)) {
+// Text opens only when the reader asked for it ("Open in default app" on a text preview), and
+// always as an inert .txt copy.
+BOOL MoomuxOpenTerminalBinary(NSString *name, NSData *data, NSURL *temporary, BOOL allowText, BOOL (^launch)(NSTask *)) {
     NSURL *copy = MoomuxPreviewCopy(name, data, temporary);
     if (!copy) return NO;
     NSURL *directory = copy.URLByDeletingLastPathComponent;
@@ -37,7 +39,7 @@ BOOL MoomuxOpenTerminalBinary(NSString *name, NSData *data, NSURL *temporary, BO
                 [pending removeObject:directory];
         }
     };
-    if ([copy.pathExtension.lowercaseString isEqual:@"txt"]) {
+    if (!allowText && [copy.pathExtension.lowercaseString isEqual:@"txt"]) {
         cleanup();
         return NO;
     }
@@ -52,12 +54,12 @@ BOOL MoomuxOpenTerminalBinary(NSString *name, NSData *data, NSURL *temporary, BO
     return YES;
 }
 
-bool moomux_mac_terminal_binary(const char *name, const char *base64) {
+bool moomux_mac_terminal_binary(const char *name, const char *base64, bool text) {
     @autoreleasepool {
         NSString *filename = [NSString stringWithUTF8String:name];
         NSData *data = [[NSData alloc] initWithBase64EncodedString:[NSString stringWithUTF8String:base64] options:0];
         if (!filename || !data) return false;
-        return MoomuxOpenTerminalBinary(filename, data, NSFileManager.defaultManager.temporaryDirectory,
+        return MoomuxOpenTerminalBinary(filename, data, NSFileManager.defaultManager.temporaryDirectory, text,
             ^BOOL(NSTask *task) {
                 return [task launchAndReturnError:nil];
             });

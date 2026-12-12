@@ -100,7 +100,8 @@ export function macTerminalFileReader({ capture, read, preview, openCopy, reveal
         if (bytes.includes("\0")) throw Error("Unsupported binary file.");
         try { new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes, c => c.charCodeAt(0))); }
         catch { throw Error("Unsupported binary file."); }
-        return await preview(path, reply);
+        const name = reply.path.split("/").at(-1);
+        return await preview(path, reply, () => openCopy(name, data, true));
       }
       const name = reply.path.split("/").at(-1);
       await openCopy(name, data);

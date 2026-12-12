@@ -38,7 +38,9 @@ export function installAndroidTerminalPreview() {
       image.src = `data:${mime};base64,${btoa(binary)}`;
       return showFile(name, image);
     }
-    return showFile(name, decodeTerminalText(binary));
+    const text = decodeTerminalText(binary);
+    // A text copy goes to whichever installed app opens text, as a PDF does.
+    return showFile(name, text, () => open({ ...file, text: true }));
   };
   // Whether an installed app opens mergeright:// links (MergeRight's Android app).
   preview.mergeRightInstalled = () => open({ probe: "mergeright" }).then(answer => answer.installed === true, () => false);

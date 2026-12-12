@@ -14,7 +14,7 @@ use tauri::{State, WebviewWindow};
 
 #[cfg(target_os = "macos")]
 extern "C" {
-    fn moomux_mac_terminal_binary(name: *const c_char, data: *const c_char) -> bool;
+    fn moomux_mac_terminal_binary(name: *const c_char, data: *const c_char, text: bool) -> bool;
     fn moomux_reveal_terminal_file(path: *const c_char) -> bool;
     fn moomux_open_terminal_url(url: *const c_char, merge_right: bool) -> bool;
 }
@@ -30,8 +30,10 @@ pub async fn open_mac_terminal_binary(
     instance: String,
     name: String,
     data: String,
+    text: Option<bool>,
 ) -> Result<(), String> {
     crate::require_main_window(&window, REFUSAL)?;
+    let text = text.unwrap_or(false);
     if crate::terminal_file_too_large(&name, &data) {
         return Err("Terminal file is too large.".into());
     }
@@ -46,13 +48,13 @@ pub async fn open_mac_terminal_binary(
         return Err("The terminal connection changed.".into());
     }
     #[cfg(target_os = "macos")]
-    if unsafe { moomux_mac_terminal_binary(name.as_ptr(), data.as_ptr()) } {
+    if unsafe { moomux_mac_terminal_binary(name.as_ptr(), data.as_ptr(), text) } {
         Ok(())
     } else {
         Err("Could not open this file type.".into())
     }
     #[cfg(not(target_os = "macos"))]
-    crate::desktop_copy::open_copy(&name, &data)
+    crate::desktop_copy::open_copy(&name, &data, text)
 }
 
 /// Command-click on a terminal URL. Opens through the system, via MergeRight

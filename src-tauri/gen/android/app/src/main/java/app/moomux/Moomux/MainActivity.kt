@@ -232,7 +232,7 @@ class MainActivity : TauriActivity() {
           request.has("sweep") -> request.getJSONObject("sweep").let {
             BrowserActivity.recordLive(this, it.getString("host"), it.getJSONArray("sessions"))
           }
-          else -> openTerminalPdf(request.getString("name"), request.getString("data"))
+          else -> openTerminalPdf(request.getString("name"), request.getString("data"), request.optBoolean("text"))
         }
       } catch (error: ActivityNotFoundException) {
         answer.put("error", "No installed Android app can open this link or PDF.")
@@ -290,24 +290,25 @@ class MainActivity : TauriActivity() {
     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web)).addCategory(Intent.CATEGORY_BROWSABLE))
   }
 
-  private fun openTerminalPdf(name: String, data: String) {
+  private fun openTerminalPdf(name: String, data: String, text: Boolean = false) {
     val maxBytes = 8 * 1024 * 1024
     require(data.length <= (maxBytes + 2) / 3 * 4)
     val bytes = Base64.decode(data, Base64.NO_WRAP)
     val magic = "%PDF-".toByteArray()
-    require(bytes.size in magic.size..maxBytes && magic.indices.all { bytes[it] == magic[it] })
+    // A text copy has no magic number: the page already decoded it as UTF-8.
+    require(if (text) bytes.size <= maxBytes else bytes.size in magic.size..maxBytes && magic.indices.all { bytes[it] == magic[it] })
 
     val previews = File(cacheDir, "terminal-previews")
     // Readers may still need the file after we resume; clear old copies on a later open.
     val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
     previews.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
     val dir = File(previews, UUID.randomUUID().toString())
-    val file = File(dir, TerminalPreview.safeName(name, "pdf"))
+    val file = File(dir, TerminalPreview.safeName(name, if (text) "txt" else "pdf"))
     try {
       check(dir.mkdirs())
       file.writeBytes(bytes)
       val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-      startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+      startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (text) "text/plain" else "application/pdf")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     } catch (error: Exception) {
       dir.deleteRecursively()

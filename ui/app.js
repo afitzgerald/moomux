@@ -1214,8 +1214,8 @@ function openPane({ justLaunched = false } = {}) {
   // or PDF with the system's default app (the same command). Ubuntu shows the folder on failure.
   const readMacLink = desktop && macTerminalFileReader({
     capture: capturePane, read: path => sessionAction("ReadFile", { id, path }),
-    preview: (path, reply) => openTerminalFile(id, path, reply),
-    openCopy: (name, data) => invoke("open_mac_terminal_binary", { host: store.host, instance, name, data }),
+    preview: (path, reply, open) => openTerminalFile(id, path, reply, open),
+    openCopy: (name, data, text) => invoke("open_mac_terminal_binary", { host: store.host, instance, name, data, ...(text && { text }) }),
     reveal: !store.host && (path => invoke("reveal_mac_terminal_file", { instance, id, path })),
     notice: showAlert,
   });
@@ -1234,7 +1234,11 @@ function openPane({ justLaunched = false } = {}) {
       }
       if (destination.file) {
         const text = iphoneTerminalText(destination.file);
-        if (text !== null) return showTerminalFile(destination.file.name, text);
+        if (text !== null) {
+          // Quick Look opens the same file in the system viewer, where it can be shared or saved.
+          return showTerminalFile(destination.file.name, text,
+            () => invoke("phone_terminal_link", { destination: { file: destination.file } }));
+        }
       }
       return destination.web && isDevServer(destination.web.url)
         ? invoke("phone_browser", { instance, url: destination.web.url })
