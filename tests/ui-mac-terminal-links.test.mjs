@@ -2,46 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appUrl, launchBrowser, dismissRefusal } from "./ui-browser.mjs";
 
-test("Mac Ghostty forwards a complete link target to ReadFile", async t => {
-  const browser = await launchBrowser();
-  t.after(() => browser.close());
-  const page = await browser.newPage({ userAgent: "Macintosh" });
-  await page.addInitScript(() => {
-    window.moomuxDesktop = true;
-    localStorage.setItem("host", "fixture.invalid");
-    localStorage.setItem("macTerminalRenderer", "native");
-    window.reads = [];
-    window.webkit = { messageHandlers: { moomuxGhostty: {
-      postMessage({ op, instance }) {
-        if (op !== "open") return;
-        const emit = data => dispatchEvent(new CustomEvent("ghostty-input", { detail: { instance, data } }));
-        window.follow = terminalLink => emit({ terminalLink });
-        queueMicrotask(() => emit({ cols: 48, rows: 24 }));
-      },
-    } } };
-    window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
-      if (method === "watch") args.snapshots.onmessage({
-        sessions: [{ id: "7", project: "Test", name: "Links" }], views: { 7: { state: "working" } },
-      });
-      if (method === "take_pairing_links") return [];
-      if (method === "attach") return new Promise(() => {});
-      if (args?.action?.method === "ReadFile") {
-        reads.push([args.host, args.action.args]);
-        return { path: "/fixture/reports/review.html", data: btoa("fixture") };
-      }
-    } } };
-  });
-  await page.goto(appUrl);
-  await page.getByRole("button", { name: "Links: working" }).click();
-  await page.waitForFunction(() => typeof follow === "function");
-  await page.evaluate(() => {
-    follow("ssh://fixture.invalid/refused");
-    follow("./reports/review.html");
-  });
-  assert.equal(await page.locator("#file-content").textContent(), "fixture");
-  assert.deepEqual(await page.evaluate(() => reads), [["fixture.invalid", { id: "7", path: "./reports/review.html" }]]);
-});
-
 for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote ? "remote" : "local"} fixture`, async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
@@ -67,7 +27,7 @@ for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote
       if (method === "attach") {
         window.activeInstance = args.request.instance;
         window.mouseMode = () => args.bytes.onmessage(new TextEncoder().encode("\x1b[?1000h\x1b[?1006h").buffer);
-        args.bytes.onmessage(new TextEncoder().encode(["src/sample.rs:12:3:", "/fixture/report.txt",
+        args.bytes.onmessage(new TextEncoder().encode(["src/sample.rs:12:3:", "/fixture/report.txt", "./reports/review.html",
           osc("file:///fixture/a%20b.txt", "labelled file"), osc("ssh://example.invalid/x", "unsupported"),
           osc("https://example.invalid/test", "web target"), "ssh://example.invalid/src/trap.rs",
           osc("tel:123", "numeric scheme"), osc("file://fixture.invalid/path", "file authority"),
@@ -105,7 +65,8 @@ for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote
   await click("file authority");
   assert.deepEqual(await page.evaluate(() => [reads, opens]), [[], []]);
   for (const [label, path] of [["src/sample.rs:12:3:", "src/sample.rs:12:3:"],
-    ["/fixture/report.txt", "/fixture/report.txt"], ["labelled file", "/fixture/a b.txt"]]) {
+    ["/fixture/report.txt", "/fixture/report.txt"], ["labelled file", "/fixture/a b.txt"],
+    ["./reports/review.html", "./reports/review.html"]]) {
     await click(label);
     assert.equal(await page.locator("#file-content").textContent(), "fixture only\n");
     const before = await page.evaluate(() => copies.length);
@@ -119,7 +80,7 @@ for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote
   }
   await click("web target");
   assert.deepEqual(await page.evaluate(() => opens), [["https://example.invalid/test", false]]);
-  assert.equal(await page.evaluate(() => reads.length), 3);
+  assert.equal(await page.evaluate(() => reads.length), 4);
   await page.evaluate(() => mouseMode());
   await page.locator(".xterm.enable-mouse-events").waitFor();
   await click("probe/image.command");

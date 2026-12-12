@@ -63,34 +63,6 @@ async fn watch_nudge_keeps_the_same_socket_and_buffered_frames() {
 }
 
 #[tokio::test]
-async fn ghostty_config_wire_formats() {
-    let (listener, endpoint) = server().await;
-    for reply in [
-        include_str!("../../../tests/fixtures/ghostty-config.json"),
-        r#"{"result":{}}"#,
-        r#"{"result":{"ghostty":{"text":"","files":[]}}}"#,
-        r#"{"err":"unknown method \"GhosttyConfig\""}"#,
-        r#"{"err":"temporarily unavailable"}"#,
-    ] {
-        let serve = async {
-            let mut peer = BufReader::new(listener.accept().await.unwrap().0);
-            let mut request = String::new();
-            peer.read_line(&mut request).await.unwrap();
-            assert_eq!(request, "{\"method\":\"GhosttyConfig\"}\n");
-            let line: serde_json::Value = serde_json::from_str(reply).unwrap();
-            peer.write_all(line.to_string().as_bytes()).await.unwrap();
-            line
-        };
-        let (answer, wire) = tokio::join!(endpoint.action(moomux_client::Action::GhosttyConfig), serve);
-        if let Some(error) = wire["err"].as_str() {
-            assert_eq!(answer.unwrap_err().to_string(), error);
-        } else {
-            assert_eq!(answer.unwrap(), wire["result"]);
-        }
-    }
-}
-
-#[tokio::test]
 async fn attach_preserves_first_frame_and_keystroke_channel() {
     let (listener, endpoint) = server().await;
     let daemon = tokio::spawn(async move {

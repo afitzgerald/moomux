@@ -94,8 +94,7 @@ test("Mac detached details fetch once and discard late session and computer resu
   await page.locator('#computers [data-host="other.invalid"]').first().click();
   await page.evaluate(() => pending[3].resolve({ok:true, files:88, commits:88}));
   assert.doesNotMatch(await fields.innerText(), /88/);
-  // Terminal colors read GhosttyConfig on their own schedule; this checks the details reads.
-  assert.deepEqual(await page.evaluate(() => actions.filter(a => a.method !== "GhosttyConfig").map(a => [a.method, a.args?.id])), [
+  assert.deepEqual(await page.evaluate(() => actions.map(a => [a.method, a.args?.id])), [
     ["WorktreeStatus","0"], ["ChangeSummary","0"], ["WorktreeStatus","1"], ["ChangeSummary","1"],
     ["WorktreeStatus","0"], ["ChangeSummary","0"], ["Review","0"], ["Diff","0"],
     ["WorktreeStatus","2"], ["ChangeSummary","2"],

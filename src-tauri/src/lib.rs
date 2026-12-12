@@ -45,6 +45,8 @@ mod desktop_browser;
 mod linux_drop;
 #[cfg(any(target_os = "ios", target_os = "android", target_os = "macos", target_os = "linux", windows))]
 mod web_url;
+#[cfg(not(target_os = "android"))]
+mod terminal_html;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod swift_defaults;
 #[cfg(any(target_os = "ios", target_os = "macos", target_os = "linux", target_os = "windows"))]
@@ -60,32 +62,6 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::{mpsc, oneshot},
 };
-
-#[cfg(any(target_os = "ios", all(target_os = "macos", feature = "ghostty-trial")))]
-mod ghostty {
-    use std::ffi::{c_char, c_void, CString};
-    extern "C" {
-        fn moomux_ghostty_install(webview: *const c_void);
-        fn moomux_ghostty_receive(key: *const c_char, data: *const u8, len: usize);
-    }
-    pub fn install(web: &tauri::WebviewWindow) -> tauri::Result<()> {
-        // with_webview supplies the live WKWebView on the platform's main thread.
-        web.with_webview(|view| unsafe { moomux_ghostty_install(view.inner().cast()) })
-    }
-    pub async fn write(web: &tauri::WebviewWindow, key: &str, data: &[u8]) -> Result<(), String> {
-        let key = CString::new(key).map_err(|e| e.to_string())?;
-        let data = data.to_vec();
-        let (sent, received) = tokio::sync::oneshot::channel();
-        web.run_on_main_thread(move || {
-            // The Swift side copies the slice before returning. Await delivery
-            // before reading another chunk so a busy pane cannot flood AppKit.
-            unsafe { moomux_ghostty_receive(key.as_ptr(), data.as_ptr(), data.len()) };
-            let _ = sent.send(());
-        })
-        .map_err(|e| e.to_string())?;
-        received.await.map_err(|e| e.to_string())
-    }
-}
 
 fn endpoint(host: &str) -> Result<Endpoint, String> {
     if !host.is_empty() {
@@ -476,7 +452,6 @@ struct AttachRequest {
     instance: String,
     cols: u16,
     rows: u16,
-    native: bool,
 }
 
 #[tauri::command]
@@ -485,7 +460,6 @@ async fn attach(
     bytes: Channel<Response>,
     reconnected: Channel<u32>,
     stream_notice: Channel<String>,
-    window: tauri::WebviewWindow,
     active: State<'_, ActiveComputer>,
 ) -> Result<(), String> {
     let AttachRequest {
@@ -494,7 +468,6 @@ async fn attach(
         instance,
         mut cols,
         mut rows,
-        native,
     } = request;
     let endpoint = endpoint(&host)?;
     let (tx, mut rx) = mpsc::channel(64);
@@ -513,20 +486,6 @@ async fn attach(
     }
     let drive = async {
         let mut buffer = vec![0; 16384];
-        let output = async |data: &[u8]| -> Result<(), String> {
-            if !native {
-                return bytes
-                    .send(Response::new(data.to_vec()))
-                    .map_err(|e| e.to_string());
-            }
-            #[cfg(any(target_os = "ios", all(target_os = "macos", feature = "ghostty-trial")))]
-            return ghostty::write(&window, &instance, data).await;
-            #[cfg(not(any(target_os = "ios", all(target_os = "macos", feature = "ghostty-trial"))))]
-            {
-                let _ = &window;
-                Err("Ghostty is unavailable".into())
-            }
-        };
         // A session on this computer attaches through its own tmux client. When that cannot open
         // (no tmux target, tmux missing), it falls back to the core's stream below, like a
         // remote session. MOOMUX_STREAM_LOCAL forces the stream: the Mac tests set it to
@@ -557,7 +516,7 @@ async fn attach(
                     n = pty.read(&mut buffer) => {
                         let n = n.map_err(|e| e.to_string())?;
                         if n == 0 { return Err("Terminal disconnected.".into()); }
-                        output(&buffer[..n]).await?;
+                        bytes.send(Response::new(buffer[..n].to_vec())).map_err(|e| e.to_string())?;
                     }
                     input = rx.recv() => match input {
                         None => return Ok(()),
@@ -591,7 +550,7 @@ async fn attach(
                                 break;
                             }
                         };
-                        output(&buffer[..n]).await?;
+                        bytes.send(Response::new(buffer[..n].to_vec())).map_err(|e| e.to_string())?;
                     }
                     input = rx.recv() => match input {
                         None => return Ok(()),
@@ -806,6 +765,10 @@ pub fn run() {
         Some(port) => builder.plugin(tauri_plugin_wdio_webdriver::init_with_port(port)),
         None => builder,
     };
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    let builder = builder
+        .manage(terminal_html::Documents::default())
+        .register_uri_scheme_protocol("moomux-preview", terminal_html::serve);
     let app = builder
         .setup(|_app| {
             #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -816,10 +779,12 @@ pub fn run() {
                 extern "C" {
                     fn moomux_enable_phone_navigation(web: *mut std::ffi::c_void);
                     fn moomux_install_reduce_transparency(web: *mut std::ffi::c_void);
+                    fn moomux_install_voice_over(web: *mut std::ffi::c_void);
                 }
                 _app.get_webview_window("main").expect("main window").with_webview(|web| unsafe {
                     moomux_enable_phone_navigation(web.inner());
                     moomux_install_reduce_transparency(web.inner());
+                    moomux_install_voice_over(web.inner());
                 })?;
             }
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -833,6 +798,7 @@ pub fn run() {
                     fn moomux_install_session_menu(web: *mut std::ffi::c_void);
                     fn moomux_install_window_frame(window: *mut std::ffi::c_void);
                     fn moomux_install_reduce_transparency(web: *mut std::ffi::c_void);
+                    fn moomux_install_voice_over(web: *mut std::ffi::c_void);
                 }
                 let window = _app.get_webview_window("main").expect("main window");
                 unsafe { moomux_install_window_frame(window.ns_window()?) };
@@ -841,18 +807,15 @@ pub fn run() {
                     moomux_install_xterm_swipe(web.inner().cast());
                     moomux_install_session_menu(web.inner().cast());
                     moomux_install_reduce_transparency(web.inner().cast());
+                    moomux_install_voice_over(web.inner().cast());
                 })?;
-            }
-            #[cfg(any(target_os = "ios", all(target_os = "macos", feature = "ghostty-trial")))]
-            {
-                use tauri::Manager;
-                ghostty::install(&_app.get_webview_window("main").expect("main window"))?;
             }
             Ok(())
         })
         .manage(ActiveComputer::default())
         .manage(PairingLinks::default())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler({
+            let handle: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
             set_appearance,
             #[cfg(any(target_os = "ios", target_os = "macos"))]
             swift_defaults::swift_defaults,
@@ -900,6 +863,8 @@ pub fn run() {
             phone_refresh::set_phone_visible,
             #[cfg(target_os = "ios")]
             phone_terminal_link::phone_terminal_link,
+            #[cfg(not(target_os = "android"))]
+            terminal_html::open_terminal_html,
             #[cfg(target_os = "ios")]
             phone_browser::phone_browser,
             #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -927,7 +892,16 @@ pub fn run() {
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", windows))]
             open_url::open_external_url,
             session_action
-        ])
+            ];
+            move |invoke| {
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                if invoke.message.webview().label().starts_with(terminal_html::WINDOW_PREFIX) {
+                    invoke.resolver.reject("Interactive previews cannot call native commands.");
+                    return true;
+                }
+                handle(invoke)
+            }
+        })
         .build(tauri::generate_context!())
         .expect("could not run Moomux");
     #[cfg(target_os = "ios")]

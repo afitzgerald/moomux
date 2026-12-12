@@ -4,7 +4,7 @@
 #   tests/iphone_fresh.sh [--erase] <simulator-udid> [path/to/Moomux.app]
 #
 # The default resets only the app and leaves the simulator booted: it terminates and uninstalls
-# the app (which drops its container, so no saved computer, renderer choice or notification
+# the app (which drops its container, so no saved computer or notification
 # answer survives), resets the app's privacy grants and the simulator's keychain, then installs
 # the app again. Booting is skipped when the simulator already runs. Run it before each
 # iphone_*.py script.

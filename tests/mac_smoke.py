@@ -1,26 +1,21 @@
 """Exercise the actual WKWebView, Rust client, and disposable echo pane.
 
-    cargo build -p moomux-tauri --features desktop-webdriver,ghostty-trial   # after npm run build
-    python3 tests/mac_smoke.py                 # xterm and native Ghostty against the demo core
+    cargo build -p moomux-tauri --features desktop-webdriver   # after npm run build
+    python3 tests/mac_smoke.py                 # xterm.js against the demo core
     python3 tests/mac_smoke.py --forms         # also the New session form
     python3 tests/mac_smoke.py --manage        # row menu: rename, pin, archive
     python3 tests/mac_smoke.py --keybar        # key bar bytes in the WKWebView
     python3 tests/mac_smoke.py --drop-capture  # Reopen a live terminal when Capture drops its reply.
     python3 tests/mac_smoke.py --tmux | --real-core | --retention | --reconnect
 
-`ghostty-trial` adds the renderer switch the native part uses. Set MAC_SMOKE_BINARY to test another
-build. Each run uses a scratch HOME and resets the dev build's saved window frame. The native key goes
-through a CGEvent when the terminal may post events (Accessibility), and otherwise through a probe
-injected into the app (tests/mac_post_key.m). `--retention --ghostty` reads the terminal's accessibility
-value and needs Accessibility permission; `--paint` (ScreenCaptureKit) needs Screen Recording. Without
-them they print SKIP and exit 77.
+Set MAC_SMOKE_BINARY to test another build. Each run uses a scratch HOME and resets the dev build's
+saved window frame. `--paint` needs Screen Recording and Accessibility. Without them it exits 77.
 `--remote HOST:PORT` runs against a real remote computer.
 """
 import base64
 import json
 import os
 from pathlib import Path
-import signal
 import socket
 import subprocess
 import sys
@@ -78,18 +73,6 @@ def dismiss_whats_new(js):
 
 class NeedsPermission(Exception):
     """The run needs a macOS permission this terminal lacks. main() exits 77 (skipped) with the reason."""
-
-
-def press_key(pid, key_tool=None, image=None):
-    """Send one "a" to the app: a real CGEvent when this terminal may post events, else the
-    in-process probe that main() injects (tests/mac_post_key.m)."""
-    # Exit 2 means only the evidence screenshot failed (no Screen Recording permission).
-    command = [str(key_tool)] if key_tool else ["swift", "tests/mac_key.swift"]
-    code = subprocess.run([*command, str(pid), *([str(image)] if image else [])]).returncode
-    if code == 3:
-        os.kill(pid, signal.SIGUSR2)
-    else:
-        assert code in (0, 2), code
 
 
 def manage_sessions(js, trace):
@@ -230,8 +213,6 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
     retention = "--retention" in sys.argv
     expected = 2 if retention else 1 if real else 4
     wait("initial watch snapshot", lambda: js(f"return document.querySelectorAll('.row').length === {expected}"))
-    # A renderer saved by an earlier run would make the first attach native.
-    js("localStorage.setItem('macTerminalRenderer', 'web'); document.querySelector('#renderer').value = 'web'")
     if "--drop-capture" in sys.argv:
         js("""localStorage.setItem('xtermWebgl', 'false');
             document.querySelector('#mac-notes-sheet[open]')?.close();""")
@@ -297,25 +278,14 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         subprocess.run(["swiftc", "-parse-as-library", "tests/mac_paint.swift", "-o", tool], check=True)
         # Replace only the private fixture's cat; keep the same pane process for all blocks.
         tmux(server, "respawn-pane", "-k", "-t", "trial", shlex.join([sys.executable, str(Path("tests/paint_pane.py").resolve())]))
-        assert js("return !document.querySelector('#renderer').hidden")
-        order = ["native", "web", "web", "native"] if "--native-first" in sys.argv else ["web", "native", "native", "web"]
-        samples = {"web": [], "native": []}
-        for renderer in order:
-            # The select is Vue-bound: a bare .value assignment fires no change and switches nothing. After the
-            # previous block's Detach, a single click on the selected row only selects it (the Swift app's rule);
-            # a double-click attaches.
-            js(f"const r=document.querySelector('#renderer'); r.value='{renderer}'; r.dispatchEvent(new Event('change')); "
-               "const row=document.querySelector('.row'); row.click(); "
+        samples = []
+        for _ in range(2):
+            js("const row=document.querySelector('.row'); row.click(); "
                "row.dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
             clients = lambda: tmux(server, "list-clients", "-F", "#{client_pid} #{client_termname} #{client_size}",
                                    capture_output=True).stdout.splitlines()
-            try:
-                wait("one attached benchmark client", lambda: len(clients()) == 1)
-            except RuntimeError as error:
-                raise RuntimeError(f"{error} ({renderer}): clients {clients()}, renderer "
-                                   f"{js('return document.querySelector(\"#renderer\").value')}") from None
-            if renderer == "web":
-                js("document.querySelector('.xterm-helper-textarea').focus()")
+            wait("one attached benchmark client", lambda: len(clients()) == 1)
+            js("document.querySelector('.xterm-helper-textarea').focus()")
             # A newly sized tmux client can initially expose blank cells.
             # Seed the fixture's colored screen before starting the clock.
             tmux(server, "send-keys", "-t", "trial", "a")
@@ -328,52 +298,25 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
             result = run.stdout
             block = list(map(float, result.splitlines()))
             assert len(block) == 32
-            print(f"{renderer} block: median={statistics.median(block):.2f} ms p95={sorted(block)[30]:.2f} ms")
-            samples[renderer].extend(block)
+            print(f"xterm.js block: median={statistics.median(block):.2f} ms p95={sorted(block)[30]:.2f} ms")
+            samples.extend(block)
             js("document.querySelector('#detach').click()")
             wait("benchmark detached", lambda: not tmux(server, "list-clients", capture_output=True).stdout)
-        for name, values in samples.items():
-            assert len(values) == 64
-            print(f"{name}: n=64 median={statistics.median(values):.2f} ms p95={sorted(values)[60]:.2f} ms")
-        Path(f".build/paint-{order[0]}-first.json").write_text(json.dumps(samples))
+        assert len(samples) == 64
+        print(f"xterm.js: n=64 median={statistics.median(samples):.2f} ms p95={sorted(samples)[60]:.2f} ms")
+        Path(".build/paint-xterm.json").write_text(json.dumps(samples))
         return
     if retention:
         from tmux_fixture import tmux
-        native = "--ghostty" in sys.argv
-        if native:
-            assert js("return !document.querySelector('#renderer').hidden")
-            js("document.querySelector('#renderer').value = 'native'")
-            key = Path(".build/mac-key")
-            subprocess.run(["swiftc", "tests/mac_key.swift", "-o", key], check=True)
-            image = Path(".build/ghost-retain.png")
-        else:
-            # The web retention check reads rendered text; WebGL draws it on a canvas.
-            js("localStorage.setItem('xtermWebgl', 'false')")
+        # The retention check reads rendered text; WebGL draws it on a canvas.
+        js("localStorage.setItem('xtermWebgl', 'false')")
         def position():
             return tmux(server, "display-message", "-p", "-t", "trial", "#{scroll_position}", capture_output=True, text=True).stdout.strip()
-        def screen(target):
-            return tmux(server, "capture-pane", "-p", "-t", target, capture_output=True, text=True).stdout
-        def check_key(target, output):
-            before = screen(target).rstrip()
-            press_key(pid, key, output)
-            try:
-                wait(f"AppKit key in {target}", lambda: screen(target).rstrip() in (before + "a", before + "\na"))
-            except RuntimeError:
-                print("Screen tail before/after key:", repr(before[-120:]), repr(screen(target).rstrip()[-120:]))
-                raise
         def choose(name):
             js(f"[...document.querySelectorAll('.row')].find(row => row.textContent === '{name}').click()")
         def clients():
             return dict(line.split() for line in tmux(server, "list-clients", "-F", "#{session_name} #{client_pid}", capture_output=True, text=True).stdout.splitlines())
         def contents():
-            if native:
-                # The Ghostty view's accessibility value is its parsed visible cells, so no OCR.
-                read = subprocess.run([key, str(pid), "--text"], capture_output=True, text=True)
-                if read.returncode == 3:
-                    raise NeedsPermission("Native Ghostty text is read from its accessibility value. Run this from a "
-                                          "terminal with Accessibility permission (System Settings > Privacy & "
-                                          "Security > Accessibility).")
-                return read.stdout
             return js("return document.querySelector('.terminal-surface:not([inert])')?.textContent ?? ''")
         def visible(text):
             return text in contents()
@@ -395,23 +338,12 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         js("window.originalTerminal = document.querySelector('.xterm')")
         choose("Second pane")
         wait("B visible", lambda: visible("Second echo pane"))
-        if native:
-            check_key("second", image)
         both = clients()
         assert both["trial"] == original and len(both) == 2
         choose("Terminal trial")
         wait("A restored", lambda: visible("Disposable echo"))
         assert clients() == both
         assert int(position()) == scroll
-        if native:
-            # Exit copy-mode via the fixture, without clicking the terminal
-            # or otherwise moving the application's keyboard focus.
-            tmux(server, "send-keys", "-t", "trial", "-X", "cancel")
-            previous_b = screen("second")
-            check_key("trial", ".build/ghost-key.png")
-            assert screen("second") == previous_b and clients() == both
-            print(f"PASS Ghostty A→B→A: original clients A={original}, B={both['second']}; scroll position {scroll} restored; AppKit key reached B before switching and only A after return")
-            return
         assert js("return window.originalTerminal === document.querySelector('.terminal-surface:not([inert]) .xterm')")
         Path(".build/retained.png").write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
         print(f"PASS A→B→A: A client {original} throughout; B client {both['second']} retained; original xterm shows A's pre-switch history")
@@ -459,19 +391,6 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         assert js("return document.querySelector('#terminal').hidden")
         print(f"PASS: Reopened the live terminal without Capture, echoed input and detached. ./{output}")
         return
-    if not real and "--tmux" not in sys.argv and js("return !document.querySelector('#renderer').hidden"):
-        js("const r=document.querySelector('#renderer'); r.value='native'; r.dispatchEvent(new Event('change'))")
-        # The renderer applies the next time a terminal attaches; the open one stays connected.
-        js("document.querySelector('#detach').click()")
-        wait("detached", lambda: js("return document.querySelector('#terminal').hidden"))
-        js("document.querySelector('#attach').click()")
-        wait("native-sized attach", lambda: trace.read_text().count("attach:0") == 2)
-        if "--benchmark" in sys.argv:
-            wait("native terminal benchmark", lambda: trace.read_text().count("DSR payload=") == 4)
-        # Send one real AppKit key to this app's pid, never the frontmost app.
-        press_key(pid)
-        wait("Ghostty keyboard input on the same socket", lambda: "input:61" in trace.read_text())
-        print("PASS Ghostty surface resize initiated attach; AppKit key reached core")
     if real and "--stream" not in sys.argv:
         from tmux_fixture import tmux
         clients = tmux(server, "list-clients", "-F", "#{client_pid}", capture_output=True, text=True).stdout.splitlines()
@@ -600,11 +519,7 @@ def main():
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
-            probe = Path(scratch) / "post_key.dylib"
-            subprocess.run(["clang", "-dynamiclib", "-fobjc-arc", "-framework", "AppKit",
-                            "tests/mac_post_key.m", "-o", probe], check=True)
-            env = dict(os.environ, MOOMUX_SOCKET=sock, TAURI_WEBDRIVER_PORT=str(port),
-                       DYLD_INSERT_LIBRARIES=str(probe.resolve()))
+            env = dict(os.environ, MOOMUX_SOCKET=sock, TAURI_WEBDRIVER_PORT=str(port))
             if real and "--stream" not in flags and reconnect is None:
                 env["TMUX_TMPDIR"] = scratch
                 env.pop("MOOMUX_STREAM_LOCAL", None)

@@ -1,7 +1,7 @@
 import { readClipboard } from "./clipboard.js";
 const arrows = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D" };
 const special = { Escape: "\x1b", Enter: "\r", Tab: "\t", Backspace: "\x7f" };
-// Ghostty's input/paste.zig replaces these clipboard controls in either mode.
+// Replace clipboard controls that could change the meaning of a terminal paste.
 const pasteControls = /[\x00\x03-\x05\x08\x0f\x11-\x13\x15-\x17\x1a-\x1c\x7f]/g;
 
 // The Ctrl, Alt and Paste buttons are TerminalKeys.vue's; `ui.mods` carries the modifiers' states to them.

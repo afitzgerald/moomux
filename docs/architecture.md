@@ -4,7 +4,6 @@
 ui/ (JS + Vue, Vite)  <->  Tauri 2 bridge (src-tauri)  <->  crates/moomux-client  <->  moomux serve
                                      |
                                      +-- native adapters (Objective-C and Swift on Apple, Kotlin on Android)
-                                     +-- native/ghostty (Swift renderer, Mac and iPhone)
 ```
 
 - **`crates/moomux-client`.** Rust RPC client for the `moomux serve` daemon.
@@ -16,38 +15,21 @@ ui/ (JS + Vue, Vite)  <->  Tauri 2 bridge (src-tauri)  <->  crates/moomux-client
   UI framework. `tools/build-about.mjs` and `tools/build-mermaid.mjs` add the
   About page and diagram support to the bundle.
 - **Native adapters.** On Apple platforms, Objective-C and Swift cover menus,
-  notifications, the status item, QR scanning, background refresh and the
-  Ghostty surface. On Android, `MainActivity.kt` covers the system bars,
+  notifications, the status item, QR scanning, and background refresh. On Android, `MainActivity.kt` covers the system bars,
   appearance, QR scanning and `moomux://` links, bridged to the page with
   `WebViewCompat.addWebMessageListener` rather than Tauri commands.
 - **Tests.** `tests/ui-*.test.mjs` run the built UI in headless Chrome against a
   mock Tauri bridge. `tests/demo_core.py` is a fixture core.
 
-## Terminal renderers
+## Terminal renderer
 
-xterm.js is the default everywhere and draws with WebGL (`localStorage.xtermWebgl =
+All platforms use xterm.js, which draws with WebGL (`localStorage.xtermWebgl =
 "false"` opts out; context loss falls back to the DOM renderer). Its glyph cache is
 rebuilt when fonts load, on focus or return from the background, and when the pixel
 density changes, since a stale cache draws garbled letters. Its addons use Unicode 11 widths so emoji line up with
 tmux, copy OSC 52 text to the system clipboard (never reporting the clipboard
 back), and show inline Sixel and iTerm2 images (inside tmux these need
-`set -g allow-passthrough on`; iTerm2 images must carry `size=`, as `imgcat` sends it). On Mac
-and iPhone, Ghostty is an opt-in alternative: it uses `libghostty-spm` through
-the Swift package in `native/ghostty`, and also shows Kitty graphics. libghostty-spm ships no
-themes, so the Mac bundles 69 in `native/ghostty/themes` (refresh with
-`tools/ghostty-themes.sh`) and points `theme = <name>` at them; the iPhone gets resolved colours
-from the computer instead. Both renderers read the same Rust `Attach` stream.
-
-Every renderer takes its colours from the Ghostty config file on the connected
-computer (`GhosttyConfig`), so Ghostty need not be installed or selected.
-`ui/phone-terminal-theme.js` turns it into xterm.js options: the theme (with the
-same 69 themes in `ui/ghostty-palettes.json`, and `light:A,dark:B` pairs that follow
-**Appearance**), colours and palette, cursor, `minimum-contrast`, `bold-is-bright`
-and `background-opacity`. In measured runs, Ghostty answered keys faster
-and used less CPU at idle. Switch renderers in **Settings > Terminal** (Mac) or
-**Settings > Use Ghostty** (iPhone). The change applies to the next attach and
-leaves an open pane alone. Other platforms have only xterm.js: libghostty-vt
-covers terminal emulation there but ships no renderer.
+`set -g allow-passthrough on`; iTerm2 images must carry `size=`, as `imgcat` sends it).
 
 ## Attach behaviour
 

@@ -15,9 +15,6 @@
 		15292641A86CE52DC7B7359C /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CAA512553160FAAD9E6B347D /* Security.framework */; };
 		17891A780636B75849CB8F6B /* PairingScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C78C9DF025FFDA39C9F5B12 /* PairingScanner.swift */; };
 		17891A780636B75849CB8F6C /* PhoneRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C78C9DF025FFDA39C9F5B13 /* PhoneRefresh.swift */; };
-		ED2080785F259A70D4DA17A7 /* PhoneGhostty.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8BF07D8A872F6BA96A4DA0 /* PhoneGhostty.swift */; };
-		ED2080785F259A70D4DA17A8 /* PhoneGhosttyKeyBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8BF07D8A872F6BA96A4DA1 /* PhoneGhosttyKeyBar.swift */; };
-		D3BBCC1D9E0F3CC93BC9CF9B /* GhosttyTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = D4379690A45565DFB2E4D626 /* GhosttyTerminal */; };
 		53A8D96E432A2E5AD59A9CC4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BAF49DB96604ADE9EB703BE7 /* Assets.xcassets */; };
 		6AD97FB65B6E6D7083E4E912 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 84927C00E3B902C0CD93602D /* libapp.a */; };
 		748E2BC16013945539EA4EEC /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = E93353DB429FA2B60AB31961 /* main.mm */; };
@@ -42,8 +39,6 @@
 		5CD58DD4793C72A0C51A7898 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		7C78C9DF025FFDA39C9F5B12 /* PairingScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingScanner.swift; sourceTree = "<group>"; };
 		7C78C9DF025FFDA39C9F5B13 /* PhoneRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRefresh.swift; sourceTree = "<group>"; };
-		BA8BF07D8A872F6BA96A4DA0 /* PhoneGhostty.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneGhostty.swift; sourceTree = "<group>"; };
-		BA8BF07D8A872F6BA96A4DA1 /* PhoneGhosttyKeyBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneGhosttyKeyBar.swift; sourceTree = "<group>"; };
 		84927C00E3B902C0CD93602D /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		8D52C8E5784E0AC23077474F /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		9BBB98FCF2E8E65E13815956 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
@@ -62,7 +57,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D3BBCC1D9E0F3CC93BC9CF9B /* GhosttyTerminal in Frameworks */,
 				6AD97FB65B6E6D7083E4E912 /* libapp.a in Frameworks */,
 				74F46E882EFE3F75F556F92E /* CoreGraphics.framework in Frameworks */,
 				08584465D6AD4EA4BD2654BE /* Metal.framework in Frameworks */,
@@ -159,8 +153,6 @@
 				E93353DB429FA2B60AB31961 /* main.mm */,
 				7C78C9DF025FFDA39C9F5B12 /* PairingScanner.swift */,
 				7C78C9DF025FFDA39C9F5B13 /* PhoneRefresh.swift */,
-				BA8BF07D8A872F6BA96A4DA0 /* PhoneGhostty.swift */,
-				BA8BF07D8A872F6BA96A4DA1 /* PhoneGhosttyKeyBar.swift */,
 				8050B04DE963096E66CB17CD /* bindings */,
 			);
 			path = "moomux-tauri";
@@ -206,9 +198,6 @@
 			dependencies = (
 			);
 			name = "moomux-tauri_iOS";
-			packageProductDependencies = (
-				D4379690A45565DFB2E4D626 /* GhosttyTerminal */,
-			);
 			productName = "moomux-tauri_iOS";
 			productReference = C94501CC87235DEC680627BB /* moomux-tauri_iOS.app */;
 			productType = "com.apple.product-type.application";
@@ -233,9 +222,6 @@
 			);
 			mainGroup = A9804E1315C627ADCD635BBF;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				C321560B4D5EDD1A76F0CF31 /* XCRemoteSwiftPackageReference "libghostty-spm" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 690FE04215E9BEDBD5AA5764 /* Products */;
 			projectDirPath = "";
@@ -291,8 +277,6 @@
 			files = (
 				17891A780636B75849CB8F6B /* PairingScanner.swift in Sources */,
 				17891A780636B75849CB8F6C /* PhoneRefresh.swift in Sources */,
-				ED2080785F259A70D4DA17A7 /* PhoneGhostty.swift in Sources */,
-				ED2080785F259A70D4DA17A8 /* PhoneGhosttyKeyBar.swift in Sources */,
 				748E2BC16013945539EA4EEC /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -507,25 +491,6 @@
 			defaultConfigurationName = debug;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		C321560B4D5EDD1A76F0CF31 /* XCRemoteSwiftPackageReference "libghostty-spm" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/Lakr233/libghostty-spm.git";
-			requirement = {
-				kind = exactVersion;
-				version = 2.2.2026100801;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		D4379690A45565DFB2E4D626 /* GhosttyTerminal */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = C321560B4D5EDD1A76F0CF31 /* XCRemoteSwiftPackageReference "libghostty-spm" */;
-			productName = GhosttyTerminal;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 04FB43AC41ED39CB6175BD89 /* Project object */;
 }

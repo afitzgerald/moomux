@@ -15,16 +15,8 @@ async function workspace(t, userAgent, saved) {
     if (saved && !sessionStorage.getItem("moomuxRecentMessages"))
       sessionStorage.setItem("moomuxRecentMessages", JSON.stringify(saved));
     if (desktop) {
-      localStorage.setItem("macTerminalRenderer", "native");
-      window.nativeEvents = [];
       window.webkit = { messageHandlers: {
         moomuxSessionMenu: { postMessage(state) { window.nativeMenuState = state; } },
-        moomuxGhostty: { postMessage(message) {
-          nativeEvents.push(message);
-          if (message.op === "open") queueMicrotask(() => dispatchEvent(new CustomEvent("ghostty-input", {
-            detail: { instance: message.instance, data: { cols: 80, rows: 24 } },
-          })));
-        } },
       } };
     }
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
@@ -48,7 +40,7 @@ async function workspace(t, userAgent, saved) {
   return page;
 }
 
-test("Recent Messages migrates and updates history under CSP, with no toast over native Ghostty", async t => {
+test("Recent Messages migrates and updates history under CSP, with no terminal toast", async t => {
   const time = "2026-12-06T16:00:00Z";
   const saved = Array.from({ length: 52 }, (_, index) => ({ time, message: `Previous message ${index + 1}` }));
   const page = await workspace(t, "Macintosh", [null, { time: "bad", message: "Invalid" }, ...saved]);
@@ -67,19 +59,16 @@ test("Recent Messages migrates and updates history under CSP, with no toast over
   assert.deepEqual(await messages.allTextContents(), saved.slice(0, 50).map(({ message }) => message));
   assert.equal(await history.locator("time").first().getAttribute("datetime"), time);
   assert.ok(await done.evaluate(el => el === document.activeElement));
-  await page.waitForFunction(() => nativeEvents.some(event => event.op === "modal" && event.blocked));
 
   const reconnecting = "Reconnected to the Fixture terminal.";
   await send(reconnecting);
   assert.equal(await messages.first().textContent(), reconnecting);
   await page.keyboard.press("Escape");
   await history.waitFor({ state: "hidden" });
-  await page.waitForFunction(() => nativeEvents.some(event => event.op === "show"));
 
   const restored = "Terminal connection restored. Your session is still running.";
   await send(restored);
-  assert.equal(await page.getByText(restored).count(), 0, "a passing message is not a toast");
-  assert.deepEqual(await page.evaluate(() => nativeEvents.filter(event => event.op === "notice")), []);
+  assert.equal(await page.getByText(restored).filter({ visible: true }).count(), 0, "a passing message is not a toast");
   await openFromMenu();
   assert.deepEqual(await messages.allTextContents(), [restored, reconnecting, ...saved.slice(0, 48).map(({ message }) => message)]);
   if (process.env.RECENT_MESSAGES_SHOT) await page.screenshot({ path: process.env.RECENT_MESSAGES_SHOT });

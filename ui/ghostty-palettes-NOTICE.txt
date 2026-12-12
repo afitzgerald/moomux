@@ -1,4 +1,0 @@
-The bundled terminal palette collection (ui/ghostty-palettes.json, from
-Moomux for Mac b5ff249, Resources/ghostty-themes) is from iTerm2-Color-Schemes,
-Copyright (c) 2011 to Present Mark Badolato, under the MIT license above.
-The copyright/license for each individual theme belongs to the author of that theme.

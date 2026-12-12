@@ -4,6 +4,8 @@
 // The Reduce Transparency bridge (src-tauri/src/reduce_transparency.m, shared by the Mac and iPhone):
 // the attribute reaches the open page at once and every later document, and the newest setting wins.
 void moomux_apply_reduce_transparency(WKWebView *web, bool reduce);
+void moomux_apply_voice_over(WKWebView *web, bool enabled);
+void moomux_install_voice_over(void *webview);
 
 @interface Loads : NSObject <WKNavigationDelegate>
 @property BOOL done;
@@ -26,15 +28,19 @@ static void load(WKWebView *web, Loads *loads) {
     spin(^{ return loads.done; });
 }
 
-static void expect(WKWebView *web, NSString *expected, NSString *step) {
+static void expect_value(WKWebView *web, NSString *script, id expected, NSString *step) {
     __block id value = nil;
     __block BOOL answered = NO;
-    [web evaluateJavaScript:@"document.documentElement.dataset.transparency ?? 'none'" completionHandler:^(id result, NSError *error) {
+    [web evaluateJavaScript:script completionHandler:^(id result, NSError *error) {
         value = error ? error.localizedDescription : result;
         answered = YES;
     }];
     spin(^{ return answered; });
     if (![value isEqual:expected]) { NSLog(@"%@: expected %@, got %@", step, expected, value); exit(1); }
+}
+
+static void expect(WKWebView *web, NSString *expected, NSString *step) {
+    expect_value(web, @"document.documentElement.dataset.transparency ?? 'none'", expected, step);
 }
 
 int main(void) {
@@ -57,6 +63,17 @@ int main(void) {
         moomux_apply_reduce_transparency(web, true);
         load(web, loads);
         expect(web, @"reduce", @"turned on again after a reload");
+
+        moomux_install_voice_over((__bridge void *)web);
+        expect_value(web, @"window.moomuxVoiceOver", @(NSWorkspace.sharedWorkspace.isVoiceOverEnabled),
+            @"VoiceOver on the open page");
+        [web evaluateJavaScript:@"window.addEventListener('moomux-voice-over', () => { window.voiceOverEvent = window.moomuxVoiceOver; });"
+            completionHandler:nil];
+        moomux_apply_voice_over(web, true);
+        expect_value(web, @"window.voiceOverEvent", @YES, @"VoiceOver change on the open page");
+        moomux_apply_voice_over(web, false);
+        load(web, loads);
+        expect_value(web, @"window.moomuxVoiceOver", @NO, @"VoiceOver after a reload");
     }
     return 0;
 }

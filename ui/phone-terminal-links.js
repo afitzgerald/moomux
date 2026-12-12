@@ -2,8 +2,7 @@ import { installTerminalLinkProviders, terminalLinkTarget } from "./mac-terminal
 import { decodeTerminalText, terminalFileBytes, terminalImageMime } from "./terminal-file.js";
 
 export function iphoneTerminalText({ name, data }) {
-  // Quick Look renders these formats even when the underlying bytes are text.
-  if (/\.(?:html?|rtf|svg)$/i.test(name)) return null;
+  if (/\.(?:rtf|svg)$/i.test(name)) return null;
   const binary = terminalFileBytes(data);
   if (binary.startsWith("%PDF-") || terminalImageMime(binary)) return null;
   try { return decodeTerminalText(binary); }

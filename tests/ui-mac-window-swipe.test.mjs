@@ -11,15 +11,14 @@ async function loadGestureSteps() {
   const dir = await mkdtemp(join(tmpdir(), "d29-"));
   const binary = join(dir, "gesture");
   try {
-    execFileSync("swiftc", ["-I","native/ghostty/Sources/CWindowSwipe/include","native/ghostty/Sources/MoomuxGhostty/WindowSwipe.swift",
-      "tests/mac_window_swipe.swift", "-o", binary], {timeout:120000});
+    execFileSync("clang", ["-framework", "AppKit", "tests/mac_window_swipe.m", "-o", binary], {timeout:120000});
     return JSON.parse(execFileSync(binary, {encoding:"utf8"}));
   } finally {
     await rm(dir, {recursive:true, force:true});
   }
 }
 
-for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge switches the private tmux window; external detach requires Attach`, {
+test(`Mac xterm.js gesture bridge switches the private tmux window; external detach requires Attach`, {
   skip: process.platform !== "darwin", timeout: 120000,
 }, async t => {
   const steps = await (gestureSteps ??= loadGestureSteps());
@@ -71,17 +70,10 @@ for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge sw
     tmux(delta === 1 ? "next-window" : "previous-window","-t","=trial:");
     windows.push(windowId());
   });
-  await page.addInitScript(renderer => {
+  await page.addInitScript(() => {
     window.moomuxDesktop = window.moomuxLocalSocket = true;
-    localStorage.setItem("host","");
-    localStorage.setItem("macTerminalRenderer", renderer);
-    window.nativeInput = (instance, data) => dispatchEvent(new CustomEvent("ghostty-input", {detail:{instance,data}}));
-    window.webkit = {messageHandlers:{moomuxXtermSwipe:{postMessage(msg) { window.region = msg; }}, moomuxGhostty:{postMessage(msg) {
-      if (msg.op === "open") {
-        window.currentInstance = msg.instance;
-        queueMicrotask(() => nativeInput(msg.instance,{cols:80,rows:24}));
-      }
-    }}}};
+    localStorage.setItem("host", "");
+    window.webkit = {messageHandlers:{moomuxXtermSwipe:{postMessage(msg) { window.region = msg; }}}};
     window.__TAURI__ = {core:{Channel:class {}, async invoke(method,args) {
       if (method === "watch") {
         window.tick = () => args.snapshots.onmessage({sessions:[{id:"session-a",name:"Trial",project:"Test"}],
@@ -90,13 +82,13 @@ for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge sw
         return new Promise(() => {});
       }
       if (method === "attach") {
-        if (!args.request.native) args.bytes.onmessage(new TextEncoder().encode(
+        args.bytes.onmessage(new TextEncoder().encode(
           Array.from({length:120}, (_,i) => `Test scrollback line ${i}\r\n`).join("")));
         return privateAttach(args.request);
       }
       if (args?.action?.method === "SelectWindow") return privateSelect(args);
     }}};
-  }, renderer);
+  });
   await page.goto(appUrl);
   const row = page.locator('.row[data-session-id="session-a"]');
   await row.click();
@@ -119,27 +111,24 @@ for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge sw
       return {instance,revision,x:rect.x + rect.width/2,y:rect.y + rect.height/2};
     });
   }
-  const target = renderer === "web" ? await webTarget() : {instance:original};
-  const gesture = (target,delta) => page.evaluate(({target,delta,renderer}) => {
-    if (renderer === "native") nativeInput(target.instance,{windowDelta:delta});
-    else dispatchEvent(new CustomEvent("moomux-xterm-swipe",{detail:{...target,delta}}));
-  }, {target,delta,renderer});
-  if (renderer === "web") {
-    const before = await screen.innerText();
-    await page.mouse.wheel(0,-150);
-    await page.waitForFunction(text => document.querySelector(".xterm-screen").innerText !== text,before);
-    await page.mouse.wheel(180,0); // Plain DOM horizontal wheel carries no native finger phases.
-    assert.deepEqual(windows,[]);
-    const {x,y} = await screen.boundingBox();
-    await page.mouse.move(x+4,y+8);
-    await page.mouse.down();
-    await page.mouse.move(x+90,y+8,{steps:6});
-    await page.mouse.up();
-    await page.waitForFunction(() => !region.rect);
-    await gesture(target,1); // A queued callback cannot act through a selection.
-    await page.mouse.click(x+4,y+8);
-    Object.assign(target,await webTarget());
-  }
+  const target = await webTarget();
+  const gesture = (target, delta) => page.evaluate(({target, delta}) => {
+    dispatchEvent(new CustomEvent("moomux-xterm-swipe", { detail: { ...target, delta } }));
+  }, {target, delta});
+  const before = await screen.innerText();
+  await page.mouse.wheel(0,-150);
+  await page.waitForFunction(text => document.querySelector(".xterm-screen").innerText !== text,before);
+  await page.mouse.wheel(180,0); // Plain DOM horizontal wheel carries no native finger phases.
+  assert.deepEqual(windows,[]);
+  const {x,y} = await screen.boundingBox();
+  await page.mouse.move(x+4,y+8);
+  await page.mouse.down();
+  await page.mouse.move(x+90,y+8,{steps:6});
+  await page.mouse.up();
+  await page.waitForFunction(() => !region.rect);
+  await gesture(target,1); // A queued callback cannot act through a selection.
+  await page.mouse.click(x+4,y+8);
+  Object.assign(target,await webTarget());
   for (const [index, delta] of steps.entries()) {
     await gesture(target,delta);
     await waitFor(() => windows.length === index + 1);
@@ -156,7 +145,7 @@ for (const renderer of ["native","web"]) test(`Mac ${renderer} gesture bridge sw
   assert.equal(attaches.length,2);
   assert.notEqual(attaches[1],original);
   await gesture(target,1);
-  await gesture(renderer === "web" ? await webTarget() : {instance:attaches[1]},1);
+  await gesture(await webTarget(),1);
   await waitFor(() => windows.length >= 3);
   assert.deepEqual(windows,[second,first,second]);
   tmux("detach-client","-t",clients());

@@ -69,19 +69,6 @@ function menuEmojiChanged(event) {
   hooks.updateWaitingMenuEmoji?.();
 }
 
-// The Ghostty config lives behind a native bridge, present in the Mac app only.
-const bridge = window.webkit?.messageHandlers?.moomuxGhosttyPreferences;
-const ghostty = reactive({ shown: false, paths: [], ignored: [], issue: "" });
-async function readGhostty() {
-  if (!bridge) return;
-  ghostty.shown = true;
-  try {
-    const { paths, ignored, issue } = await bridge.postMessage("read");
-    Object.assign(ghostty, { paths, ignored, issue });
-  } catch (error) { ghostty.issue = String(error); }
-}
-const revealGhostty = () => bridge.postMessage("reveal").catch(error => { ghostty.issue = String(error); });
-
 // Swift's Keyboard section: macOS leaves pop-up menus and switches out of
 // the Tab chain unless Full Keyboard Access is on, which reads as a form bug.
 const keyboardStatus = ref("");
@@ -105,7 +92,6 @@ const toolsMerge = ref(false);
 function showCategory(id) {
   category.value = id;
   content.value.scrollTop = 0;
-  if (id === "settings-terminal-pane") readGhostty();
   if (id === "settings-diff-pane") Object.assign(diff, readDiffPreferences());
 }
 function openSheet() {
@@ -157,7 +143,6 @@ onMounted(() => {
       <button type="button" aria-controls="settings-projects-pane" :aria-current="category === 'settings-projects-pane' ? 'true' : null" @click="showCategory('settings-projects-pane')"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 15.5v-11h6l2 2h8v9z"/></svg>Projects</button>
       <button type="button" aria-controls="settings-general-pane" :aria-current="category === 'settings-general-pane' ? 'true' : null" @click="showCategory('settings-general-pane')"><span aria-hidden="true">⚙︎</span>General</button>
       <button type="button" aria-controls="settings-appearance-pane" :aria-current="category === 'settings-appearance-pane' ? 'true' : null" @click="showCategory('settings-appearance-pane')"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m8 11 7-8c1-1 3 0 2 2l-7 8zM9 13c-1-2-4-2-4 1 0 1-1 2-3 2 3 2 8 1 7-3z"/></svg>Appearance</button>
-      <button type="button" aria-controls="settings-terminal-pane" :aria-current="category === 'settings-terminal-pane' ? 'true' : null" @click="showCategory('settings-terminal-pane')"><svg aria-hidden="true" viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="m5 7 3 3-3 3m5 0h4"/></svg>Terminal</button>
       <button type="button" aria-controls="settings-diff-pane" :aria-current="category === 'settings-diff-pane' ? 'true' : null" @click="showCategory('settings-diff-pane')"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5 2v7M1.5 5.5h7m3 8h7M2 16.5h6"/></svg>Diff</button>
     </nav>
     <div id="settings-content" ref="content">
@@ -223,7 +208,7 @@ onMounted(() => {
           <option value="default">Default</option><option value="tinted">More Opaque</option><option value="solid">Solid</option>
         </select></label>
       </fieldset>
-      <p class="settings-caption">System follows this computer’s light or dark setting. This setting applies to this app, and to terminal themes that have a light and a dark variant.</p>
+      <p class="settings-caption">System follows this computer’s light or dark appearance.</p>
       <p v-if="systemSolid" id="mac-chrome-note" class="settings-caption">Transparency is solid while the system reduces transparency.</p>
     </div>
     <div class="settings-section"><h3>Session List</h3>
@@ -265,33 +250,8 @@ onMounted(() => {
     </div>
     <div class="settings-section" id="core-theme-settings" :hidden="core.hidden"><h3>Theme</h3>
       <fieldset><label class="settings-row">Theme<select id="core-theme" v-model="core.theme" aria-label="Theme" @change="saveTheme($event.target.value)"><option v-for="name in core.themes" :key="name" :value="name">{{ name }}</option></select></label></fieldset>
-      <p class="settings-caption">The session palette is shared with the terminal UI.</p>
+      <p class="settings-caption">This theme sets session status colors across devices connected to this computer.</p>
     </div>
-    </section>
-    <section id="settings-terminal-pane" aria-label="Terminal" :hidden="category !== 'settings-terminal-pane'">
-      <div class="settings-section"><h3>Terminal renderer</h3>
-      <fieldset aria-label="Terminal renderer">
-        <label class="settings-row">Renderer<select id="renderer" aria-label="Terminal renderer">
-          <option value="web">xterm.js (default)</option><option value="native">Ghostty</option>
-        </select></label>
-      </fieldset>
-      <p class="settings-caption" id="settings-renderer"></p></div>
-      <div class="settings-section" id="terminal-colors"><h3>Terminal Colors</h3>
-        <p class="settings-caption">Every renderer uses the same colors. They come from the Ghostty config file on the connected computer, so you do not need Ghostty installed or selected. The theme, colors, palette, cursor, minimum contrast and background opacity all apply to xterm.js too. Write <code>theme = light:Name,dark:Name</code> to follow Appearance.</p>
-      </div>
-      <div class="settings-section" id="ghostty-preferences" :hidden="!ghostty.shown">
-        <fieldset aria-label="Ghostty configuration">
-          <div class="settings-row"><span>Config</span><span id="ghostty-config-paths" class="settings-value">{{ ghostty.paths.join("\n") || "No Ghostty config found — using built-in defaults" }}</span></div>
-          <div class="settings-row" id="ghostty-config-reveal-row" :hidden="!ghostty.paths.length"><button id="ghostty-config-reveal" type="button" @click="revealGhostty">Reveal in Finder</button></div>
-          <div class="settings-row" id="ghostty-config-ignored-row" :hidden="!ghostty.ignored.length"><span>Ignored</span>
-            <div class="settings-value"><div id="ghostty-config-ignored" class="ghostty-diagnostic">{{ ghostty.ignored.join("\n") }}</div>
-              <small>Ghostty rejected these; the rest of the config loaded.</small>
-            </div>
-          </div>
-          <p id="ghostty-config-issue" class="ghostty-diagnostic" role="status" :hidden="!ghostty.issue">{{ ghostty.issue }}</p>
-        </fieldset>
-        <p class="settings-caption">The Ghostty renderer reads this file on this Mac, for colors and its other settings. When another computer is connected, xterm.js uses that computer’s file. Changes apply after restarting Moomux. Use a Nerd Font to display icons in prompts and status lines.</p>
-      </div>
     </section>
     <section id="settings-diff-pane" aria-label="Diff preferences" :hidden="category !== 'settings-diff-pane'">
       <div class="settings-section"><h3>Layout</h3>

@@ -128,12 +128,10 @@ nav h2 { margin: 14px 7px 5px; font-size: 12px; color: var(--muted) }
 #first-prompt-title { font-size: 1em }
 #first-prompt-text { white-space: pre-wrap; -webkit-user-select: text; user-select: text }
 h1 { font-size: 21px } p { color: var(--muted) }
-#terminal { flex: 1; min-height: 0; position: relative; background: #181a1d }
+#terminal { flex: 1; min-height: 0; position: relative; background: #1a1b26 }
 .terminal-surface { position: absolute; inset: 6px }
-.mac-settings #terminal:has(.terminal-surface > .xterm) { background: #282c34 }
 .mac-settings .terminal-surface:has(> .xterm) { inset: 2px }
 .mac-settings #terminal .terminal-surface { left: 0 }
-.mac-settings #terminal .native-mac-terminal { inset: 0 }
 /* Keep text off the sidebar edge. FitAddon subtracts this padding when it sizes the grid. */
 .mac-settings #terminal .terminal-surface > .xterm { padding-inline: 8px }
 /* Match the native Mac glyph weight while keeping xterm's colors and cell metrics. */

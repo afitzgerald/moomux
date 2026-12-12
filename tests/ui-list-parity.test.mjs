@@ -29,7 +29,6 @@ for (const [platform, userAgent] of [["Mac", "Macintosh"], ...phoneUserAgents]) 
         if (method === "session_action") {
           if (args.action.method === "Config") return { project_emoji: { Alpha: "🌵" }, cfg: { projects: { Alpha: {} }, folders: { Release: {} } } };
           if (args.action.method === "Themes") return { themes: [] };
-          if (args.action.method === "GhosttyConfig") return {};
         }
       } } };
     }, { desktop, states });

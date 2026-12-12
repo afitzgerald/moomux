@@ -67,7 +67,6 @@ pub enum UnpushedBase {
 #[serde(tag = "method", content = "args")]
 pub enum Action {
     Config,
-    GhosttyConfig,
     Pair,
     AddProject {
         name: String,

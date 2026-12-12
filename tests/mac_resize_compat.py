@@ -55,7 +55,7 @@ def exercise():
                     result = {"cfg": {}}
                 elif method == "Themes":
                     result = {"themes": []}
-                elif method in ("WorktreeStatus", "ChangeSummary", "GhosttyConfig"):
+                elif method in ("WorktreeStatus", "ChangeSummary"):
                     result = {}  # The detail pane reads these when a row is selected.
                 elif method == "Capture":
                     id, = args["ids"]

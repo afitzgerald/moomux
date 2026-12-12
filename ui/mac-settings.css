@@ -220,7 +220,7 @@
 }
 .mac-settings #settings-content { overflow: auto; min-width: 0; padding: var(--mac-dialog-inset); border-left: 1px solid var(--mac-hairline) }
 .mac-settings #settings-content section > fieldset + fieldset,
-.mac-settings #settings-content > :is(#settings-general-pane, #settings-appearance-pane, #settings-terminal-pane) {
+.mac-settings #settings-content > :is(#settings-general-pane, #settings-appearance-pane) {
   display: grid; gap: 24px;
 }
 .mac-settings #settings-sheet .settings-section h3 {
@@ -246,11 +246,6 @@
   border: 0; text-align: end; background: var(--mac-picker-indicator) right center / 19px no-repeat;
 }
 .mac-settings #settings-sheet .settings-value { color: var(--muted); text-align: end; overflow-wrap: anywhere }
-.mac-settings #ghostty-preferences :is(#ghostty-config-paths, .ghostty-diagnostic) {
-  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
-}
-.mac-settings #ghostty-preferences .ghostty-diagnostic { color: light-dark(#984900, #ffad57) }
-.mac-settings #ghostty-config-issue { padding-inline: 10px }
 .mac-settings #settings-sheet .core-connection-row {
   align-items: stretch; flex-direction: column; gap: 4px; padding-block: 8px;
 }

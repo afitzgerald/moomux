@@ -66,7 +66,7 @@ async function exercise(t, delivery) {
     method !== "action" || action !== "WorktreeStatus"));
   const instance = calls.find(([method]) => method === "attach")[1];
   assert.deepEqual(calls, [
-    ["action", "Config"], ["attach", instance], ["action", "GhosttyConfig"],
+    ["action", "Config"], ["attach", instance],
     ["keys", instance, 97], ["detach", instance],
   ]);
 }

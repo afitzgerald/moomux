@@ -12,7 +12,6 @@ async function fixture(t, { empty = false } = {}) {
   await page.addInitScript(empty => {
     window.moomuxDesktop = window.moomuxLocalSocket = true;
     window.moomuxNativeMacMenus = true;
-    localStorage.setItem("macTerminalRenderer", "web");
     window.webkit = { messageHandlers: { moomuxSessionMenu: { postMessage(state) { window.menu = state; } } } };
     const sessions = empty ? [] : [
       ...["a", "b", "c"].map(id => ({ id, name: id, project: "Demo", worktree_path: `/demo/${id}` })),

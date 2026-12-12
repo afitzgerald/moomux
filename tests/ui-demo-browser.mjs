@@ -95,7 +95,6 @@ export async function installDemoBrowser(page, { desktop = false, projectEmoji =
       }
       if (method !== "session_action") return;
       const action = args.action;
-      if (action.method === "GhosttyConfig") return {};
       if (action.method === "Themes") return { themes: [] };
       const id = action.args?.id;
       if (desktop && action.method === "ReorderSessions") {

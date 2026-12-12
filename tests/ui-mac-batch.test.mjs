@@ -16,7 +16,7 @@ const userAgents = {
   Android: "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/146.0.0.0 Mobile Safari/537.36",
 };
 
-async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0, native = false} = {}) {
+async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0} = {}) {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const phone = platform === "iPhone" || platform === "Android";
@@ -26,7 +26,7 @@ async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0, n
     isMobile: platform === "Android", hasTouch: platform === "Android",
   });
   page.setDefaultTimeout(15000);
-  await page.addInitScript(({phone, platform, extra, native}) => {
+  await page.addInitScript(({phone, platform, extra}) => {
     window.moomuxDesktop = !phone;
     localStorage.setItem("host", "fixture.invalid");
     const ids = ["pane", "one", "two", ...Array.from({length: extra}, (_, i) => `session-${i + 3}`)];
@@ -35,17 +35,7 @@ async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0, n
     let order = ["Example", "Second"];
     views.one.pr = {state:"MERGED"};
     window.trace = [];
-    window.nativeMessages = [];
     window.copied = [];
-    if (native) {
-      localStorage.setItem("macTerminalRenderer", "native");
-      window.webkit = {messageHandlers: {moomuxGhostty: {postMessage(message) {
-        nativeMessages.push(message);
-        if (message.op === "open") queueMicrotask(() => dispatchEvent(new CustomEvent("ghostty-input", {
-          detail: {instance: message.instance, data: {cols: 80, rows: 24}},
-        })));
-      }}}};
-    }
     if (phone) {
       window.moomuxAndroidClipboard = /Android/.test(navigator.userAgent) ? {postMessage: text => copied.push(text)} : undefined;
       if (!window.moomuxAndroidClipboard) Object.defineProperty(navigator, "clipboard", {value: {writeText: async text => { copied.push(text); }}});
@@ -64,7 +54,7 @@ async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0, n
       }
       if (method === "attach") {
         trace.push(["attach", args.request.id]);
-        if (!args.request.native) args.bytes.onmessage(new TextEncoder().encode("Fixture pane"));
+        args.bytes.onmessage(new TextEncoder().encode("Fixture pane"));
         return new Promise(() => {});
       }
       if (method !== "session_action") return;
@@ -95,7 +85,7 @@ async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0, n
       if (action === "DeleteSession") { sessions.splice(sessions.findIndex(s => s.id === id), 1); delete views[id]; publish(); }
       return {};
     }}};
-  }, {phone, platform, extra, native});
+  }, {phone, platform, extra});
   await gotoStoredApp(page, {csp: true});
   const row = id => page.locator(`#sessions .row[data-session-id="${id}"]`);
   if (phone) await page.getByRole("button", {name:"List options"}).click();
@@ -338,8 +328,8 @@ test("Mac: a worktree the review could not check does not abort the batch when t
   assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one","two"]);
 });
 
-test("Mac: complete scrollable review, native-pane lockdown, and one dispatch per target across partial failure", async t => {
-  const {page, row, action, dialog, closed, trace, markBoth} = await fixture(t, "Macintosh", "light", {extra: 10, native: true});
+test("Mac: complete scrollable review, modal lockdown, and one dispatch per target across partial failure", async t => {
+  const {page, row, action, dialog, closed, trace, markBoth} = await fixture(t, "Mac", "light", {extra: 10});
   await markBoth();
   for (let i = 3; i <= 12; i++) await row(`session-${i}`).click();
   await page.evaluate(() => { window.unknown = "two"; window.deferCheck = "one"; });
@@ -352,7 +342,6 @@ test("Mac: complete scrollable review, native-pane lockdown, and one dispatch pe
   assert.ok(await list.evaluate(el => el.scrollHeight > el.clientHeight));
   assert.ok(await cancel.evaluate(el => el === document.activeElement));
   assert.ok(await accept.isDisabled());
-  assert.ok(await page.evaluate(() => nativeMessages.findLast(m => m.op === "modal").blocked));
   await page.waitForFunction(() => window.finishCheck);
   await page.evaluate(() => { window.deferCheck = ""; finishCheck(); });
   await dialog.getByText("2 changed files, 3 unpushed commits").waitFor();
@@ -361,8 +350,7 @@ test("Mac: complete scrollable review, native-pane lockdown, and one dispatch pe
   await capture(page, "mac");
   await page.keyboard.press("Escape");
   await closed();
-  assert.ok(await action("Delete").evaluate(el => el === document.activeElement));
-  assert.ok(await page.evaluate(() => !nativeMessages.findLast(m => m.op === "modal").blocked));
+  await action("Delete").and(page.locator(":focus")).waitFor();
   assert.deepEqual(await trace("DeleteSession"), []);
 
   await page.evaluate(() => { window.refuse = "DeleteSession"; window.deferDelete = "one"; });
@@ -375,7 +363,6 @@ test("Mac: complete scrollable review, native-pane lockdown, and one dispatch pe
   assert.ok(await dialog.isVisible());
   assert.ok(await cancel.isDisabled());
   assert.ok(await accept.isDisabled());
-  assert.ok(await page.evaluate(() => nativeMessages.findLast(m => m.op === "modal").blocked));
   assert.deepEqual(await trace("DeleteSession"), [["DeleteSession", "one", undefined]]);
   await page.evaluate(() => finishDelete());
   await closed();

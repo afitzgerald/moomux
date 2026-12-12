@@ -320,7 +320,10 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     finally {
       if (deleteShell.open) deleteShell.close();
       review = null;
-      if (!document.querySelector("dialog[open]")) hidePane(false);
+      if (!document.querySelector("dialog[open]")) {
+        hidePane(false);
+        if (!phone) trigger?.focus({preventScroll: true});
+      }
       refresh();
       if (phone && !active) phone.menu.focus({preventScroll: true});
     }

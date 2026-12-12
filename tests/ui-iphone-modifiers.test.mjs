@@ -96,7 +96,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await tap("Arrow Pad");
     await tap("Ctrl");
     await tap("Paste");
-    // Ghostty's paste encoder replaces these controls, but leaves others
+    // The paste encoder replaces these controls, but leaves others
     // (including tab, BEL and form feed) alone. Exercise both newline forms.
     const filtered = "\x00\x08\x05\x04\x1b\x7f\x03\x1c\x15\x1a\x11\x13\x17\x16\x12\x0f";
     const suffix = "\t\x07\x0c界";

@@ -157,61 +157,21 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
     .map(path => ["fixture.invalid", "test", path]));
   assert.deepEqual(await page.evaluate(() => links), expectedLinks);
   assert.deepEqual(await page.evaluate(() => keys), []);
-  await page.evaluate(() => localStorage.setItem("mergeRightLinks", "true"));
+  // A newer link takes priority over a pending file read in the same pane.
+  await page.evaluate(() => {
+    window.finish = null;
+    localStorage.setItem("mergeRightLinks", "true");
+  });
+  await tap("delayed.txt");
+  await page.waitForFunction(() => !!window.finish);
+  assert.deepEqual(await page.evaluate(() => reads.at(-1)), ["fixture.invalid", "test", "delayed.txt"]);
   await tap("web label");
   await page.waitForFunction(() => window.mergePreference === true);
+  await page.evaluate(() => { finish(); return new Promise(r => requestAnimationFrame(r)); });
+  assert.ok(await reader.isHidden());
+  assert.deepEqual(await page.evaluate(() => links), [...expectedLinks, expectedLinks[1]]);
 });
 
-// iPhone only by design: Ghostty is a native UIKit view with no Android build.
-test("iPhone Ghostty presents only the most recently tapped terminal link", async t => {
-  const browser = await launchBrowser();
-  t.after(() => browser.close());
-  const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 402, height: 874 } });
-  await page.addInitScript(() => {
-    localStorage.setItem("host", "fixture.invalid");
-    localStorage.setItem("phoneUseGhostty", "true"); // Ghostty is opt-in.
-    window.moomuxPhoneRefresh = true;
-    window.presented = [];
-    window.reads = [];
-    window.webkit = { messageHandlers: { moomuxPhoneGhostty: {
-      postMessage({ op, instance }) {
-        if (op !== "open") return;
-        const emit = data => window.dispatchEvent(new CustomEvent("phone-ghostty-input", { detail: { instance, data } }));
-        window.follow = terminalLink => emit({ terminalLink });
-        queueMicrotask(() => emit({ cols: 80, rows: 24 }));
-      },
-    } } };
-    window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
-      if (method === "watch") {
-        args.snapshots.onmessage({ sessions: [{ id: "test", name: "Links", project: "Fixture" }],
-          views: { test: { state: "working" } } });
-        return new Promise(() => {});
-      }
-      if (method === "attach") return new Promise(() => {});
-      if (method === "phone_terminal_link") presented.push(args.destination);
-      if (args?.action?.method === "ReadFile") {
-        reads.push([args.host, args.action.args]);
-        return new Promise(resolve => { window.finishFile = resolve; });
-      }
-    } } };
-  });
-  await page.goto(appUrl);
-  await page.getByRole("button", { name: "Links: working", exact: true }).click();
-  await page.evaluate(() => follow("./slow.txt"));
-  await page.waitForFunction(() => !!window.finishFile);
-  assert.deepEqual(await page.evaluate(() => reads), [["fixture.invalid", { id: "test", path: "./slow.txt" }]]);
-  await page.evaluate(() => follow("https://example.invalid/next"));
-  await page.waitForFunction(() => presented.length === 1);
-  await page.evaluate(async () => {
-    finishFile({ path: "/fixture/slow.txt", data: btoa("old") });
-    await new Promise(resolve => requestAnimationFrame(resolve));
-  });
-  assert.deepEqual(await page.evaluate(() => presented), [{ web: { url: "https://example.invalid/next" } }]);
-});
-
-// The iPhone test above hands links to Tauri commands (phone_terminal_link, phone_browser). Android has none:
-// the page posts the destination to MainActivity's preview bridge (ui/android-terminal-preview.js), so the
-// same taps are asserted against that bridge. Remote file previews are in ui-android-terminal-preview.test.mjs.
 test("Android terminal follows clean taps through the preview bridge, without terminal input", async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());

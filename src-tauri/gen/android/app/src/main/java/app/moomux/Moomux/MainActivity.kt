@@ -222,6 +222,11 @@ class MainActivity : TauriActivity() {
           request.has("probe") -> answer.put("installed", packageManager.resolveActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("mergeright://open")), 0) != null)
           request.has("url") -> openTerminalUrl(request.getString("url"))
+          request.has("interactive") -> request.getJSONObject("interactive").let {
+            showInteractiveHtml(this, it.getString("name"), it.getString("html")) {
+              webView.evaluateJavascript("window.dispatchEvent(new Event('moomux-preview-done'))", null)
+            }
+          }
           // A dev-server link, or the More sheet's Browser: the in-app browser (BrowserActivity).
           request.has("browser") -> request.getJSONObject("browser").let {
             require(BrowserActivity.proxyHost(it.getString("host")) != null)

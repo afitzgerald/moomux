@@ -7,10 +7,6 @@ fileGroups: [../../src]
 configs:
   debug: debug
   release: release
-packages:
-  libghostty-spm:
-    url: https://github.com/Lakr233/libghostty-spm.git
-    exactVersion: 2.2.2026100801
 settingGroups:
   app:
     base:
@@ -95,8 +91,6 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
-      - package: libghostty-spm
-        product: GhosttyTerminal
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework

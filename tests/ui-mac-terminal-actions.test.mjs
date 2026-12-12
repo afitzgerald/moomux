@@ -18,14 +18,14 @@ test("Mac terminal Actions rejects a stale shortcut and returns input to the ori
   await page.locator('.row[data-session-id="0"]').click();
   await page.waitForFunction(() => window.shortcutState?.actions["terminal-actions"]);
   const instance = await page.evaluate(() => calls.find(call => call.method === "attach").request.instance);
-  const shortcut = target => page.evaluate(instance =>
-    moomuxSessionCommand("terminal-actions", shortcutState.revision, instance), target);
+  const shortcut = revision => page.evaluate(revision =>
+    moomuxSessionCommand("terminal-actions", revision ?? shortcutState.revision), revision);
   await page.keyboard.type("k");
   await page.keyboard.press("Tab");
   const dialog = page.locator("#manage-sheet");
-  await shortcut("previous-instance");
+  assert.equal(await shortcut("previous-revision"), false);
   assert.ok(await dialog.isHidden());
-  assert.equal(await shortcut(""), true);
+  assert.equal(await shortcut(), true);
   await dialog.waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), "manage-title");
   await page.keyboard.press("Escape");
@@ -40,6 +40,6 @@ test("Mac terminal Actions rejects a stale shortcut and returns input to the ori
   }), [107,9,120]);
   await revealSearch(page);
   await page.locator("#search").focus();
-  assert.equal(await shortcut(""), false);
+  assert.equal(await shortcut(), false);
   assert.ok(await dialog.isHidden());
 });

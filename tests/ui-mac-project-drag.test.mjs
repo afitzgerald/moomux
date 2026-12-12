@@ -56,8 +56,7 @@ async function fixture(t, colorScheme, userAgent = "Macintosh") {
 }
 
 const heading = (page, name) => page.locator(`[data-drag-project="${name}"] .list-disclosure`);
-// GhosttyConfig belongs to the terminal colors, not to the drag.
-const actions = page => page.evaluate(() => window.trace.actions.filter(a => a.method !== "GhosttyConfig"));
+const actions = page => page.evaluate(() => window.trace.actions);
 const headings = page => page.locator("[data-drag-project]").evaluateAll(nodes => nodes.map(n => n.dataset.dragProject));
 const step = (name, delta) => ({ method: "MoveProject", args: { name, delta } });
 

@@ -44,7 +44,10 @@ test("a text preview carries a callback that opens the file in the default app",
   await macTerminalFileReader({
     capture: () => () => true, read: () => csv,
     openCopy: (...args) => opened.push(args),
-    preview: (_path, _reply, open) => { offered = open; }, notice: assert.fail,
+    preview: (path, name, text, open) => {
+      assert.deepEqual([path, name, text], ["rows.csv", "rows.csv", "a,b\n1,2\n"]);
+      offered = open;
+    }, notice: assert.fail,
   })("rows.csv");
   assert.deepEqual(opened, []);
   offered();
