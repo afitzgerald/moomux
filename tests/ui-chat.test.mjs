@@ -6,6 +6,8 @@ import { installDemoBrowser } from "./ui-demo-browser.mjs";
 import { openPhoneRowDetails } from "./ui-phone-row-details.mjs";
 
 const mac = { userAgent: "Macintosh", viewport: { width: 1060, height: 800 } };
+const desktops = [["Mac", mac], ["Windows", { ...mac, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }],
+  ["Ubuntu", { ...mac, userAgent: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)" }]];
 const phones = phoneUserAgents.map(([platform, userAgent]) =>
   [platform, { userAgent, viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true }]);
 
@@ -956,6 +958,44 @@ test("a multi-select with its cursor on Next keeps its menu: its typed option mo
   assert.deepEqual((await sent(page, "SendKeys")).map(a => a.args.keys), [["Up"], ["Enter"]]);
 });
 
+const screenSubmit = "─────────────────\n  Ask · Pets\n\n  Which pets?\n    1. [ ] Cat\n    2. [ ] Dog\n    3. [✔] Red fox\n" +
+  "  ❯    Submit\n\n  ↑/↓ to navigate · enter to confirm · esc to cancel\n";
+
+test("Next moves from a checked option to Submit without confirming it", async t => {
+  const page = await openSavedChat(t);
+  const choices = screenSubmit.replace("  ❯    Submit", "       Submit").replace("    1.", "  ❯ 1.").replace("enter to confirm", "space to toggle");
+  await page.evaluate(([choices, submit]) => {
+    let screen = choices;
+    window.reply = a => {
+      if (a.method === "Capture") return { screens: { 7: screen } };
+      if (a.method === "SendKeys") screen = submit;
+      return {};
+    };
+    window.publish("needs-input");
+  }, [choices, screenSubmit]);
+  await button(page, "Next").waitFor({ timeout: 4000 });
+  await press(page, button(page, "Next"));
+  await button(page, "Submit").waitFor();
+  assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["Tab"] } }]);
+});
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: a multi-select keeps Submit after a typed answer and waits for a tap`, async t => {
+    const page = await openSavedChat(t, device);
+    await page.evaluate(screen => {
+      window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {};
+      window.publish("needs-input");
+    }, screenSubmit);
+    const menu = page.locator("#chat .chat-menu");
+    await menu.waitFor({ timeout: 4000 });
+    assert.deepEqual(await menu.getByRole("button").allTextContents(), ["1. [ ] Cat", "2. [ ] Dog", "3. [✔] Red fox", "Submit", "Cancel"]);
+    assert.deepEqual(await sent(page, "SendKeys"), []);
+    await press(page, button(page, "Submit"));
+    await page.waitForFunction(() => window.actions.some(a => a.method === "SendKeys"));
+    assert.deepEqual(await sent(page, "SendKeys"), [{ method: "SendKeys", args: { id: "7", keys: ["Enter"] } }]);
+  });
+}
+
 test("with a core too old to type an answer, the typed option opens the terminal", async t => {
   const page = await openApp(t);
   await openChat(page);
@@ -1155,8 +1195,6 @@ const clickItems = [item("a:1", "tool_call", { tool: "Bash", tool_id: "f1", text
   { ...item("r:1", "tool_result", { tool_id: "f1", text: "https://github.com/o/r/pull/42\n" }), role: "user" },
   item("a:0", "text", { text: "hello from claude" })];
 
-const desktops = [["Mac", mac], ["Windows", { ...mac, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }],
-  ["Ubuntu", { ...mac, userAgent: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)" }]];
 for (const [platform, desktop] of desktops) test(`${platform}: a click in the chat puts the cursor in the message box, except on a link, a control or a selection`, async t => {
   const page = await openSavedChat(t, desktop);
   await push(page, { reset: true, more: false, items: clickItems });
