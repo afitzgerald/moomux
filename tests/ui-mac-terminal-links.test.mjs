@@ -68,6 +68,10 @@ for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote
     ["/fixture/report.txt", "/fixture/report.txt"], ["labelled file", "/fixture/a b.txt"]]) {
     await click(label);
     assert.equal(await page.locator("#file-content").textContent(), "fixture only\n");
+    const before = await page.evaluate(() => copies.length);
+    await page.screenshot({ path: ".build/file-open-button.png" });
+    await page.getByRole("button", { name: "Open in default app" }).click();
+    assert.equal(await page.evaluate(() => copies.splice(0).length), before + 1);
     if (remote && label.startsWith("src/") && process.env.MAC_LINK_SHOT)
       await page.screenshot({ path: process.env.MAC_LINK_SHOT });
     await page.getByRole("button", { name: "Back to terminal", exact: true }).click();

@@ -16,11 +16,16 @@ fn extension(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// Text opens only when the reader asks for it, and always as an inert .txt copy.
+fn text_extension(bytes: &[u8]) -> Option<&'static str> {
+    (!bytes.contains(&0) && std::str::from_utf8(bytes).is_ok()).then_some("txt")
+}
+
 #[cfg(any(target_os = "linux", windows))]
-pub fn open_copy(name: &str, data: &str) -> Result<(), String> {
+pub fn open_copy(name: &str, data: &str, text: bool) -> Result<(), String> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "Invalid file data.")?;
-    let ext = extension(&bytes).ok_or("Could not open this file type.")?;
+    let ext = if text { text_extension(&bytes) } else { extension(&bytes) }.ok_or("Could not open this file type.")?;
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -43,5 +48,8 @@ mod tests {
         assert_eq!(extension(b"%PDF-1.7"), Some("pdf"));
         assert_eq!(extension(b"MZ\x90\0"), None);
         assert_eq!(extension(b""), None);
+        assert_eq!(text_extension(b"a,b\n"), Some("txt"));
+        assert_eq!(text_extension(b"\0ELF"), None);
+        assert_eq!(text_extension(b"\xff"), None);
     }
 }

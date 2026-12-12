@@ -1,3 +1,4 @@
+globalThis.window = globalThis;
 import assert from "node:assert/strict";
 import test from "node:test";
 import { macTerminalFileReader } from "../ui/mac-terminal-links.js";
@@ -34,4 +35,28 @@ test("supported binaries open directly; superseded reads cannot open an external
   release(png);
   await slow;
   assert.deepEqual(opened, [["safe.png", png.data]]);
+});
+
+test("a text preview carries a callback that opens the file in the default app", async () => {
+  const csv = { path: "/work/rows.csv", data: btoa("a,b\n1,2\n") };
+  const opened = [];
+  let offered;
+  await macTerminalFileReader({
+    capture: () => () => true, read: () => csv,
+    openCopy: (...args) => opened.push(args),
+    preview: (_path, _reply, open) => { offered = open; }, notice: assert.fail,
+  })("rows.csv");
+  assert.deepEqual(opened, []);
+  offered();
+  assert.deepEqual(opened, [["rows.csv", csv.data, true]]);
+});
+
+test("android text preview hands its copy to the native opener as text", async () => {
+  const sent = [];
+  window.moomuxAndroidTerminalPreview = { postMessage(m) { sent.push(JSON.parse(m)); this.onmessage({ data: JSON.stringify({ id: sent.at(-1).id }) }); } };
+  const { installAndroidTerminalPreview } = await import("../ui/android-terminal-preview.js");
+  let open;
+  await installAndroidTerminalPreview()({ file: { name: "rows.csv", data: btoa("a,b\n") } }, (_n, _t, o) => { open = o; });
+  await open();
+  assert.deepEqual(sent.map(({ id, ...rest }) => rest), [{ name: "rows.csv", data: btoa("a,b\n"), text: true }]);
 });

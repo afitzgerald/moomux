@@ -39,8 +39,8 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     f.openManage();
   };
   let fileRequest = 0;
-  const showFile = (back, title, status, content = "") => {
-    store.file = { back, title, status, content };
+  const showFile = (back, title, status, content = "", open = null) => {
+    store.file = { back, title, status, content, open };
     return ++fileRequest;
   };
   function openFileSheet(request) {
@@ -48,14 +48,14 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
     $("file-reader-body").scrollTo(0, 0);
     return request;
   }
-  async function openFile(id, path, title, back, reply, current = () => true) {
+  async function openFile(id, path, title, back, reply, current = () => true, open = null) {
     const request = openFileSheet(showFile(back, title, "Loading…"));
     try {
       const result = reply ?? await call("ReadFile", { id, path });
       if (request !== fileRequest || !$("file-sheet").open || !current()) return;
       if (!result.path) throw Error("No file path in the reply.");
       const bytes = Uint8Array.from(atob(result.data ?? ""), char => char.charCodeAt(0));
-      showFile(back, title, bytes.length ? "" : "Empty file", new TextDecoder().decode(bytes));
+      showFile(back, title, bytes.length ? "" : "Empty file", new TextDecoder().decode(bytes), open);
     } catch (e) {
       if (request === fileRequest && $("file-sheet").open && current()) showFile(back, title, String(e));
     }
@@ -74,9 +74,9 @@ export function installForms({ call, host, selection, canCreate, hideSurface, no
   }
   return { phoneChanges, openFile, askDelete: session => f.askAction("DeleteSession", session),
     askKill: session => f.askAction("KillTmux", session),
-    openTerminalFile: (id, path, reply) => openFile(id, path, path, "Back to terminal", reply),
-    showTerminalFile: (name, content) => {
-      showFile("Back to terminal", name, content === "" ? "Empty file" : "", content);
+    openTerminalFile: (id, path, reply, open) => openFile(id, path, path, "Back to terminal", reply, undefined, open),
+    showTerminalFile: (name, content, open) => {
+      showFile("Back to terminal", name, content === "" ? "Empty file" : "", content, open);
       openFileSheet();
     } };
 }
