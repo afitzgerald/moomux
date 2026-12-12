@@ -1276,6 +1276,46 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
   });
 }
 
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": a delayed capture cannot bring back a question answered on another device", async t => {
+    const page = await openSavedChat(t, device);
+    const draft = page.getByRole("textbox", { name: "Message" });
+    await draft.fill("Still editing");
+    await page.evaluate(screen => {
+      window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {};
+      window.publish("needs-input");
+      window.visible = shown => {
+        Object.defineProperty(document, "hidden", { configurable: true, value: !shown });
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+    }, screenAsk);
+    const menu = page.locator("#chat .chat-menu");
+    await menu.waitFor();
+    // Two quick returns. The older capture finishes last, after the pane has moved on.
+    await page.evaluate(() => {
+      window.visible(false);
+      window.reply = a => a.method === "Capture" ? new Promise(r => { window.earlier = r; }) : {};
+      window.visible(true);
+    });
+    await page.waitForFunction(() => !!window.earlier);
+    assert.ok(await menu.isHidden(), "wait for a current question before allowing an answer");
+    await page.evaluate(() => {
+      window.visible(false);
+      window.reply = a => a.method === "Capture" ? new Promise(r => { window.later = r; }) : {};
+      window.visible(true);
+    });
+    await page.waitForFunction(() => !!window.later);
+    await page.evaluate(() => window.later({ screens: { 7: "Working" } }));
+    await afterResize(page);
+    await page.evaluate(screen => window.earlier({ screens: { 7: screen } }), screenAsk);
+    await afterResize(page);
+    assert.equal(await menu.getByRole("button").count(), 0);
+    assert.equal(await draft.inputValue(), "Still editing");
+    assert.deepEqual(await sent(page, "SendKeys"), []);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+  });
+}
+
 test("a plan's own numbered steps are not menu options; Next moves between questions", async t => {
   const page = await openApp(t);
   await openChat(page);
