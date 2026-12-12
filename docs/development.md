@@ -39,9 +39,7 @@ certificate in your keychain, or `DEVELOPMENT_TEAM`.
 Before finalizing, use the full suites below and check all five profiles in both engines.
 
 ```sh
-npm run build
-MOOMUX_TEST_ENGINE=chromium node tests/run-ui.mjs --suite
-MOOMUX_TEST_ENGINE=webkit node tests/run-ui.mjs --suite
+npm run test:ui:both         # builds once, runs Chromium and WebKit in sequence
 cargo test -p moomux-client  # RPC client and transport tests
 ```
 

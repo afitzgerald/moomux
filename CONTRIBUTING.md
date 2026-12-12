@@ -61,10 +61,14 @@ engine**. Pick the profile that exercises the change and match its full test nam
 Check that each engine reports one passing test.
 
 ```sh
-npm run build  # Skip when dist/ is current and only tests changed.
 pattern='^Mac: a chat reconnect keeps the message being read in place$'
-MOOMUX_TEST_ENGINE=chromium node tests/run-ui.mjs --test-name-pattern "$pattern" tests/ui-chat.test.mjs
-MOOMUX_TEST_ENGINE=webkit node tests/run-ui.mjs --test-name-pattern "$pattern" tests/ui-chat.test.mjs
+npm run test:ui:both -- --test-name-pattern "$pattern" tests/ui-chat.test.mjs
+```
+
+After editing only the test, skip the build and run the same case again.
+
+```sh
+node tests/run-ui-both.mjs --test-name-pattern "$pattern" tests/ui-chat.test.mjs
 ```
 
 ### Before finalizing
@@ -74,10 +78,8 @@ coverage on Mac, iPhone, Android, Windows and Ubuntu in each engine. For a share
 that means ten browser runs. Report any native checks separately.
 
 ```sh
-npm run build                                        # bundles ui/ into dist/
-cargo test -p moomux-client                          # RPC client and transport
-MOOMUX_TEST_ENGINE=chromium node tests/run-ui.mjs --suite
-MOOMUX_TEST_ENGINE=webkit node tests/run-ui.mjs --suite
+npm run test:ui:both       # one fresh build, both full suites
+cargo test -p moomux-client
 ```
 
 These commands reuse the same build across engines. `npm run test:ui` includes its own
