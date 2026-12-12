@@ -1,6 +1,7 @@
 import MarkdownIt from "markdown-it";
 import { mountMarkdownDiagrams } from "./markdown-diagrams.js";
 import { isMarkdownPath } from "./changed-files.js";
+import { chatImageDestination } from "./chat-images.js";
 
 export { isMarkdownPath, mountMarkdownDiagrams };
 
@@ -16,9 +17,9 @@ const allowed = new Set("p blockquote ul ol li h1 h2 h3 h4 h5 h6 em strong s tab
 // builds allowlisted DOM nodes and serializes them (Hunkwork's comparison wants a string).
 // Markdown from files and chat uses this renderer. HTML tokens become text nodes and
 // Mermaid fences get a fixed marker for the separate diagram renderer.
-// With links, an http or https destination becomes an href and nothing else;
-// the page that shows it opens it in the system browser.
-function appendTokens(root, tokens, links, hideComments) {
+// Chat keeps a local image destination in an inert marker until it loads the file.
+function appendTokens(root, tokens, options) {
+  const { links, hideComments, imageLinks } = options;
   let parent = root;
   for (const token of tokens) {
     if (token.nesting === 1) {
@@ -26,13 +27,15 @@ function appendTokens(root, tokens, links, hideComments) {
       const web = href && /^https?:\/\//i.test(href);
       const node = document.createElement(web ? "a" : allowed.has(token.tag) ? token.tag : "span");
       if (web) node.href = href;
+      const image = imageLinks && chatImageDestination(href);
+      if (image) node.dataset.chatImagePath = image;
       if (token.tag === "ol" && token.attrGet("start")) node.start = Number(token.attrGet("start"));
       parent.append(node);
       parent = node;
     } else if (token.nesting === -1) {
       parent = parent.parentNode;
     } else if (token.type === "inline") {
-      appendTokens(parent, token.children, links, hideComments);
+      appendTokens(parent, token.children, options);
     } else if (token.type === "code_block" || token.type === "fence" || token.type === "code_inline") {
       const code = document.createElement("code");
       code.textContent = token.content;
@@ -49,6 +52,14 @@ function appendTokens(root, tokens, links, hideComments) {
         token.content.startsWith("<!--")) {
       parent.append(token.content.replace(/^<!--[\s\S]*?(?:-->|$)/, ""));
     } else {
+      const image = imageLinks && token.type === "image" && chatImageDestination(token.attrGet("src"));
+      if (image) {
+        const marker = document.createElement("span");
+        marker.dataset.chatImagePath = image;
+        marker.textContent = token.content || image;
+        parent.append(marker);
+        continue;
+      }
       parent.append(token.type === "softbreak" ? "\n" : token.content);
     }
   }
@@ -56,10 +67,10 @@ function appendTokens(root, tokens, links, hideComments) {
 
 // Hunkwork's renderComparison calls this synchronously for each ready side.
 // Serialize only nodes built by the allowlist above, never Markdown-generated HTML.
-export function renderSafeMarkdown(text, { links = false, hideComments = false } = {}) {
+export function renderSafeMarkdown(text, { links = false, hideComments = false, imageLinks = false } = {}) {
   const content = document.createElement("div");
   if (text === "") content.textContent = "Empty file";
-  else appendTokens(content, (hideComments ? fileParser : links ? linkParser : parser).parse(text, {}), links, hideComments);
+  else appendTokens(content, (hideComments ? fileParser : links ? linkParser : parser).parse(text, {}), { links, hideComments, imageLinks });
   return content.innerHTML;
 }
 

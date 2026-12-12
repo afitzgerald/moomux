@@ -31,7 +31,10 @@ function followLink(event) {
 <template>
   <dialog id="file-sheet" class="file-reader" aria-labelledby="file-title">
     <header>
-      <button id="file-back" data-close autofocus>{{ store.file.back }}</button>
+      <button id="file-back" class="chrome-glass-button" data-close autofocus>
+        <svg class="file-back-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg>
+        {{ store.file.back }}
+      </button>
       <button v-if="store.file.open" id="file-open" @click="openFile">Open in default app</button>
       <h2 id="file-title" :title="store.file.title">{{ store.file.title }}</h2>
       <button v-if="preview" id="file-source" @click="toggleSource">{{ source ? "View preview" : "View source" }}</button>

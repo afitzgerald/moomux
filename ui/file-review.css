@@ -66,9 +66,11 @@
   white-space: nowrap;
   font-size: calc(14rem / var(--rem-px));
 }
-.file-reader button { min-height: 44px }
-#file-open { justify-self: end }
-.file-reader > header > button {
+.file-back-icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.5;
+  stroke-linecap: round; stroke-linejoin: round }
+:is(#file-open, #file-source) {
+  justify-self: end;
+  min-height: 44px;
   border: 0;
   padding: 0;
   background: transparent;
