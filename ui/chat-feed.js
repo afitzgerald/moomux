@@ -306,11 +306,19 @@ export function createFeed(root, host, id) {
     return words.trim() ? expanded.trim() : null;
   }
 
+  // Attaching an image inserts one separator after its path. Claude can
+  // omit that separator when it records the message.
+  function matchesAttachment(prompt, text) {
+    if (prompt !== text + " ") return false;
+    const last = chatImagePaths(text).at(-1);
+    return !!last && last.index + last.text.length === text.length;
+  }
+
   function echoedText(item) {
     const text = item.text || "";
     if (!replayed?.has(item)) {
       const match = sent.find(w => w.pending && w.prompt === text)
-        || sent.find(w => w.pending && w.imageEcho === text);
+        || sent.find(w => w.pending && (w.imageEcho === text || matchesAttachment(w.prompt, text)));
       if (match) {
         matchedId = item.id;
         sent.splice(sent.indexOf(match), 1);

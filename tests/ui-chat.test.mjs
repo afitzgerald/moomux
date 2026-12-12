@@ -1079,6 +1079,26 @@ test("delivery after a lost connection stays uncertain until the transcript catc
   assert.equal((await sent(page, "SendPrompt")).length, 1);
 });
 
+test("delivery accepts an omitted space after an attached image only", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, transcript: "photos", items: [] });
+  const field = page.getByRole("textbox", { name: "Message" });
+  const photo = "Review this\n/tmp/moomux-uploads/screen-marked.png";
+  const echo = (id, text) => push(page, { items: [item(id, "text", { role: "user", text })] });
+  for (const prompt of ["Review this ", photo + " "]) {
+    await field.fill(prompt);
+    await button(page, "Send").click();
+  }
+  await echo("other", "Review this");
+  await echo("wrong", photo.replace("-marked", ""));
+  const pending = page.locator(".chat-sent .pending");
+  assert.equal(await pending.count(), 2);
+  await echo("correct", photo);
+  assert.equal(await pending.count(), 1);
+  assert.equal(await pending.innerText(), "Review this");
+  assert.equal((await sent(page, "SendPrompt")).length, 2);
+});
+
 test("a refused message stays in the composer with the reason", async t => {
   const page = await openApp(t);
   await openChat(page);
