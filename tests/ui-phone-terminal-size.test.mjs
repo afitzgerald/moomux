@@ -81,15 +81,20 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.mouse.down();
     await page.mouse.move(row.x + 85, row.y + 7, { steps: 4 });
     await page.mouse.up();
-    const highlight = page.locator(".xterm-selection div").first();
-    await highlight.waitFor();
-    const before = await highlight.boundingBox();
+    const highlight = ".xterm-selection div";
+    await page.locator(highlight).first().waitFor();
+    // xterm replaces the highlight on redraw. Find and measure the current
+    // node in one browser call so a detached node cannot yield a null box.
+    const selectionBox = () => page.evaluate(selector =>
+      document.querySelector(selector)?.getBoundingClientRect().toJSON(), highlight);
+    const before = await selectionBox();
+    assert.ok(before?.width > 0 && before.height > 0);
     const allowed = await page.locator(".xterm-rows").evaluate(el => {
       const touches = [1, 2].map(identifier => new Touch({ identifier, target: el, clientX: identifier * 50 }));
       return el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches }));
     });
     assert.ok(allowed);
-    assert.deepEqual(await highlight.boundingBox(), before);
+    assert.deepEqual(await selectionBox(), before);
     await page.keyboard.type("ok");
     const trace = await page.evaluate(() => calls);
     assert.deepEqual(trace.filter(c => c.method === "attach" || c.method === "detach"), [first]);
