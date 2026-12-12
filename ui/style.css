@@ -261,6 +261,37 @@ dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin: 8p
 #file-status:empty, #file-content:empty { display: none }
 #file-content { font: 13px/1.5 ui-monospace, monospace }
 #file-content img { display: block; max-width: 100%; height: auto }
+#file-sheet > header { grid-template-columns: minmax(0, 1fr) auto }
+#file-back { justify-self: start }
+#file-source { grid-area: 2 / 2; justify-self: end }
+#file-sheet > header:has(#file-source) h2 { grid-column: 1; align-self: center }
+.file-markdown { max-width: 72ch; margin-inline: auto; padding: 16px; font-size: max(1em, 15px); line-height: 1.55 }
+.file-markdown p { color: inherit }
+.file-markdown > :first-child { margin-block-start: 0 }
+.file-markdown > :last-child { margin-block-end: 0 }
+.file-markdown :is(h1, h2, h3, h4, h5, h6) { line-height: 1.25 }
+.file-markdown a { color: LinkText }
+.file-markdown blockquote {
+  margin-inline: 0;
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--edge);
+}
+.file-markdown pre, .file-markdown :not(pre) > code {
+  border-radius: 6px;
+  background: color-mix(in srgb, CanvasText 7%, Canvas);
+}
+.file-markdown :not(pre) > code { padding: 0.1em 0.25em }
+.file-markdown pre { overflow: auto; padding: 12px }
+.file-markdown table { display: block; overflow-x: auto }
+.file-table { padding: 12px 16px; overflow-x: auto }
+.file-reader :is(.file-markdown, .file-table) table { border-collapse: collapse }
+.file-reader :is(.file-markdown, .file-table) :is(th, td) {
+  border: 1px solid var(--edge);
+  padding: 6px 10px;
+  text-align: start;
+  white-space: pre-wrap;
+}
+.file-reader :is(.file-markdown, .file-table) th { background: color-mix(in srgb, CanvasText 7%, Canvas) }
 #notice-history h2 { margin-bottom: 10px }
 #notice-history ol { list-style: none; max-height: 50dvh; overflow: auto; margin: 0 0 12px; padding: 0 }
 #notice-history li { padding: 8px 0 }

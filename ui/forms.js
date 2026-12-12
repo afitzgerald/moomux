@@ -39,8 +39,8 @@ export function installForms({ call, host, selection, reviewInChat, canCreate, h
     f.openManage();
   };
   let fileRequest = 0;
-  const showFile = (back, title, status, content = "", open = null) => {
-    store.file = { back, title, status, content, open };
+  const showFile = (back, title, status, { content = "", open = null, name = "" } = {}) => {
+    store.file = { back, title, status, content, open, name };
     return ++fileRequest;
   };
   function openFileSheet(request) {
@@ -55,7 +55,10 @@ export function installForms({ call, host, selection, reviewInChat, canCreate, h
       if (request !== fileRequest || !$("file-sheet").open || !current()) return;
       if (!result.path) throw Error("No file path in the reply.");
       const bytes = Uint8Array.from(atob(result.data ?? ""), char => char.charCodeAt(0));
-      showFile(back, title, bytes.length ? "" : "Empty file", new TextDecoder().decode(bytes));
+      showFile(back, title, bytes.length ? "" : "Empty file", {
+        content: new TextDecoder().decode(bytes),
+        name: result.truncated ? "" : result.path,
+      });
     } catch (e) {
       if (request === fileRequest && $("file-sheet").open && current()) showFile(back, title, String(e));
     }
@@ -63,7 +66,7 @@ export function installForms({ call, host, selection, reviewInChat, canCreate, h
   const sheet = () => f.diffSheet;
   function showTerminalFile(name, content, open, { title = name, back = "Back to terminal" } = {}) {
     if (typeof content === "string" && /\.html?$/i.test(name)) return openInteractiveHtml(name, content);
-    showFile(back, title, content === "" ? "Empty file" : "", content, open);
+    showFile(back, title, content === "" ? "Empty file" : "", { content, open, name });
     openFileSheet();
   }
   const phoneChanges = phoneGit ? {

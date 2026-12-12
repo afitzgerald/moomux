@@ -1,10 +1,10 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, useTemplateRef } from "vue";
-import { mountMarkdownDiagrams } from "../iphone-markdown.js";
+import { mountMarkdownDiagrams } from "../markdown.js";
 import { chatImageLinks as vImageLinks } from "../chat-images.js";
 import { copyText } from "../clipboard.js";
 
-// Claude's Markdown, as the safe markup renderSafeMarkdown serializes (iphone-markdown.js builds only
+// Claude's Markdown, as the safe markup renderSafeMarkdown serializes (markdown.js builds only
 // allowlisted nodes). The markup is set whole; after it is in, each code block gets a Copy button and
 // each mermaid fence its diagram. The buttons answer one click listener on the message.
 const props = defineProps({ html: String, chat: Object, diagrams: Boolean, enrich: Boolean, cut: Boolean, onTerminal: Function });

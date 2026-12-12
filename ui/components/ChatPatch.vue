@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject, ref, watch } from "vue";
-import { readWorktreeText } from "../iphone-markdown.js";
+import { readWorktreeText } from "../markdown.js";
 
 // Line numbers and text belong to the patch recorded with this call.
 // The file in the worktree may have changed again since then.

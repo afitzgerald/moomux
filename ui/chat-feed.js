@@ -1,5 +1,5 @@
 import { markRaw, reactive } from "vue";
-import { renderSafeMarkdown } from "./iphone-markdown.js";
+import { renderSafeMarkdown } from "./markdown.js";
 import { chatImagePaths } from "./chat-images.js";
 import { chartFor } from "./chat-chart.js";
 

@@ -75,10 +75,13 @@ test("desktop Changes previews Markdown before and after and opens the working f
       await guide.click({ button: "right" });
       await dialog.getByRole("button", { name: "Open file" }).click();
       const sheet = page.locator("#file-sheet");
-      await sheet.getByText("New **retry** text.", { exact: false }).waitFor();
+      await sheet.getByRole("heading", { name: "Guide", level: 1 }).waitFor();
+      assert.equal(await sheet.locator("strong").textContent(), "retry");
       assert.deepEqual(await page.evaluate(() => actions.filter(action => action.method === "ReadFile")),
         [{ method: "ReadFile", args: { id: "0", path: `${fixture.sessions[0].worktree_path}/docs/guide.md` } }]);
       if (process.env.FILE_READER_SHOTS) await page.screenshot({ path: `${process.env.FILE_READER_SHOTS}/file-${os}.png` });
+      await sheet.getByRole("button", { name: "View source" }).click();
+      assert.equal(await sheet.locator("#file-content").textContent(), "# Guide\nNew **retry** text.\n");
       await sheet.getByRole("button", { name: "Back to diff" }).click();
       assert.ok(await dialog.isVisible());
     });

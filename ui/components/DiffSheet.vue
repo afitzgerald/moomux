@@ -13,7 +13,7 @@ import { loadBookmarks } from "../diff-bookmarks.js";
 import { diffModel } from "../diff-model.js";
 import { installDiffPinch } from "../diff-pinch.js";
 import { normalizeHost } from "../host.js";
-import { readBaseText, readWorktreeText } from "../iphone-markdown.js";
+import { readBaseText, readWorktreeText } from "../markdown.js";
 import { imageReader } from "../diff-image.js";
 import { relativeAge } from "../mac-inspector.js";
 import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
