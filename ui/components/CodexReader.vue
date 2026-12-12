@@ -18,6 +18,16 @@ const chat = { host, id, onTerminal: () => emit("close") };
 const feed = createFeed(undefined, host, id);
 const transcript = useTemplateRef("transcript");
 const notice = shallowRef({ text: "Opening Codex chat…" });
+// On a phone the reader covers Terminal. Closing it is the first step.
+// With Terminal alongside the reader the user can leave both open.
+const sessionHelp = {
+  title: "Confirm the open chat",
+  get text() {
+    const next = side.value ? "choose Retry" : "reopen Codex chat";
+    return `In Codex, enter /status and open the Session tab. Leave the session ID visible, then ${next}.`;
+  },
+  get retry() { return side.value; },
+};
 const busy = ref(false);
 let live = true, changed = false, thread, timer, previous;
 const headerHeight = ref(0);
@@ -66,6 +76,8 @@ async function update() {
       notice.value = { title: "The conversation changed", text: "Close and reopen Codex chat to read the new conversation." };
     } else if (error.includes("unknown method")) {
       notice.value = { title: "Update required", text: "Update Moomux on the computer running Codex to read this chat." };
+    } else if (error.includes("cannot verify the saved Codex thread: show /status in Codex")) {
+      notice.value = sessionHelp;
     } else if (error.includes("no live Codex")) {
       notice.value = { title: "Codex isn’t running here", text: "Check Terminal, then retry when Codex is active.", retry: true };
     } else {

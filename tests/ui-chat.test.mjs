@@ -350,6 +350,32 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.deepEqual(await sent(page, "SendPrompt"), []);
   });
 
+  test(platform + ": Codex explains how to verify the session without entering a command for you", async t => {
+    const page = await openApp(t, { device, csp: true });
+    const reader = await openCodex(page, "cannot verify the saved Codex thread: show /status in Codex");
+    const status = reader.getByRole("status");
+    await status.getByText(/\/status/).waitFor({ timeout: 3000 });
+    assert.match(await status.innerText(), /Session tab/);
+    assert.equal(await reader.locator(".chat-msg").count(), 0);
+    assert.equal(await reader.getByRole("textbox").count(), 0);
+    await page.evaluate(() => { window.reply = a => a.method === "CodexMessages" ? window.thread : {}; });
+    if (device.isMobile) {
+      assert.match(await status.innerText(), /reopen Codex chat/);
+      assert.equal(await button(page, "Retry").count(), 0);
+      await press(page, button(page, "Return to Terminal"));
+      await reader.waitFor({ state: "hidden" });
+      await press(page, button(page, "Codex chat"));
+    } else {
+      assert.match(await status.innerText(), /Retry/);
+      await press(page, button(page, "Retry"));
+    }
+    await reader.getByText(/Only the failed file/).waitFor({ timeout: 3000 });
+    assert.deepEqual((await sent(page, "CodexMessages")).map(a => a.args), [{ id: "7" }, { id: "7" }]);
+    assert.equal((await calls(page)).filter(c => c === "attach").length, 1);
+    assert.ok(!(await calls(page)).some(c => ["detach", "conversation", "write"].includes(c)));
+    for (const method of ["SendPrompt", "SendKeys", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
+  });
+
   test(platform + ": retry opens the same Codex conversation without sending input", async t => {
     const page = await openApp(t, { device, csp: true });
     const reader = await openCodex(page, "no saved Codex thread");
