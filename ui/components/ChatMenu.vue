@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from "vue";
 import { readMenu } from "../chat-menu.js";
 
 // While the session needs input, read the pane and show its menu: one
@@ -8,16 +8,17 @@ const props = defineProps({ chat: Object, needsInput: Boolean });
 const emit = defineEmits(["error", "visible"]);
 const { id, action, onTerminal } = props.chat;
 let live = true, polling, shown = "", serial = 0, fields = 0;
-const found = shallowRef(null);
+const { menu: found, question } = inject("chatMenu");
+const questionId = useId();
 // The question is already in its card above, from Claude's call: the buttons need no copy of it.
 // Computed, so it is checked again as messages arrive (the card can come after the screen was read).
 const asked = inject("chatAsked", () => []);
-const flat = text => text.replace(/\s+/g, " ").trim();
+const flat = text => typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
 const repeat = computed(() => {
   const shown = flat(found.value?.text || "");
   return !!shown && asked().some(q => { q = flat(q); return q && (q.endsWith(shown) || shown.endsWith(q)); });
 });
-const hidden = ref(true);
+const hidden = computed(() => !found.value);
 const busy = ref(false);
 // The field for a typed answer: { digit, n }; a new n is a new, empty field.
 const typing = ref(null);
@@ -26,7 +27,8 @@ watch(hidden, value => emit("visible", !value), { immediate: true });
 
 async function readPane() {
   clearTimeout(polling);
-  if (!live || !props.needsInput) { hidden.value = true; shown = ""; return; }
+  if (!live) return;
+  if (!props.needsInput) return showMenu(null);
   // Nobody sees the menu of a hidden page: ask the core again when the page is back.
   if (document.hidden) return;
   const reply = await action("Capture", { ids: [id] }).catch(() => null);
@@ -39,9 +41,7 @@ function showMenu(next) {
   const key = JSON.stringify(next);
   if (key === shown) return;
   shown = key;
-  hidden.value = !next?.options.length;
-  if (hidden.value) return;
-  found.value = next;
+  found.value = next?.options.length ? next : null;
   busy.value = false;
   typing.value = null;
   serial++;
@@ -58,20 +58,28 @@ const buttons = computed(() => {
   if (!menu) return [];
   const pick = k => menu.preview ? [k, "Enter"] : [k];
   const keys = k => () => answer(() => action("SendKeys", { id, keys: k }));
-  return [...menu.options.map(o => ({ label: o.label, run: typed(o.label) ? () => typeInto(o.key) : keys(pick(o.key)) })),
-    ...(menu.next ? [{ label: menu.next.label, run: keys([menu.next.key]) }] : []), ...(menu.cancel ? [{ label: "Cancel", run: keys(["Escape"]) }] : [])];
+  const count = question.value?.options.length || 0;
+  return [...menu.options.map((o, i) => ({ label: o.label, run: i >= count && typed(o.label) ? () => typeInto(o.key) : keys(pick(o.key)) })),
+    ...(menu.next ? [{ label: menu.next.label, run: keys([menu.next.key]) }] : []),
+    ...(menu.cancel ? [{ label: "Cancel", cancel: true, run: keys(["Escape"]) }] : [])];
 });
+const choices = computed(() => question.value ? buttons.value.slice(0, question.value.options.length) : buttons.value);
+const extras = computed(() => question.value ? buttons.value.slice(choices.value.length) : []);
 // The menu may have changed since it was drawn, answered in the terminal
 // or followed by another: keys then go only to the menu shown now, after
 // it is drawn again.
 async function answer(send) {
-  const drawn = JSON.stringify(found.value);
+  if (!found.value || busy.value || !props.needsInput) return;
+  const drawn = found.value, original = question.value;
   busy.value = true;
   const reply = await action("Capture", { ids: [id] }).catch(() => null);
-  if (!live) return;
+  if (!live || !props.needsInput || found.value !== drawn) return;
   const now = readMenu(reply?.screens?.[id]);
-  if (JSON.stringify(now) !== drawn) return showMenu(now);
+  if (JSON.stringify(now) !== JSON.stringify(drawn)) return showMenu(now);
+  // A replay can replace the question while we wait for the pane.
+  if (question.value !== original) { busy.value = false; return; }
   await send().catch(e => { if (live) emit("error", String(e)); });
+  if (!live || found.value !== drawn) return;
   shown = "";
   setTimeout(readPane, 300);
 }
@@ -101,10 +109,31 @@ onBeforeUnmount(() => { live = false; clearTimeout(polling); document.removeEven
 </script>
 
 <template>
-  <div class="chat-menu" :hidden="hidden">
+  <div class="chat-menu" :class="{ 'chat-choice': question }" :hidden="hidden">
     <template v-if="found">
-      <pre v-if="found.text" :hidden="repeat">{{ found.text }}</pre>
-      <div class="chat-menu-options"><button v-for="(b, i) in buttons" :key="`${serial}-${i}`" type="button" :disabled="busy" @click="b.run()">{{ b.label }}</button></div>
+      <template v-if="question">
+        <div v-if="question.header" class="chat-choice-header">{{ question.header }}</div>
+        <div :id="questionId" class="chat-choice-question">{{ question.q }}</div>
+      </template>
+      <pre v-else-if="found.text" :hidden="repeat">{{ found.text }}</pre>
+      <div class="chat-menu-options" role="group" :aria-labelledby="question ? questionId : undefined">
+        <button v-for="(b, i) in choices" :key="`${serial}-${i}`" type="button" :disabled="busy" @click="b.run()"
+          :aria-label="question ? b.label : undefined" :aria-describedby="question?.options[i].description ? `${questionId}-${i}` : undefined">
+          <template v-if="question">
+            <span>
+              <strong>{{ question.options[i].label }}</strong>
+              <span v-if="question.options[i].description" :id="`${questionId}-${i}`" class="chat-ask-d">{{ question.options[i].description }}</span>
+            </span>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+          </template>
+          <template v-else>{{ b.label }}</template>
+        </button>
+      </div>
+      <div v-if="extras.length" class="chat-choice-actions">
+        <button v-for="b in extras" :key="b.label" :class="{ 'chat-choice-cancel': b.cancel }" type="button" :disabled="busy" @click="b.run()">
+          {{ typed(b.label) ? "Other…" : b.label.replace(/^\d\. /, "") }}
+        </button>
+      </div>
       <form v-if="typing" :key="typing.n" class="chat-menu-answer" @submit.prevent="submit"><input ref="field" aria-label="Your answer" maxlength="1000" enterkeyhint="send"><button :disabled="busy">Answer</button></form>
     </template>
   </div>

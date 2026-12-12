@@ -181,7 +181,7 @@
 /* Hold to talk: a long press must not scroll, select or open a menu. */
 #chat .chat-compose .chat-mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
 #chat .chat-compose .chat-mic.recording { background: #c0392b; color: #fff }
-#chat :is(.chat-compose, .chat-menu-options, .chat-menu-answer) button:disabled { opacity: .5; cursor: default }
+#chat :is(.chat-compose, .chat-menu-options, .chat-choice-actions, .chat-menu-answer) button:disabled { opacity: .5; cursor: default }
 #chat :is(.chat-compose textarea, .chat-menu-answer input) { flex: 1; min-width: 0; resize: none; font: inherit; line-height: 1.4; padding: 8px 12px; border-radius: 18px;
   border: 1px solid var(--edge); background: Canvas; color: CanvasText; max-height: 160px }
 /* The box draws the border and the focus ring. */
@@ -204,6 +204,25 @@
 #chat .chat-menu pre { margin: 0 0 8px; white-space: pre-wrap; font: 12px ui-monospace, monospace }
 #chat .chat-menu-options { display: grid; gap: 6px }
 #chat .chat-menu-options button { text-align: left; border-radius: 8px; background: Canvas; border: 1px solid var(--edge) }
+#chat .chat-choice { overflow-wrap: anywhere }
+#chat .chat-choice-header { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted) }
+#chat .chat-choice-question { font-size: 16px; line-height: 22px; font-weight: 600; margin: 1px 0 10px }
+#chat .chat-choice .chat-menu-options button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: start;
+  min-height: 44px; padding: 7px 10px; white-space: normal; font-size: 14px; line-height: 19px;
+}
+#chat .chat-choice .chat-menu-options svg { flex: none; width: 18px; height: 18px; color: var(--muted) }
+#chat .chat-choice .chat-menu-options button:focus-visible { border-color: var(--mac-accent, AccentColor) }
+#chat .chat-choice-actions { display: flex; flex-wrap: wrap; gap: 3px; justify-content: space-between; margin: 3px -4px -8px }
+#chat .chat-choice-actions button {
+  font: inherit; font-size: 13px; background: transparent; color: light-dark(#1159b5, #8ab9ff);
+  border: 0; padding: 4px 6px; min-height: 44px; cursor: pointer;
+}
+#chat .chat-choice-actions .chat-choice-cancel { color: var(--muted) }
+@media (hover: hover) {
+  #chat .chat-choice .chat-menu-options button:enabled:hover { border-color: var(--mac-accent, AccentColor) }
+  #chat .chat-choice-actions button:enabled:hover { text-decoration: underline }
+}
 /* The typed answer stays at the menu's foot while a long question scrolls above it. */
 #chat .chat-menu-answer { display: flex; gap: 6px; margin-top: 6px; position: sticky; bottom: -10px; padding-bottom: 10px; background: inherit }
 #chat .chat-menu-answer button { background: AccentColor; color: AccentColorText }

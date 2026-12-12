@@ -145,7 +145,7 @@ export function createFeed(root) {
   function question(args) {
     if (!Array.isArray(args?.questions)) return null;
     return make({ t: "ask", plan: false, tail: [], toolId: null, group: null, box: null,
-      questions: args.questions.map(q => ({ q: q?.question || "", header: q?.header || "",
+      questions: args.questions.map(q => ({ q: q?.question || "", header: q?.header || "", multiSelect: !!q?.multiSelect,
         options: (Array.isArray(q?.options) ? q.options : []).map(o => ({ label: o?.label || "", description: o?.description, preview: o?.preview })) })) });
   }
   // A plan Claude waits on approval for, drawn as markdown.
