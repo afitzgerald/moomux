@@ -4,6 +4,10 @@ Follow [CONTRIBUTING.md](CONTRIBUTING.md). By default, every change and new
 feature must support Mac, iPhone, Android, Windows, and Ubuntu in the same
 change. Follow the platform support and verification guidance there.
 
+Every pull request needs exactly one release-note label: `enhancement`, `bug`, `internal` or
+`documentation` (CONTRIBUTING.md, "Pull request titles are release notes"). Pass it when you
+open the PR (`gh pr create --label enhancement`), or the `label` check fails.
+
 Mac, iPhone and Android stay at full parity. A user-facing feature or fix ships on
 all three in the same change, with a regression test on each. Do not leave one of
 the three behind for a later change. The only exception is a capability the
