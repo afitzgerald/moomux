@@ -58,7 +58,7 @@ export function installPhoneTerminalLinks(terminal, { capture, ...options }) {
   let hovered, touch, pending, previous, latest = 0;
   installTerminalLinkProviders(terminal, {
     activate() {}, // Never also follow the compatibility mouse click.
-    hover(_, text) { hovered = text; },
+    hover(_, text, resolve) { hovered = resolve ?? (() => text); },
     leave() { hovered = null; },
   }, true);
   function cancel() {
@@ -92,7 +92,8 @@ export function installPhoneTerminalLinks(terminal, { capture, ...options }) {
     if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom ||
         Math.hypot(clientX - start.x, clientY - start.y) > 8) return;
     screen.dispatchEvent(new MouseEvent("mousemove", { clientX, clientY }));
-    if (!hovered) {
+    const text = hovered?.();
+    if (!text) {
       // With tmux `mouse on`, a lone tap clicks the cell under the finger, which
       // selects that pane. Wait out the double-tap window so a double tap stays
       // a word selection and never clicks.
@@ -116,7 +117,6 @@ export function installPhoneTerminalLinks(terminal, { capture, ...options }) {
       return;
     }
     event.preventDefault(); // No compatibility mouse press/release into the PTY.
-    const text = hovered;
     if (!terminalLinkTarget(text)) return;
     const ticket = latest;
     const current = capture();
