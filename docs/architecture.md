@@ -70,9 +70,7 @@ strip at the window edge; find and collapse move beside the workspace title. The
 workspace as a shelf (`data-shelf`) below the toolbar without moving anything. The pointer also opens it
 when it leaves the window across the edge or heads for the edge within the shelf's width. `ui/sidebar-rail.css` holds this app's
 selectors and `installSidebarShelf` in `ui/mac-toolbar.js` the wiring. Settings › Appearance ›
-Sidebar picks Shelf or Full List, whether hovering shows the full list, and the hover delay
-(none, 150, 300 or 600 ms); they are kept in `localStorage` (`sidebarCollapsed`, `sidebarShelf`,
-`sidebarShelfDelay`). The column width changes at once; nothing animates.
+Sidebar picks Shelf or Full List; it is kept in `localStorage` (`sidebarCollapsed`). The column width changes at once; nothing animates.
 
 ## Phone sheets
 

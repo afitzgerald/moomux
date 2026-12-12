@@ -59,16 +59,7 @@ if (desktop) {
   });
   watch([open, connected], ([isOpen, online]) => syncCore(isOpen, online), { immediate: true, flush: "sync" });
 }
-// The desktop sidebar: icons (glass-controls' compact sidebar) or the full list, whether hovering the
-// icons shows the full list, and after how long. Each applies at once and is kept on this device.
-function setShelf(on) {
-  store.sidebarShelf = on;
-  remember("sidebarShelf", on);
-}
-function setShelfDelay(ms) {
-  store.shelfDelayMs = Number(ms);
-  remember("sidebarShelfDelay", ms);
-}
+// The desktop sidebar: icons (glass-controls' compact sidebar) or the full list. It applies at once and is kept on this device.
 function step(delta) {
   points.value = Math.max(9, Math.min(24, points.value + delta));
   remember("listFontSize", points.value);
@@ -248,7 +239,7 @@ onMounted(() => {
         <label v-if="!phoneClient" class="settings-row"><input id="list-emoji" v-model="emoji" type="checkbox" switch @change="remember('showProjectEmoji', $event.target.checked)"> Show Project Emoji</label>
         <label v-if="!phoneListToolbar" class="settings-row"><input id="folder-projects" type="checkbox" switch v-model="store.folderProjects" :disabled="store.list.folderProjectsDisabled"> Projects in Folders</label>
       </fieldset>
-      <p class="settings-caption">Font and size set the whole sidebar, headers included; Side puts it on either edge of the window. These settings apply to this app. Projects in Folders applies when the list is grouped by folder.</p>
+      <p class="settings-caption">Font and size set the whole sidebar, headers included; Side puts it on either edge of the window. Projects in Folders applies when the list is grouped by folder.</p>
     </div>
     <div v-if="desktop" class="settings-section" id="sidebar-settings"><h3>Sidebar</h3>
       <fieldset aria-label="Sidebar">
@@ -258,14 +249,8 @@ onMounted(() => {
             <label><input type="radio" name="sidebar-style" :checked="!store.sidebarStyle" @change="setSidebarStyle(false)"><span>Full List</span></label>
           </div>
         </div>
-        <label class="settings-row"><input id="sidebar-shelf" type="checkbox" switch :checked="store.sidebarShelf" :disabled="!store.sidebarStyle"
-          @change="setShelf($event.target.checked)"> Show the Full List on Hover</label>
-        <label class="settings-row">Hover Delay<select id="sidebar-shelf-delay" aria-label="Hover Delay" :value="store.shelfDelayMs"
-          :disabled="!store.sidebarStyle || !store.sidebarShelf" @change="setShelfDelay($event.target.value)">
-          <option :value="0">None</option><option :value="150">150 ms</option><option :value="300">300 ms</option><option :value="600">600 ms</option>
-        </select></label>
       </fieldset>
-      <p class="settings-caption">Shelf hides the sidebar until the pointer reaches the window edge, where the full list opens over the workspace. The toolbar’s sidebar button switches between the two. These settings apply to this app.</p>
+      <p class="settings-caption">Shelf hides the sidebar until the pointer reaches the window edge, where the full list opens over the workspace. The toolbar’s sidebar button switches between the two.</p>
     </div>
     <div class="settings-section" id="menu-bar-settings" :hidden="!macDesktop"><h3>Menu Bar</h3>
       <fieldset aria-label="Menu Bar">

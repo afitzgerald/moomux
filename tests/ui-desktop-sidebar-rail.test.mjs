@@ -119,38 +119,22 @@ for (const { name, ua, controlsOverRail } of desktops) {
     await page.locator("main > aside:not([data-shelf])").waitFor();
   });
 
-  test(`${name}: Settings picks the shelf or the full list, the hover and its delay`, async t => {
-    const page = await open(t, ua, { storage: { sidebarShelfDelay: "600" } });
+  test(`${name}: Settings picks the shelf or the full list`, async t => {
+    const page = await open(t, ua);
     await page.locator("#sessions .row").first().waitFor();
     await page.getByRole("button", { name: "Workspace options" }).click();
     await page.locator("#settings").click();
     const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
     await sheet.getByRole("button", { name: "Appearance" }).click();
     const group = sheet.getByRole("group", { name: "Sidebar", exact: true });
-    const hover = group.getByRole("checkbox", { name: "Show the Full List on Hover" });
-    const delay = group.getByRole("combobox", { name: "Hover Delay" });
-    // The full list: hover and delay apply only to icons.
     assert.ok(await group.getByRole("radio", { name: "Full List" }).isChecked());
-    assert.ok(await hover.isDisabled() && await delay.isDisabled());
-    assert.equal(await delay.inputValue(), "600");
+    assert.equal(await group.getByRole("checkbox").count(), 0);
 
     await group.getByText("Shelf", { exact: true }).click();
     await page.locator("#mac-toggle-sidebar[aria-expanded=false]").waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem("sidebarCollapsed")), "true");
-    assert.ok(await hover.isChecked() && await hover.isEnabled() && await delay.isEnabled());
-    await delay.selectOption("0");
-    assert.equal(await page.evaluate(() => localStorage.getItem("sidebarShelfDelay")), "0");
-    await hover.uncheck();
-    assert.ok(await delay.isDisabled());
-    assert.equal(await page.evaluate(() => localStorage.getItem("sidebarShelf")), "false");
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
-
-    // Hover off: the rail stays a rail.
-    const rail = await page.locator("main > aside").boundingBox();
-    await page.mouse.move(rail.x + rail.width / 2, rail.y + rail.height / 2);
-    await page.waitForTimeout(300);
-    assert.equal(await page.locator("main > aside[data-shelf]").count(), 0);
   });
 
   test(`${name}: a narrow window keeps its own header and no rail`, async t => {
