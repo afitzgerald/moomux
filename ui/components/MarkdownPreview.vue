@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import { vModalDialog } from "glass-controls";
 import { renderComparison } from "@afitzgerald/hunkwork-web";
 import "@afitzgerald/hunkwork-web/comparison.css";
-import { mountMarkdownDiagrams, renderSafeMarkdown } from "../iphone-markdown.js";
+import { mountMarkdownDiagrams, renderSafeMarkdown } from "../markdown.js";
 import { safeCurrentPath } from "../changed-files.js";
 
 // The rendered, before-and-after view of a Markdown file. Hunkwork renders the comparison as

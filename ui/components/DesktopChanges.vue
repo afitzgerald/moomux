@@ -13,7 +13,7 @@ import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferen
 import { installChangesResize } from "../desktop-changes-resize.js";
 import { installDesktopDiffStream } from "../desktop-diff-stream.js";
 import { loadBookmarks } from "../diff-bookmarks.js";
-import { readBaseText, readWorktreeText } from "../iphone-markdown.js";
+import { readBaseText, readWorktreeText } from "../markdown.js";
 import { imageReader } from "../diff-image.js";
 import { registerDialogCommands } from "../mac-session-commands.js";
 import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";

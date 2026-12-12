@@ -219,6 +219,22 @@ function reply(page, index, name, text) {
   return page.evaluate(([i, result]) => window.reads[i].resolve(result), [index, response]);
 }
 
+test("iPhone previews a Markdown working-tree file from Changes", async t => {
+  const { page, button } = await openChanges(t, {
+    patch: "diff --git a/guide.md b/guide.md",
+  });
+  const text = "# Working-tree guide\n\nRead **this version**.";
+  await button("guide.md").tap();
+  await reply(page, 0, "guide.md", text);
+  const reader = page.getByRole("dialog", { name: "guide.md" });
+  await reader.getByRole("heading", { name: "Working-tree guide" }).waitFor();
+  await reader.getByRole("button", { name: "View source" }).tap();
+  assert.equal(await reader.locator("#file-content").textContent(), text);
+  await button("Back to diff").tap();
+  await reader.waitFor({ state: "hidden" });
+  await verifyCalls(page, ["guide.md"]);
+});
+
 const pinned = "0123456789abcdef0123456789abcdef01234567";
 test("Hunkwork file replies render hunks, binary and mode-only files while preserving raw metadata", async t => {
   const files = [
