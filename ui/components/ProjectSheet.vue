@@ -12,9 +12,11 @@ const target = ref("");
 const plain = ref(false);
 const nameLocked = ref(false);
 const optionsOpen = ref(false);
+const supportsSeparateCodex = ref(false);
 const message = ref("");
 const picking = ref(false);
-const form = reactive({ repo: "", name: "", base_branch: "", branch_prefix: "", emoji: "", dangerous: false, no_worktree: false });
+const form = reactive({ repo: "", name: "", base_branch: "", branch_prefix: "", emoji: "",
+  dangerous: false, no_worktree: false, codex_no_daemon: false });
 let original, pending, opening, starting = false, scripts;
 // Setup scripts and renaming come with the core's userscript methods; project-scripts.js drives that section by id.
 onMounted(() => { scripts = installProjectScripts(call, formEl.value); });
@@ -42,6 +44,8 @@ async function open(modeName) {
     dangerous: !!original.dangerous, no_worktree: !!original.no_worktree });
   nameLocked.value = modeName !== "add";
   optionsOpen.value = false;
+  supportsSeparateCodex.value = modeName === "edit" && Object.hasOwn(original, "codex_no_daemon");
+  form.codex_no_daemon = original.codex_no_daemon === true;
   plain.value = original.kind === "plain";
   scripts.close();
   // Renaming and setup scripts need a core with the userscript methods; older cores hide both.
@@ -145,6 +149,11 @@ function submit() {
     else delete proj[key];
   }
   for (const key of ["dangerous", "no_worktree"]) proj[key] = form[key];
+  // The core preserves this option when omitted. Send a boolean only when the switch changed.
+  delete proj.codex_no_daemon;
+  if (supportsSeparateCodex.value && form.codex_no_daemon !== (original.codex_no_daemon === true)) {
+    proj.codex_no_daemon = form.codex_no_daemon;
+  }
   mutate(target.value ? "UpdateProject" : "AddProject", { name, proj }, target.value && name !== target.value ? target.value : undefined);
 }
 </script>
@@ -170,6 +179,10 @@ function submit() {
         <label data-git-project :hidden="plain"><span>Branch prefix</span><input v-model="form.branch_prefix" name="branch_prefix" placeholder="Optional, e.g. work/"></label>
         <label data-git-project :hidden="plain"><input v-model="form.no_worktree" type="checkbox" switch name="no_worktree"> One folder, no worktrees</label>
         <label><span>Emoji</span><input v-model="form.emoji" name="emoji" aria-label="Project emoji" placeholder="None"></label>
+        <template v-if="supportsSeparateCodex">
+          <label><input v-model="form.codex_no_daemon" type="checkbox" switch name="codex_no_daemon" aria-describedby="separate-codex-note"> Run Codex separately</label>
+          <p id="separate-codex-note">Helps Chat identify the conversation in new or reopened sessions. Codex Remote Control is unavailable for those sessions.</p>
+        </template>
       </details>
       <section class="project-field-group" id="project-scripts" aria-labelledby="project-scripts-title" data-git-project hidden>
         <h3 id="project-scripts-title">Setup scripts</h3>
@@ -206,3 +219,8 @@ function submit() {
   </form>
 </dialog>
 </template>
+
+<style scoped>
+#separate-codex-note { margin: 0 0 10px; color: var(--muted); font-size: .85em }
+.ios #separate-codex-note { margin-inline: 16px }
+</style>
