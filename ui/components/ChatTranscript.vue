@@ -27,12 +27,23 @@ let live = true, fit, transcript;
 
 // Keep the last message in view while the area shrinks: the keyboard, a menu, a longer message.
 // A scroll seen after the area shrank, before the observer, says nothing about the reader.
-let pinned = true, height = 0;
+let pinned = true, height = 0, lastAutoScrollTop;
 const atBottom = () => scroll.value.scrollHeight - scroll.value.scrollTop - scroll.value.clientHeight < 40;
 // Scrolled up: a button over the message box brings the latest message back.
 const away = ref(false);
+function followLatest() {
+  const area = scroll.value;
+  area.scrollTop = area.scrollHeight;
+  lastAutoScrollTop = area.scrollTop;
+  pinned = true;
+  away.value = false;
+}
 function onScroll() {
   if (origin.value) return;
+  // A receipt can grow between our scroll and its event. An unchanged
+  // offset still belongs to that scroll, even if the bottom has moved.
+  if (pinned && scroll.value.scrollTop === lastAutoScrollTop) return;
+  lastAutoScrollTop = undefined;
   away.value = !atBottom();
   if (scroll.value.clientHeight === height) pinned = !away.value;
 }
@@ -192,20 +203,14 @@ async function apply(frame) {
   }
   await nextTick();
   if (!live || origin.value) return;
-  if (!restore(anchor) && (frame.reset || wasAtBottom)) scroll.value.scrollTop = scroll.value.scrollHeight;
-  away.value = !atBottom();
+  if (!restore(anchor) && (frame.reset || wasAtBottom)) followLatest();
+  else away.value = !atBottom();
   if (!document.hidden && !since.value && !away.value) progress.latest();
 }
 
 defineExpose({
   apply, limited, hasEarlier, retainHistory,
-  latest() {
-    // Send resumes following replies. If the transcript fits while the
-    // keyboard is hidden, setting scrollTop fires no scroll event.
-    pinned = true;
-    away.value = false;
-    scroll.value.scrollTop = scroll.value.scrollHeight;
-  },
+  latest: followLatest,
 });
 
 onMounted(() => {
@@ -219,7 +224,7 @@ onMounted(() => {
     // scroll that changes scrollTop moves that view: step off the bottom and
     // back, in the same frame.
     scroll.value.scrollTop = scroll.value.scrollHeight - scroll.value.clientHeight - 1;
-    scroll.value.scrollTop = scroll.value.scrollHeight;
+    followLatest();
   });
   document.addEventListener("visibilitychange", visibilityChanged);
   fit.observe(scroll.value);

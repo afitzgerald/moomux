@@ -26,6 +26,70 @@ for (const [platform, device] of phones) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  for (const reading of [false, true]) {
+    const where = reading ? "the reader’s place" : "the latest message in view";
+    test(`${platform}: a delivery receipt keeps ${where} when a scroll event arrives before ResizeObserver`, async t => {
+      const page = await openApp(t, { device, chatOn: true });
+      const chat = await openCodex(page, { saved: true, reply: true });
+      await chat.getByRole("textbox", { name: "Message" }).waitFor();
+      await page.evaluate(items => { Object.assign(window.thread, { transcript: "uploads", items }); }, many(30));
+      await setPageVisible(page, true);
+      await chat.getByText("message 29").waitFor();
+      await page.setViewportSize({ width: device.viewport.width, height: 480 });
+      await page.evaluate(() => {
+        window.reply = request => {
+          if (request.method === "SendCodexReply") return new Promise(resolve => { window.accept = resolve; });
+          if (request.method === "CodexMessages") return new Promise(resolve => { window.refresh = resolve; });
+          return {};
+        };
+      });
+      await page.getByRole("textbox", { name: "Message" }).fill("Recheck");
+      await press(page, button(page, "Send"));
+      await page.locator(".chat-sent .pending").waitFor();
+      await afterResize(page);
+
+      const scroll = page.locator("#chat .chat-scroll");
+      const jump = button(page, "Scroll to latest");
+      if (reading) {
+        await page.getByText("message 15", { exact: true }).evaluate(el => el.scrollIntoView({ block: "center" }));
+        await jump.waitFor();
+      }
+      const top = await scroll.evaluate(el => el.scrollTop);
+      // Chromium 134 delivered a queued scroll from Send after the receipt
+      // appeared, before ResizeObserver measured the taller message list.
+      await scroll.evaluate(el => {
+        const height = el.clientHeight, content = el.scrollHeight;
+        const observer = new MutationObserver(() => {
+          if (!el.querySelector(".chat-receipt")) return;
+          observer.disconnect();
+          window.receipt = { sameHeight: height === el.clientHeight, growth: el.scrollHeight - content };
+          el.dispatchEvent(new Event("scroll"));
+        });
+        observer.observe(el.querySelector(".chat-sent"), { childList: true });
+        window.accept({ ok: true });
+      });
+      await page.getByText("Awaiting confirmation", { exact: true }).waitFor();
+      await afterResize(page);
+      const receipt = await page.evaluate(() => window.receipt);
+      assert.ok(receipt.sameHeight && receipt.growth >= 40, JSON.stringify(receipt));
+      async function checkPosition() {
+        const [offset, gap] = await scroll.evaluate(el => [el.scrollTop, el.scrollHeight - el.clientHeight - el.scrollTop]);
+        if (reading) assert.ok(Math.abs(offset - top) < 2, `reading position moved from ${top} to ${offset}`);
+        else assert.ok(Math.abs(gap) < 2, `the latest message is ${gap}px below the visible transcript`);
+        assert.equal(await jump.isVisible(), reading);
+      }
+      await checkPosition();
+      await page.evaluate(() => {
+        window.thread.items.push({ id: "sent", role: "user", text: "Recheck" },
+          { id: "answer", role: "assistant", text: "Both files checked." });
+        window.refresh({ ...window.thread, reply_busy: true, waiting_for: "approval", reply_token: "" });
+      });
+      await page.getByText("Both files checked.").waitFor();
+      await afterResize(page);
+      await checkPosition();
+    });
+  }
+
   test(`${platform}: sending from an earlier message keeps the reply above the keyboard`, async t => {
     const page = await openApp(t, { device, chatOn: true });
     const chat = await openCodex(page, { saved: true, reply: true });
