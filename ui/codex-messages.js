@@ -1,6 +1,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { store } from "./store.js";
 import { lostReply } from "./chat-connection.js";
+import { compare, isCoreVersion } from "./release-notes.js";
+
+const replyCore = "0.6.155";
 
 // Adapt Codex snapshots to the same transcript frames as a live chat. Only
 // this open view remembers a manual choice. The core checks it on every read.
@@ -14,6 +17,18 @@ export function useCodexMessages(chat, feed, transcript) {
   const threadID = ref();
   const thread = computed(() => threadID.value && "codex:" + threadID.value);
   const canCheck = () => store.snapshot.views?.[chat.id]?.check_chat_reply === true;
+  const reconnecting = ref(false);
+  const readOnlyHint = computed(() => {
+    if (composer.value || notice.value || reconnecting.value) return "";
+    // A missing reply check can also mean a saved conversation. Only
+    // recommend updating when the connected computer reports an old core.
+    const { whats_new, update_available } = store.snapshot;
+    const version = whats_new?.version ?? update_available?.current;
+    if (!canCheck() && isCoreVersion(version) && compare(version, replyCore) < 0) {
+      return `Update the Moomux core to ${replyCore} or later on the computer running Codex.`;
+    }
+    return selected.value ? "Only the active chat can receive replies." : "Moomux can’t confirm where to send replies.";
+  });
   let live = true, timer, previous, sending = false, revision = 0, rechecks = 0;
   const current = () => live && store.chat === chat && store.host === chat.host && !store.switching &&
     store.selected === chat.id && store.snapshot.sessions?.find(s => s.id === chat.id)?.agent === "codex";
@@ -75,6 +90,7 @@ export function useCodexMessages(chat, feed, transcript) {
       else if (canCheck()) args.check_reply = true;
       const page = await chat.action("CodexMessages", args);
       if (!valid()) return;
+      reconnecting.value = false;
       if (requested && page?.thread !== requested) throw Error("choice unavailable");
       if (!page?.thread && Array.isArray(page?.choices) && page.choices.length) {
         // The rollout and the pane can update at different times. For a
@@ -92,8 +108,9 @@ export function useCodexMessages(chat, feed, transcript) {
         choices.value = page.choices;
         const single = page.choices.length === 1;
         notice.value = {
-          title: single ? "Is this your conversation?" : "Choose a conversation",
-          text: single ? "Select this chat to read it here." : "These conversations are active in this folder.",
+          title: single ? "Open this chat?" : "Choose a conversation",
+          text: single ? "This chat opens read-only. Moomux can’t confirm it’s the active chat."
+            : "These chats open read-only. Moomux can’t confirm which one is active.",
           retry: true, secondary: true, action: "Refresh list",
         };
         return;
@@ -141,6 +158,7 @@ export function useCodexMessages(chat, feed, transcript) {
       const unverified = /unavailable|no longer available|cannot verify|no saved Codex|no live Codex/i.test(error);
       if (!unverified && previous?.items.length && (lostReply(error) || /connection refused|network is unreachable/i.test(error))) {
         if (composer.value) composer.value = { offline: true };
+        reconnecting.value = true;
         status.value = composer.value ? "Reconnecting…" : "Read only · Reconnecting…";
         timer = setTimeout(update, 3000);
         return;
@@ -190,5 +208,5 @@ export function useCodexMessages(chat, feed, transcript) {
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", visibility);
   });
-  return { notice, status, connecting, connect, choices, selected, select, composer, thread, composerKey: thread };
+  return { notice, status, readOnlyHint, connecting, connect, choices, selected, select, composer, thread, composerKey: thread };
 }

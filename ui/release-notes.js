@@ -84,7 +84,7 @@ export const openNotesHistory = () => window.dispatchEvent(new Event("moomux-rel
 
 // Watch advertises the running and latest core as bare X.Y.Z, separately
 // from the app's own release-note version format.
-const coreVersion = value => typeof value === "string" && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(value);
+export const isCoreVersion = value => typeof value === "string" && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(value);
 
 export function installReleaseNotes(macDesktop, present) {
   if (!macDesktop) notesPanel("app", appKey, "Moomux", present)(previewVersion, releaseList(appData));
@@ -93,7 +93,7 @@ export function installReleaseNotes(macDesktop, present) {
     const notes = snapshot?.whats_new;
     core(notes?.version, releaseList(notes).map(groupCoreNotes));
     const info = snapshot?.update_available;
-    store.notes.update = coreVersion(info?.current) && coreVersion(info?.latest) && compare(info.latest, info.current) > 0
+    store.notes.update = isCoreVersion(info?.current) && isCoreVersion(info?.latest) && compare(info.latest, info.current) > 0
       ? `Core reports an update: ${info.current} → ${info.latest}` : "";
   };
 }

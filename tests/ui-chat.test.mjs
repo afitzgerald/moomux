@@ -452,6 +452,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await page.evaluate(() => { window.reachable = false; });
     await press(page, button(page, "Refresh messages"));
     await reader.getByText(/Reconnecting/).waitFor();
+    assert.doesNotMatch(await reader.innerText(), /where to send replies/);
     await setPageVisible(page, false);
     const reads = () => sent(page, "CodexMessages").then(list => list.length);
     const before = await reads();
@@ -461,6 +462,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await page.evaluate(() => { window.reachable = true; });
     await setPageVisible(page, true);
     await reader.getByText(/Reconnecting/).waitFor({ state: "hidden", timeout: 2000 });
+    assert.ok(await reader.getByText(/where to send replies/).isVisible());
     assert.equal(await reads(), before + 1);
     assert.ok(await reply.isVisible());
 
@@ -468,6 +470,40 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, button(page, "Refresh messages"));
     await button(page, "Retry").waitFor({ timeout: 3000 });
     assert.equal(await reader.locator(".chat-msg").count(), 0);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Chat explains when replies are unavailable and clears the reason after verification", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true });
+    const controls = chat.locator(".chat-controls");
+    const message = chat.getByRole("textbox", { name: "Message" });
+    const publish = (extra = {}, check = false) => page.evaluate(({ extra, check }) => window.snapshot({
+      sessions: [{ id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" }],
+      views: { 7: { state: "working", chat: "read-only", check_chat_reply: check } }, ...extra,
+    }), { extra, check });
+    const unverified = "Moomux can’t confirm where to send replies.";
+    const upgrade = "Update the Moomux core to 0.6.155 or later on the computer running Codex.";
+    await chat.getByText("Read only", { exact: true }).waitFor();
+    assert.ok(await controls.getByText(unverified).isVisible());
+    await publish({ whats_new: { version: "0.6.154" } });
+    assert.ok(await controls.getByText(upgrade).isVisible());
+    await publish({ update_available: { current: "0.6.99", latest: "0.6.155" } });
+    assert.ok(await controls.getByText(upgrade).isVisible());
+    for (const version of ["0.6.155", "0.7.0", "dev", "0.6.154-dev", "0.6", null]) {
+      await publish({ whats_new: { version } });
+      assert.ok(await controls.getByText(unverified).isVisible(), String(version));
+    }
+    assert.equal(await message.count(), 0);
+    await publish({ whats_new: { version: "0.6.154" } }, true);
+    await page.waitForFunction(() => window.actions.some(a => a.method === "CodexMessages" && a.args.check_reply));
+    assert.ok(await controls.getByText(unverified).isVisible());
+    await page.evaluate(() => { window.thread.reply_busy = true; });
+    await press(page, button(page, "Refresh messages"));
+    await message.waitFor();
+    assert.equal(await controls.count(), 0);
+    assert.doesNotMatch(await chat.innerText(), /Read only|Update the Moomux core|where to send replies/);
+    assert.deepEqual(await sent(page, "SendCodexReply"), []);
     assert.ok(!(await calls(page)).includes("attach"));
   });
 
@@ -775,6 +811,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const chat = await openCodex(page, { saved: true, choices });
     const pick = chat.getByRole("button", { name: /Retry failed uploads/ });
     await pick.waitFor({ timeout: 3500 });
+    assert.ok(await chat.getByText(/These chats open read-only/).isVisible());
     assert.ok((await pick.boundingBox()).height >= 44);
     assert.doesNotMatch(await chat.innerText(), /Terminal|\/status|choice-[12]|Only the failed/);
     assert.equal(await chat.locator(".chat-msg").count(), 0);
@@ -782,6 +819,15 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, pick);
     await chat.getByText(/Only the failed file/).waitFor({ timeout: 3500 });
     assert.equal(await chat.getByRole("textbox").count(), 0);
+    assert.ok(await chat.getByText("Only the active chat can receive replies.").isVisible());
+    if (device.isMobile) {
+      const name = chat.getByText("Retry failed uploads", { exact: true });
+      assert.ok(await name.evaluate(el => el.scrollWidth <= el.clientWidth), "the selected title fits");
+      await page.setViewportSize({ width: 320, height: 568 });
+      const controls = chat.locator(".chat-controls");
+      assert.ok(await controls.evaluate(el => el.scrollWidth <= el.clientWidth &&
+        [...el.querySelectorAll("button")].every(b => b.getBoundingClientRect().height >= 44)));
+    }
     await press(page, button(page, "Refresh messages"));
     await page.waitForFunction(() => window.actions.filter(a => a.method === "CodexMessages").length === 3);
     const requests = await sent(page, "CodexMessages");
@@ -828,7 +874,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
   test(platform + ": Codex lets you leave a single empty chat from the conversation picker", async t => {
     const page = await openApp(t, { device, chatOn: true, csp: true });
     const chat = await openCodex(page, { saved: true, choices: [{ thread: "private-id" }] });
-    await chat.getByText("Is this your conversation?").waitFor({ timeout: 2300 });
+    await chat.getByText("Open this chat?").waitFor({ timeout: 2300 });
+    assert.ok(await chat.getByText(/This chat opens read-only/).isVisible());
     const only = chat.getByRole("button", { name: "Conversation 1" });
     await page.evaluate(() => { window.thread.items = []; });
     await press(page, only);

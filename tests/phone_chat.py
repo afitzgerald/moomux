@@ -14,14 +14,31 @@ from android_terminal import Emulator, wait_for_keyboard
 from iphone_computers import Phone, SESSION, fixture, launch_fixture
 
 
-def check_android_accents(phone, path, *labels):
+def capture_android(phone, path, *labels):
+    def bounds():
+        return {label: phone.wait_for(label) for label in labels}
+
+    # Opening the keyboard moves the controls. Only sample a frame if
+    # the labels stayed in place across the screenshot.
+    before = bounds()
+    for _ in range(3):
+        path.write_bytes(phone.run("exec-out", "screencap", "-p"))
+        if not labels:
+            return
+        after = bounds()
+        if before == after:
+            break
+        before = after
+    else:
+        raise AssertionError(f"Controls kept moving during {path}")
+
     # Older Android WebViews drop declarations using AccentColor. Measure
     # the dominant fill under each label, away from the system keyboard.
     from PIL import Image
 
     with Image.open(path) as screenshot:
-        for label in labels:
-            region = screenshot.crop(phone.wait_for(label)).convert("RGB")
+        for label, rect in after.items():
+            region = screenshot.crop(rect).convert("RGB")
             _, fill = max(region.getcolors(region.width * region.height))
             assert max(fill) - min(fill) >= 8, f"{label!r} lost its accent in {path}: {fill}"
 
@@ -41,9 +58,7 @@ def exercise(phone, core, scratch):
             subprocess.run(["xcrun", "simctl", "io", phone.udid, "screenshot",
                             "--display=primary", path], check=True)
         else:
-            path.write_bytes(phone.run("exec-out", "screencap", "-p"))
-            if accents:
-                check_android_accents(phone, path, *accents)
+            capture_android(phone, path, *accents)
 
     def calls(lines, method):
         return [entry.get("args") for line in lines if line.startswith("rpc:")
@@ -67,6 +82,9 @@ def exercise(phone, core, scratch):
         phone.tap("‹ Sessions")
         phone.tap("Review uploads: done")
         core.expect("an initial read", lambda lines: bool(calls(lines, "CodexMessages")))
+        # AXe exposes the button on iPhone. Android also exposes the explanation.
+        phone.wait_for("Refresh messages" if isinstance(phone, Phone) else "Moomux can’t confirm where to send replies.")
+        shot("read-only")
         before = len(calls(core.log.read_text().splitlines(), "CodexMessages"))
         phone.tap("Refresh messages")
         core.expect("refresh and recovery after a lost reply", lambda lines:

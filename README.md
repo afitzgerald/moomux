@@ -32,7 +32,9 @@ and check the pull request.
 - **Reply to Codex in Chat.** The message box appears when the core can verify the
   active conversation on the shared Codex server. You can draft while Codex works.
   Send becomes available when Codex finishes. Older cores, separate Codex processes
-  and conversations you pick from a list stay **Read only**.
+  and conversations you pick from a list stay **Read only**. Chat explains when
+  the computer running Codex needs an update. Choose **Switch chat** to check for
+  the active conversation or **Refresh** to reload the one you picked.
 - **Pick up where you left off.** After Stop, review any unsent message before you
   add it to your draft or set it aside. Drafts stay with their conversation. If a
   connection drops during a send, review the messages in Chat before sending again.
