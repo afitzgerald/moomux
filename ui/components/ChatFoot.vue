@@ -48,6 +48,7 @@ const busyStep = computed(() => {
 let current = "", sentAt = 0, since = Date.now(), ticking;
 const sending = ref(false), stopping = ref(false);
 const recentSend = shallowRef(null);
+const waitStatus = computed(() => sending.value ? null : props.composer.waitStatus);
 const busyShown = ref(false), busyText = ref("");
 // What the line shows: a cow word for the turn, drawn once as it starts and kept until it ends, then
 // the time. Screen readers hear busyText ("Working · 12s"); the word is for the eye.
@@ -65,11 +66,11 @@ function cowWord() {
   return word;
 }
 const justSent = () => sentAt && !recentSend.value?.answered && Date.now() - sentAt < 8000;
-watch(() => recentSend.value?.answered, showBusy);
+watch([() => recentSend.value?.answered, waitStatus], showBusy);
 function showBusy() {
   clearTimeout(ticking);
   busyShown.value = live && (sending.value || current === "working" || (justSent() && current !== "needs-input"));
-  if (!busyShown.value) return;
+  if (!busyShown.value || waitStatus.value) return;
   const s = Math.floor((Date.now() - since) / 1000);
   const time = s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
   busyText.value = sending.value ? "Sending" : `Working · ${time}`;
@@ -168,7 +169,7 @@ const { menu } = inject("chatMenu", { menu: shallowRef(null) });
 const uploading = ref(0);
 const sendHint = computed(() => {
   if (props.offline) return "Wait for Chat to reconnect.";
-  if (props.composer.busy) return props.composer.turnStatus || "You can send this when the reply is ready.";
+  if (props.composer.busy) return props.composer.turnStatus || waitStatus.value?.hint || "You can send this when the reply is ready.";
   if (menu.value) return menuShown.value ? "Answer above before sending your draft." : "Checking the question…";
   if (uploading.value) return "Uploading attachments…";
   if (checking.value || (terminalInput && stopping.value)) return "Checking for an unsent message…";
@@ -476,16 +477,18 @@ const micEvents = desktop ? { click: () => talk ? letGo() : hold() } : {
   keyup(event) { if (event.key === " " || event.key === "Enter") letGo(); },
 };
 
-// A narrower phone, split view or a sidebar resize can wrap an unchanged
-// draft. Watch width only so growing the box doesn't trigger itself.
-let composerSize;
+// A width change can wrap an unchanged draft. Resize before the next layout
+// so ResizeObserver can deliver the textarea and shallower transcript sizes.
+let composerSize, resizeFrame;
 onMounted(() => {
   let width = box.value.clientWidth;
   composerSize = new ResizeObserver(() => {
-    if (box.value && box.value.clientWidth !== width) {
+    if (box.value.clientWidth === width || resizeFrame !== undefined) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = undefined;
       width = box.value.clientWidth;
       grow();
-    }
+    });
   });
   composerSize.observe(box.value);
   document.addEventListener("keydown", onKey);
@@ -495,6 +498,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   live = false;
   composerSize?.disconnect();
+  if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
   document.removeEventListener("keydown", onKey);
   document.removeEventListener("keydown", onMicKey, true);
   letGo();
@@ -505,7 +509,21 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="foot" class="chat-foot">
-    <div class="chat-busy" :hidden="!busyShown"><ChatCow /><span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span><span class="chat-busy-said" role="status">{{ busyText }}</span><span class="chat-busy-step" :title="busyStep">{{ busyStep }}</span><button v-if="composer.stop" :key="composer.stopKey" type="button" class="chat-stop" aria-keyshortcuts="Escape" :title="desktop ? 'Stop (Esc)' : null" :hidden="sending || stopOffline" :disabled="stopping || blocked" @click="interrupt">Stop</button></div>
+    <div class="chat-busy" :hidden="!busyShown">
+      <template v-if="!waitStatus">
+        <ChatCow />
+        <span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span>
+      </template>
+      <div :class="waitStatus ? 'chat-busy-wait' : 'chat-busy-said'" role="status">
+        <template v-if="waitStatus">
+          <strong>{{ waitStatus.label }}</strong>
+          <span>{{ waitStatus.hint }}</span>
+        </template>
+        <template v-else>{{ busyText }}</template>
+      </div>
+      <span v-if="!waitStatus" class="chat-busy-step" :title="busyStep">{{ busyStep }}</span>
+      <button v-if="composer.stop" :key="composer.stopKey" type="button" class="chat-stop" aria-keyshortcuts="Escape" :title="desktop ? 'Stop (Esc)' : null" :hidden="sending || stopOffline" :disabled="stopping || blocked" @click="interrupt">Stop</button>
+    </div>
     <ChatMenu v-if="terminalInput" :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
     <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
     <section v-if="preview || promptNotice" class="chat-recovery" aria-label="Unsent message">
@@ -549,7 +567,7 @@ onBeforeUnmount(() => {
     </div>
     <ChatMarkup v-if="editing" :thumb="editing" :save="saveMarkup" @close="editing = null" />
     <p class="chat-mic-hint" :hidden="!recording">{{ desktop ? "Esc to cancel" : "‹ Slide to cancel" }}</p>
-    <p v-if="sendHint && (composer.turnStatus || text.trim()) && !offline && (!menu || menuShown)" class="chat-status" role="status">{{ sendHint }}</p>
+    <p v-if="sendHint && (composer.turnStatus || (!waitStatus && text.trim())) && !offline && (!menu || menuShown)" class="chat-status" role="status">{{ sendHint }}</p>
     <form :class="['chat-compose', { suggesting }]" @submit.prevent="submit()">
       <button type="button" class="chat-attach" aria-label="Attach" title="Attach a file" @click="file.click()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
       <textarea id="chat-message" ref="box" rows="1" :placeholder="suggesting ? suggested : placeholder" aria-label="Message" :value="text"

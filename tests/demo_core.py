@@ -119,7 +119,7 @@ def line(value):
 
 
 class DemoChat:
-    """An open question and a second chat with verified Send and Stop."""
+    """A Claude question and a Codex turn that waits for approval."""
 
     def __init__(self):
         self.answer = asyncio.get_running_loop().create_future()
@@ -202,8 +202,9 @@ class DemoChat:
                 for i, (role, text) in enumerate(messages, 1)
             ]}
             if self.reads > 2 and args.get("check_reply") and not args.get("choice"):
-                if self.reply_state == "working":
+                if self.reply_state == "waiting":
                     page["reply_busy"] = True
+                    page["waiting_for"] = "approval"
                     if "stop" in (args.get("check_actions") or ()):
                         page["actions"] = {"stop": {"token": "stop-checked"}}
                 else:
@@ -211,11 +212,12 @@ class DemoChat:
             writer.write(line({"result": page}))
         elif method == "SendCodexReply" and self.reply_state == "ready" and self.reads > 2 and args == {
                 "id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}:
-            self.reply_state = "working"
+            self.reply_state = "waiting"
+            # The session list can lag the more specific Chat read.
             VIEWS["1"]["state"] = "working"
             writer.write(line({"result": {"ok": True}}))
         elif method == "StopChatTurn":
-            if self.reply_state == "working" and args == {"id": "1", "thread": "uploads", "token": "stop-checked"}:
+            if self.reply_state == "waiting" and args == {"id": "1", "thread": "uploads", "token": "stop-checked"}:
                 self.reply_state = "stopped"
                 VIEWS["1"]["state"] = "done"
                 writer.write(line({"result": {"ok": True}}))
