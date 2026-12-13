@@ -696,6 +696,20 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await box.count(), 0);
     assert.equal(await button(page, "Quote").count(), 0);
     assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "different" });
+
+    // The core can now verify this same thread. Refresh must still read
+    // the selected conversation until Switch chat asks for a fresh check.
+    await page.evaluate(() => {
+      window.reply = a => a.method === "CodexMessages" ? window.thread : {};
+    });
+    await press(page, button(page, "Refresh messages"));
+    await page.waitForFunction(() => window.actions.filter(a => a.method === "CodexMessages" && a.args.choice === "different").length >= 2);
+    assert.equal(await box.count(), 0);
+    await press(page, button(page, "Choose another conversation"));
+    await box.waitFor();
+    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, check_reply: true });
+    assert.equal(await box.inputValue(), "");
+    assert.equal(await chat.getByText("Only the active chat can receive replies.").count(), 0);
     assert.deepEqual(await sent(page, "SendCodexReply"), []);
     assert.ok(!(await calls(page)).includes("attach"));
   });
