@@ -1,0 +1,855 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { touchscreen } from "./ui-browser.mjs";
+import {
+  mac, desktops, phones, openApp, press, button, push, calls, openChat, openSavedChat, item, sent,
+} from "./ui-chat-fixtures.mjs";
+
+test("chat renders each kind of message, with tool output as text", async t => {
+  const page = await openApp(t);
+  await openChat(page);
+  const order = await calls(page);
+  assert.ok(order.indexOf("detach") < order.indexOf("conversation"), "the terminal detaches before the chat opens");
+  assert.equal(await page.evaluate(() => window.chat.id), "7");
+  await push(page, { reset: true, more: true, items: [
+    { ...item("u:0", "text", { text: "fix it" }), role: "user" },
+    item("a:0", "text", { text: "**bold** done" }),
+    item("a:1", "thinking", { text: "plan the fix" }),
+    item("a:2", "tool_call", { tool: "Bash", summary: "git status", tool_id: "t1", text: "{\"command\":\"git status\"}" }),
+    { ...item("r:0", "tool_result", { tool_id: "t1", text: "<img src=x onerror=window.pwned=1>", error: true }), role: "user" },
+    { ...item("n:0", "note", { summary: "task-notification", text: "agent done" }), role: "user" },
+    item("x:0", "unknown", { summary: "server_tool_use", text: "{}", cut: true }),
+    item("a:3", "text", { text: "A long reply", cut: true }),
+  ] });
+  const chat = page.locator("#chat");
+  await chat.locator("strong", { hasText: "bold" }).waitFor({ state: "attached" });
+  assert.equal(await chat.locator(".chat-steps .chat-step > .chat-msg.assistant strong").textContent(), "bold", "text before a call narrates it, in the work log");
+  assert.equal(await chat.getByText("fix it").count(), 1);
+  const thinking = chat.locator(".chat-thinking");
+  assert.equal(await thinking.evaluate(d => d.open), false);
+  const call = chat.locator('[data-tool-id="t1"]');
+  assert.match(await call.locator("summary").textContent(), /Bash.*git status/);
+  assert.match(await call.textContent(), /<img src=x onerror/);
+  assert.equal(await chat.locator("img").count(), 0);
+  assert.equal(await page.evaluate(() => window.pwned), undefined);
+  assert.equal(await chat.locator("details.chat-event", { hasText: "Background task update" }).count(), 1);
+  // A tool the API ran is a call in the work log, not a raw block in the conversation.
+  assert.equal(await chat.locator("details", { hasText: "server_tool_use" }).count(), 0);
+  assert.equal(await chat.locator(".chat-steps .chat-server", { hasText: "Server tool" }).count(), 1);
+  assert.ok(await chat.getByText("Only recent messages are available.").isVisible());
+  assert.doesNotMatch(await chat.innerText(), /Earlier messages are in the terminal/);
+  await press(page, chat.locator(".chat-msg.assistant").getByRole("button", { name: "Open in terminal" }));
+  await page.locator("#terminal:not([hidden])").waitFor();
+  assert.ok((await calls(page)).includes("conversation_stop"));
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("chatSessions"))), ["fixture.invalid|7"]);
+});
+
+test("a reset replaces the list and a late result joins its call", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [item("a:0", "tool_call", { tool: "Read", summary: "a.go", tool_id: "t2" })] });
+  await push(page, { reset: false, more: false, items: [{ ...item("r:0", "tool_result", { tool_id: "t2", text: "package a" }), role: "user" }] });
+  const chat = page.locator("#chat");
+  assert.match(await chat.locator('[data-tool-id="t2"]').textContent(), /package a/);
+  await push(page, { reset: true, more: false, items: [item("b:0", "text", { text: "fresh start" })] });
+  await chat.getByText("fresh start").waitFor();
+  assert.equal(await chat.locator('[data-tool-id="t2"]').count(), 0);
+});
+
+test("edits show their diff below the closed call in the work log, with unchanged lines as context", async t => {
+  const page = await openSavedChat(t);
+  const edit = { file_path: "a.ts", old_string: "keep\nold <img src=x onerror=window.pwned=1>\nend", new_string: "keep\nnew\nend" };
+  await push(page, { reset: true, more: false, items: [
+    item("e:0", "tool_call", { tool: "Edit", summary: "a.ts", tool_id: "e1", text: JSON.stringify(edit) }),
+    item("w:0", "tool_call", { tool: "Write", summary: "b.ts", tool_id: "w1", text: JSON.stringify({ file_path: "b.ts", content: "one\ntwo" }) }),
+    item("m:0", "tool_call", { tool: "MultiEdit", summary: "c.ts", tool_id: "m1",
+      text: JSON.stringify({ file_path: "c.ts", edits: [{ old_string: "x", new_string: "y" }, { old_string: "p", new_string: "q" }] }) }),
+    item("c:0", "tool_call", { tool: "Edit", summary: "d.ts", tool_id: "c1", text: '{"file_path":"d.ts","old_str', cut: true }),
+  ] });
+  const lines = id => page.locator(`.chat-change:has([data-tool-id="${id}"]) > .chat-diff > *`).evaluateAll(spans => spans.map(s => `${s.className}|${s.textContent}`));
+  const editCard = page.locator('[data-tool-id="e1"]');
+  assert.equal(await editCard.evaluate(d => d.open), false, "the call stays closed; its diff shows below it");
+  assert.equal(await page.locator("#chat .chat-list > .chat-steps .chat-change").count(), 3, "edits fold into the work log");
+  assert.equal(await page.locator("#chat .chat-list > :not(.chat-actions)").count(), 1, "one log for all four calls");
+  assert.deepEqual(await lines("e1"), ["chat-same|  keep", "chat-del|- old <img src=x onerror=window.pwned=1>", "chat-add|+ new", "chat-same|  end"]);
+  assert.equal(await page.locator("#chat img").count(), 0);
+  assert.deepEqual(await lines("w1"), ["chat-add|+ one", "chat-add|+ two"]);
+  assert.deepEqual(await lines("m1"), ["chat-del|- x", "chat-add|+ y", "chat-del|- p", "chat-add|+ q"]);
+  assert.match(await page.locator('[data-tool-id="c1"] pre').first().textContent(), /old_str/, "a cut input shows as text");
+  assert.equal(await page.evaluate(() => window.pwned), undefined);
+});
+
+test("a result's patch shows as a numbered diff below its closed call", async t => {
+  const page = await openSavedChat(t);
+  const edit = { file_path: "/w/a.ts", old_string: "b", new_string: "B" };
+  await push(page, { reset: true, more: false, items: [
+    item("b:0", "tool_call", { tool: "Bash", summary: "sed -i ...", tool_id: "b1" }),
+    { ...item("b:1", "tool_result", { tool_id: "b1", text: "ok", more_files: 2,
+      patch: [{ file: "/w/x.ts", hunks: [{ old_start: 104, new_start: 104, lines: [" a", "-b", "+B", "+C", " d"] }] }] }), role: "user" },
+    item("e:0", "tool_call", { tool: "Edit", summary: "a.ts", tool_id: "e2", text: JSON.stringify(edit) }),
+    { ...item("e:1", "tool_result", { tool_id: "e2", text: "updated",
+      patch: [{ file: "/w/a.ts", hunks: [{ old_start: 9, new_start: 9, lines: ["-b", "+B"] }] }] }), role: "user" },
+  ] });
+  const card = page.locator('.chat-change:has([data-tool-id="b1"])');
+  await page.locator("#chat .chat-steps > summary").click();
+  assert.equal(await page.locator('[data-tool-id="b1"]').evaluate(d => d.open), false);
+  assert.equal(await card.locator(".chat-result").isVisible(), false, "the command's output stays folded");
+  assert.equal(await card.locator(".chat-diff").isVisible(), true);
+  assert.deepEqual(await card.locator(".chat-diff > *").evaluateAll(s => s.map(x => `${x.className}|${x.textContent}`)),
+    ["chat-same|104  a", "chat-del|105 -b", "chat-add|105 +B", "chat-add|106 +C", "chat-same|107  d"]);
+  assert.match(await card.locator(".chat-diff-file").first().textContent(), /x\.ts/);
+  assert.match(await card.textContent(), /2 more files/);
+  const edited = page.locator('.chat-change:has([data-tool-id="e2"])');
+  assert.equal(await edited.locator(".chat-diff").count(), 1, "the patch replaces the diff drawn from the input");
+  assert.equal(await edited.locator(".chat-diff-file").count(), 0, "the call already names its file");
+  assert.deepEqual(await edited.locator(".chat-diff > *").evaluateAll(s => s.map(x => x.textContent)), ["9 -b", "9 +B"]);
+});
+
+test("the calls and Claude's text between a message and the reply fold into one work log", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    { ...item("u:0", "text", { text: "go" }), role: "user" },
+    item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "f1" }),
+    { ...item("r:0", "tool_result", { tool_id: "f1", text: "a.ts" }), role: "user" },
+    item("a:1", "thinking", { text: "hmm" }),
+    item("a:2", "tool_call", { tool: "Bash", summary: "pwd", tool_id: "f2" }),
+    item("a:3", "tool_call", { tool: "Read", summary: "a.ts", tool_id: "f3" }),
+    item("a:4", "text", { text: "done" }),
+    item("a:5", "thinking", { text: "next" }),
+    item("a:6", "tool_call", { tool: "Bash", summary: "git status", tool_id: "f4" }),
+  ] });
+  const groups = page.locator("#chat .chat-steps");
+  const summary = group => group.locator(":scope > summary > :not(strong)").allTextContents();
+  const steps = group => group.locator(":scope > .chat-step").evaluateAll(s => s.map(step =>
+    [step.querySelector(":scope > .chat-msg")?.textContent ?? null, [...step.querySelectorAll(".chat-calls > .chat-card > summary")].map(x => x.textContent)]));
+  await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 1);
+  assert.equal(await groups.evaluate(d => d.open), false);
+  assert.deepEqual(await summary(groups), ["2 steps · 4 tool calls"]);
+  assert.deepEqual(await steps(groups), [[null, ["Bash ls", "Thinking", "Bash pwd", "Read a.ts"]], ["done", ["Thinking", "Bash git status"]]],
+    "text followed by more work narrates the step after it");
+  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  await push(page, { reset: false, more: false, items: [item("a:7", "text", { text: "all **set**" })] });
+  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)),
+    ["chat-msg user", "chat-steps", "chat-msg assistant"], "the reply shows below the log");
+  await push(page, { reset: false, more: false, items: [item("a:8", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
+  assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"], "more work pulls the text in as the next step");
+  await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
+    patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
+  assert.equal(await page.locator('#chat .chat-steps .chat-calls > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files stays in the log, with its diff");
+  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"]);
+});
+
+// Another session's message starts a turn the user didn't type: the core sends it as a
+// `prompt` note, so the reply before it stays a reply instead of narrating the next calls.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: a reply stays out of the work log when another session's message starts the next turn`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "go" }), role: "user" },
+      item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "m1" }),
+      item("a:1", "text", { text: "The migration hasn't run yet" }),
+      { ...item("p:0", "note", { summary: "prompt", text: 'Another Claude session sent a message:\n<cross-session-message from="uds:/tmp/s.sock" from-name="review-e1">\nthe other fix is blocked\n</cross-session-message>' }), role: "user" },
+      item("a:2", "tool_call", { tool: "Bash", summary: "pwd", tool_id: "m2" }),
+      item("a:3", "text", { text: "The other fix is blocked too" }),
+      { ...item("p:1", "note", { summary: "prompt", text: "[Cross-session idle notice] e1 went idle" }), role: "user" },
+    ] });
+    await page.locator("#chat .chat-note").first().waitFor();
+    assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)),
+      ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-card chat-note", "chat-steps", "chat-msg assistant", "chat-card chat-note"]);
+    assert.deepEqual(await page.locator("#chat .chat-list > .chat-msg.assistant").allTextContents(), ["The migration hasn't run yet", "The other fix is blocked too"]);
+    assert.deepEqual(await page.locator("#chat .chat-note > summary").allTextContents(), ["Message from review-e1", "Automatic prompt"]);
+  });
+}
+
+test("paths show from the session's folder, and MCP tools by name", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Read", summary: "/w/src/a.ts", tool_id: "p1" }),
+    item("a:1", "tool_call", { tool: "Bash", summary: "git diff", tool_id: "p2" }),
+    { ...item("r:1", "tool_result", { tool_id: "p2", text: "ok", patch: [
+      { file: "/w/src/b.ts", hunks: [] }, { file: "/elsewhere/c.ts", hunks: [] }] }), role: "user" },
+    item("a:2", "tool_call", { tool: "mcp__claude_ai_Claude_Docs__update", tool_id: "p3" }),
+    item("a:3", "tool_call", { tool: "mcp__plugin_linear_linear__save_issue", tool_id: "p4" }),
+  ] });
+  assert.equal(await page.locator('[data-tool-id="p1"] > summary').textContent(), "Read src/a.ts");
+  assert.deepEqual(await page.locator(".chat-diff-file").allTextContents(), ["src/b.ts", "/elsewhere/c.ts"]);
+  assert.deepEqual(await page.locator("#chat .chat-steps .chat-calls > .chat-card > summary").allTextContents(),
+    ["Read src/a.ts", "Claude Docs: update ", "linear: save issue "]);
+});
+
+test("a question shows its options outside the fold, until it is answered", async t => {
+  const page = await openSavedChat(t);
+  const ask = { questions: [{ question: "Which batch next?", header: "Next", multiSelect: true,
+    options: [{ label: "Plan mode", description: "plan-approval card" }, { label: "Artifacts", preview: "● Bash  ls\n● Edit  a.ts" }] }] };
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "q0" }),
+    item("a:1", "tool_call", { tool: "AskUserQuestion", tool_id: "q1", text: JSON.stringify(ask) }),
+  ] });
+  const card = page.locator("#chat .chat-list > .chat-ask");
+  assert.equal(await card.count(), 1);
+  assert.match(await card.textContent(), /Which batch next\?.*Plan mode.*plan-approval card.*Artifacts/s);
+  assert.equal(await card.getByRole("button").count(), 0, "the menu above the message box answers it");
+  assert.equal(await card.locator("pre").first().textContent(), "● Bash  ls\n● Edit  a.ts", "an option's preview shows as drawn");
+  await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "q1", text: 'User answered: "Plan mode"' }), role: "user" }] });
+  assert.match(await card.textContent(), /User answered/);
+  assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).count(), 0);
+});
+
+test("a paste shows without its tags, and a long one folds", async t => {
+  const page = await openSavedChat(t);
+  const long = Array.from({ length: 12 }, (_, i) => `line ${i}`).join("\n");
+  await push(page, { reset: true, more: false, items: [
+    { ...item("u:0", "text", { text: '\n\n<pasted_content id="a1">\nshort paste\n</pasted_content id="a1">' }), role: "user" },
+    { ...item("u:1", "text", { text: `<pasted_content id="b2">\n${long}\n</pasted_content id="b2">\nsee above` }), role: "user" },
+  ] });
+  const bubbles = page.locator("#chat .chat-msg.user");
+  assert.equal(await bubbles.first().textContent(), "short paste");
+  const paste = bubbles.last().locator(".chat-paste");
+  assert.equal(await paste.evaluate(d => d.open), false);
+  assert.equal(await paste.locator("summary").textContent(), "Pasted text · 12 lines");
+  assert.match(await bubbles.last().textContent(), /see above$/);
+});
+
+test("calls show as plain text: Bash by its description, output without color codes", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "c1", text: JSON.stringify({ command: "ls\npwd", description: "List files" }) }),
+    { ...item("r:0", "tool_result", { tool_id: "c1", error: true, text: "\x1b[31mred\x1b[0m ok" }), role: "user" },
+    item("a:1", "tool_call", { tool: "Read", summary: "/w/a.ts", tool_id: "c2", text: JSON.stringify({ file_path: "/w/a.ts", limit: 5 }) }),
+  ] });
+  const bash = page.locator('[data-tool-id="c1"]');
+  assert.equal(await bash.locator("summary").textContent(), "Bash List files");
+  assert.equal(await bash.locator("pre").first().textContent(), "ls\npwd");
+  assert.equal(await bash.locator(".chat-result").textContent(), "red ok");
+  assert.equal(await page.locator('[data-tool-id="c2"] pre').first().textContent(), "file_path: /w/a.ts\nlimit: 5");
+  assert.deepEqual(await page.locator("#chat .chat-steps > summary > *").allTextContents(), ["Work log", "1 step · 2 tool calls", "1 failed"]);
+  assert.equal(await bash.locator("summary").evaluate(s => getComputedStyle(s, "::after").content), '" · failed"', "the failed chip says so");
+});
+
+test("a diff marks the gap between hunks", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", summary: "sed", tool_id: "h1" }),
+    { ...item("r:0", "tool_result", { tool_id: "h1", text: "", patch: [{ file: "/w/a.ts", hunks: [
+      { old_start: 1, new_start: 1, lines: ["-a", "+b"] }, { old_start: 40, new_start: 40, lines: [" c"] }] }] }), role: "user" },
+  ] });
+  assert.deepEqual(await page.locator("#chat .chat-patch .chat-diff > *").allTextContents(), ["1 -a", "1 +b", "⋯", "40  c"]);
+});
+
+test("notes show plain labels, and an image shows as one line", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    { ...item("n:0", "note", { summary: "compacted", text: "summary text", cut: true }), role: "user" },
+    { ...item("n:1", "note", { summary: "task-notification", text: '<task-notification>\n<status>completed</status>\n<summary>Background command "build" completed (exit code 0)</summary>\n</task-notification>' }), role: "user" },
+    { ...item("n:2", "note", { summary: "image", images: 1 }), role: "user" },
+  ] });
+  assert.deepEqual(await page.locator("#chat .chat-note > summary").allTextContents(),
+    ["Conversation compacted", 'Background command "build" completed (exit code 0)']);
+  assert.equal(await page.locator("#chat .chat-list > :last-child").textContent(), "Image not shown in chat");
+});
+
+test("a plan waiting for approval shows outside the fold", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", summary: "ls", tool_id: "p0" }),
+    item("a:1", "tool_call", { tool: "ExitPlanMode", tool_id: "p1", text: JSON.stringify({ plan: "# Viewer\n\n- step **one**" }) }),
+  ] });
+  const card = page.locator("#chat .chat-list > .chat-plan");
+  assert.equal(await card.locator("h1").textContent(), "Viewer");
+  assert.equal(await card.locator("strong", { hasText: "one" }).count(), 1);
+  assert.equal(await card.getByRole("button").count(), 0, "the menu above the message box answers it");
+});
+
+test("an artifact or PR a call made shows as a link outside the fold", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "mcp__claude-artifacts__publish_files", tool_id: "l1", text: '{"title":"Mockups"}' }),
+    { ...item("r:0", "tool_result", { tool_id: "l1", text: '{"title":"Tool card mockups","url":"https://claude.ai/artifact/abc"}' }), role: "user" },
+    item("a:1", "tool_call", { tool: "Bash", tool_id: "l2", text: '{"command":"gh pr create --title x","description":"Open the PR"}' }),
+    { ...item("r:1", "tool_result", { tool_id: "l2", text: "https://github.com/o/r/pull/42\n" }), role: "user" },
+  ] });
+  const links = page.locator("#chat .chat-list > .chat-link");
+  assert.deepEqual(await links.allTextContents(), ["Artifact: Tool card mockups", "Pull request #42"]);
+  await press(page, links.first().locator("a"));
+  // Chat links open through the one shared opener (open_url.rs), not the terminal-link command.
+  assert.ok((await calls(page)).includes("open_external_url"));
+});
+
+// The session's pull request sits under the message box, as in Claude Code's footer.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: the session's pull request shows under the message box`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const pr = page.locator("#chat .chat-foot .chat-pr");
+    // A PR link Claude only mentions doesn't count; one a `gh pr` command printed does.
+    await push(page, { reset: true, more: false, items: [
+      item("a:0", "text", { text: "See https://github.com/o/r/pull/7 upstream." }),
+      item("a:1", "tool_call", { tool: "Bash", tool_id: "p1", text: '{"command":"gh pr create --title x"}' }),
+      { ...item("r:1", "tool_result", { tool_id: "p1", text: "Creating pull request\nhttps://github.com/o/r/pull/42\n" }), role: "user" },
+    ] });
+    await pr.waitFor();
+    assert.equal(await pr.innerText(), "PR #42");
+    assert.ok((await pr.boundingBox()).y > (await page.locator("#chat .chat-compose").boundingBox()).y);
+    await press(page, pr.getByRole("link"));
+    await page.waitForFunction(() => window.opened.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.opened), ["https://github.com/o/r/pull/42"]);
+
+    // The session's PR tag wins, with what the core knows of it.
+    await page.evaluate(() => window.publish("working", [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w",
+      pr: "https://github.com/o/r/pull/128" }], { pr: { state: "OPEN", ci: "FAILING" } }));
+    await pr.getByText("PR #128").waitFor();
+    assert.equal(await pr.locator(".chat-pr-status").innerText(), "open · checks failing");
+    assert.match(await pr.getByRole("link").getAttribute("class"), /tone-warn/);
+    // With no tag, and no command after a reset, nothing shows.
+    await page.evaluate(() => window.publish("working"));
+    await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "Hi" })] });
+    await pr.waitFor({ state: "detached" });
+  });
+}
+
+// Claude's own text: bare and Markdown web links open in the system browser through each
+// platform's opener. Other schemes, fuzzy names like README.md and code stay text.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: web links in Claude's messages open in the system browser`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: [
+      "Opened https://github.com/o/r/pull/7 and [the mockups](https://claude.ai/artifact/abc-1).",
+      "Not [mail](mailto:a@b.invalid), ftp://files.invalid/x, [script](javascript:alert(1)), README.md or `https://code.invalid`.",
+    ].join("\n") })] });
+    const links = page.locator("#chat .chat-msg.assistant a");
+    await links.first().waitFor();
+    const urls = ["https://github.com/o/r/pull/7", "https://claude.ai/artifact/abc-1"];
+    assert.deepEqual(await links.evaluateAll(as => as.map(a => [a.textContent, a.getAttribute("href")])),
+      [["o/r #7View on GitHub", urls[0]], ["the mockups", urls[1]]], "a pull request's bare URL is a card");
+    const app = page.url();
+    for (const i of [0, 1]) await press(page, links.nth(i));
+    await page.waitForFunction(() => window.opened.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.opened), urls);
+    assert.equal(page.url(), app, "the webview stays on the app");
+    // No right-click Open Link either: it would load the page in the app.
+    assert.equal(await links.first().evaluate(a => !a.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))), true);
+  });
+}
+
+// The reply to act on: labelled bullets read as terms, a pull request as a card that opens
+// in the browser, and a slash command that can be edited before sending.
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: your message, one work log, and a reply with terms, a PR card and a command button`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "ship it" }), role: "user" },
+      item("a:0", "tool_call", { tool: "Bash", summary: "gh pr create", tool_id: "w1" }),
+      { ...item("r:0", "tool_result", { tool_id: "w1", text: "boom", error: true }), role: "user" },
+      item("a:1", "text", { text: ["Opened it against `main`:", "https://github.com/o/r/pull/9", "",
+        "- **Linear:** attached", "- **CI**: green", "", "Type `/steward` to keep watching, not `/tmp` or `ls`."].join("\n") }),
+    ] });
+    const chat = page.locator("#chat");
+    const reply = chat.locator(".chat-list > .chat-msg.assistant");
+    await reply.waitFor();
+    assert.equal(await chat.locator(".chat-msg.user").evaluate(m => getComputedStyle(m, "::before").content), '"You"');
+    assert.deepEqual(await chat.locator(".chat-steps > summary > *").allTextContents(), ["Work log", "1 step · 1 tool call", "1 failed"]);
+    assert.equal(await reply.evaluate(m => getComputedStyle(m).fontSize), "16px");
+    assert.deepEqual(await reply.locator("dl > *").allTextContents(), ["Linear", "attached", "CI", "green"]);
+    assert.equal(await reply.locator("ul").count(), 0);
+    const card = reply.locator("a.chat-pr");
+    assert.equal(await card.textContent(), "o/r #9View on GitHub");
+    await press(page, card);
+    await page.waitForFunction(() => window.opened.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.opened), ["https://github.com/o/r/pull/9"]);
+    assert.deepEqual(await reply.locator(":scope > :not(.chat-actions)").getByRole("button").allTextContents(), ["/steward"],
+      "only a slash command is a button in the reply itself");
+    const box = page.getByRole("textbox", { name: "Message" });
+    const compose = chat.locator(".chat-compose");
+    const look = () => compose.evaluate(f => [getComputedStyle(f).borderTopColor, getComputedStyle(f).boxShadow]);
+    const [idle] = await look();
+    await box.fill("my draft");
+    const [focusedBorder, glow] = await look();
+    assert.notEqual(focusedBorder, idle, "focus darkens the box's border");
+    assert.equal(glow, "none", "no ring around the focused box");
+    await press(page, reply.getByRole("button", { name: "/steward" }));
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.equal(await box.inputValue(), "my draft\n\n/steward");
+    await box.fill("/steward --help");
+    await press(page, button(page, "Send"));
+    await page.waitForFunction(() => window.actions.some(a => a.method === "SendPrompt"));
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["/steward --help"]);
+    // The composer is one box: attach, message, mic and send inside one border.
+    const form = await chat.locator(".chat-compose").boundingBox();
+    for (const name of ["Attach", "Send"]) {
+      const b = await chat.locator(".chat-compose").getByRole("button", { name }).boundingBox();
+      assert.ok(b.x >= form.x && b.x + b.width <= form.x + form.width, `${name} sits inside the box`);
+    }
+    assert.equal(await chat.locator(".chat-compose").evaluate(f => getComputedStyle(f).borderTopWidth), "1px");
+    assert.equal(await box.evaluate(b => getComputedStyle(b).borderTopWidth), "0px");
+  });
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: draft from a recorded patch keeps old and new line numbers and waits for Send`, async t => {
+    const page = await openSavedChat(t, device);
+    await page.evaluate(() => {
+      window.reply = a => a.method === "ReadFile"
+        ? { path: "/w/src/queue.js", data: btoa("\n".repeat(9) + "limit < 4") } : {};
+    });
+    await push(page, { reset: true, items: [
+      item("e", "tool_call", { tool: "Edit", tool_id: "e", summary: "src/queue.js", text: "{}" }),
+      { ...item("r", "tool_result", { tool_id: "e", text: "done", patch: [{ file: "/w/src/queue.js", hunks: [
+        { old_start: 12, new_start: 10, lines: ["-limit <= 3", "+limit < 3"] },
+        { old_start: 18, new_start: 16, lines: [" return limit"] },
+      ] }] }), role: "user" },
+    ] });
+    await press(page, page.locator(".chat-steps > summary"));
+    const edit = button(page, "Review lines");
+    assert.equal(await edit.count(), 1);
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("Check this boundary.");
+    assert.deepEqual(await sent(page, "ReadFile"), []);
+    await press(page, edit);
+    assert.deepEqual((await sent(page, "ReadFile")).map(a => a.args), [{ id: "7", path: "/w/src/queue.js" }]);
+    const add = button(page, "Add to draft");
+    assert.equal(await add.isDisabled(), true);
+    assert.equal(await page.locator(".chat-diff button").count(), 3, "the hunk gap cannot be selected");
+    await press(page, button(page, "Added line 10: limit < 3"));
+    await press(page, button(page, "Removed line 12: limit <= 3"));
+    assert.match(await page.locator(".chat-review").innerText(), /Line 10 has changed/);
+    await press(page, add);
+    assert.equal(await box.inputValue(), "Check this boundary.\n\nRecorded patch for src/queue.js\n> 12 -limit <= 3\n> 10 +limit < 3\n\n");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.equal(await page.locator(".chat-diff button").count(), 0);
+    await press(page, edit);
+    await press(page, button(page, "Context line 16: return limit"));
+    await press(page, button(page, "Cancel review"));
+    assert.doesNotMatch(await box.inputValue(), /return limit/);
+  });
+
+  test(`${platform}: selected reply text can be quoted without sending anything`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, items: [item("msg", "text", { text: "First part. **Keep this part.** Last part." })] });
+    const quote = button(page, "Quote");
+    await page.locator(".chat-msg strong").evaluate(el => {
+      const r = document.createRange(); r.selectNodeContents(el);
+      getSelection().removeAllRanges(); getSelection().addRange(r);
+    });
+    await press(page, quote);
+    assert.equal(await page.getByRole("textbox", { name: "Message" }).inputValue(), "> Keep this part.\n\n");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    if (device.hasTouch) for (const name of ["Copy", "Quote"]) {
+      const b = await button(page, name).boundingBox();
+      assert.ok(b.width >= 44 && b.height >= 44);
+    }
+  });
+}
+
+test("reviewing a recorded patch never reads an outside path or quotes today's content", async t => {
+  const page = await openSavedChat(t);
+  await page.evaluate(() => {
+    window.reply = a => a.method === "ReadFile" ? { path: "/w/wrong", data: btoa("current value") } : {};
+  });
+  const patch = ["/w/../other", "/elsewhere", "/w/src/queue.js"].map(file => ({
+    file, hunks: [{ old_start: 1, new_start: 1, lines: ["+original"] }],
+  }));
+  await push(page, { reset: true, items: [
+    item("c", "tool_call", { tool: "Edit", tool_id: "c", summary: "edit", text: "{}" }),
+    { ...item("r", "tool_result", { tool_id: "c", text: "done", patch }), role: "user" },
+  ] });
+  await press(page, page.locator(".chat-steps > summary"));
+  for (let i = 0; i < 3; i++) {
+    await press(page, button(page, "Review lines").nth(i));
+    await press(page, button(page, "Added line 1: original"));
+    assert.match(await page.locator(".chat-review").innerText(), /Couldn’t check/);
+    await press(page, button(page, "Add to draft"));
+  }
+  assert.deepEqual((await sent(page, "ReadFile")).map(a => a.args.path), ["/w/src/queue.js"]);
+  const draft = await page.getByRole("textbox", { name: "Message" }).inputValue();
+  assert.match(draft, /original/);
+  assert.doesNotMatch(draft, /current value/);
+});
+
+test("a background shell shows as running until it finishes", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Bash", tool_id: "s1", text: '{"command":"sleep 9","description":"Serve the viewer","run_in_background":true}' }),
+    { ...item("r:0", "tool_result", { tool_id: "s1", text: "Command running in background with ID: bx1. Output is being written to: /tmp/x" }), role: "user" },
+  ] });
+  const running = page.locator("#chat .chat-running");
+  assert.equal(await running.textContent(), "1 shell running: Serve the viewer");
+  await push(page, { reset: false, more: false, items: [{ ...item("n:0", "note", { summary: "task-notification",
+    text: "<task-notification>\n<task-id>bx1</task-id>\n<status>completed</status>\n<summary>done</summary>\n</task-notification>" }), role: "user" }] });
+  assert.equal(await running.isVisible(), false);
+});
+
+test("charts from easel and Datadog draw below their call", async t => {
+  const page = await openSavedChat(t);
+  const easel = { title: "p95", x: "time", y: ["p95_ms"], by: ["service"], unit: "ms", marks: [{ at: "2026-12-01T02:00:00Z", label: "deploy" }],
+    data: "time,service,p95_ms\n2026-12-01T00:00:00Z,checkout,120\n2026-12-01T04:00:00Z,checkout,310\n2026-12-01T00:00:00Z,gifts,80\n2026-12-01T04:00:00Z,gifts,90" };
+  const top = { title: "Top", visualization_type: "toplist", tabular_data: { headers: ["endpoint", "requests"], rows: [["/a", 10], ["/b", 5]] } };
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "mcp__easel__chart", tool_id: "c1", text: JSON.stringify(easel) }),
+    item("a:1", "tool_call", { tool: "mcp__claude_ai_Datadog_2__visualize_tabular_data", tool_id: "c2", text: JSON.stringify(top) }),
+  ] });
+  const line = page.locator('.chat-change:has([data-tool-id="c1"]) .chat-chart');
+  assert.equal(await line.locator("svg polyline").count(), 2);
+  assert.match(await line.textContent(), /p95.*deploy.*checkout.*gifts/s);
+  const bars = page.locator('.chat-change:has([data-tool-id="c2"]) .chat-bar');
+  assert.deepEqual(await bars.allTextContents(), ["/a10", "/b5"]);
+});
+
+test("an artifact link shows when the result has text after its JSON", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "mcp__claude-artifacts__publish_files", tool_id: "l1", text: '{"title":"Mockups"}' }),
+    { ...item("r:0", "tool_result", { tool_id: "l1", text: '{"slug":"x","title":"Tool card mockups","url":"https://claude.ai/artifact/abc-1"}\nOnce this session\'s watch connects, comments wake it.' }), role: "user" },
+  ] });
+  assert.deepEqual(await page.locator("#chat .chat-list > .chat-link").allTextContents(), ["Artifact: Tool card mockups"]);
+  assert.equal(await page.locator("#chat .chat-link a").getAttribute("href"), "https://claude.ai/artifact/abc-1");
+});
+
+async function openReview(page, device) {
+  const changed = { ok: true, base_commit: "a".repeat(40), hunkwork_files: [
+    { path: "src/upload.ts", status: "modified", additions: 1, deletions: 1,
+      patch: "@@ -15,3 +15,3 @@\n function upload() {\n-  retry(1);\n+  retry(3);\n }" },
+    { path: "src/queue.ts", status: "added", additions: 1, deletions: 0,
+      patch: "@@ -0,0 +1 @@\n+queue.resume();" },
+  ] };
+  await page.evaluate(diff => {
+    window.publish("working", undefined, { git_ok: true, dirty: true });
+    window.diff = diff;
+    window.reply = a => a.method === "Changes" ? (a.args.request.kind === "working" ? structuredClone(window.diff) : { commits: [] }) : {};
+  }, changed);
+  await page.getByRole("textbox", { name: "Message" }).fill("One more thing.");
+  await press(page, page.locator(device.isMobile ? "#pane-changes" : "#desktop-changes-open"));
+  await button(page, "Review in chat").waitFor({ timeout: 5000 });
+  await press(page, button(page, "Review in chat"));
+  return page.getByRole("dialog", { name: "Review in chat" });
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": review in chat collects numbered lines without sending", async t => {
+    const page = await openSavedChat(t, device);
+    const dialog = await openReview(page, device);
+    const note = dialog.getByRole("textbox", { name: "Review note" });
+    const file = dialog.getByLabel("Changed file");
+    await file.selectOption("src/queue.ts");
+    await press(page, dialog.getByRole("button", { name: /Added line 1/ }));
+    await note.fill("Keep retries configurable.");
+    await press(page, button(page, "Clear selection"));
+    assert.ok(await file.isEnabled());
+    await file.selectOption("src/upload.ts");
+    assert.equal(await note.inputValue(), "Keep retries configurable.");
+    await press(page, dialog.getByRole("button", { name: /Removed line 16/ }));
+    await press(page, dialog.getByRole("button", { name: /Added line 16/ }));
+    await press(page, button(page, "Save & add another"));
+    assert.equal(await note.inputValue(), "");
+    assert.equal(await dialog.getByRole("status").innerText(), "1 note saved in this review");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    await file.selectOption("src/queue.ts");
+    await press(page, dialog.getByRole("button", { name: /Added line 1/ }));
+    await note.fill("Skip completed uploads.");
+    assert.ok(await button(page, "Add 2 notes to draft").isEnabled());
+    await press(page, button(page, "Add 2 notes to draft"));
+    await dialog.waitFor({ state: "hidden", timeout: 4500 });
+    const field = page.getByRole("textbox", { name: "Message" });
+    const draft = await field.inputValue();
+    for (const text of ["One more thing.", "src/upload.ts", "aaaaaaaa", "old 16", "new 16",
+      "Keep retries configurable.", "src/queue.ts", "Skip completed uploads."]) assert.ok(draft.includes(text), text);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.ok(await field.isVisible());
+  });
+}
+
+test("review in chat warns on changed lines and keeps the original quote", async t => {
+  const page = await openSavedChat(t);
+  const dialog = await openReview(page, mac);
+  await dialog.getByLabel("Changed file").selectOption("src/upload.ts");
+  await dialog.getByRole("button", { name: /Added line 16/ }).click();
+  await dialog.getByRole("textbox").fill("Keep this.");
+  await page.evaluate(() => { window.diff.hunkwork_files[0].patch = "@@ -0,0 +1 @@\\n+New line"; });
+  await button(page, "Add to draft").click();
+  await button(page, "Use saved lines").waitFor({ timeout: 3000 });
+  assert.deepEqual(await sent(page, "SendPrompt"), []);
+  await button(page, "Use saved lines").click();
+  assert.match(await page.getByRole("textbox", { name: "Message" }).inputValue(), /retry\(3\)/);
+});
+
+test("a plan saved to a file shows for approval, then as approved", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "Write", summary: "/h/.claude/plans/p.md", tool_id: "w1", text: JSON.stringify({ file_path: "/h/.claude/plans/p.md", content: "# Viewer\n\n- step **one**" }) }),
+    item("a:1", "tool_call", { tool: "ExitPlanMode", tool_id: "p1", text: "{}" }),
+  ] });
+  const card = page.locator("#chat .chat-list > .chat-plan");
+  assert.equal(await card.locator("h1").textContent(), "Viewer");
+  await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "p1", text: "User has approved your plan. You can now start coding." }), role: "user" }] });
+  assert.equal(await card.locator(".chat-ask-a").textContent(), "Approved");
+  assert.equal(await card.locator(".chat-result").count(), 0);
+  assert.equal(await card.getByRole("button", { name: "Answer in terminal" }).count(), 0);
+});
+
+test("a question's answers show under each question", async t => {
+  const page = await openSavedChat(t);
+  const ask = { questions: [
+    { question: "Which batch next?", options: [{ label: "Plan mode" }, { label: "Artifacts" }] },
+    { question: "Which layout?", options: [{ label: "Expanded card", preview: "┌ box" }] }] };
+  await push(page, { reset: true, more: false, items: [
+    item("a:0", "tool_call", { tool: "AskUserQuestion", tool_id: "q1", text: JSON.stringify(ask) }),
+    { ...item("r:0", "tool_result", { tool_id: "q1", text: 'Your questions have been answered: "Which batch next?"="Plan mode, Artifacts", "Which layout?"="Expanded card" selected preview:\n┌ box\n. You can now continue with these answers in mind.' }), role: "user" },
+  ] });
+  const card = page.locator("#chat .chat-list > .chat-ask");
+  assert.deepEqual(await card.locator(".chat-ask-a").allTextContents(), ["Answer: Plan mode, Artifacts", "Answer: Expanded card"]);
+  assert.equal(await card.locator(".chat-result").count(), 0);
+});
+
+test("a mermaid block in a message draws as a diagram", async t => {
+  const page = await openSavedChat(t);
+  await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: "```mermaid\ngraph LR; A --> B\n```" })] });
+  await page.locator('#chat .chat-msg :is(iframe[sandbox], img[alt="Mermaid diagram"])').first().waitFor({ state: "attached", timeout: 5000 });
+});
+
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: Copy on a code block copies its code and leaves the message box alone`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(() => {
+      window.copied = [];
+      if (/Android/.test(navigator.userAgent)) window.moomuxAndroidClipboard = { postMessage: text => window.copied.push(text) };
+      else Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied.push(text); } } });
+    });
+    const code = "python3 - <<'PY'\nimport json\nfor f in []:\n    print(\"a  very long line \" * 12)\nPY";
+    await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: `Run:\n\n\`\`\`sh\n${code}\n\`\`\`\n\nor \`inline\`:\n\n    ls -la` })] });
+    const blocks = page.locator("#chat .chat-code");
+    await blocks.first().waitFor();
+    assert.equal(await blocks.count(), 2, "fenced and indented blocks, not inline code");
+    const copy = blocks.first().getByRole("button", { name: "Copy" });
+    const shown = () => copy.evaluate(b => getComputedStyle(b).opacity);
+    if (device === mac) {
+      assert.equal(await shown(), "0", "hidden until hover");
+      await blocks.first().hover();
+    }
+    assert.equal(await shown(), "1");
+    await press(page, copy);
+    await blocks.first().getByRole("button", { name: "Copied" }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.copied), [code]);
+    assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), "TEXTAREA");
+  });
+}
+
+// Subagents: a card each (type, task, status, report as Markdown), the ones started together
+// in one block, and the busy line naming all that still run.
+for (const [platform, device] of [["Mac", mac], ...phones]) {
+  test(`${platform}: subagents show as their own cards, grouped, with their reports`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    const agent = (id, tool_id, type, description, ts) => item(id, "tool_call", { tool: "Agent", tool_id, ts,
+      summary: description, text: JSON.stringify({ description, prompt: `Please ${description.toLowerCase()}.`, subagent_type: type }) });
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "look into it", ts: "2026-12-04T10:00:00Z" }), role: "user" },
+      agent("c:0", "g1", "Explore", "Map the auth code", "2026-12-04T10:00:01Z"),
+      agent("c:1", "g2", "general-purpose", "Review the PR", "2026-12-04T10:00:01Z"),
+    ] });
+    const group = page.locator("#chat .chat-steps .chat-agents");
+    assert.equal(await group.locator(".chat-agents-head").textContent(), "2 agents · 2 running");
+    const first = group.locator('.chat-agent[data-tool-id="g1"]');
+    assert.equal(await first.locator(".chat-agent-type").textContent(), "Explore");
+    assert.equal(await first.locator("summary strong").textContent(), "Map the auth code");
+    assert.equal(await first.locator(".chat-agent-status").textContent(), "Running");
+    assert.equal(await first.locator(".chat-agent-prompt").textContent(), "Please map the auth code.");
+    const step = page.locator("#chat .chat-busy-step");
+    assert.equal(await step.textContent(), "2 agents: Map the auth code, Review the PR");
+
+    await push(page, { reset: false, more: false, items: [{ ...item("r:0", "tool_result", { tool_id: "g1", ts: "2026-12-04T10:01:13Z",
+      text: "## Findings\n\n- `src/auth.ts` checks the token\n\n```ts\nverify(token)\n```" }), role: "user" }] });
+    assert.equal(await first.locator(".chat-agent-status").textContent(), "Done in 1m 12s");
+    assert.equal(await group.locator(".chat-agents-head").textContent(), "2 agents · 1 running");
+    assert.equal(await step.textContent(), "1 agent: Review the PR");
+    const report = first.locator(".chat-agent-report");
+    assert.equal(await report.locator("h2").textContent(), "Findings", "the report is Markdown");
+    assert.equal(await report.locator(".chat-code button").textContent(), "Copy");
+    assert.equal(await page.locator("#chat .chat-steps .chat-steps-count").textContent(), "1 step · 2 tool calls");
+
+    await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "g2", error: true,
+      ts: "2026-12-04T10:00:31Z", text: "Agent hit an error" }), role: "user" }] });
+    const second = group.locator('.chat-agent[data-tool-id="g2"]');
+    assert.equal(await second.locator(".chat-agent-status").textContent(), "Failed in 30s");
+    assert.equal(await group.locator(".chat-agents-head").textContent(), "2 agents");
+    assert.equal(await step.textContent(), "");
+  });
+
+  test(`${platform}: a subagent that never reported is stopped when the next turn starts`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: [
+      { ...item("u:0", "text", { text: "go" }), role: "user" },
+      item("c:0", "tool_call", { tool: "Task", tool_id: "g1", summary: "Search", text: JSON.stringify({ description: "Search the logs", prompt: "x" }) }),
+    ] });
+    const card = page.locator('#chat .chat-agent[data-tool-id="g1"]');
+    assert.equal(await card.locator(".chat-agent-type").textContent(), "agent", "no type given");
+    // One agent alone needs no group heading.
+    assert.ok(await page.locator("#chat .chat-agents-head").isHidden());
+    await push(page, { reset: false, more: false, items: [{ ...item("u:1", "text", { text: "never mind" }), role: "user" }] });
+    assert.equal(await card.locator(".chat-agent-status").textContent(), "Stopped");
+    assert.equal(await page.locator("#chat .chat-busy-step").textContent(), "");
+  });
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: Chat previews worktree-relative image paths`, async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const previewImage = await readFile(new URL("../Resources/PeekabooPlate.png", import.meta.url), "base64");
+    const windows = platform === "Windows";
+    const root = windows ? "C:\\Work\\fixture\\" : "/fixture/worktree/";
+    const path = windows ? "C:\\Work\\fixture\\images\\example.png" : "/fixture/worktree/images/example.png";
+    const relative = "./images/example.png";
+    await page.evaluate(({ previewImage, root, path }) => {
+      window.publish("working", [{ id: "7", project: "Test", name: "Lens", worktree_path: root }]);
+      window.reply = action => {
+        if (action.method === "ReadFile" && action.args.path === path) return { path, data: previewImage };
+        if (action.method === "ReadFile") throw Error("File unavailable");
+        return {};
+      };
+    }, { previewImage, root, path });
+    await press(page, button(page, "Lens: working"));
+    await page.waitForFunction(() => window.chat);
+    const chat = page.locator("#chat");
+    await push(page, { reset: true, items: [item("a:0", "text", { text: `Screenshot ready.\n\n${relative}` })] });
+    const link = chat.getByRole("link", { name: relative });
+    assert.equal(await link.count(), 1);
+    await chat.locator(".chat-image-preview:not([hidden]) img").waitFor();
+    const screenshots = process.env.MOOMUX_CHAT_IMAGE_SCREENSHOTS;
+    if (screenshots && platform === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/relative-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(page, link);
+    const viewer = page.getByRole("dialog", { name: "example.png" });
+    const image = viewer.getByRole("img", { name: "example.png" });
+    await image.waitFor();
+    const back = viewer.getByRole("button", { name: "Back to chat" });
+    assert.equal(await back.evaluate(button => button.classList.contains("chrome-glass-button")), true);
+    assert.ok((await back.boundingBox()).height >= 44);
+    const resetZoom = viewer.getByRole("button", { name: "Reset image zoom" });
+    const zoomOut = viewer.getByRole("button", { name: "Zoom out" });
+    const bounds = await image.boundingBox();
+    assert.equal(await zoomOut.isDisabled(), true);
+    await press(page, viewer.getByRole("button", { name: "Zoom in" }));
+    assert.equal(await resetZoom.textContent(), "125%");
+    assert.ok(Math.abs((await image.boundingBox()).width - bounds.width * 1.25) < 1);
+    await press(page, zoomOut);
+    assert.equal(await resetZoom.textContent(), "100%");
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + Math.min(bounds.height / 2, 80);
+    if (device.isMobile) {
+      const { send: touch } = await touchscreen(page);
+      const points = span => [-1, 1].map((sign, id) => ({ id, x: x + sign * span / 2, y }));
+      await touch("touchStart", points(40));
+      await touch("touchMove", points(80));
+      await touch("touchEnd");
+    } else {
+      await image.dispatchEvent("wheel", { ctrlKey: true, deltaY: -150 * Math.log(2), clientX: x, clientY: y, cancelable: true, bubbles: true });
+    }
+    assert.equal(await resetZoom.textContent(), "200%");
+    assert.ok(await viewer.getByRole("region", { name: "File contents" }).evaluate(body => body.scrollWidth > body.clientWidth));
+    if (screenshots && platform === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/zoom-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(page, resetZoom);
+    assert.equal(await resetZoom.textContent(), "100%");
+    await press(page, viewer.getByRole("button", { name: "Zoom in" }));
+    await press(page, back);
+    await viewer.waitFor({ state: "hidden" });
+    await press(page, link);
+    assert.equal(await resetZoom.textContent(), "100%");
+    await press(page, back);
+
+    await push(page, { reset: false, items: [item("a:1", "text", { text: "![Screenshot](images/example.png)" })] });
+    await chat.locator('[data-chat-id="a:1"] .chat-image-preview:not([hidden]) img').waitFor();
+    assert.deepEqual(await sent(page, "ReadFile"), [{ method: "ReadFile", args: { id: "7", path } }]);
+  });
+
+  test(`${platform}: Chat shows clickable previews for image paths`, async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const previewImage = await readFile(new URL("../Resources/PeekabooPlate.png", import.meta.url), "base64");
+    const path = platform === "Windows" ? "C:\\Temp\\moomux-images\\snap.png"
+      : "/var/folders/fixture/T/moomux-images/snap.png";
+    const markdownPath = platform === "Windows" ? "C:/Temp/moomux-images/screen shot.png"
+      : "/tmp/moomux-images/screen shot.png";
+    const missing = "/tmp/moomux-images/missing.png";
+    await page.evaluate(({ previewImage, path, markdownPath }) => {
+      window.reply = action => {
+        if (action.method === "ReadFile" && [path, markdownPath].includes(action.args.path)) {
+          return { path: action.args.path, data: previewImage };
+        }
+        if (action.method === "ReadFile") throw Error("File unavailable");
+        return {};
+      };
+    }, { previewImage, path, markdownPath });
+    await press(page, button(page, "Lens: working"));
+    await page.waitForFunction(() => window.chat);
+    const chat = page.locator("#chat");
+    const message = (id, text) => ({ ...item(id, "text", { text }), role: "user" });
+    await push(page, { reset: true, items: [
+      message("u:0", `See ${path}`),
+      item("a:0", "text", { text: `The attachment is at \`${path}\`. [Web image](https://example.test/cat.png).` }),
+      item("a:2", "text", { text: `[Open screenshot](<${markdownPath}>) ![Inline screenshot](<${markdownPath}>) ![Remote screenshot](https://example.test/remote.png)` }),
+      item("a:1", "text", { text: `Old attachment: ${missing}` }),
+    ] });
+    const links = chat.locator(".chat-image-link");
+    assert.equal(await links.count(), 5);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".chat-image-preview:not([hidden]) img")].filter(img => img.naturalWidth > 0).length === 4);
+    const aligned = await chat.locator(".chat-image-preview:not([hidden])").evaluateAll(previews => previews.map(preview => {
+      const message = preview.closest(".chat-msg");
+      const bubble = message.getBoundingClientRect();
+      const image = preview.getBoundingClientRect();
+      return message.classList.contains("user")
+        ? Math.abs(bubble.right - parseFloat(getComputedStyle(message).paddingRight) - image.right) < 1
+        : Math.abs(bubble.left - image.left) < 1;
+    }));
+    assert.deepEqual(aligned, [true, true, true, true], "user thumbnails align right and assistant thumbnails align left");
+    assert.equal(await chat.getByRole("link", { name: "Web image" }).getAttribute("href"), "https://example.test/cat.png");
+    assert.equal(await chat.getByRole("img", { name: "Remote screenshot" }).count(), 0);
+    await press(page, chat.getByRole("link", { name: "Inline screenshot" }));
+    const screenshot = page.getByRole("dialog", { name: "screen shot.png" });
+    await screenshot.getByRole("img", { name: "screen shot.png" }).waitFor();
+    await press(page, screenshot.getByRole("button", { name: "Back to chat" }));
+    await press(page, chat.getByRole("link", { name: "Open screenshot" }));
+    await screenshot.getByRole("img", { name: "screen shot.png" }).waitFor();
+    await press(page, screenshot.getByRole("button", { name: "Back to chat" }));
+    const screenshots = process.env.MOOMUX_CHAT_IMAGE_SCREENSHOTS;
+    if (screenshots && platform === "Mac") {
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${screenshots}/chat-images-${process.env.MOOMUX_TEST_ENGINE || "chromium"}-${colorScheme}.png` });
+      }
+    }
+    await press(page, chat.locator(".chat-image-preview img").first());
+    const file = page.getByRole("dialog", { name: "snap.png" });
+    await file.getByRole("img", { name: "snap.png" }).waitFor();
+    assert.equal(await file.getByRole("img").evaluate(img => img.naturalWidth), 600);
+    await press(page, file.getByRole("button", { name: "Back to chat" }));
+    await press(page, links.first());
+    await file.getByRole("img", { name: "snap.png" }).waitFor();
+    await press(page, file.getByRole("button", { name: "Back to chat" }));
+    await press(page, links.last());
+    const alert = page.getByRole("alertdialog");
+    await alert.getByText(`Unable to preview ${missing}`).waitFor();
+    await press(page, alert.getByRole("button", { name: "OK" }));
+
+    await chat.getByRole("textbox", { name: "Message" }).fill(`"${path}" have a look`);
+    await press(page, button(page, "Send"));
+    await chat.locator(".chat-sent .chat-image-preview img").waitFor();
+    await push(page, { reset: false, items: [message("u:1", "[Image #1] have a look")] });
+    await chat.locator('[data-chat-id="u:1"] .chat-image-preview img').waitFor();
+    assert.equal(await chat.locator(".chat-sent .chat-image-link").count(), 0);
+    assert.deepEqual(await page.evaluate(path =>
+      window.actions.filter(a => a.method === "ReadFile" && a.args.path === path), path),
+    [{ method: "ReadFile", args: { id: "7", path } }]);
+  });
+}

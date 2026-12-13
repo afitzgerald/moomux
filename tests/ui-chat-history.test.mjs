@@ -1,0 +1,542 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  mac, desktops, phones, openApp, press, button, push, calls, resizeVisualViewport, openChat,
+  openSavedChat, item, openCodex, sent, screenAsk, many, afterResize,
+} from "./ui-chat-fixtures.mjs";
+
+for (const [platform, device] of phones) {
+  test(platform + ": narrowing Chat keeps the name and both lines of the draft above the keyboard", async t => {
+    const page = await openSavedChat(t, device);
+    await page.evaluate(() => window.publish("done", [{ id: "7", project: "Test", name: "Review Chat on phones", worktree_path: "/w" }],
+      { chat: "interactive", quip: "All clear" }));
+    await push(page, { reset: true, transcript: "one", items: [item("a", "text", { text: "Ready" })] });
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("Check the menu instead.");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await resizeVisualViewport(page, 314);
+    await afterResize(page);
+    assert.ok(await box.evaluate(el => el.scrollHeight <= el.clientHeight + 1), "the draft should grow after a resize");
+    assert.ok(await page.locator("#title").evaluate(el => el.clientWidth >= 100 && el.scrollHeight <= el.clientHeight + 1));
+    assert.ok(await box.evaluate(el => el.getBoundingClientRect().bottom <= 314));
+    assert.ok(await page.locator("#chat .chat-scroll").evaluate(el => el.clientHeight > 40));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": Find in chat previews matches without losing a draft or reading position", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true, macMenu: platform === "Mac" });
+    if (device.isMobile) await page.setViewportSize({ width: 320, height: 680 });
+    await press(page, button(page, "Lens: working"));
+    await page.waitForFunction(() => window.chat);
+    const find = button(page, "Find in chat");
+    assert.ok(await find.isHidden());
+    const items = many(50);
+    items[3].text = "Ship **v2.0** after review.";
+    items[8].text = "Can we ship v2.0? Ship v2.0!";
+    items[8].role = "user";
+    const reset = { reset: true, transcript: "first", more: true, before: "older", items };
+    await push(page, reset);
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("Keep this draft");
+    const origin = page.getByText("message 25", { exact: true });
+    await afterResize(page);
+    await origin.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await button(page, "Scroll to latest").waitFor();
+    const before = (await origin.boundingBox()).y;
+    assert.ok(await find.isVisible());
+    if (device.isMobile) await press(page, find);
+    else if (platform === "Mac") {
+      assert.equal(await page.evaluate(() => window.menu.actions.find), "chat");
+      assert.ok(await page.evaluate(() => window.moomuxSessionCommand("find", window.menu.revision)));
+    } else await page.keyboard.press("Control+f");
+    const input = page.getByRole("searchbox", { name: "Find in chat" });
+    await input.waitFor({ timeout: 2000 });
+    assert.ok(await input.evaluate(el => el === document.activeElement));
+    const bar = page.locator(".chat-find");
+    await input.fill("ship v2.0");
+    const count = text => bar.getByText(text, { exact: true }).waitFor({ timeout: 2000 });
+    await count("1 of 3");
+    assert.ok(await bar.getByText("Loaded messages only").isVisible());
+    assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const expectVisible = text => page.waitForFunction(text => {
+      const [match] = CSS.highlights.get("chat-current");
+      const bounds = match.getBoundingClientRect();
+      const view = document.querySelector(".chat-scroll").getBoundingClientRect();
+      return match.toString() === text && bounds.top >= view.top && bounds.bottom <= view.bottom;
+    }, text, { timeout: 2000 });
+    await expectVisible("Ship v2.0");
+    if (device.isMobile) {
+      await resizeVisualViewport(page, 332);
+      await page.locator("html.docked-keyboard").waitFor({ state: "attached" });
+      assert.ok(await page.locator(".chat-scroll").evaluate(el => el.clientHeight > 110));
+      await expectVisible("Ship v2.0");
+      await resizeVisualViewport(page);
+      await page.locator("html.docked-keyboard").waitFor({ state: "detached" });
+    }
+    await press(page, button(page, "Previous match"));
+    await count("3 of 3");
+    await input.press("Enter");
+    await count("1 of 3");
+    await press(page, button(page, "Next match"));
+    await count("2 of 3");
+    await expectVisible("ship v2.0");
+    await push(page, { items: [item("more", "text", { text: "Ship v2.0" })] });
+    await count("2 of 4");
+    await expectVisible("ship v2.0");
+    assert.deepEqual(await sent(page, "ConversationHistory"), []);
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method !== "ConversationHistory") return {};
+        if (a.args.before === "older") return { more: true, before: "oldest", items: [
+          { id: "early", role: "user", kind: "text", text: "Ship v2.0 on Friday" },
+        ] };
+        return { items: [{ id: "first", role: "assistant", kind: "text", text: "Test on Wednesday" }] };
+      };
+    });
+    await press(page, button(page, "Load earlier messages"));
+    await count("3 of 5");
+    await expectVisible("ship v2.0");
+    await input.fill("Wednesday");
+    await count("No matches");
+    assert.equal(await button(page, "Load earlier messages").count(), 0);
+    assert.equal((await sent(page, "ConversationHistory")).length, 1);
+    await press(page, button(page, "Load earlier"));
+    await count("1 of 1");
+    await expectVisible("Wednesday");
+    assert.equal(await bar.locator("small").count(), 0);
+    await input.fill("Copy");
+    await count("No matches");
+    assert.ok(await button(page, "Next match").isDisabled());
+    await input.fill("ship v2.0");
+    await count("1 of 5");
+    // Escape must never interrupt a turn, even after a click left the search field.
+    await input.evaluate(el => el.blur());
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await sent(page, "Interrupt"), []);
+    assert.deepEqual(await sent(page, "SendKeys"), []);
+    await input.waitFor({ state: "hidden", timeout: 1500 });
+    const after = (await origin.boundingBox()).y;
+    assert.ok(Math.abs(after - before) < 2, `starting message moved from ${before} to ${after}`);
+    assert.equal(await box.inputValue(), "Keep this draft");
+    assert.equal(await page.evaluate(() => CSS.highlights.has("chat-current")), false);
+    assert.equal((await sent(page, "ConversationHistory")).length, 2);
+
+    // Even at the end, a reply received during a search must not replace the
+    // message the reader left when they opened Find.
+    await page.locator(".chat-scroll").evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await afterResize(page);
+    const last = page.locator('[data-chat-id="more"]');
+    const end = (await last.boundingBox()).y;
+    await press(page, find);
+    await input.fill("Wednesday");
+    await count("1 of 1");
+    await push(page, { items: many(54).slice(50) });
+    await press(page, button(page, "Cancel"));
+    await afterResize(page);
+    assert.ok(Math.abs((await last.boundingBox()).y - end) < 2, "return to the old end of the chat");
+    assert.ok(await button(page, "Scroll to latest").isVisible());
+    assert.ok(!(await calls(page)).includes("attach"));
+    if (!device.isMobile) {
+      await button(page, "Find a session").click();
+      await page.locator("#search").waitFor();
+      if (platform === "Mac") {
+        assert.equal(await page.evaluate(() => window.menu.actions.find), true);
+        assert.ok(await page.evaluate(() => window.moomuxSessionCommand("find", window.menu.revision)));
+      } else await page.keyboard.press("Control+f");
+      await page.locator("#search").waitFor({ state: "hidden", timeout: 2000 });
+      assert.ok(await input.isHidden());
+    }
+  });
+
+  test(platform + ": Find in chat follows a read-only refresh and keeps a chosen message", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true });
+    await chat.getByText("Can we retry the failed upload?").waitFor();
+    await page.evaluate(extra => {
+      window.thread.more = true;
+      window.thread.items.push(...extra);
+    }, many(40));
+    await press(page, button(page, "Refresh messages"));
+    await chat.getByText("message 39", { exact: true }).waitFor();
+    assert.doesNotMatch(await chat.innerText(), /terminal/i);
+    const find = button(page, "Find in chat");
+    assert.ok(await find.isVisible());
+    await press(page, find);
+    const input = page.getByRole("searchbox", { name: "Find in chat" });
+    await input.fill("failed");
+    const bar = chat.locator(".chat-find");
+    await bar.getByText("1 of 2").waitFor({ timeout: 2000 });
+    assert.ok(await bar.getByText("Recent messages only").isVisible());
+    await input.press("Shift+Enter");
+    await bar.getByText("2 of 2").waitFor({ timeout: 2000 });
+    await page.evaluate(() => {
+      window.thread.items.unshift({ id: "old", role: "user", text: "Failed again" });
+      window.thread.more = false;
+    });
+    await press(page, button(page, "Refresh messages"));
+    await bar.getByText("3 of 3").waitFor({ timeout: 2000 });
+    assert.doesNotMatch(await bar.innerText(), /Recent messages only/);
+    await press(page, button(page, "Go to message"));
+    await bar.waitFor({ state: "hidden", timeout: 1500 });
+    const view = await chat.locator(".chat-scroll").boundingBox();
+    const match = await chat.locator('[data-chat-id="2"]').boundingBox();
+    assert.ok(match.y >= view.y && match.y < view.y + view.height);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.chatId), "2");
+    await press(page, find);
+    assert.equal(await input.inputValue(), "");
+    await input.fill("message 39");
+    await bar.getByText("1 of 1").waitFor({ timeout: 2000 });
+    await press(page, button(page, "Cancel"));
+    assert.ok(Math.abs((await chat.locator('[data-chat-id="2"]').boundingBox()).y - match.y) < 2);
+    await press(page, find);
+    await input.fill("failed");
+    await page.evaluate(() => { window.thread.thread = "changed"; });
+    await press(page, button(page, "Refresh messages"));
+    await chat.getByText("The conversation changed").waitFor({ timeout: 2000 });
+    assert.ok(await find.isHidden() && await input.isHidden());
+    assert.equal(await page.evaluate(() => CSS.highlights.has("chat-current")), false);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+}
+
+test("Find in chat restores a scrolled code block without custom highlights", async t => {
+  const page = await openSavedChat(t);
+  const code = Array.from({ length: 100 }, (_, i) => `list(${i})[0]`).join("\n");
+  await push(page, { reset: true, items: [item("code", "text", { text: "```\n" + code + "\n```" })] });
+  const block = page.locator(".chat-code pre");
+  await block.evaluate(el => {
+    Object.defineProperty(CSS, "highlights", { value: undefined });
+    el.scrollTop = 120;
+  });
+  await button(page, "Find in chat").click();
+  const input = page.getByRole("searchbox", { name: "Find in chat" });
+  await input.fill("list(95)[0]");
+  await page.locator(".chat-find-current").waitFor({ timeout: 2000 });
+  await page.waitForFunction(() => document.querySelector(".chat-code pre").scrollTop > 1000, null, { timeout: 2000 });
+  await input.press("Escape");
+  assert.equal(await block.evaluate(el => el.scrollTop), 120);
+  assert.equal(await page.locator(".chat-find-match, .chat-find-current").count(), 0);
+  assert.equal((await block.textContent()).trim(), code);
+});
+
+async function returnToChat(page, frame) {
+  await press(page, button(page, "Terminal"));
+  await page.evaluate(() => { window.chat = null; });
+  await press(page, button(page, "Chat"));
+  await page.waitForFunction(() => window.chat);
+  await push(page, frame);
+  await afterResize(page);
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": since you left finds the first reply and successful edits in this transcript", async t => {
+    const page = await openSavedChat(t, device);
+    const start = { reset: true, transcript: "one", items: many(10) };
+    await push(page, start);
+    await afterResize(page);
+    const summary = page.getByText("Since you left", { exact: true });
+    assert.equal(await summary.count(), 0);
+    const next = { ...start, items: [...start.items,
+      item("r", "tool_result", { patch: [{ file: "/w/lib/retry.ts" }] }),
+      item("bad", "tool_result", { error: true, patch: [{ file: "/w/bad.ts" }] }),
+      item("first", "text", { text: "Retries now stop after three attempts." }),
+      ...many(20).map((m, i) => ({ ...m, id: "later-" + i, text: "Update " + i }))] };
+    await returnToChat(page, next);
+    assert.equal(await summary.count(), 1);
+    await press(page, summary);
+    const details = page.locator(".chat-recap");
+    assert.match(await details.innerText(), /lib\/retry.ts/);
+    assert.doesNotMatch(await details.innerText(), /bad.ts/);
+    await press(page, button(page, "First new reply"));
+    await afterResize(page);
+    const top = (await box(page, ".chat-unread")).top;
+    assert.ok(Math.abs(top - (await box(page, ".chat-scroll")).top) < 16);
+    assert.equal(await page.locator(".chat-unread + [data-chat-id]").getAttribute("data-chat-id"), "first");
+    await press(page, summary);
+    await press(page, button(page, "Mark as read"));
+    assert.equal(await summary.count(), 0);
+    await returnToChat(page, next);
+    assert.equal(await summary.count(), 0);
+    await returnToChat(page, { ...next, transcript: "fork", items: next.items.concat(item("z", "text", { text: "Other thread" })) });
+    assert.equal(await summary.count(), 0);
+    assert.equal(await page.locator("#chat").evaluate(el => el.scrollWidth > el.clientWidth), false);
+  });
+}
+
+test("since you left ignores ambiguous boundaries, older cores and missing pages", async t => {
+  const page = await openSavedChat(t);
+  const start = { reset: true, transcript: "one", items: many(2) };
+  await push(page, start);
+  await afterResize(page);
+  for (const frame of [{ ...start, items: [...many(2), ...many(3)] }, { ...paged(), transcript: "one", items: many(60).slice(8) },
+                       { reset: true, items: many(85) }]) {
+    await returnToChat(page, frame);
+    assert.equal(await page.getByText("Since you left", { exact: true }).count(), 0);
+  }
+});
+
+const paged = () => ({
+  reset: true, more: true, before: "p2", items: many(55),
+  recap: { request: "Check the retry count", latest: "All checks finished.", files: ["/w/queue/retry.go"] },
+});
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: earlier chat keeps the visible message and the live tail`, async t => {
+    const page = await openSavedChat(t, device);
+    await page.evaluate(() => {
+      window.publish("done", [{ id: "7", project: "Test", name: "Lens", worktree_path: "/w" }], { pr: { ci: "PASSING" } });
+      window.reply = a => a.method === "ConversationHistory" ? new Promise(resolve => { window.older = resolve; }) : {};
+    });
+    await push(page, paged());
+    const summary = page.getByText("Catch up", { exact: true });
+    assert.equal(await summary.count(), 1);
+    await press(page, summary);
+    const recap = page.locator(".chat-recap");
+    for (const text of ["Check the retry count", "All checks finished.", "queue/retry.go", "PR checks passing"]) {
+      assert.ok((await recap.innerText()).includes(text), text);
+    }
+    await press(page, summary);
+    const load = button(page, "Load earlier messages");
+    const scroll = page.locator("#chat .chat-scroll");
+    // Let the resize after closing Catch up settle before the reader scrolls up.
+    await afterResize(page);
+    await scroll.evaluate(el => el.scrollTop = 0);
+    await button(page, "Scroll to latest").waitFor();
+    const first = page.getByText("message 0", { exact: true });
+    const top = () => first.evaluate(el => el.getBoundingClientRect().top);
+    const before = await top();
+    await press(page, load);
+    await page.waitForFunction(() => window.older);
+    assert.equal(await page.locator(".chat-history button").isDisabled(), true);
+    await push(page, { reset: false, more: false, items: [item("tail", "text", { text: "New reply" })], recap: { latest: "New reply" } });
+    await page.evaluate(items => window.older({ items, more: false }), many(26).map(m => ({ ...m, id: "old-" + m.id, text: "Earlier " + m.text })));
+    await page.getByText("Earlier message 0", { exact: true }).waitFor();
+    const after = await top();
+    assert.ok(Math.abs(after - before) < 2, `the same message stays put (${before} → ${after})`);
+    assert.equal(await load.count(), 0);
+    assert.equal(await page.locator(".chat-list").getByText("New reply", { exact: true }).count(), 1);
+    assert.deepEqual(await sent(page, "ConversationHistory"), [{ method: "ConversationHistory", args: { id: "7", before: "p2" } }]);
+    await press(page, summary);
+    assert.ok((await recap.innerText()).includes("New reply"));
+    if (device.isMobile) {
+      await page.evaluate(() => {
+        window.reply = a => a.method === "Capture" ? { screens: { 7: "────\n" + "Long question\n".repeat(16) + "❯ 1. Yes\n  2. No" } } : {};
+        window.publish("needs-input");
+      });
+      await page.locator(".chat-menu").waitFor();
+      await resizeVisualViewport(page, 332);
+      await afterResize(page);
+      assert.ok(await page.locator(".chat-foot").evaluate(el => el.getBoundingClientRect().bottom <= 333));
+    }
+  });
+}
+
+test("chat history ignores a delayed page after the stream resets, even with the same cursor", async t => {
+  const page = await openSavedChat(t);
+  await page.evaluate(() => { window.reply = a => a.method === "ConversationHistory" ? new Promise(resolve => { window.older = resolve; }) : {}; });
+  await push(page, paged());
+  const load = button(page, "Load earlier messages");
+  assert.equal(await load.count(), 1);
+  await press(page, load);
+  await page.waitForFunction(() => window.older);
+  await push(page, { ...paged(), items: [item("new", "text", { text: "Fresh view" })] });
+  await page.evaluate(async () => {
+    window.older({ more: false, items: [{ id: "wrong", role: "user", kind: "text", text: "Stale" }] });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  });
+  assert.equal(await page.getByText("Stale").count(), 0);
+  assert.equal(await load.isEnabled(), true);
+  await push(page, { reset: true, items: [] });
+  assert.equal(await load.count(), 0);
+  assert.equal(await page.locator(".chat-recap").count(), 0);
+});
+
+test("chat history retries the same page, joins a split tool call and preserves pending text", async t => {
+  const page = await openSavedChat(t);
+  await page.evaluate(() => {
+    let attempts = 0;
+    window.reply = a => {
+      if (a.method !== "ConversationHistory") return {};
+      if (!attempts++) throw "Offline";
+      if (a.args.before === "p2") return { more: true, before: "p1", items: [
+        { id: "c", kind: "tool_call", tool: "Bash", summary: "run checks", tool_id: "b1", role: "assistant", text: "{}" },
+      ] };
+      return { more: false, items: [{ id: "old", role: "user", kind: "text", text: "repeat" }] };
+    };
+  });
+  await push(page, { ...paged(), items: [{...item("r", "tool_result", { tool_id: "b1", text: "passed" }), role: "user" }] });
+  const load = button(page, "Load earlier messages");
+  assert.equal(await load.count(), 1);
+  await page.getByRole("textbox", { name: "Message" }).fill("repeat");
+  await press(page, button(page, "Send"));
+  await page.locator(".chat-sent .pending").waitFor();
+  await press(page, load);
+  await page.locator(".chat-history [role=alert]").waitFor();
+  await press(page, load);
+  await page.locator(".chat-steps .chat-tool").waitFor({ state: "attached" });
+  await press(page, load);
+  await page.locator(".chat-list .user").waitFor();
+  assert.equal(await page.locator(".chat-sent .pending").count(), 1);
+  assert.equal(await page.locator(".chat-tool").count(), 1);
+  assert.equal(await page.locator(".chat-tool .chat-result").textContent(), "passed");
+  assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args.before), ["p2", "p2", "p1"]);
+});
+
+const box = (page, selector) => page.locator(selector).evaluate(el => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: a chat reconnect keeps the message being read in place`, async t => {
+    const page = await openSavedChat(t, device);
+    const scroll = page.locator("#chat .chat-scroll");
+    const message = page.locator("#chat").getByText("message 20", { exact: true });
+    const top = () => message.evaluate(el => el.getBoundingClientRect().top);
+    const latest = button(page, "Scroll to latest");
+    await push(page, { reset: true, more: true, items: many(60) });
+    await message.waitFor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await message.evaluate(el => el.scrollIntoView({ block: "start" }));
+    await latest.waitFor();
+    const before = await top();
+
+    // Reconnecting replays a moving window. Even when older messages have fallen
+    // out of it, a message still in the window should stay under the reader's eye.
+    await push(page, { reset: true, more: true, items: many(65).slice(5) });
+    await page.locator("#chat").getByText("message 64", { exact: true }).waitFor();
+    assert.ok(Math.abs(await top() - before) < 2, "the same message stays put");
+    assert.equal(await latest.isVisible(), true);
+
+    // A new conversation has no such message. Open it at the latest reply.
+    await push(page, { reset: true, more: false, items: many(40).map(m => ({ ...m, id: "new-" + m.id })) });
+    await latest.waitFor({ state: "hidden" });
+    assert.ok(await scroll.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 2));
+  });
+}
+
+for (const [platform, phone] of phones) {
+  test(`${platform}: the message box sits at the bottom and never scrolls with the messages`, async t => {
+    const page = await openApp(t, { device: phone });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: many(1) });
+    await page.locator("#chat").getByText("message 0").waitFor();
+    const chat = await box(page, "#chat"), foot = await box(page, "#chat .chat-foot");
+    assert.ok(Math.abs(foot.bottom - chat.bottom) < 1, `glued to the bottom with one message: ${foot.bottom} vs ${chat.bottom}`);
+    await push(page, { reset: true, more: false, items: many(60) });
+    await page.locator("#chat").getByText("message 59").waitFor();
+    // Messages scroll in their own area, above the box: none can show behind or below it.
+    assert.equal(await page.locator("#chat .chat-foot").evaluate(foot => {
+      for (let el = foot.parentElement; el; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el.id || el.className;
+      return null;
+    }), null);
+    await page.locator("#chat .chat-list").evaluate(list => list.parentElement.scrollTop = 0);
+    assert.deepEqual(await box(page, "#chat .chat-foot"), foot);
+  });
+}
+
+for (const [platform, phone] of phones) {
+  test(`${platform}: with the keyboard up, the message box sits right above it`, async t => {
+    const page = await openApp(t, { device: phone });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: many(60) });
+    await page.locator("#chat").getByText("message 59").waitFor();
+    // iOS pans the page to show the focused box; app.js reports the visible area.
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      root.classList.add("docked-keyboard");
+      root.style.setProperty("--viewport-top", "300px");
+      root.style.setProperty("--viewport-height", "474px");
+    });
+    await afterResize(page);
+    const foot = await box(page, "#chat .chat-foot");
+    assert.ok(foot.top >= 300 && Math.abs(foot.bottom - 774) < 1, `inside the visible area, on its bottom edge: ${JSON.stringify(foot)}`);
+    const left = await page.locator("#chat .chat-list").evaluate(list => {
+      const s = list.parentElement;
+      return [s.scrollHeight, s.scrollTop, s.clientHeight];
+    });
+    assert.ok(left[0] - left[1] - left[2] < 2, `the last message stays in view: ${left}`);
+  });
+}
+
+for (const [platform, device] of [...phones, ["Mac", mac]]) {
+  test(`${platform}: scrolled up, a button brings the latest message back`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: many(60) });
+    await page.locator("#chat").getByText("message 59").waitFor();
+    const jump = button(page, "Scroll to latest");
+    assert.equal(await jump.isVisible(), false, "at the bottom, no button");
+    // A reader scrolls up after the chat has laid out, not in its first frame.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.locator("#chat .chat-scroll").evaluate(s => { s.scrollTop = 0; });
+    await jump.waitFor();
+    const at = await box(page, "#chat .chat-jump");
+    // The arrow sits in the middle of the round button.
+    const offset = await page.locator("#chat .chat-jump").evaluate(el => {
+      const b = el.getBoundingClientRect(), a = el.querySelector("svg").getBoundingClientRect();
+      return [a.x + a.width / 2 - (b.x + b.width / 2), a.y + a.height / 2 - (b.y + b.height / 2)].map(Math.abs);
+    });
+    assert.ok(offset.every(d => d <= 1), `arrow off centre: ${offset}`);
+    const foot = await box(page, "#chat .chat-foot");
+    assert.ok(at.bottom <= foot.top, `above the message box: ${JSON.stringify([at, foot])}`);
+    await press(page, jump);
+    await page.waitForFunction(() => {
+      const s = document.querySelector("#chat .chat-scroll");
+      return s.scrollHeight - s.scrollTop - s.clientHeight < 2;
+    });
+    await jump.waitFor({ state: "hidden" });
+  });
+}
+
+// WebKit on iOS moves an area's native scroll view only when a script scroll
+// changes scrollTop. The clamp that follows the area growing leaves that view on
+// the old offset, so the messages hang above the box until it snaps back.
+// Track that offset and measure where the messages show.
+for (const [platform, device] of [...phones, ["Mac", mac]]) {
+  test(`${platform}: the messages move with the message box, in the same frame, as the chat shrinks and grows`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, more: false, items: many(60) });
+    await page.locator("#chat").getByText("message 59").waitFor();
+    await page.locator("#chat .chat-scroll").evaluate(s => {
+      const { get, set } = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+      window.nativeTop = s.scrollTop;
+      Object.defineProperty(s, "scrollTop", { get() { return get.call(this); }, set(value) {
+        const before = get.call(this);
+        set.call(this, value);
+        if (get.call(this) !== before) window.nativeTop = get.call(this);
+      } });
+    });
+    const gap = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const s = document.querySelector("#chat .chat-scroll");
+      const shown = s.querySelector(".chat-list > :last-child").getBoundingClientRect().bottom + s.scrollTop - window.nativeTop;
+      resolve(document.querySelector("#chat .chat-foot").getBoundingClientRect().top - shown);
+    }))));
+    // A phone's keyboard rises and hides; the Mac's window shrinks and grows.
+    const resize = height => device.isMobile ? resizeVisualViewport(page, height) : page.setViewportSize({ ...device.viewport, height });
+    const attached = await gap();
+    await resize(device.isMobile ? 474 : 500);
+    const up = await gap();
+    assert.ok(Math.abs(up - attached) < 1, `keyboard up: ${up} vs ${attached}`);
+    await resize(device.viewport.height);
+    const down = await gap();
+    assert.ok(Math.abs(down - attached) < 1, `keyboard down: ${down} vs ${attached}`);
+  });
+}
+
+for (const [platform, phone] of phones) {
+  test(`${platform}: the chat neither zooms on a tap in the message box nor on a pinch`, async t => {
+    const page = await openApp(t, { device: phone });
+    await openChat(page);
+    // iOS zooms in on a focused box whose text is smaller than 16px.
+    const size = await page.locator("#chat textarea").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(size >= 16, `message box text is ${size}px`);
+    // The field for a typed answer in Claude's question dialog, too.
+    await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenAsk);
+    await page.evaluate(() => window.publish("needs-input"));
+    await press(page, button(page, "3. Type something."));
+    const answer = await page.getByRole("textbox", { name: "Your answer" }).evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(answer >= 16, `answer field text is ${answer}px`);
+  });
+}

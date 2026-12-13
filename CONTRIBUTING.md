@@ -62,14 +62,19 @@ Check that each engine reports one passing test.
 
 ```sh
 pattern='^Mac: a chat reconnect keeps the message being read in place$'
-npm run test:ui:both -- --test-name-pattern "$pattern" tests/ui-chat.test.mjs
+npm run test:ui:both -- --test-name-pattern "$pattern" tests/ui-chat-history.test.mjs
 ```
 
 After editing only the test, skip the build and run the same case again.
 
 ```sh
-node tests/run-ui-both.mjs --test-name-pattern "$pattern" tests/ui-chat.test.mjs
+node tests/run-ui-both.mjs --test-name-pattern "$pattern" tests/ui-chat-history.test.mjs
 ```
+
+The Chat tests share `tests/ui-chat-fixtures.mjs`. Search for the test title to find
+the file to run. Keep related cases together so the runner can distribute Chat
+across the existing workers. Run all Chat cases against the built UI with
+`node tests/run-ui-both.mjs tests/ui-chat*.test.mjs`.
 
 ### Before finalizing
 
