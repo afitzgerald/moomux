@@ -25,17 +25,51 @@ const find = useTemplateRef("find");
 const origin = shallowRef(null);
 let live = true, fit, transcript;
 
-// Keep the last message in view while the area shrinks: the keyboard, a menu, a longer message.
-// A scroll seen after the area shrank, before the observer, says nothing about the reader.
-let pinned = true, height = 0;
+// Follow replies until the reader scrolls away or picks a search result.
+let reading = null, height = 0, lastAutoScrollTop;
 const atBottom = () => scroll.value.scrollHeight - scroll.value.scrollTop - scroll.value.clientHeight < 40;
 // Scrolled up: a button over the message box brings the latest message back.
 const away = ref(false);
-function onScroll() {
-  if (origin.value) return;
-  away.value = !atBottom();
-  if (scroll.value.clientHeight === height) pinned = !away.value;
+function moveTo(top) {
+  const area = scroll.value;
+  area.scrollTop = top;
+  lastAutoScrollTop = area.scrollTop;
 }
+function followLatest() {
+  reading = null;
+  moveTo(scroll.value.scrollHeight);
+  away.value = false;
+}
+function onScroll(event) {
+  if (origin.value) return;
+  // A resize can clamp the scroll position before the observer runs.
+  // A receipt can also grow between our own scroll and its event.
+  const area = scroll.value;
+  if (event && (area.clientHeight !== height || area.scrollTop === lastAutoScrollTop)) return;
+  away.value = !atBottom();
+  // Closing Find while everything fits cannot change where we were reading.
+  if (area.scrollHeight === area.clientHeight) return;
+  lastAutoScrollTop = undefined;
+  reading = away.value ? { top: area.scrollTop } : null;
+}
+
+// A jump chooses a message even if the keyboard is down and every row
+// fits. Keep its transcript ID because reconnecting replaces DOM nodes.
+function rememberJump(row, target = row) {
+  const area = scroll.value;
+  const id = row?.dataset.chatId;
+  const fits = area.scrollHeight === area.clientHeight;
+  if (!id || (!fits && !away.value)) return;
+  const top = row.getBoundingClientRect().top;
+  if (fits) {
+    const rect = target.getBoundingClientRect();
+    reading = { id, center: rect.top - top + rect.height / 2 };
+  } else {
+    reading = { id, offset: top - area.getBoundingClientRect().top };
+  }
+  lastAutoScrollTop = area.scrollTop;
+}
+
 const toBottom = () => scroll.value.scrollTo({ top: scroll.value.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
 // Reconnecting replays the newest items. The start of that window may have moved,
@@ -43,12 +77,18 @@ const toBottom = () => scroll.value.scrollTo({ top: scroll.value.scrollHeight, b
 const rows = () => scroll.value.querySelectorAll(".chat-list > [data-chat-id]");
 function readingPosition(items) {
   const ids = items && new Set(items.map(item => item.id));
-  const view = scroll.value.getBoundingClientRect();
+  if (!origin.value && reading?.id && (!ids || ids.has(reading.id))) return reading;
+  const area = scroll.value;
+  const view = area.getBoundingClientRect();
+  // A reconnect can arrive while the keyboard is down. Anchor the row
+  // at the saved position, even if the browser has clamped it to zero.
+  const top = !origin.value && reading?.top != null
+    ? view.top + Math.max(0, reading.top - area.scrollTop) : view.top;
   for (const row of rows()) {
     const bounds = row.getBoundingClientRect();
     if (bounds.top >= view.bottom) break;
-    if (bounds.bottom > view.top && (!ids || ids.has(row.dataset.chatId))) {
-      return { id: row.dataset.chatId, offset: bounds.top - view.top };
+    if (bounds.bottom > top && (!ids || ids.has(row.dataset.chatId))) {
+      return { id: row.dataset.chatId, offset: bounds.top - top };
     }
   }
 }
@@ -72,11 +112,11 @@ function visibilityChanged() {
 }
 
 function firstNewReply() {
-  pinned = false;
   const divider = scroll.value.querySelector(".chat-unread");
   divider?.focus({ preventScroll: true });
   divider?.scrollIntoView({ block: "start" });
   onScroll();
+  rememberJump(divider?.nextElementSibling);
 }
 
 function markRead() {
@@ -127,7 +167,9 @@ async function loadEarlier(keepPage) {
 function restore(anchor) {
   const row = anchor && [...rows()].find(el => el.dataset.chatId === anchor.id);
   if (!row) return false;
-  scroll.value.scrollTop += row.getBoundingClientRect().top - scroll.value.getBoundingClientRect().top - anchor.offset;
+  const area = scroll.value;
+  const offset = anchor.offset ?? area.clientHeight / 2 - anchor.center;
+  moveTo(area.scrollTop + row.getBoundingClientRect().top - area.getBoundingClientRect().top - offset);
   return true;
 }
 
@@ -157,10 +199,10 @@ async function closeFind(match) {
   if (!live) return;
   if (match) revealMatch(scroll.value, match);
   else if (!restore(start.anchor)) scroll.value.scrollTop = start.bottom ? scroll.value.scrollHeight : start.top;
-  pinned = atBottom();
   onScroll();
   if (match) {
     const row = match.message;
+    rememberJump(row, match.range);
     row.tabIndex = -1;
     row.addEventListener("blur", () => row.removeAttribute("tabindex"), { once: true });
     row.focus({ preventScroll: true });
@@ -174,7 +216,9 @@ watch(() => messages.value.some(node => node.t === "user" || node.t === "assista
 }, { immediate: true });
 
 async function apply(frame) {
-  const wasAtBottom = atBottom();
+  // Hiding the keyboard can make the whole conversation fit. An incoming
+  // reply should not take the reader away from a selected search result.
+  const wasAtBottom = !reading && atBottom();
   const anchor = frame.reset && !wasAtBottom && readingPosition(frame.items || []);
   if (frame.reset) {
     if (transcript !== frame.transcript) origin.value = null;
@@ -192,34 +236,39 @@ async function apply(frame) {
   }
   await nextTick();
   if (!live || origin.value) return;
-  if (!restore(anchor) && (frame.reset || wasAtBottom)) scroll.value.scrollTop = scroll.value.scrollHeight;
+  if (restore(anchor)) reading = anchor;
+  else if (frame.reset || wasAtBottom) followLatest();
   away.value = !atBottom();
   if (!document.hidden && !since.value && !away.value) progress.latest();
 }
 
 defineExpose({
   apply, limited, hasEarlier, retainHistory,
-  latest() {
-    // Send resumes following replies. If the transcript fits while the
-    // keyboard is hidden, setting scrollTop fires no scroll event.
-    pinned = true;
-    away.value = false;
-    scroll.value.scrollTop = scroll.value.scrollHeight;
-  },
+  latest: followLatest,
 });
 
 onMounted(() => {
   fit = new ResizeObserver(() => {
-    height = scroll.value.clientHeight;
+    const area = scroll.value;
+    const resized = height !== area.clientHeight;
+    height = area.clientHeight;
     if (origin.value) return find.value?.reveal();
-    if (!pinned) return;
+    if (reading) {
+      // A temporarily taller viewport can clamp the offset to zero.
+      if (resized || area.scrollTop === lastAutoScrollTop) {
+        if (reading.id) restore(reading);
+        else moveTo(reading.top);
+      }
+      away.value = !atBottom();
+      return;
+    }
     // When the area grows (the keyboard hides), WebKit on iOS clamps scrollTop
     // but leaves its native scroll view on the old offset, and the messages
     // catch up with the message box about half a second later. Only a script
     // scroll that changes scrollTop moves that view: step off the bottom and
     // back, in the same frame.
-    scroll.value.scrollTop = scroll.value.scrollHeight - scroll.value.clientHeight - 1;
-    scroll.value.scrollTop = scroll.value.scrollHeight;
+    area.scrollTop = area.scrollHeight - area.clientHeight - 1;
+    followLatest();
   });
   document.addEventListener("visibilitychange", visibilityChanged);
   fit.observe(scroll.value);
