@@ -45,7 +45,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Inspector Tags and Edit buttons | Work | Same (#27) | Same (#27) | |
 | Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Ctrl-click: web links (#27) and file paths in the core's file preview. Images and PDFs: a private temporary copy with a safe name and a known extension opens in the default app (`desktop_copy.rs`, same command as the Mac). Every platform names copies by the same rules (`safe_name.rs`) | Same. A file that cannot be previewed opens its folder (`xdg-open`) | Checked on a Windows Server 2025 runner and in an Ubuntu 24.04 VM (check E; Ubuntu's folder reveal in check I). Copies stay in the temp folder (the opener does not wait, so nothing removes them) |
 | Links in chat, ticket and PR fields | Open | Same (#27) | Same (#27) | |
-| Reply to Codex in Chat | Use the shared message box when the core verifies the active conversation. A manual choice opens a reader. | Same | Same | `tests/ui-chat.test.mjs` and `tests/mac_smoke.py --chat` |
+| Reply to Codex in Chat | Use the shared message box when the core verifies the active conversation. Explain read-only access before a manual choice and below the transcript. | Same | Same | `tests/ui-chat.test.mjs` and `tests/mac_smoke.py --chat` |
 | Find in chat | Search loaded messages with the toolbar or ⌘F. Find Session still works in the sidebar. | Same with Ctrl+F | Same with Ctrl+F | |
 | Chat's pull request link | Under the message box: the session's PR tag with its state, else the last link a `gh pr` command printed (shared `ui/components/ChatPr.vue`) | Same | Same | Mac, iPhone and Android: `tests/ui-chat.test.mjs` |
 | Keyboard shortcuts and menus | AppKit menu bar, about 30 commands | Ctrl shortcuts for the commands that have keys, outside the terminal and text fields (shared web code, `ctrlCommands` in `ui/app.js`). Same letters as the ⌘ keys, except Move Up and Down (Ctrl+Shift+↑↓) and Session Actions (none). Ctrl+Alt+↑↓ is GNOME's workspace switch and Ctrl+Alt+Shift+A is AltGr. No native menu bar; commands without a key stay in the row menu | Same | Checked on both (check J) |
@@ -89,7 +89,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 |---|---|---|---|
 | Select and copy terminal text | Long-press, grips, Copy | Same (#26) | |
 | Swipe between tmux windows | Horizontal flick | Same (#26) | |
-| Reply to Codex in Chat | Use the same message box as on desktop. The core checks the conversation again on Send. | Same | `tests/phone_chat.py` |
+| Reply to Codex in Chat | Use the same message box as on desktop. Show the same read-only guidance. The core checks the conversation again on Send. | Same | `tests/phone_chat.py` |
 | Find in chat | Tap the magnifying glass to search loaded messages. Cancel returns to your previous position. Go to message keeps the match in view. | Same | |
 | Ticket and PR links (Details, More) | Yes | Same, in the system browser (#26) | |
 | "New to Tailscale?" link when pairing | Yes | Same (#26) | |

@@ -10,8 +10,8 @@ const { chat } = defineProps({ chat: { type: Object, required: true } });
 const feed = createFeed(chat.root, chat.host, chat.id);
 const transcript = useTemplateRef("transcript");
 const foot = useTemplateRef("foot");
-const { notice, status, connecting, connect, question, thread, composerKey, composer, choices, selected, select } =
-  chat.source.useConversation(chat, feed, transcript);
+const { notice, status, readOnlyHint, connecting, connect, question, thread, composerKey, composer,
+  choices, selected, select } = chat.source.useConversation(chat, feed, transcript);
 const standalone = computed(() => notice.value && (!composer.value || notice.value.unavailable));
 // Draft actions and delivery tracking follow the open conversation, even when
 // the host changes its reply capability between two reads of the same thread.
@@ -64,9 +64,17 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft });
   <ChatFoot v-if="composer && !standalone" ref="foot" :key="composerKey" :thread="thread" :chat="chat"
     :composer="composer" :offline="!!notice || composer.offline" />
   <div v-if="!composer && (!notice || (selected && notice.retry && !notice.action))" class="chat-controls">
-    <span role="status"><strong v-if="selected">{{ selected.label }}</strong>{{ notice ? "Read only" : status }}</span>
-    <button v-if="selected" type="button" :disabled="connecting" aria-label="Choose another conversation" @click="select(null)">Switch chat</button>
-    <button v-if="!notice" type="button" :disabled="connecting" aria-label="Refresh messages" @click="connect">{{ connecting ? "Checking…" : "Refresh" }}</button>
+    <div role="status">
+      <div class="chat-read-title">
+        <strong>{{ notice ? "Read only" : status }}</strong>
+        <span v-if="selected" :title="selected.label">{{ selected.label }}</span>
+      </div>
+      <span v-if="readOnlyHint" class="chat-read-hint">{{ readOnlyHint }}</span>
+    </div>
+    <div class="chat-read-actions">
+      <button v-if="selected" type="button" :disabled="connecting" aria-label="Choose another conversation" @click="select(null)">Switch chat</button>
+      <button v-if="!notice" type="button" :disabled="connecting" aria-label="Refresh messages" @click="connect">{{ connecting ? "Checking…" : "Refresh" }}</button>
+    </div>
   </div>
 </template>
 
@@ -80,10 +88,15 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft });
 .chat-choices button:hover { border-color: var(--chat-accent) }
 .chat-choices small { grid-column: 1; font-size: 13px; color: var(--muted); font-weight: 400 }
 .chat-choices svg { grid-area: 1 / 2 / 3; color: var(--muted) }
-.chat-controls { display: flex; align-items: center; gap: 12px; justify-content: space-between;
+.chat-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px;
   width: min(100% - 32px, 820px); margin: 0 auto; border-top: 1px solid var(--edge); font-size: 13px; color: var(--muted) }
-.chat-controls span { min-width: 0; padding-block: 6px }
-.chat-controls strong { display: block; font-weight: 600; color: CanvasText; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.chat-controls [role="status"] { flex: 1 1 250px; min-width: 0; padding-block: 8px; line-height: 1.4; overflow-wrap: anywhere }
+.chat-read-title { display: flex; align-items: baseline; gap: 6px }
+.chat-read-title strong { flex: none; max-width: 100%; font-weight: 600; color: CanvasText }
+.chat-read-title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.chat-read-title span::before { content: "· " }
+.chat-read-hint { display: block }
+.chat-read-actions { display: flex; margin-left: auto; gap: 12px }
 .chat-controls button { flex-shrink: 0; min-height: 44px; cursor: pointer; border: none; background: transparent; font: inherit;
   font-size: 14px; font-weight: 600; color: light-dark(#1159b5, #8ab9ff) }
 .chat-controls button:disabled { opacity: .6; cursor: default }

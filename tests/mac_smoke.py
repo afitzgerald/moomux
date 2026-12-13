@@ -110,13 +110,13 @@ def chat_reconnect(js, trace):
         return js("return !document.hidden")
 
     wait("first verified page", lambda: shows("Both files uploaded."), visible=visible)
-    assert shows("Read only")
+    assert shows("Read only") and shows("Moomux can’t confirm where to send replies.")
     assert not js("return !!document.querySelector('#chat .chat-compose')")
     js("""document.querySelector('#chat [aria-label="Refresh messages"]').click()""")
     wait("lost reply", lambda: shows("Reconnecting"), visible=visible)
     assert shows("Both files uploaded."), "A failed refresh removed the last verified messages"
     wait("automatic recovery", lambda: shows("Both files checked."), visible=visible)
-    assert not shows("Reconnecting")
+    assert not shows("Reconnecting") and not shows("where to send replies")
     js("""const box = document.querySelector('#chat .chat-compose textarea');
         box.value = 'Recheck'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
     js("""document.querySelector('#chat [aria-label="Send"]').click()""")
