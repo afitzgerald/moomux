@@ -1129,10 +1129,14 @@ function openChat() {
   $("detach").hidden = false;
   $("pane-changes").hidden = !phoneClient;
   const source = chatSource(agent);
-  store.chat = markRaw({
+  const chat = markRaw({
     instance: Symbol("chat"), invoke, Channel, host, id, root, agent, source, action: sessionAction,
     find: shallowRef(null),
-    onTerminal: source.readOnly ? undefined : () => showChat(false),
+    // Checking a message is temporary. An older host can also request
+    // this fallback after the user has already moved to another chat.
+    onTerminal: source.readOnly ? undefined : () => {
+      if (store.chat === chat && !store.switching) openTerminalFromChat();
+    },
     openWaiting: openSessionChat,
     readImage: chatImageReader(root, path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
     openImage(name, src) {
@@ -1144,6 +1148,7 @@ function openChat() {
     },
     imageUnavailable: path => showAlert(`Unable to preview ${path}`),
   });
+  store.chat = chat;
   updateInspector();
 }
 function rememberChat(on) {
@@ -1154,7 +1159,11 @@ function rememberChat(on) {
 function showChat(on) {
   rememberChat(on);
   if (on) openChat();
-  else { closeChat(); openPane(); }
+  else openTerminalFromChat();
+}
+function openTerminalFromChat() {
+  closeChat();
+  openPane();
 }
 function updateViewToggle() {
   const session = store.snapshot.sessions?.find(s => s.id === store.selected);
