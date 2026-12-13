@@ -670,7 +670,116 @@ const paged = () => ({
   recap: { request: "Check the retry count", latest: "All checks finished.", files: ["/w/queue/retry.go"] },
 });
 
+const readingOffset = message => message.evaluate(el =>
+  el.getBoundingClientRect().top - el.closest(".chat-scroll").getBoundingClientRect().top);
+
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: Codex without a transcript key keeps focus only within the same page`, async t => {
+    const page = await openApp(t, { device, chatOn: true });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    await chat.getByRole("textbox", { name: "Message" }).waitFor();
+    const update = async (items, more = false) => {
+      await page.evaluate(({ items, more }) => Object.assign(window.thread, { items, more }), { items, more });
+      await setPageVisible(page, true);
+      await chat.getByText(items.at(-1).text, { exact: true }).waitFor();
+      await afterResize(page);
+    };
+    await update(many(25));
+    await press(page, button(page, "Find in chat"));
+    await chat.getByRole("searchbox").fill("message 10");
+    await press(page, button(page, "Go to message"));
+    const focused = () => page.evaluate(() => document.activeElement.dataset.chatId);
+    assert.equal(await focused(), "a:10");
+    await update(many(26));
+    assert.equal(await focused(), "a:10", "the same page can append without replacing the focused message");
+
+    // The next page can have identical text and offsets in a different file.
+    await update(many(27).slice(1), true);
+    assert.equal(await chat.getByText("message 0", { exact: true }).count(), 0);
+    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 26);
+  });
+
+  test(`${platform}: a rolling Codex page keeps the selected reply through an approval wait`, async t => {
+    const page = await openApp(t, { device, chatOn: true });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const draft = chat.getByRole("textbox", { name: "Message" });
+    const send = button(page, "Send");
+    await draft.waitFor();
+    const update = async (start, fields) => {
+      const items = many(start + 100).slice(start);
+      await page.evaluate(({ start, items, fields }) => Object.assign(window.thread, {
+        items, more: true, before: `cursor-${start}`, transcript: "same-rollout", ...fields,
+      }), { start, items, fields });
+      await setPageVisible(page, true);
+      await chat.getByText(`message ${start + 99}`, { exact: true }).waitFor();
+      await afterResize(page);
+    };
+    await update(100, { reply_busy: false });
+    await draft.fill("Keep this draft");
+    await press(page, button(page, "Find in chat"));
+    await chat.getByRole("searchbox").fill("message 100");
+    await press(page, button(page, "Go to message"));
+    await afterResize(page);
+    const chosen = chat.getByText("message 100", { exact: true });
+    const later = chat.getByText("message 102", { exact: true });
+    const before = await readingOffset(chosen);
+    assert.ok(await later.evaluate(el => {
+      const rect = el.getBoundingClientRect(), scroll = el.closest(".chat-scroll").getBoundingClientRect();
+      return rect.top >= scroll.top && rect.bottom <= scroll.bottom;
+    }), "a surviving reply is also in view");
+
+    await update(102, { reply_busy: true, waiting_for: "approval", reply_token: "" });
+    await chat.getByText("Waiting for approval", { exact: true }).waitFor();
+    assert.ok(await send.isDisabled());
+    assert.equal(await draft.inputValue(), "Keep this draft");
+    assert.equal(await chosen.count(), 1, "the selected reply remains after the page rolls past it");
+    assert.ok(Math.abs(await readingOffset(chosen) - before) < 2, "the selected reply stays at its reading position");
+
+    await update(103, { reply_busy: false, waiting_for: null, reply_token: "ready" });
+    assert.equal(await chat.getByText("Waiting for approval", { exact: true }).count(), 0);
+    assert.ok(await send.isEnabled());
+    assert.equal(await draft.inputValue(), "Keep this draft");
+    assert.ok(Math.abs(await readingOffset(chosen) - before) < 2, "clearing the wait keeps the same reading position");
+    const jump = button(page, "Scroll to latest");
+    await press(page, jump);
+    await jump.waitFor({ state: "hidden" });
+    await update(103, { reply_busy: true, waiting_for: "input", reply_token: "" });
+    await chat.getByText("Waiting for input", { exact: true }).waitFor();
+    await afterResize(page);
+    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 100, "following again releases the extra rows");
+    assert.equal(await chosen.count(), 0);
+    assert.deepEqual(await sent(page, "ConversationHistory"), []);
+    assert.deepEqual(await sent(page, "SendCodexReply"), []);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(`${platform}: an expired Codex history cursor refreshes only the open conversation`, async t => {
+    const page = await openApp(t, { device, chatOn: true });
+    const chat = await openCodex(page, { saved: true, reply: true, choices: [{ thread: "saved", title: "Saved review" }] });
+    await page.evaluate(items => {
+      Object.assign(window.thread, { items, transcript: "rollout", more: true, before: "expired" });
+      const reply = window.reply;
+      window.reply = a => {
+        if (a.method !== "ConversationHistory") return reply(a);
+        if (a.args.before === "expired") {
+          window.thread.before = "fresh";
+          throw "invalid conversation cursor";
+        }
+        return { reset: false, more: false, items: [{ id: "old", role: "assistant", text: "From this chat" }] };
+      };
+    }, many(26));
+    await press(page, button(page, "Saved review"));
+    const load = button(page, "Load earlier messages");
+    await press(page, load);
+    await page.waitForFunction(() => window.actions.filter(a => a.method === "CodexMessages").length >= 3, null, { timeout: 2500 });
+    await afterResize(page);
+    await press(page, load);
+    await chat.getByText("From this chat", { exact: true }).waitFor({ timeout: 2500 });
+    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args.before), ["expired", "fresh"]);
+    assert.deepEqual((await sent(page, "CodexMessages")).slice(1).map(a => a.args.choice), ["saved", "saved"]);
+    assert.equal(await chat.getByRole("textbox", { name: "Message" }).count(), 0);
+  });
+
   test(`${platform}: Codex keeps earlier messages and Find across rolling snapshots`, async t => {
     const page = await openApp(t, { device, chatOn: true, csp: true });
     const chat = await openCodex(page, { saved: true, reply: true });
@@ -965,14 +1074,140 @@ test("chat history retries the same page, joins a split tool call and preserves 
 
 const box = (page, selector) => page.locator(selector).evaluate(el => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; });
 
+async function reconnect(page, frame) {
+  await page.evaluate(() => {
+    window.oldChat = window.chat;
+    window.endChat("connection lost");
+  });
+  await press(page, button(page, "Retry"));
+  await page.waitForFunction(() => window.chat.frames !== window.oldChat.frames);
+  await push(page, frame);
+}
+
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: a live Claude chat keeps the first message when it grows past one page`, async t => {
+    const page = await openSavedChat(t, device);
+    const chat = page.locator("#chat");
+    const items = many(306);
+    const opening = { reset: true, transcript: "growing", more: false, items: items.slice(0, 295) };
+    await push(page, opening);
+    const first = chat.getByText("message 0", { exact: true });
+    await first.waitFor();
+    await afterResize(page);
+    await chat.locator(".chat-scroll").evaluate(el => el.scrollTop = 0);
+    await button(page, "Scroll to latest").waitFor();
+    const before = await readingOffset(first);
+    await push(page, { items: items.slice(295, 305) });
+    await chat.getByText("message 304", { exact: true }).waitFor();
+
+    const pageTwo = { ...opening, more: true, before: "cursor-6", items: items.slice(6) };
+    await reconnect(page, pageTwo);
+    await chat.getByText("message 305", { exact: true }).waitFor();
+    await afterResize(page);
+    assert.equal(await first.count(), 1, "the reader can still see the start of the conversation");
+    assert.ok(Math.abs(await readingOffset(first) - before) < 2);
+    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), items.length);
+    assert.equal(await button(page, "Load earlier messages").count(), 0);
+
+    // Reused IDs alone do not prove the two pages contain the same messages.
+    pageTwo.items[100].text = "Revised message";
+    await reconnect(page, pageTwo);
+    await chat.getByText("Revised message", { exact: true }).waitFor();
+    assert.equal(await first.count(), 0);
+    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 300);
+    assert.deepEqual(await sent(page, "ConversationHistory"), []);
+  });
+
+  test(`${platform}: an expired Claude history cursor refreshes the page and keeps the draft`, async t => {
+    const page = await openSavedChat(t, device);
+    const chat = page.locator("#chat");
+    const draft = chat.getByRole("textbox", { name: "Message" });
+    const load = button(page, "Load earlier messages");
+    const opening = { reset: true, transcript: "same", more: true, before: "expired", items: many(60) };
+    const latest = { ...opening, before: "fresh", items: many(62).slice(2) };
+    await push(page, opening);
+    await page.evaluate(() => {
+      window.reply = a => a.method === "ConversationHistory" ? new Promise(resolve => { window.older = resolve; }) : {};
+    });
+    await draft.fill("Keep this draft");
+    await afterResize(page);
+    await chat.locator(".chat-scroll").evaluate(el => el.scrollTop = 0);
+    await button(page, "Scroll to latest").waitFor();
+    await press(page, load);
+    await page.waitForFunction(() => window.older);
+    await reconnect(page, latest);
+    await chat.getByText("message 61", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      window.older({ reset: false, more: false, items: [{ id: "late", role: "assistant", kind: "text", text: "Stale" }] });
+      window.oldChat = window.chat;
+      window.reply = a => {
+        if (a.method !== "ConversationHistory") return {};
+        if (a.args.before === "expired") throw "conversation changed, reopen chat to load earlier messages";
+        return { reset: false, more: false, items: [{ id: "earlier", role: "assistant", kind: "text", text: "Recovered" }] };
+      };
+    });
+    await afterResize(page);
+    assert.equal(await chat.getByText("Stale", { exact: true }).count(), 0);
+    assert.ok(await load.isEnabled());
+    await press(page, load);
+    await page.waitForFunction(() => window.chat.frames !== window.oldChat.frames, null, { timeout: 2500 });
+    await push(page, latest);
+    await page.evaluate(() => window.oldChat.frames.onmessage({ reset: true, items: [] }));
+    await afterResize(page);
+    await press(page, load);
+    await chat.getByText("Recovered", { exact: true }).waitFor({ timeout: 2500 });
+    assert.equal(await draft.inputValue(), "Keep this draft");
+    assert.equal(await chat.getByText("message 0", { exact: true }).count(), 0);
+    assert.equal(await chat.getByText("message 61", { exact: true }).count(), 1);
+    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args.before), ["expired", "expired", "fresh"]);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+  });
+
+  test(`${platform}: a Claude reconnect keeps the selected reply from earlier history`, async t => {
+    const page = await openSavedChat(t, device);
+    const chat = page.locator("#chat");
+    const draft = chat.getByRole("textbox", { name: "Message" });
+    const earlier = many(40).map(item => ({ ...item, id: `old-${item.id}`, text: `Earlier ${item.text}` }));
+    await page.evaluate(items => {
+      window.reply = a => a.method === "ConversationHistory" ? { reset: false, more: false, items } : {};
+    }, earlier);
+    const opening = { reset: true, transcript: "same-file", more: true, before: "cursor-40", items: many(60) };
+    await push(page, opening);
+    await draft.fill("Keep this draft");
+    await press(page, button(page, "Find in chat"));
+    await chat.getByRole("searchbox").fill("Earlier message 15");
+    await press(page, button(page, "Search earlier"));
+    await chat.getByText("1 of 1", { exact: true }).waitFor();
+    await press(page, button(page, "Go to message"));
+    await afterResize(page);
+    const chosen = chat.getByText("Earlier message 15", { exact: true });
+    const before = await readingOffset(chosen);
+
+    const replay = { ...opening, before: "cursor-42", items: many(62).slice(2) };
+    await reconnect(page, replay);
+    const newest = chat.getByText("message 61", { exact: true });
+    await newest.waitFor();
+    await afterResize(page);
+    assert.equal(await chosen.count(), 1, "the selected reply remains after replaying the recent window");
+    assert.ok(Math.abs(await readingOffset(chosen) - before) < 2, "the selected reply stays at its reading position");
+    assert.equal(await newest.count(), 1);
+    assert.equal(await draft.inputValue(), "Keep this draft");
+    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args.before), ["cursor-40"]);
+
+    // A shrink on the open stream is a reset, even for the same transcript.
+    await push(page, { ...replay, items: replay.items.slice(0, -1) });
+    await newest.waitFor({ state: "detached" });
+    assert.equal(await chosen.count(), 0);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
   test(`${platform}: a chat reconnect keeps the message being read in place`, async t => {
     const page = await openSavedChat(t, device);
     const scroll = page.locator("#chat .chat-scroll");
     const message = page.locator("#chat").getByText("message 20", { exact: true });
     const top = () => message.evaluate(el => el.getBoundingClientRect().top);
     const latest = button(page, "Scroll to latest");
-    await push(page, { reset: true, more: true, items: many(60) });
+    await push(page, { reset: true, transcript: "original", more: true, items: many(60) });
     await message.waitFor();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await message.evaluate(el => el.scrollIntoView({ block: "start" }));
@@ -981,14 +1216,15 @@ for (const [platform, device] of [...desktops, ...phones]) {
 
     // Reconnecting replays a moving window. Even when older messages have fallen
     // out of it, a message still in the window should stay under the reader's eye.
-    await push(page, { reset: true, more: true, items: many(65).slice(5) });
+    await push(page, { reset: true, transcript: "original", more: true, items: many(65).slice(5) });
     await page.locator("#chat").getByText("message 64", { exact: true }).waitFor();
     assert.ok(Math.abs(await top() - before) < 2, "the same message stays put");
     assert.equal(await latest.isVisible(), true);
 
-    // A new conversation has no such message. Open it at the latest reply.
-    await push(page, { reset: true, more: false, items: many(40).map(m => ({ ...m, id: "new-" + m.id })) });
-    await latest.waitFor({ state: "hidden" });
+    // A fork can reuse all the same IDs. Open a new transcript at the latest reply.
+    await push(page, { reset: true, transcript: "fork", more: false, items: many(40) });
+    await afterResize(page);
+    assert.equal(await latest.isVisible(), false);
     assert.ok(await scroll.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 2));
   });
 }
