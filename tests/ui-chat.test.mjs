@@ -2274,6 +2274,20 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await field.fill("Start another check");
     await press(page, button(page, "Stop"));
     await preview.getByText("Wait for me", { exact: true }).waitFor({ timeout: 2400 });
+    if (device.isMobile) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await press(page, button(page, "Find in chat"));
+      await page.getByRole("searchbox", { name: "Find in chat" }).fill("Wait");
+      await resizeVisualViewport(page, 332);
+      await afterResize(page);
+      assert.ok(await page.locator(".chat-scroll").evaluate(el => el.clientHeight > 110));
+      assert.ok(await preview.isHidden());
+      await press(page, button(page, "Go to message"));
+      await resizeVisualViewport(page);
+      await page.setViewportSize(device.viewport);
+      assert.ok(await preview.isVisible());
+      assert.equal(await field.inputValue(), "Start another check");
+    }
     assert.deepEqual((await sent(page, "PendingPrompt")).map(a => a.args), [{ id: "7", transcript: "one" }]);
     assert.ok(await button(page, "Send").isDisabled());
     await page.evaluate(() => { window.pending = { text: "Wait for a review", token: "revision-2" }; });

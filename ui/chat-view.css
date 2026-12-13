@@ -37,7 +37,8 @@
 /* Some keyboards resize the whole WebView. Focusing Find on touch screens
    leaves room for matches in either case. Both drafts stay mounted. */
 @media (pointer: coarse) {
-  #chat:has(.chat-find:focus-within) .chat-foot:not(:has(.recording)) > :is(.chat-compose, .chat-thumbs, .chat-pr, .chat-menu, .chat-status) { display: none }
+  #chat:has(.chat-find:focus-within) .chat-foot:not(:has(.recording)) >
+    :is(.chat-compose, .chat-thumbs, .chat-pr, .chat-menu, .chat-status, .chat-recovery, .chat-aside) { display: none }
 }
 #chat .chat-status:empty { display: none }
 #chat .chat-status { color: var(--muted); text-align: center; margin: 0 12px 6px; font-size: 13px }
