@@ -8,13 +8,22 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
   // original node in the feed so its result still joins it in history.
   const menu = shallowRef(null);
   const question = computed(() => matchingQuestion(feed.list.at(-1), menu.value));
-  provide("chatMenu", { menu, question });
+  // Replaying history replaces the rows. Repeated questions can have identical
+  // labels, so keep a typed answer only for the same call in the same thread.
+  const thread = ref();
+  const promptKey = computed(() => {
+    const last = feed.list.at(-1);
+    const call = last?.t === "ask" && !last.tail.length ? last.toolId : null;
+    return JSON.stringify([thread.value, call]);
+  });
+  provide("chatMenu", { menu, question, promptKey });
   const status = ref("");
   const notice = shallowRef(null);
   const connecting = ref(false);
   let live = true, retry;
 
   function apply(frame) {
+    if (frame.reset) thread.value = frame.transcript;
     connecting.value = false;
     notice.value = null;
     status.value = frame.reset && !frame.items?.length ? "No messages yet. Start with a question below." : "";

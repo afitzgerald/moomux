@@ -71,6 +71,10 @@ const press = (page, locator) => page.evaluate(() => window.moomuxDesktop) .then
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const push = (page, frame) => page.evaluate(frame => window.chat.frames.onmessage(frame), frame);
 const calls = page => page.evaluate(() => window.calls);
+const resizeVisualViewport = (page, height) => page.evaluate(height => {
+  Object.defineProperty(visualViewport, "height", { configurable: true, value: height ?? innerHeight });
+  visualViewport.dispatchEvent(new Event("resize"));
+}, height);
 
 async function openChat(page) {
   await press(page, page.getByRole("button", { name: "Lens: working" }));
@@ -131,16 +135,10 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.doesNotMatch(await list.innerText(), /raw terminal|Other|Build|Old|Lens/);
     assert.match(await list.innerText(), /Open to review/);
     if (device.isMobile) {
-      await page.evaluate(() => {
-        Object.defineProperty(visualViewport, "height", { configurable: true, value: 332 });
-        visualViewport.dispatchEvent(new Event("resize"));
-      });
+      await resizeVisualViewport(page, 332);
       await page.locator("html.docked-keyboard").waitFor({ state: "attached" });
       assert.equal(await list.isVisible(), false, "leave room for the message box");
-      await page.evaluate(() => {
-        Object.defineProperty(visualViewport, "height", { configurable: true, value: innerHeight });
-        visualViewport.dispatchEvent(new Event("resize"));
-      });
+      await resizeVisualViewport(page);
     }
     await press(page, next);
     await page.waitForFunction(() => window.chat.id === "8", null, { timeout: 5000 });
@@ -2040,10 +2038,7 @@ for (const [platform, device] of [...phones, ["Mac", mac]]) {
     await page.evaluate(() => window.publish("needs-input"));
     await press(page, button(page, "3. Type something."));
     const visible = device.isMobile ? 474 : 500;
-    if (device.isMobile) await page.evaluate(height => {
-      Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
-      visualViewport.dispatchEvent(new Event("resize"));
-    }, visible);
+    if (device.isMobile) await resizeVisualViewport(page, visible);
     else await page.setViewportSize({ ...device.viewport, height: visible });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     for (const selector of ["#chat .chat-menu-answer input", "#chat .chat-compose textarea"]) {
@@ -2151,15 +2146,11 @@ for (const [platform, device] of [...desktops, ...phones]) {
     }, text, { timeout: 2000 });
     await expectVisible("Ship v2.0");
     if (device.isMobile) {
-      const keyboard = height => page.evaluate(height => {
-        Object.defineProperty(visualViewport, "height", { configurable: true, value: height || innerHeight });
-        visualViewport.dispatchEvent(new Event("resize"));
-      }, height);
-      await keyboard(332);
+      await resizeVisualViewport(page, 332);
       await page.locator("html.docked-keyboard").waitFor({ state: "attached" });
       assert.ok(await page.locator(".chat-scroll").evaluate(el => el.clientHeight > 110));
       await expectVisible("Ship v2.0");
-      await keyboard(0);
+      await resizeVisualViewport(page);
       await page.locator("html.docked-keyboard").waitFor({ state: "detached" });
     }
     await press(page, button(page, "Previous match"));
@@ -2413,10 +2404,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
         window.publish("needs-input");
       });
       await page.locator(".chat-menu").waitFor();
-      await page.evaluate(() => {
-        Object.defineProperty(visualViewport, "height", { configurable: true, value: 332 });
-        visualViewport.dispatchEvent(new Event("resize"));
-      });
+      await resizeVisualViewport(page, 332);
       await afterResize(page);
       assert.ok(await page.locator(".chat-foot").evaluate(el => el.getBoundingClientRect().bottom <= 333));
     }
@@ -2603,10 +2591,7 @@ for (const [platform, device] of [...phones, ["Mac", mac]]) {
       resolve(document.querySelector("#chat .chat-foot").getBoundingClientRect().top - shown);
     }))));
     // A phone's keyboard rises and hides; the Mac's window shrinks and grows.
-    const resize = height => device.isMobile ? page.evaluate(height => {
-      Object.defineProperty(visualViewport, "height", { configurable: true, value: height });
-      visualViewport.dispatchEvent(new Event("resize"));
-    }, height) : page.setViewportSize({ ...device.viewport, height });
+    const resize = height => device.isMobile ? resizeVisualViewport(page, height) : page.setViewportSize({ ...device.viewport, height });
     const attached = await gap();
     await resize(device.isMobile ? 474 : 500);
     const up = await gap();
@@ -3044,6 +3029,117 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await page.getByText("Pick a color", { exact: true }).count(), 1);
   });
 }
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": a waiting question keeps an unsent answer through Find and a failed check", async t => {
+    const page = await openSavedChat(t, device);
+    const draft = page.getByRole("textbox", { name: "Message" });
+    await draft.fill("Next message");
+    await showColors(page);
+    const frame = { reset: true, transcript: "one", items: [...many(32), colorQuestion] };
+    await push(page, frame);
+    await press(page, button(page, "Other…"));
+    const answer = page.getByRole("textbox", { name: "Your answer" });
+    await answer.fill("Blue with a light border");
+
+    const start = page.getByText("message 22", { exact: true });
+    await start.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await afterResize(page);
+    const y = (await start.boundingBox()).y;
+    await press(page, button(page, "Find in chat"));
+    await page.getByRole("searchbox", { name: "Find in chat" }).fill("message 4");
+    const bar = page.locator(".chat-find");
+    await bar.getByText("1 of 1").waitFor();
+    if (device.isMobile) await resizeVisualViewport(page, 332);
+    await afterResize(page);
+    const area = await page.locator(".chat-scroll").boundingBox();
+    const result = await page.getByText("message 4", { exact: true }).boundingBox();
+    assert.ok(area.height > 110 && result.y >= area.y && result.y + result.height <= area.y + area.height,
+      `the match needs room above the keyboard, got ${area.height}px`);
+    await press(page, bar.getByRole("button", { name: "Cancel" }));
+    if (device.isMobile) await resizeVisualViewport(page);
+    await afterResize(page);
+    assert.ok(Math.abs((await start.boundingBox()).y - y) < 2);
+    assert.equal(await answer.inputValue(), "Blue with a light border");
+
+    // Neither a dropped connection nor a missing pane proves the question is gone.
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method !== "Capture") return {};
+        if (window.stale === "offline") throw Error("connection lost");
+        return window.stale ? { screens: {} } : { screens: { 7: window.pane } };
+      };
+      window.check = stale => {
+        window.stale = stale;
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      window.check("offline");
+    });
+    const menu = page.locator(".chat-menu");
+    await menu.waitFor({ state: "hidden" });
+    assert.ok(await page.getByText("Checking the question again…").isVisible());
+    await push(page, frame);
+    await page.evaluate(() => window.check(false));
+    await menu.waitFor();
+    assert.equal(await answer.count(), 1, "the same question still has its unfinished answer");
+    assert.equal(await answer.inputValue(), "Blue with a light border");
+
+    // A failed check on Answer must never turn into a send when the next read succeeds.
+    await page.evaluate(() => { window.stale = "missing"; });
+    await press(page, button(page, "Answer"));
+    await menu.waitFor({ state: "hidden" });
+    assert.ok(await page.getByText("Checking the question again…").isVisible());
+    await page.evaluate(() => window.check(false));
+    await menu.waitFor();
+    assert.equal(await answer.inputValue(), "Blue with a light border");
+    for (const method of ["SendKeys", "SendText", "SendPrompt", "Interrupt"]) assert.deepEqual(await sent(page, method), []);
+    await press(page, button(page, "Answer"));
+    await page.waitForFunction(() => window.actions.some(a => a.method === "SendText"));
+    assert.deepEqual((await sent(page, "SendText")).map(a => a.args.text), ["Blue with a light border"]);
+    assert.equal(await draft.inputValue(), "Next message");
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+}
+
+test("identical question labels cannot carry an answer to a different question or conversation", async t => {
+  const page = await openSavedChat(t);
+  await showColors(page);
+  const field = page.getByRole("textbox", { name: "Your answer" });
+  for (const [transcript, tool_id] of [["one", "color"], ["one", "new"], ["two", "new"]]) {
+    await push(page, { reset: true, transcript, items: [{ ...colorQuestion, tool_id }] });
+    assert.equal(await field.count(), 0);
+    await press(page, button(page, "Other…"));
+    await field.fill("Keep this with the original question");
+  }
+  assert.deepEqual(await sent(page, "SendText"), []);
+});
+
+test("a delayed answer check cannot submit after a newer screen check", async t => {
+  const page = await openSavedChat(t, phones[0][1]);
+  await showColors(page);
+  // The phone loses the response to the click and checks again on return.
+  await button(page, "2. Green").evaluate(button => {
+    const previous = window.reply;
+    window.reply = a => a.method === "Capture" ? new Promise(resolve => {
+      window.finish = () => resolve({ screens: { 7: window.pane } });
+    }) : {};
+    button.click();
+    window.reply = previous;
+  });
+  await page.waitForFunction(() => window.finish);
+  await page.evaluate(() => {
+    for (const hidden of [true, false]) {
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+  await button(page, "2. Green").waitFor();
+  assert.ok(await button(page, "2. Green").isEnabled(), "the lost check must not block a fresh answer");
+  await page.evaluate(() => window.finish());
+  await afterResize(page);
+  assert.deepEqual(await sent(page, "SendKeys"), []);
+  assert.ok(await button(page, "2. Green").isEnabled());
+});
 
 test("a live single choice offers the existing typed answer, discussion and cancel actions", async t => {
   const page = await openSavedChat(t, { ...phones[0][1], viewport: { width: 320, height: 568 } });

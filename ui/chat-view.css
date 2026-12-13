@@ -8,9 +8,9 @@
 #chat ::highlight(chat-current) { background: light-dark(#ec8d27, #ffaf45); color: #241500 }
 #chat .chat-find-match { outline: 1px solid #c29a2c; outline-offset: 3px }
 #chat .chat-find-current { outline: 3px solid #ec8d27 }
-/* Keep the draft mounted. With the phone keyboard up, two editors would
-   leave only a line or two of the matching message. */
-.docked-keyboard #chat:has(.chat-find:focus-within) .chat-foot:not(:has(.recording)) > :is(.chat-compose, .chat-thumbs, .chat-pr) { display: none }
+/* Leave room for matches above the phone keyboard. Keep both the message
+   and any unfinished answer mounted so closing Find brings them back. */
+.docked-keyboard #chat:has(.chat-find:focus-within) .chat-foot:not(:has(.recording)) > :is(.chat-compose, .chat-thumbs, .chat-pr, .chat-menu) { display: none }
 #chat .chat-status:empty { display: none }
 #chat .chat-status { color: var(--muted); text-align: center; margin: 0 12px 6px; font-size: 13px }
 #chat .chat-history { margin: 0 auto 16px; text-align: center }

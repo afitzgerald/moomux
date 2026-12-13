@@ -8,7 +8,7 @@ const props = defineProps({ chat: Object, needsInput: Boolean });
 const emit = defineEmits(["error", "visible"]);
 const { id, action, onTerminal } = props.chat;
 let live = true, polling, shown = "", serial = 0, fields = 0;
-const { menu: found, question } = inject("chatMenu");
+const { menu: found, question, promptKey } = inject("chatMenu");
 const questionId = useId();
 // The question is already in its card above, from Claude's call: the buttons need no copy of it.
 // Computed, so it is checked again as messages arrive (the card can come after the screen was read).
@@ -23,37 +23,48 @@ const repeat = computed(() => {
 const rechecking = ref(false);
 const hidden = computed(() => rechecking.value || !found.value);
 let read = 0;
-const busy = ref(false);
+const checkingAnswer = ref(false);
+const sending = ref(false);
+const busy = computed(() => checkingAnswer.value || sending.value);
 // The field for a typed answer: { digit, n }; a new n is a new, empty field.
 const typing = ref(null);
 const field = useTemplateRef("field");
+watch(promptKey, () => { typing.value = null; });
 watch(hidden, value => emit("visible", !value), { immediate: true });
 
-async function readPane() {
+function refreshMenu() { readPane(false); }
+async function readPane(forAnswer) {
   clearTimeout(polling);
   const request = ++read;
+  // A new read supersedes a pending check, never a send already in flight.
+  checkingAnswer.value = forAnswer;
   if (!live) return;
   if (!props.needsInput) return showMenu(null);
   // Nobody sees the menu of a hidden page: ask the core again when the page is back.
   if (document.hidden) { rechecking.value = true; return; }
   const reply = await action("Capture", { ids: [id] }).catch(() => null);
   if (!live || !props.needsInput || request !== read || document.hidden) return;
-  showMenu(readMenu(reply?.screens?.[id]));
-  rechecking.value = false;
+  checkingAnswer.value = false;
+  // A dropped request or an omitted pane tells us nothing about the menu.
+  // Keep the field mounted and hide all actions until a fresh read succeeds.
+  const screen = reply?.screens?.[id];
+  rechecking.value = typeof screen !== "string";
+  if (!rechecking.value) showMenu(readMenu(screen));
   // Polls every 1.5 s while a menu waits; a key pressed in the terminal shows within that.
-  polling = setTimeout(readPane, 1500);
+  polling = setTimeout(refreshMenu, 1500);
+  return !rechecking.value;
 }
 function showMenu(next) {
   const key = JSON.stringify(next);
   if (key === shown) return;
   shown = key;
   found.value = next?.options.length ? next : null;
-  busy.value = false;
+  sending.value = false;
   typing.value = null;
   serial++;
 }
-watch(() => props.needsInput, readPane, { immediate: true });
-document.addEventListener("visibilitychange", readPane);
+watch(() => props.needsInput, refreshMenu, { immediate: true });
+document.addEventListener("visibilitychange", refreshMenu);
 
 // An option that asks for typed text takes it in a field here. The
 // arrows move Claude's cursor onto it (in a multi-select a digit only
@@ -76,19 +87,16 @@ const extras = computed(() => question.value ? buttons.value.slice(choices.value
 // it is drawn again.
 async function answer(send) {
   if (hidden.value || document.hidden || busy.value || !props.needsInput) return;
-  const drawn = found.value, original = question.value;
-  busy.value = true;
-  const reply = await action("Capture", { ids: [id] }).catch(() => null);
-  if (!live || !props.needsInput || found.value !== drawn) return;
-  if (hidden.value || document.hidden) { busy.value = false; return; }
-  const now = readMenu(reply?.screens?.[id]);
-  if (JSON.stringify(now) !== JSON.stringify(drawn)) return showMenu(now);
-  // A replay can replace the question while we wait for the pane.
-  if (question.value !== original) { busy.value = false; return; }
+  const drawn = found.value, original = question.value, key = promptKey.value;
+  if (!await readPane(true)) return;
+  if (!live || !props.needsInput || hidden.value || document.hidden || found.value !== drawn ||
+      question.value !== original || promptKey.value !== key) return;
+  sending.value = true;
   await send().catch(e => { if (live) emit("error", String(e)); });
   if (!live || found.value !== drawn) return;
   shown = "";
-  setTimeout(readPane, 300);
+  clearTimeout(polling);
+  polling = setTimeout(refreshMenu, 300);
 }
 async function typeInto(digit) {
   typing.value = null;
@@ -112,10 +120,11 @@ function submit() {
     });
   });
 }
-onBeforeUnmount(() => { live = false; clearTimeout(polling); document.removeEventListener("visibilitychange", readPane); });
+onBeforeUnmount(() => { live = false; clearTimeout(polling); document.removeEventListener("visibilitychange", refreshMenu); });
 </script>
 
 <template>
+  <p v-if="rechecking && found" class="chat-status" role="status">Checking the question again…</p>
   <div class="chat-menu" :class="{ 'chat-choice': question }" :hidden="hidden">
     <template v-if="found">
       <template v-if="question">
