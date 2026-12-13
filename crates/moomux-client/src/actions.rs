@@ -279,6 +279,18 @@ pub enum Action {
         thread: String,
         token: String,
     },
+    /// Look up the live question on the turn identified by the offer.
+    OpenChatQuestion {
+        id: String,
+        thread: String,
+        token: String,
+    },
+    /// Submit the exact choice the core verified for this pending question.
+    AnswerChatQuestion {
+        id: String,
+        thread: String,
+        token: String,
+    },
     /// A page preceding the opaque cursor on a conversation frame.
     ConversationHistory {
         id: String,
@@ -318,6 +330,11 @@ pub enum Action {
     },
 }
 
+enum ChatReceipt {
+    Accepted,
+    Resolved,
+}
+
 impl Endpoint {
     pub async fn action(&self, action: Action) -> io::Result<Value> {
         if matches!(action, Action::Pair) {
@@ -336,11 +353,20 @@ impl Endpoint {
         // Never retry a mutation: a lost reply isn't proof the write failed.
         let duration = Duration::from_secs(600);
         let message = json!(action);
-        if matches!(
-            action,
-            Action::SendPrompt { .. } | Action::SendCodexReply { .. } | Action::StopChatTurn { .. }
-        ) {
-            return self.perform_chat_action(message, duration).await;
+        match action {
+            Action::SendPrompt { .. }
+            | Action::SendCodexReply { .. }
+            | Action::StopChatTurn { .. } => {
+                return self
+                    .perform_chat_action(message, duration, ChatReceipt::Accepted)
+                    .await;
+            }
+            Action::AnswerChatQuestion { .. } => {
+                return self
+                    .perform_chat_action(message, duration, ChatReceipt::Resolved)
+                    .await;
+            }
+            _ => {}
         }
         let reply = self.call_with_timeout(message, duration).await?;
         if matches!(action, Action::AddProject { .. })
@@ -378,7 +404,12 @@ impl Endpoint {
         Ok(result)
     }
 
-    async fn perform_chat_action(&self, message: Value, duration: Duration) -> io::Result<Value> {
+    async fn perform_chat_action(
+        &self,
+        message: Value,
+        duration: Duration,
+        receipt: ChatReceipt,
+    ) -> io::Result<Value> {
         let bytes = encode_request(message)?;
         let mut wrote_request_bytes = false;
         let response = timeout(duration, async {
@@ -416,9 +447,19 @@ impl Endpoint {
         };
         let ok = &result["ok"];
         let uncertain = &result["unconfirmed"];
-        if (ok == true && (uncertain.is_null() || uncertain == false))
-            || (uncertain == true && (ok.is_null() || ok == false))
-        {
+        let valid = match receipt {
+            ChatReceipt::Accepted => {
+                (ok == true && (uncertain.is_null() || uncertain == false))
+                    || (uncertain == true && (ok.is_null() || ok == false))
+            }
+            ChatReceipt::Resolved => {
+                let resolved = &result["resolved"];
+                ok.is_null()
+                    && ((resolved == true && uncertain.is_null())
+                        || (uncertain == true && resolved.is_null()))
+            }
+        };
+        if valid {
             return Ok(result.take());
         }
         unconfirmed()

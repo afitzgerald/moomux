@@ -8,6 +8,7 @@ import { chatDraft, thumbData } from "../chat-draft.js";
 import { remoteDropText, uploadDroppedFile } from "../mac-terminal-drop.js";
 import { attachmentPayload } from "../prepare-attachment.js";
 import { android, desktop, ios } from "../platform-info.js";
+import ChatChoices from "./ChatChoices.vue";
 import ChatMenu from "./ChatMenu.vue";
 import ChatPr from "./ChatPr.vue";
 import ChatMarkup from "./ChatMarkup.vue";
@@ -15,6 +16,7 @@ import ChatCow from "./ChatCow.vue";
 
 // One composer. Prompt-based sessions also have a menu and suggestions.
 const props = defineProps({ chat: Object, composer: Object, offline: Boolean, thread: String });
+const questionControls = inject("chatQuestion", shallowRef(null));
 const { terminalInput } = props.chat.source;
 const { host, id, invoke, action } = props.chat;
 let live = true;
@@ -49,6 +51,8 @@ let current = "", sentAt = 0, since = Date.now(), ticking;
 const sending = ref(false), stopping = ref(false);
 const recentSend = shallowRef(null);
 const waitStatus = computed(() => sending.value ? null : props.composer.waitStatus);
+// The last read can still report a wait while the answer is being checked.
+const questionStatus = computed(() => waitStatus.value && !questionControls.value?.open && questionControls.value?.note);
 const busyShown = ref(false), busyText = ref("");
 // What the line shows: a cow word for the turn, drawn once as it starts and kept until it ends, then
 // the time. Screen readers hear busyText ("Working · 12s"); the word is for the eye.
@@ -95,7 +99,7 @@ watch(() => terminalInput ? store.snapshot.views?.[id]?.state : props.composer.b
 
 const stopOffline = computed(() => !terminalInput && (props.offline || !store.online));
 const canStop = computed(() => props.composer.stop && busyShown.value && !stopOffline.value &&
-  !sending.value && !stopping.value && !blocked.value);
+  !sending.value && !stopping.value && !blocked.value && !questionControls.value?.answering);
 async function interrupt() {
   if (!canStop.value) return;
   const request = recentSend.value;
@@ -116,12 +120,25 @@ async function interrupt() {
 // A popup or a dialog gets Escape first. A Claude menu takes it as a
 // cancel key even when the current turn cannot be stopped.
 const menuShown = ref(false);
+const questionPanel = useTemplateRef("questionPanel");
+const questionButton = useTemplateRef("questionButton");
+async function openQuestion() {
+  questionControls.value?.open?.();
+  await nextTick();
+  questionPanel.value?.focus({ preventScroll: true });
+}
+async function dismissQuestion() {
+  questionControls.value.dismiss();
+  await nextTick();
+  questionButton.value?.focus({ preventScroll: true });
+}
 const onKey = event => {
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat ||
-      (!canStop.value && !menuShown.value) || document.querySelector("dialog[open]") ||
+      (!canStop.value && !menuShown.value && !questionControls.value?.panel) || document.querySelector("dialog[open]") ||
       (!foot.value.closest("#chat").contains(event.target) && event.target !== document.body)) return;
   event.preventDefault();
-  if (menuShown.value) action("SendKeys", { id, keys: ["Escape"] }).catch(e => say(String(e)));
+  if (questionControls.value?.panel) dismissQuestion();
+  else if (menuShown.value) action("SendKeys", { id, keys: ["Escape"] }).catch(e => say(String(e)));
   else interrupt();
 };
 
@@ -514,17 +531,28 @@ onBeforeUnmount(() => {
         <ChatCow />
         <span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span>
       </template>
-      <div :class="waitStatus ? 'chat-busy-wait' : 'chat-busy-said'" role="status">
-        <template v-if="waitStatus">
+      <button v-if="questionControls?.panel" type="button" class="chat-choice-back"
+        aria-keyshortcuts="Escape" @click="dismissQuestion">Back</button>
+      <div v-else :class="waitStatus ? 'chat-busy-wait' : 'chat-busy-said'" role="status">
+        <strong v-if="questionStatus">{{ questionStatus }}</strong>
+        <template v-else-if="waitStatus">
           <strong>{{ waitStatus.label }}</strong>
-          <span>{{ waitStatus.hint }}</span>
+          <span v-if="waitStatus.hint">{{ waitStatus.hint }}</span>
         </template>
         <template v-else>{{ busyText }}</template>
       </div>
       <span v-if="!waitStatus" class="chat-busy-step" :title="busyStep">{{ busyStep }}</span>
-      <button v-if="composer.stop" :key="composer.stopKey" type="button" class="chat-stop" aria-keyshortcuts="Escape" :title="desktop ? 'Stop (Esc)' : null" :hidden="sending || stopOffline" :disabled="stopping || blocked" @click="interrupt">Stop</button>
+      <button v-if="questionControls?.open && !offline" ref="questionButton" type="button" class="chat-answer-here"
+        @click="openQuestion">{{ questionControls.retry ? "Check again" : "Answer here" }}</button>
+      <button v-if="composer.stop" :key="composer.stopKey" type="button" class="chat-stop" :aria-keyshortcuts="questionControls?.panel ? null : 'Escape'" :title="desktop && !questionControls?.panel ? 'Stop (Esc)' : null" :hidden="sending || stopOffline" :disabled="stopping || blocked || questionControls?.answering" @click="interrupt">Stop</button>
     </div>
     <ChatMenu v-if="terminalInput" :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
+    <div v-if="questionControls?.panel && !offline" ref="questionPanel" class="chat-menu chat-choice chat-live-question"
+      role="group" aria-label="Question for you" tabindex="-1">
+      <p v-if="questionControls.panel.loading" class="chat-status" role="status">Checking the question…</p>
+      <ChatChoices v-else :question="questionControls.panel.question" :options="questionControls.panel.options" />
+    </div>
+    <p v-if="questionControls?.note && !questionStatus" class="chat-status" role="status">{{ questionControls.note }}</p>
     <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
     <section v-if="preview || promptNotice" class="chat-recovery" aria-label="Unsent message">
       <div v-if="promptNotice" role="status">{{ promptNotice }}</div>

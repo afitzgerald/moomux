@@ -119,12 +119,20 @@ def line(value):
 
 
 class DemoChat:
-    """A Claude question and a Codex turn that waits for approval."""
+    """Questions from Claude and Codex, followed by a Codex approval wait."""
+
+    album_options = (
+        {"label": "Family", "description": "Family photos.", "token": "album-family"},
+        {"label": "Trips", "description": "Travel photos.", "token": "album-trips"},
+    )
 
     def __init__(self):
         self.answer = asyncio.get_running_loop().create_future()
         self.reads = 0
         self.reply_state = "ready"
+        self.check_question = False
+        self.question_opened = False
+        self.album = None
         SESSIONS[1].update(agent="codex", name="Review uploads")
         VIEWS["0"]["chat"] = "interactive"
         VIEWS["1"].update(state="done", chat="read-only", check_chat_reply=True)
@@ -193,6 +201,8 @@ class DemoChat:
                 messages.append(("assistant", "Both files checked."))
             if self.reply_state != "ready":
                 messages.extend([("user", "Recheck"), ("assistant", "I’ll compare the file sizes and checksums.")])
+            if self.album:
+                messages.append(("assistant", f"{self.album} selected."))
             if self.reply_state in ("stopped", "summarized"):
                 messages.append(("assistant", "I verified the first file."))
             if self.reply_state == "summarized":
@@ -202,20 +212,44 @@ class DemoChat:
                 for i, (role, text) in enumerate(messages, 1)
             ]}
             if self.reads > 2 and args.get("check_reply") and not args.get("choice"):
-                if self.reply_state == "waiting":
+                checks = args.get("check_actions") or ()
+                if self.reply_state == "question":
+                    page["reply_busy"] = True
+                    page["waiting_for"] = "input"
+                    if "question" in checks:
+                        page["actions"] = {"question": {"token": "question-album"}}
+                elif self.reply_state == "waiting":
                     page["reply_busy"] = True
                     page["waiting_for"] = "approval"
-                    if "stop" in (args.get("check_actions") or ()):
+                    if "stop" in checks:
                         page["actions"] = {"stop": {"token": "stop-checked"}}
                 else:
+                    if self.reply_state == "ready":
+                        self.check_question = "question" in checks
                     page["reply_token"] = {"ready": "checked", "stopped": "finished", "summarized": "next"}[self.reply_state]
             writer.write(line({"result": page}))
         elif method == "SendCodexReply" and self.reply_state == "ready" and self.reads > 2 and args == {
                 "id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}:
-            self.reply_state = "waiting"
+            self.reply_state = "question" if self.check_question else "waiting"
             # The session list can lag the more specific Chat read.
             VIEWS["1"]["state"] = "working"
             writer.write(line({"result": {"ok": True}}))
+        elif method == "OpenChatQuestion":
+            if self.reply_state == "question" and args == {"id": "1", "thread": "uploads", "token": "question-album"}:
+                self.question_opened = True
+                writer.write(line({"result": {"header": "Album", "question": "Which album?",
+                                              "options": self.album_options}}))
+            else:
+                writer.write(line({"err": "The question is no longer available."}))
+        elif method == "AnswerChatQuestion":
+            option = next((option for option in self.album_options if args == {
+                "id": "1", "thread": "uploads", "token": option["token"]}), None)
+            if self.reply_state == "question" and self.question_opened and option:
+                self.album = option["label"]
+                self.reply_state = "waiting"
+                writer.write(line({"result": {"resolved": True}}))
+            else:
+                writer.write(line({"err": "The option is no longer available."}))
         elif method == "StopChatTurn":
             if self.reply_state == "waiting" and args == {"id": "1", "thread": "uploads", "token": "stop-checked"}:
                 self.reply_state = "stopped"

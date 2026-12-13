@@ -390,8 +390,19 @@
   100% { transform: translateY(20px); opacity: 0 }
 }
 @keyframes chat-cow-wave { to { transform: translateX(236px) } }
-#chat .chat-stop { flex: none; margin-inline-start: auto; font: inherit; padding: 4px 12px; border-radius: 16px; border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
-@media (pointer: coarse) { #chat .chat-stop { min-height: 44px; padding: 6px 18px; border-radius: 22px; font-size: 14px } }
+#chat :is(.chat-stop, .chat-answer-here) { flex: none; margin-inline-start: auto; font: inherit; padding: 4px 12px; border-radius: 16px; border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
+#chat .chat-answer-here { background: var(--chat-accent); color: var(--chat-on-accent); border-color: transparent }
+#chat .chat-answer-here + .chat-stop { margin-inline-start: 0 }
+/* When the keyboard leaves little room, shrink the scrollable choices.
+   Keep Back, Stop and the focused draft above the keyboard. */
+#chat .chat-foot:has(.chat-live-question) { display: flex; flex-direction: column; flex-shrink: 1; min-height: 0 }
+#chat .chat-foot:has(.chat-live-question) textarea { max-height: max(44px, var(--viewport-height, 100vh) * .18) }
+.docked-keyboard #chat .chat-live-question { padding-block: 4px; margin-bottom: 4px }
+#chat .chat-choice-back { background: transparent; border: 0; color: light-dark(#1159b5, #8ab9ff); cursor: pointer; font: inherit; font-size: 14px; min-height: 44px; padding: 4px 8px }
+@media (pointer: coarse) {
+  #chat :is(.chat-stop, .chat-answer-here) { min-height: 44px; padding: 6px 18px; border-radius: 22px; font-size: 14px }
+  #chat .chat-busy:has(.chat-answer-here) button { padding-inline: 12px }
+}
 @keyframes chat-busy { to { transform: rotate(360deg) } }
 /* No rising or sliding with reduced motion: the full cow breathes slowly, since a still mark
    would read as a stalled session. */

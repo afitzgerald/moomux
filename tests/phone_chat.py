@@ -97,6 +97,11 @@ def exercise(phone, core, scratch):
         phone.tap("Answer")
         core.expect("the original answer without the search text", lambda lines:
                     calls(lines, "SendText") == [{"id": "0", "key": "3", "text": "Amber"}])
+        if not isinstance(phone, Phone):
+            # The core sees SendText before the WebView replaces the input
+            # and dismisses the keyboard. Wait for the visible reply.
+            phone.wait_for("Color saved.")
+            wait_for_keyboard(phone, False)
         phone.tap("‹ Sessions")
         open_chat("Review uploads")
         core.expect("an initial read", lambda lines: bool(calls(lines, "CodexMessages")))
@@ -137,14 +142,30 @@ def exercise(phone, core, scratch):
         phone.tap("Send")
         first_reply = {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}
         core.expect("one reply on the verified thread", lambda lines: calls(lines, "SendCodexReply") == [first_reply])
-        phone.wait_for("Stop")
+        phone.wait_for("Answer here")
         phone.tap(composer)
         type_text("Summarize")
+        lines = core.log.read_text().splitlines()
+        assert not calls(lines, "OpenChatQuestion") and not calls(lines, "AnswerChatQuestion")
+        shot("question-offer", "Answer here")
+        phone.tap("Answer here")
+        opened = [{"id": "1", "thread": "uploads", "token": "question-album"}]
+        core.expect("one explicit question preview", lambda lines: calls(lines, "OpenChatQuestion") == opened)
+        if not isinstance(phone, Phone):
+            phone.wait_for("Which album?")
+        phone.wait_for("Trips")
+        shot("question")
+        phone.tap("Trips")
+        answered = [{"id": "1", "thread": "uploads", "token": "album-trips"}]
+        core.expect("one answer with the selected option token", lambda lines:
+                    calls(lines, "AnswerChatQuestion") == answered)
+        phone.wait_for("Stop")
+        phone.tap(composer)
         keyboard = wait_for_iphone_keyboard if isinstance(phone, Phone) else wait_for_keyboard
         keyboard(phone, True)
         # AXe exposes Stop on iPhone. Android also exposes the status text.
         if not isinstance(phone, Phone):
-            reply = phone.wait_for("I’ll compare the file sizes and checksums.")
+            reply = phone.wait_for("Trips selected.")
             status = phone.wait_for("Waiting for approval")
             assert 0 < reply[1] < reply[3] <= status[1], (reply, status)
         shot("waiting")
@@ -166,8 +187,10 @@ def exercise(phone, core, scratch):
         lines = core.log.read_text().splitlines()
         assert calls(lines, "ConversationHistory") == history
         assert calls(lines, "SendCodexReply") == replies
+        assert calls(lines, "OpenChatQuestion") == opened
+        assert calls(lines, "AnswerChatQuestion") == answered
         assert calls(lines, "StopChatTurn") == stop_args
-        assert all(args["id"] == "1" and args["check_reply"] and "stop" in args.get("check_actions", [])
+        assert all(args["id"] == "1" and args["check_reply"] and {"stop", "question"} <= set(args["check_actions"])
                    for args in calls(lines, "CodexMessages"))
         assert len(calls(lines, "SendText")) == 1
         assert calls(lines, "SendKeys") == [{"id": "0", "keys": ["Down", "Down"]}]
