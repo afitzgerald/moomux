@@ -3,12 +3,12 @@ import { store } from "./store.js";
 
 // Claude can put the interrupted message back in its own input box. Read it
 // only after Stop or a refused send. Never send keys or retry a submission.
-export function usePendingPrompt({ id, action }, transcript, append) {
+export function usePendingPrompt({ id, action }, getThread, append) {
   const preview = shallowRef(null);
   const saved = ref("");
   const busy = ref(false);
   const notice = ref("");
-  const supported = () => transcript && store.snapshot.views?.[id]?.chat === "interactive";
+  const supported = () => getThread() && store.snapshot.views?.[id]?.chat === "interactive";
   let live = true;
   onBeforeUnmount(() => { live = false; });
 
@@ -22,7 +22,7 @@ export function usePendingPrompt({ id, action }, transcript, append) {
         if (delay) await new Promise(done => setTimeout(done, delay));
         if (!live || !supported()) return false;
         try {
-          const result = await action("PendingPrompt", { id, transcript });
+          const result = await action("PendingPrompt", { id, transcript: getThread() });
           if (!live) return false;
           if (result?.token && result.text) {
             preview.value = result;
@@ -52,7 +52,7 @@ export function usePendingPrompt({ id, action }, transcript, append) {
     busy.value = true;
     notice.value = "";
     try {
-      await action("PendingPrompt", { id, transcript, token: input.token });
+      await action("PendingPrompt", { id, transcript: getThread(), token: input.token });
       if (!live) return;
       preview.value = null;
       if (input.stash_only) return;

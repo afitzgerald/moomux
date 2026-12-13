@@ -27,7 +27,7 @@ const say = message => { if (live) { setup.value = ""; error.value = message; } 
 const clearError = () => { error.value = ""; setup.value = ""; };
 const sentList = inject("chatSent");
 const { preview, busy: checking, saved, notice: promptNotice, supported, check, recover, restore, blocked } =
-  usePendingPrompt(props.chat, props.thread, appendDraft);
+  usePendingPrompt(props.chat, () => props.thread, appendDraft);
 const activity = inject("chatActivity", null);
 // Claude Code's suggested next message (see readSuggestions below); declared before the state watcher that clears it.
 const suggested = ref("");
@@ -125,10 +125,23 @@ const onKey = event => {
 
 // ChatSession remounts the composer when the actual conversation changes.
 // Any late response still holds the original draft and cannot edit the next one.
-const draft = chatDraft(host, id, props.thread);
+let draft = chatDraft(host, id, props.thread);
 const previous = shallowRef(draft.previous());
 const text = ref(draft.read());
+const startedEmpty = !text.value;
 const keep = () => draft.save(text.value);
+watch(() => props.thread, thread => {
+  if (!thread) return;
+  const current = chatDraft(host, id, thread);
+  // Only carry over text composed on this visit. If either draft predates
+  // it, keep both and let the user decide whether to combine them.
+  if (startedEmpty && text.value && !current.read()) {
+    current.move({ key: draft.key, text: text.value }, text.value);
+  }
+  draft = current;
+  text.value = draft.read();
+  previous.value = draft.previous();
+});
 const grow = () => {
   const b = box.value;
   if (!b) return;

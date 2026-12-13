@@ -19,9 +19,12 @@
   min-width: 0; overflow: hidden; line-height: 1.15; overflow-wrap: anywhere;
 }
 @media (max-width: 359px) {
-  .ios #detail:has(#chat:not([hidden])) > header:has(#chat-find-open:not([hidden])) { flex-wrap: wrap; row-gap: 5px }
+  /* Once Find is open, its own controls replace the magnifier. Leave the
+     space below the header for the match above the phone keyboard. */
+  .ios #detail:has(.chat-find) #chat-find-open { display: none }
+  .ios #detail:has(#chat:not([hidden])):not(:has(.chat-find)) > header:has(#chat-find-open:not([hidden])) { flex-wrap: wrap; row-gap: 5px }
   .ios #detail:has(#chat:not([hidden])) > header #back { margin-right: auto }
-  .ios #detail:has(#chat:not([hidden])) > header:has(#chat-find-open:not([hidden])) #title {
+  .ios #detail:has(#chat:not([hidden])):not(:has(.chat-find)) > header:has(#chat-find-open:not([hidden])) #title {
     order: 1; flex: 0 0 100%; box-sizing: border-box; display: block; white-space: nowrap; text-overflow: ellipsis;
   }
 }

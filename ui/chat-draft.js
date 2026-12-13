@@ -21,7 +21,7 @@ export function chatDraft(host, id, thread) {
   }
 
   return {
-    read, previous,
+    key, read, previous,
     save(text) {
       if (text) localStorage.setItem(key, text);
       else localStorage.removeItem(key);

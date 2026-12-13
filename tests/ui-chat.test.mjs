@@ -1579,6 +1579,36 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": starting a draft while Chat loads preserves the cursor and binds only fresh text", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    const open = transcript => push(page, { reset: true, transcript, items: [item("a", "text", { text: "Ready" })] });
+    await field.fill("Keep typing");
+    await field.evaluate(el => el.setSelectionRange(4, 4));
+    await open("one");
+    assert.equal(await field.inputValue(), "Keep typing");
+    assert.ok(await field.evaluate(el => el === document.activeElement && el.selectionStart === 4));
+    assert.equal(await button(page, "Bring draft here").count(), 0);
+    await open("two");
+    assert.equal(await field.inputValue(), "");
+    await open("one");
+    assert.equal(await field.inputValue(), "Keep typing");
+
+    // Text left behind before a previous visit got a conversation ID is ambiguous.
+    await page.reload();
+    await button(page, "Lens: working").click();
+    await page.waitForFunction(() => window.chat);
+    await field.fill("From an earlier visit");
+    await page.reload();
+    await button(page, "Lens: working").click();
+    await page.waitForFunction(() => window.chat);
+    await open("one");
+    assert.equal(await field.inputValue(), "Keep typing");
+    await press(page, button(page, "Bring draft here"));
+    assert.equal(await field.inputValue(), "Keep typing\n\nFrom an earlier visit");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+  });
+
   test(platform + ": a changed conversation offers a separate draft and only moves it on request", async t => {
     const page = await openSavedChat(t, device);
     const field = page.getByRole("textbox", { name: "Message" });
