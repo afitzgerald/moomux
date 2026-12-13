@@ -215,6 +215,7 @@ test("chat renders each kind of message, with tool output as text", async t => {
   await press(page, chat.locator(".chat-msg.assistant").getByRole("button", { name: "Open in terminal" }));
   await page.locator("#terminal:not([hidden])").waitFor();
   assert.ok((await calls(page)).includes("conversation_stop"));
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("chatSessions"))), ["fixture.invalid|7"]);
 });
 
 test("a reset replaces the list and a late result joins its call", async t => {
@@ -241,6 +242,30 @@ test("Terminal goes back to an attached terminal", async t => {
   assert.equal(await page.locator("#chat").isHidden(), true);
   assert.equal(await button(page, "Chat").isVisible(), true);
 });
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": checking a message in Terminal keeps Chat as the saved view", async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await push(page, { reset: true, transcript: "one", items: [] });
+    await page.getByRole("textbox", { name: "Message" }).fill("Review the last change");
+    await press(page, button(page, "Send"));
+    await press(page, button(page, "Check in Terminal"));
+    await page.locator("#terminal:not([hidden])").waitFor();
+    assert.equal((await sent(page, "SendPrompt")).length, 1);
+
+    async function reopen() {
+      await page.reload();
+      await press(page, button(page, "Lens: working"));
+      await page.waitForFunction(() => window.chat || window.calls.includes("attach"));
+      return (await calls(page)).filter(c => c === "conversation" || c === "attach");
+    }
+    assert.deepEqual(await reopen(), ["conversation"]);
+    await press(page, button(page, "Terminal"));
+    await page.waitForFunction(() => window.calls.includes("attach"));
+    assert.deepEqual(await reopen(), ["attach"], "the view switch still saves an explicit choice");
+  });
+}
 
 async function openCodex(page, { error = "", saved = false, choices } = {}) {
   await page.evaluate(({ error, choices }) => {
@@ -1700,6 +1725,28 @@ test("with a core too old to type an answer, the typed option opens the terminal
   await page.evaluate(() => window.publish("needs-input"));
   await typeAnswer(page, "3. Type something.", "Blue");
   await page.locator("#terminal:not([hidden])").waitFor();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("chatSessions"))), ["fixture.invalid|7"]);
+});
+
+test("a late answer error cannot switch a different chat to Terminal", async t => {
+  const page = await openSavedChat(t);
+  await page.evaluate(screen => {
+    window.reply = a => {
+      if (a.method === "Capture") return { screens: { 7: screen } };
+      if (a.method === "SendText") return new Promise((_, reject) => {
+        window.unsupported = () => reject('unknown method "SendText"');
+      });
+      return {};
+    };
+    window.publish("needs-input");
+  }, screenAsk);
+  await typeAnswer(page, "3. Type something.", "Blue");
+  const chat = await openCodex(page, { saved: true });
+  await chat.getByText(/Only the failed file/).waitFor();
+  await page.evaluate(() => window.unsupported());
+  await afterResize(page);
+  assert.ok(!(await calls(page)).includes("attach"));
+  assert.ok(await chat.getByText(/Only the failed file/).isVisible());
 });
 
 test("a menu that changed on screen since it was drawn shows again instead of taking the key", async t => {
