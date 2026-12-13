@@ -1199,7 +1199,7 @@ function updateViewToggle() {
 }
 $("view-toggle").onclick = () => showChat(!store.chat);
 
-function openPane({ justLaunched = false } = {}) {
+function openPane({ justLaunched = false, launchedAgent } = {}) {
   phoneNavigation++;
   if (store.switching) return;
   if (store.chat) { rememberChat(false); closeChat(); }
@@ -1340,6 +1340,16 @@ function openPane({ justLaunched = false } = {}) {
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(surface);
+  // StartFresh can finish before Watch replaces the parked session's agent.
+  const agent = launchedAgent ?? store.snapshot.sessions?.find(session => session.id === id)?.agent;
+  if (agent === "codex") {
+    // With tmux window-size latest, a hover report alone can take the width
+    // back from a phone. Let xterm's screen handle link hover, then intercept
+    // the move here before the reporter that xterm adds for mouse mode 1003.
+    terminal.element.addEventListener("mousemove", event => {
+      if (!event.buttons && terminal.modes.mouseTrackingMode === "any") event.stopImmediatePropagation();
+    });
+  }
   // Inline images (Sixel and iTerm2 IIP). Inside tmux they need `allow-passthrough on`.
   // Each retained pane keeps its own images; 16 MB each (default 128) keeps phones within memory.
   terminal.loadAddon(new ImageAddon({ storageLimit: 16 }));
@@ -1411,7 +1421,7 @@ function openPane({ justLaunched = false } = {}) {
   const disposeMacSwipe = macDesktop && installMacXtermSwipe(terminal, instance, foreground, selectMacWindow);
   // Windows and Ubuntu upload to a remote computer; Ubuntu types the paths of a local one.
   const dropOptions = {
-    openCode: store.snapshot.sessions?.find(session => session.id === id)?.agent === "opencode",
+    openCode: agent === "opencode",
     capture: capturePane, focus: () => terminal.focus(), paste: text => terminal.paste(text), notice: showAlert,
   };
   const save = payload => sessionAction("SaveFile", payload);
@@ -1558,7 +1568,7 @@ async function launchParked(agent) {
     if (!current()) return;
     if (reply?.hint) { createHints.set(id, reply.hint); revealHints.add(id); }
     else createHints.delete(id);
-    openPane({ justLaunched: true });
+    openPane({ justLaunched: true, launchedAgent: agent });
   } catch (error) {
     if (current()) store.paneError = agent && String(error).includes('unknown method "StartFresh"')
       ? "This core is too old to start a fresh conversation. Upgrade moomux on the selected computer." : String(error);
