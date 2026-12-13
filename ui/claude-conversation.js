@@ -1,5 +1,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from "vue";
 import { matchingQuestion } from "./chat-menu.js";
+import { appendedItems } from "./chat-replay.js";
+
+// Conversation replays at most 300 blocks, even if the first page was smaller.
+const replayLimit = 300;
+// A replay can include tool calls, edits and images as well as text.
+const sameBlock = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export function useClaudeConversation(chat, feed, transcript) {
   const { host, id, invoke, Channel } = chat;
@@ -21,13 +27,25 @@ export function useClaudeConversation(chat, feed, transcript) {
   const status = ref("");
   const notice = shallowRef(null);
   const connecting = ref(false);
-  let live = true, retry;
+  let live = true, retry, recent, active;
 
-  async function apply(frame) {
+  async function apply(frame, opening) {
+    let continuation;
     if (frame.reset) {
+      // A new connection replays the latest page. A reset on an existing
+      // stream means the transcript changed or shrank and must replace it.
+      if (opening && recent && frame.transcript && frame.transcript === thread.value &&
+          frame.more && frame.before && transcript.value?.retainHistory()) {
+        continuation = appendedItems(recent, frame, true, sameBlock);
+      }
+      recent = frame.transcript ? { items: frame.items || [], more: frame.more, before: frame.before } : null;
       // Learning the initial ID must keep the live editor, selection and uploads.
       if (thread.value && thread.value !== frame.transcript) composerKey.value++;
       thread.value = frame.transcript;
+    } else if (recent && frame.items?.length) {
+      // Once the first block moves the old cursor no longer describes it.
+      const items = recent.items.concat(frame.items);
+      recent = items.length > replayLimit ? { items: items.slice(-replayLimit) } : { ...recent, items };
     }
     connecting.value = false;
     notice.value = null;
@@ -37,17 +55,26 @@ export function useClaudeConversation(chat, feed, transcript) {
     if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;
     // A successful retry mounts the transcript again after an unavailable notice.
     if (!transcript.value) await nextTick();
-    transcript.value?.apply(frame);
+    transcript.value?.apply(frame, continuation);
+  }
+  function reloadHistory() {
+    recent = null;
+    connect();
   }
   function connect() {
     clearTimeout(retry);
     connecting.value = true;
     const frames = new Channel();
-    frames.onmessage = frame => { if (live) apply(frame); };
+    active = frames;
+    let opening = true;
+    frames.onmessage = frame => {
+      if (live && frames === active) apply(frame, opening);
+      opening = false;
+    };
     invoke("conversation", { host, id, frames }).catch(error => {
       // Late frames from a dropped stream must not overwrite the next one.
-      frames.onmessage = () => {};
-      if (!live) return;
+      if (!live || frames !== active) return;
+      active = null;
       connecting.value = false;
       const text = String(error);
       status.value = "";
@@ -83,5 +110,5 @@ export function useClaudeConversation(chat, feed, transcript) {
     invoke("conversation_stop").catch(() => {});
   });
 
-  return { notice, status, connecting, connect, question, thread, composerKey, composer };
+  return { notice, status, connecting, connect, reloadHistory, question, thread, composerKey, composer };
 }

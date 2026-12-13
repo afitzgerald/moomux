@@ -10,7 +10,7 @@ const { chat } = defineProps({ chat: { type: Object, required: true } });
 const feed = createFeed(chat.root, chat.host, chat.id);
 const transcript = useTemplateRef("transcript");
 const foot = useTemplateRef("foot");
-const { notice, status, readOnlyHint, connecting, connect, question, thread, composerKey, composer,
+const { notice, status, readOnlyHint, connecting, connect, reloadHistory, question, thread, composerKey, composer,
   choices, selected, select } = chat.source.useConversation(chat, feed, transcript);
 const standalone = computed(() => notice.value && (!composer.value || notice.value.unavailable));
 // Draft actions and delivery tracking follow the open conversation, even when
@@ -50,7 +50,8 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft });
 
 <template>
   <ChatWaiting :chat="chat" />
-  <ChatTranscript v-if="!standalone" ref="transcript" :chat="chat" :feed="feed" :question="!!question" />
+  <ChatTranscript v-if="!standalone" ref="transcript" :chat="chat" :feed="feed" :question="!!question"
+    @history-changed="reloadHistory" />
   <ChatNotice v-if="notice" :class="{ standalone }" :notice="notice" :busy="connecting" @retry="connect">
     <div v-if="options.length" class="chat-choices">
       <button v-for="choice in options" :key="choice.thread" type="button" :disabled="connecting" @click="select(choice)">

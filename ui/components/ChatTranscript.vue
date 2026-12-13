@@ -8,6 +8,7 @@ import { readingProgress } from "../chat-read.js";
 
 // Both live streams and refreshed snapshots deliver frames to the same transcript.
 const props = defineProps({ chat: Object, feed: Object, question: Boolean });
+const emit = defineEmits(["historyChanged"]);
 const { host, id, root } = props.chat;
 const { feed } = props;
 const messages = computed(() => props.question ? feed.list.slice(0, -1) : feed.list);
@@ -15,7 +16,6 @@ const history = ref(null);
 const historyRevision = ref(0);
 const limited = ref(false);
 const hasEarlier = ref(false);
-const retainHistory = computed(() => hasEarlier.value || !!history.value?.busy);
 const recap = ref(null);
 const progress = readingProgress(host, id);
 const since = shallowRef(null);
@@ -143,8 +143,13 @@ async function loadEarlier(keepPage) {
     const result = await props.chat.action("ConversationHistory", { id, before: request.before });
     page = props.chat.source.historyPage(result);
     if (!page?.items?.length || (page.more && page.before === request.before)) throw new Error();
-  } catch {
-    if (wanted()) request.error = true;
+  } catch (error) {
+    if (wanted()) {
+      request.error = true;
+      // A transport failure can retry this page. A rejected boundary
+      // needs a fresh page from the same open conversation.
+      if (/invalid conversation cursor|conversation changed, reopen chat/i.test(String(error))) emit("historyChanged");
+    }
     return;
   } finally {
     request.busy = false;
@@ -215,19 +220,27 @@ watch(() => messages.value.some(node => node.t === "user" || node.t === "assista
   props.chat.find.value = available ? openFind : null;
 }, { immediate: true });
 
-async function apply(frame) {
+async function apply(frame, continuation) {
   // Hiding the keyboard can make the whole conversation fit. An incoming
   // reply should not take the reader away from a selected search result.
   const wasAtBottom = !reading && atBottom();
-  const anchor = frame.reset && !wasAtBottom && readingPosition(frame.items || []);
+  const sameThread = transcript === frame.transcript;
+  const anchor = frame.reset && sameThread && !continuation && !wasAtBottom && readingPosition(frame.items || []);
   if (frame.reset) {
-    if (transcript !== frame.transcript) origin.value = null;
+    if (!sameThread) origin.value = null;
     transcript = frame.transcript;
     historyRevision.value++;
-    hasEarlier.value = false;
-    setHistory(frame);
+    if (continuation) {
+      // Invalidate the old connection's in-flight pull, even if the
+      // earlier messages and their cursor can stay on screen.
+      if (history.value?.busy) history.value = { ...history.value, busy: false };
+    } else {
+      hasEarlier.value = false;
+      setHistory(frame);
+    }
   }
   if (frame.reset || frame.recap) recap.value = frame.recap || null;
+  if (continuation) frame = { items: continuation };
   feed.apply(frame);
   const update = progress.frame(frame, feed.list);
   if (update !== undefined) since.value = update;
@@ -243,7 +256,8 @@ async function apply(frame) {
 }
 
 defineExpose({
-  apply, limited, hasEarlier, retainHistory,
+  apply, limited, hasEarlier,
+  retainHistory: () => !!reading || !!origin.value || hasEarlier.value || !!history.value?.busy,
   latest: followLatest,
 });
 

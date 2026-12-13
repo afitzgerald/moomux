@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { store } from "./store.js";
 import { lostReply } from "./chat-connection.js";
+import { appendedItems } from "./chat-replay.js";
 import { compare, isCoreVersion } from "./release-notes.js";
 
 const replyCore = "0.6.155";
@@ -26,19 +27,7 @@ export function codexHistoryPage(page) {
   return { ...historyScope(page), items: codexText(page.items) };
 }
 
-function appendedItems(previous, items, scope, retainHistory) {
-  const start = previous.items.findIndex(item => item.id === items[0].id);
-  if (start < 0 || (start > 0 && !retainHistory)) return null;
-  // A different cursor for the same boundary can mean the host restarted.
-  if (start === 0 && (previous.before !== scope.before || previous.more !== scope.more)) return null;
-  const overlap = previous.items.length - start;
-  if (overlap > items.length) return null;
-  for (let i = 0; i < overlap; i++) {
-    const item = items[i], old = previous.items[start + i];
-    if (item.id !== old.id || item.role !== old.role || item.text !== old.text || item.cut !== old.cut) return null;
-  }
-  return items.slice(overlap);
-}
+const sameText = (a, b) => a.role === b.role && a.text === b.text && a.cut === b.cut;
 
 // Adapt Codex snapshots to the same transcript frames as a live chat. Only
 // this open view remembers a manual choice. The core checks it on every read.
@@ -97,6 +86,11 @@ export function useCodexMessages(chat, feed, transcript) {
   // change. A refresh or a restored connection cannot accept it for the user.
   function connect() {
     if (notice.value?.action) return select(null);
+    return update();
+  }
+
+  function reloadHistory() {
+    if (previous) previous.expired = true;
     return update();
   }
 
@@ -226,14 +220,23 @@ export function useCodexMessages(chat, feed, transcript) {
       } else {
         await nextTick();
         if (!valid()) return;
-        const retainHistory = transcript.value.retainHistory;
-        // Offsets and text alone can match after a rollout has been replaced.
-        const sameSource = previous && previous.sourceID === sourceID && (sourceID || !retainHistory);
-        const append = sameSource && appendedItems(previous, items, scope, retainHistory);
-        if (!append) await transcript.value.apply({ reset: true, transcript: thread.value, items, ...scope });
-        else if (append.length) await transcript.value.apply({ items: append });
+        // An older core can extend the current page. Only a verified
+        // transcript can carry earlier messages across a page boundary.
+        const currentPage = { items, ...scope, sourceID };
+        const retain = !!sourceID && transcript.value.retainHistory();
+        const sameSource = previous && !previous.expired && previous.sourceID === sourceID && (sourceID || !previous.before);
+        const append = sameSource && (retain || !previous.keptPrefix) &&
+          appendedItems(previous, currentPage, retain, sameText);
+        if (!append) {
+          await transcript.value.apply({ reset: true, transcript: thread.value, items, ...scope });
+        } else {
+          // Drop a temporary prefix on the first refresh back at the latest
+          // message. Pages the reader loaded explicitly stay available.
+          currentPage.keptPrefix = previous.keptPrefix || previous.items[0].id !== items[0].id;
+          if (append.length) await transcript.value.apply({ items: append });
+        }
         if (!valid()) return;
-        previous = { items, ...scope, sourceID };
+        previous = currentPage;
       }
       const pending = composer.value?.busy || pendingSend();
       timer = setTimeout(update, pending ? 1500 : 8000);
@@ -303,5 +306,5 @@ export function useCodexMessages(chat, feed, transcript) {
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", visibility);
   });
-  return { notice, status, readOnlyHint, connecting, connect, choices, selected, select, composer, thread, composerKey: thread };
+  return { notice, status, readOnlyHint, connecting, connect, reloadHistory, choices, selected, select, composer, thread, composerKey: thread };
 }
