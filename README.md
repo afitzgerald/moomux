@@ -32,14 +32,19 @@ and check the pull request.
   and voice input.
 - **Reply to Codex in Chat.** The message box appears when the core can verify the
   active conversation on the shared Codex server. You can draft while Codex works.
-  When the host reports a pending question or approval, Chat shows what
-  Codex needs. Answer in Codex. Your draft stays in Chat for the next message.
   Choose **Stop** or press **Escape** to interrupt the current turn and keep your
   draft. Stop appears when the core can verify that turn. Send becomes available
   when Codex finishes. Older cores, separate Codex processes
   and conversations you pick from a list stay **Read only**. Chat explains when
   the computer running Codex needs an update. Choose **Switch chat** to check for
   the active conversation or **Refresh** to reload the one you picked.
+- **Answer a Codex question.** When you see **Answer here**, open the question
+  and choose one of the listed answers. **Back** or **Escape** closes the
+  choices without answering or stopping the turn. Your draft stays in the
+  message box. If Chat can’t confirm the answer, check the latest messages.
+  Chat never sends the answer again automatically. This requires a compatible
+  core and a shared Codex server running 0.177.4 or later. Handle approvals,
+  custom answers and questions with multiple parts in Codex.
 - **Pick up where you left off.** After Stop, review any unsent message before you
   add it to your draft or set it aside. Drafts stay with their conversation. If a
   connection drops during a send, review the messages in Chat before sending again.

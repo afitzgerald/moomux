@@ -1,5 +1,6 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import { store } from "./store.js";
+import { codexQuestion, questionToken } from "./codex-question.js";
 import { lostReply } from "./chat-connection.js";
 import { appendedItems } from "./chat-replay.js";
 import { compare, isCoreVersion } from "./release-notes.js";
@@ -62,8 +63,32 @@ export function useCodexMessages(chat, feed, transcript) {
   const current = () => live && store.chat === chat && store.host === chat.host && !store.switching &&
     store.selected === chat.id && store.snapshot.sessions?.find(s => s.id === chat.id)?.agent === "codex";
   const pendingSend = () => feed.sent.some(node => node.pending);
+  const questionAllowed = thread => current() && connected() && !document.hidden && !writing && !pendingSend() &&
+    canCheck() && !selected.value && threadID.value === thread;
+  const question = codexQuestion(chat, questionAllowed, answerQuestion, update);
+  provide("chatQuestion", question.controls);
+
+  function pauseReads() {
+    // A refresh already in flight can describe the turn before this write.
+    clearTimeout(timer);
+    revision++;
+    connecting.value = false;
+    writing = true;
+  }
+  async function answerQuestion(thread, token) {
+    pauseReads();
+    try {
+      return await chat.action("AnswerChatQuestion", { id: chat.id, thread, token });
+    } catch {
+      return null;
+    } finally {
+      writing = false;
+      update();
+    }
+  }
 
   function clearMessages() {
+    question.reset();
     previous = undefined;
     lastStop = null;
     rechecks = 0;
@@ -95,11 +120,8 @@ export function useCodexMessages(chat, feed, transcript) {
   }
 
   function beginWrite(turnStatus = "") {
-    // A refresh already in flight can describe the turn before this write.
-    clearTimeout(timer);
-    revision++;
-    connecting.value = false;
-    writing = true;
+    question.reset();
+    pauseReads();
     composer.value = { busy: true, turnStatus };
   }
 
@@ -152,7 +174,7 @@ export function useCodexMessages(chat, feed, transcript) {
       if (requested) args.choice = requested;
       else if (canCheck()) {
         args.check_reply = true;
-        args.check_actions = ["stop"];
+        args.check_actions = ["stop", "question"];
       }
       const page = await chat.action("CodexMessages", args);
       if (!valid()) return;
@@ -164,6 +186,7 @@ export function useCodexMessages(chat, feed, transcript) {
         // again. Never choose it, show new content or enable Send on a guess.
         if (args.check_reply && composer.value && pendingSend() &&
             page.choices.length === 1 && page.choices[0].thread === threadID.value && rechecks < 4) {
+          question.suspend();
           rechecks++;
           composer.value = { offline: true };
           checking.value = "Checking the conversation…";
@@ -198,7 +221,13 @@ export function useCodexMessages(chat, feed, transcript) {
       const verified = args.check_reply && canCheck() && items.length && (token || busy);
       const verifiedBusy = verified && busy && (page.reply_token == null || page.reply_token === "") &&
         typeof page.thread === "string" && page.thread.trim() !== "";
-      const waitStatus = verifiedBusy ? waitMessages.get(page.waiting_for) : undefined;
+      const waiting = verifiedBusy ? waitMessages.get(page.waiting_for) : undefined;
+      const questionKey = page.actions?.question?.token;
+      const canAnswer = waiting && page.waiting_for === "input" && questionToken(questionKey) &&
+        questionAllowed(page.thread);
+      if (waiting && page.waiting_for === "input") question.verify(page.thread, canAnswer ? questionKey : undefined);
+      else question.reset();
+      const waitStatus = canAnswer ? { label: "Question for you" } : waiting;
       const capability = page.actions?.stop?.token;
       const stopToken = verifiedBusy && typeof capability === "string" && capability.trim() ? capability : null;
       // While core suppresses duplicate Stops the page stays busy without
@@ -247,6 +276,7 @@ export function useCodexMessages(chat, feed, transcript) {
       // page and its scroll position. Verification failures still clear it below.
       const unverified = /unavailable|no longer available|cannot verify|no saved Codex|no live Codex/i.test(error);
       if (!unverified && previous?.items.length && (lostReply(error) || /connection refused|network is unreachable/i.test(error))) {
+        question.suspend();
         if (composer.value) composer.value = { offline: true };
         reconnecting.value = true;
         checking.value = composer.value ? "Reconnecting…" : "Read only · Reconnecting…";
@@ -278,7 +308,12 @@ export function useCodexMessages(chat, feed, transcript) {
   }
 
   watch(canCheck, enabled => {
-    if (!enabled) composer.value = null;
+    if (!enabled) {
+      revision++;
+      connecting.value = false;
+      question.suspend();
+      composer.value = null;
+    }
     if (enabled && !selected.value && !notice.value?.action) update();
   });
 
@@ -290,12 +325,17 @@ export function useCodexMessages(chat, feed, transcript) {
     // A read begun on the old connection cannot restore the waiting cue.
     revision++;
     connecting.value = false;
+    question.suspend();
     if (composer.value?.waitStatus) composer.value = { offline: true };
   });
 
   function visibility() {
     clearTimeout(timer);
-    if (!document.hidden && !notice.value?.action) update();
+    if (document.hidden) {
+      revision++;
+      connecting.value = false;
+      question.suspend();
+    } else if (!notice.value?.action) update();
   }
   onMounted(() => {
     document.addEventListener("visibilitychange", visibility);

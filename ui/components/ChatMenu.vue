@@ -1,6 +1,7 @@
 <script setup>
-import { computed, inject, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { readMenu } from "../chat-menu.js";
+import ChatChoices from "./ChatChoices.vue";
 
 // While the session needs input, read the pane and show its menu: one
 // button per option, each pressing that option's key.
@@ -9,7 +10,6 @@ const emit = defineEmits(["error", "visible"]);
 const { id, action, onTerminal } = props.chat;
 let live = true, polling, shown = "", serial = 0, fields = 0;
 const { menu: found, question, promptKey } = inject("chatMenu");
-const questionId = useId();
 // The question is already in its card above, from Claude's call: the buttons need no copy of it.
 // Computed, so it is checked again as messages arrive (the card can come after the screen was read).
 const asked = inject("chatAsked", () => []);
@@ -125,26 +125,9 @@ onBeforeUnmount(() => { live = false; clearTimeout(polling); document.removeEven
   <p v-if="rechecking && found" class="chat-status" role="status">Checking the question again…</p>
   <div class="chat-menu" :class="{ 'chat-choice': question }" :hidden="hidden">
     <template v-if="found">
-      <div class="chat-menu-body">
-        <template v-if="question">
-          <div v-if="question.header" class="chat-choice-header">{{ question.header }}</div>
-          <div :id="questionId" class="chat-choice-question">{{ question.q }}</div>
-        </template>
-        <pre v-else-if="found.text" :hidden="repeat">{{ found.text }}</pre>
-        <div class="chat-menu-options" role="group" :aria-labelledby="question ? questionId : undefined">
-          <button v-for="(b, i) in choices" :key="`${serial}-${i}`" type="button" :disabled="busy" @click="b.run()"
-            :aria-label="question ? b.label : undefined" :aria-describedby="question?.options[i].description ? `${questionId}-${i}` : undefined">
-            <template v-if="question">
-              <span>
-                <strong>{{ question.options[i].label }}</strong>
-                <span v-if="question.options[i].description" :id="`${questionId}-${i}`" class="chat-ask-d">{{ question.options[i].description }}</span>
-              </span>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
-            </template>
-            <template v-else>{{ b.label }}</template>
-          </button>
-        </div>
-      </div>
+      <ChatChoices :question="question" :options="choices" :busy="busy" :key="serial">
+        <pre v-if="found.text" :hidden="repeat">{{ found.text }}</pre>
+      </ChatChoices>
       <div v-if="extras.length" class="chat-choice-actions">
         <button v-for="b in extras" :key="b.label" :class="{ 'chat-choice-cancel': b.cancel }" type="button" :disabled="busy" @click="b.run()">
           {{ typed(b.label) ? "Other…" : b.label.replace(/^\d\. /, "") }}

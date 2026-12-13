@@ -2,7 +2,7 @@
 
     cargo build -p moomux-tauri --features desktop-webdriver   # after npm run build
     python3 tests/mac_smoke.py                 # xterm.js against the demo core
-    python3 tests/mac_smoke.py --chat          # find earlier messages, recover a lost refresh, reply, and stop
+    python3 tests/mac_smoke.py --chat          # find history, recover a lost refresh, reply, answer, and stop
     python3 tests/mac_smoke.py --forms         # also the New session form
     python3 tests/mac_smoke.py --manage        # row menu: rename, pin, archive
     python3 tests/mac_smoke.py --keybar        # key bar bytes in the WKWebView
@@ -109,13 +109,17 @@ def open_chat(js, name):
 
 
 def chat_reconnect(js, trace, history, screenshot):
-    """Recover a lost refresh, find earlier messages, then Send and Stop."""
+    """Recover a lost refresh, find earlier messages, Send, answer, and Stop."""
     row = session_row("Review uploads")
     assert not js(f"return {row}.textContent.includes('Read only')")
     open_chat(js, "Review uploads")
 
     def shows(text):
         return js(f"return document.querySelector('#chat')?.innerText.includes({json.dumps(text)})")
+
+    def button(label):
+        return f"""[...document.querySelectorAll('#chat button:not([hidden]):enabled')]
+            .find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === {json.dumps(label)})"""
 
     def visible():
         return js("return !document.hidden")
@@ -133,37 +137,58 @@ def chat_reconnect(js, trace, history, screenshot):
                                     pages=[{"id": "1", "before": "uploads-recent"}])
     assert shows("Both files checked.") and not shows("Read only")
     assert not chat_requests(trace, "SendCodexReply")
+    draft = "Check the second file next."
+
+    def draft_text():
+        return js("return document.querySelector('#chat .chat-compose textarea').value")
+
     js("""const box = document.querySelector('#chat .chat-compose textarea');
         box.value = 'Recheck'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
     js("""document.querySelector('#chat [aria-label="Send"]').click()""")
-    wait("verified Stop action", lambda: js("return !!document.querySelector('#chat .chat-stop:enabled')"), visible=visible)
-    js("""const box = document.querySelector('#chat .chat-compose textarea');
-        box.value = 'Check the second file next.'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
+    wait("verified question action", lambda: js(f"return !!({button('Answer here')})"), visible=visible)
+    js(f"""const box = document.querySelector('#chat .chat-compose textarea');
+        box.value = {json.dumps(draft)}; box.dispatchEvent(new Event('input', {{bubbles: true}}))""")
+    assert not shows("Which album?")
+    assert not chat_requests(trace, "OpenChatQuestion") and not chat_requests(trace, "AnswerChatQuestion")
+    js(f"({button('Answer here')}).click()")
+    wait("previewed question and options", lambda: shows("Which album?") and js(f"return !!({button('Trips')})"),
+         visible=visible)
+    assert draft_text() == draft
+    assert js("""return document.querySelector('#chat [aria-label="Send"]').disabled""")
+    images = Path(".build/chat/mac")
+    images.mkdir(exist_ok=True, parents=True)
+    (images / "question.png").write_bytes(screenshot())
+    js(f"({button('Trips')}).click()")
+    wait("verified approval wait after choosing Trips",
+         lambda: shows("Trips selected.") and js("return !!document.querySelector('#chat .chat-stop:enabled')"),
+         visible=visible)
+    assert not shows("Which album?")
+    assert draft_text() == draft
     assert shows("Waiting for approval") and shows("Review the request in Codex.")
     assert js("""return document.querySelector('#chat [aria-label="Send"]').disabled""")
-    image = Path(".build/chat/mac/waiting.png")
-    image.parent.mkdir(exist_ok=True, parents=True)
-    image.write_bytes(screenshot())
+    (images / "waiting.png").write_bytes(screenshot())
     js("document.querySelector('#chat .chat-stop').click()")
     wait("idle transcript after Stop", lambda: shows("I verified the first file."), visible=visible)
     assert not shows("Waiting for approval")
     assert shows("Archive checksum")
     assert not js("return !!document.querySelector('#chat .chat-stop')")
-    assert js("return document.querySelector('#chat .chat-compose textarea').value") == "Check the second file next."
+    assert draft_text() == draft
     assert js("""return !document.querySelector('#chat [aria-label="Send"]').disabled""")
     assert not js("return !!document.querySelector('#chat .chat-sent .pending')")
     requests = [json.loads(line[4:]) for line in trace.read_text().splitlines() if line.startswith("rpc:")]
     reads = [r["args"] for r in requests if r["method"] == "CodexMessages"]
-    assert len(reads) >= 5 and all(args["id"] == "1" and args["check_reply"] and
-                                   "stop" in args.get("check_actions", []) for args in reads), reads
+    assert len(reads) >= 6 and all(args["id"] == "1" and args["check_reply"] and
+                                   {"stop", "question"} <= set(args["check_actions"]) for args in reads), reads
     assert [r["args"] for r in requests if r["method"] == "SendCodexReply"] == [
         {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}]
     assert [r["args"] for r in requests if r["method"] == "StopChatTurn"] == [
         {"id": "1", "thread": "uploads", "token": "stop-checked"}]
+    assert chat_requests(trace, "OpenChatQuestion") == [{"id": "1", "thread": "uploads", "token": "question-album"}]
+    assert chat_requests(trace, "AnswerChatQuestion") == [{"id": "1", "thread": "uploads", "token": "album-trips"}]
     assert chat_requests(trace, "ConversationHistory") == history
     assert not {"Attach", "AttachExisting", "SendPrompt", "SendKeys", "SendText", "Interrupt"}.intersection(
         r["method"] for r in requests)
-    print("PASS Mac Chat recovered, found earlier Codex history, sent once, and stopped without attaching")
+    print("PASS Mac Chat recovered, found earlier Codex history, sent once, answered Trips, and stopped without attaching")
 
 
 def find_earlier_messages(js, trace, query, *, initial, count, text, pages, previous=()):

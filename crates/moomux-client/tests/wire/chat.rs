@@ -14,6 +14,8 @@ const SEND_CODEX_REPLY: &str = r#"{"method":"SendCodexReply","args":{"id":"p:cod
 const STOP_CHAT_TURN: &str =
     r#"{"method":"StopChatTurn","args":{"id":"p:codex","thread":"thread-1","token":"one-turn"}}"#;
 const CHAT_WRITES: [&str; 3] = [SEND_PROMPT, SEND_CODEX_REPLY, STOP_CHAT_TURN];
+const OPEN_CHAT_QUESTION: &str = r#"{"method":"OpenChatQuestion","args":{"id":"p:codex","thread":"thread-1","token":"question-offer"}}"#;
+const ANSWER_CHAT_QUESTION: &str = r#"{"method":"AnswerChatQuestion","args":{"id":"p:codex","thread":"thread-1","token":"option-seal"}}"#;
 
 async fn fixture() -> (TcpListener, Endpoint) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -91,6 +93,14 @@ async fn codex_reads_keep_the_exact_opt_ins_and_reply_capabilities() {
             r#"{"method":"CodexMessages","args":{"id":"p:codex","check_reply":true,"check_actions":["stop"]}}"#,
             r#"{"result":{"thread":"thread-1","more":false,"reply_busy":true,"items":[{"id":"512","role":"user","kind":"text","ts":"","text":"Check the files."}],"actions":{"stop":{"token":"one-turn"},"future":{}}}}"#,
         ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","check_reply":true,"check_actions":["stop","question"]}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"reply_busy":true,"waiting_for":"input","items":[{"id":"512","role":"user","kind":"text","ts":"","text":"Check the files."}],"actions":{"stop":{"token":"one-turn"},"question":{"token":"question-offer"}}}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","check_reply":true,"check_actions":["stop","question"]}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"reply_busy":true,"waiting_for":"input","items":[{"id":"512","role":"user","kind":"text","ts":"","text":"Check the files."}],"actions":{"stop":{"token":"one-turn"}}}}"#,
+        ),
     ] {
         let expected: Value = serde_json::from_str(response).unwrap();
         assert_eq!(
@@ -108,6 +118,72 @@ async fn codex_reads_keep_the_exact_opt_ins_and_reply_capabilities() {
             .unwrap_err()
             .to_string(),
         "selected conversation no longer available"
+    );
+}
+
+#[tokio::test]
+async fn opening_a_chat_question_preserves_the_card_and_refusals() {
+    let card = r#"{"result":{"header":"Album","question":"Which album?","options":[{"label":"Trips","description":"Travel photos.","token":"option-seal"},{"label":"Family","token":"other-option-seal"}],"extra":{"future":true}}}"#;
+    let expected: Value = serde_json::from_str(card).unwrap();
+    assert_eq!(
+        action_round_trip(OPEN_CHAT_QUESTION, card).await.unwrap(),
+        expected["result"]
+    );
+    assert_eq!(
+        action_round_trip(
+            OPEN_CHAT_QUESTION,
+            r#"{"err":"unknown method \"OpenChatQuestion\""}"#,
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+        "unknown method \"OpenChatQuestion\""
+    );
+}
+
+#[tokio::test]
+async fn answering_a_chat_question_requires_a_resolution_and_never_retries() {
+    for (response, expected) in [
+        (
+            r#"{"result":{"resolved":true,"extra":{"future":true}}}"#,
+            json!({"resolved":true,"extra":{"future":true}}),
+        ),
+        (
+            r#"{"result":{"unconfirmed":true,"extra":{"future":true}}}"#,
+            json!({"unconfirmed":true,"extra":{"future":true}}),
+        ),
+    ] {
+        assert_eq!(
+            action_round_trip(ANSWER_CHAT_QUESTION, response)
+                .await
+                .unwrap(),
+            expected
+        );
+    }
+    for response in [
+        "",
+        r#"{"result":{"resolved":"#,
+        r#"{"result":{"ok":true}}"#,
+        r#"{"result":{"resolved":"true"}}"#,
+        r#"{"result":{"resolved":true,"unconfirmed":true}}"#,
+        r#"{"result":{"resolved":true,"ok":false}}"#,
+        r#"{"result":{"resolved":true},"err":false}"#,
+    ] {
+        assert_eq!(
+            action_round_trip(ANSWER_CHAT_QUESTION, response)
+                .await
+                .unwrap(),
+            json!({"unconfirmed":true}),
+            "{response}"
+        );
+    }
+    let refusal = r#"{"result":{"resolved":true},"err":"question changed during verification"}"#;
+    assert_eq!(
+        action_round_trip(ANSWER_CHAT_QUESTION, refusal)
+            .await
+            .unwrap_err()
+            .to_string(),
+        "question changed during verification"
     );
 }
 

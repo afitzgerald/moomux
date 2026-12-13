@@ -96,7 +96,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await chat.getByText(/Only the failed file/).waitFor();
-    assert.deepEqual((await sent(page, "CodexMessages"))[0].args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop"] });
+    assert.deepEqual((await sent(page, "CodexMessages"))[0].args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question"] });
     assert.equal(await chat.getByText("Read only").count(), 0);
     assert.ok(await box.isVisible());
     await press(page, button(page, "Quote"));
@@ -181,7 +181,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await setPageVisible(page, true);
     await stop.waitFor();
     assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args,
-      { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop"] });
+      { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question"] });
 
     // A press begun on the old button cannot stop the replacement turn.
     const old = await stop.elementHandle();
@@ -272,15 +272,20 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await setPageVisible(page, true);
     await press(page, stop);
     await page.waitForFunction(() => window.stopResponse);
+    // Codex must never read the pane. The idle Claude session that
+    // replaces it can read a suggested reply after 300 ms.
+    await page.clock.fastForward(400);
+    assert.deepEqual(await sent(page, "Capture"), []);
     await page.evaluate(() => window.publish("done"));
     await page.waitForFunction(() => !!window.chat?.frames);
     await push(page, { reset: true, transcript: "new", items: [item("new", "text", { text: "Claude’s conversation" })] });
     await page.evaluate(() => window.stopRefusal("internal error details"));
     await chat.getByText("Claude’s conversation").waitFor();
+    await page.clock.fastForward(400);
     assert.doesNotMatch(await chat.innerText(), /internal error|Couldn’t stop/);
     assert.equal((await stops()).length, 4);
     assert.ok(!(await calls(page)).some(c => ["attach", "detach", "write"].includes(c)));
-    for (const method of ["SendCodexReply", "Interrupt", "SendKeys", "PendingPrompt", "Capture"]) {
+    for (const method of ["SendCodexReply", "OpenChatQuestion", "AnswerChatQuestion", "Interrupt", "SendKeys", "PendingPrompt"]) {
       assert.deepEqual(await sent(page, method), [], method);
     }
   });
@@ -593,7 +598,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await box.count(), 0);
     await press(page, button(page, "Choose another conversation"));
     await box.waitFor();
-    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop"] });
+    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question"] });
     assert.equal(await box.inputValue(), "");
     assert.equal(await chat.getByText("Only the active chat can receive replies.").count(), 0);
     assert.deepEqual(await sent(page, "SendCodexReply"), []);
