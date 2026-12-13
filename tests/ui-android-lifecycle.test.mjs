@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright-core";
+import { waitForDevToolsPort } from "./chromium-devtools.mjs";
 import { appUrl, chromiumOnly } from "./ui-browser.mjs";
 
 test("Android terminal retains input and grid across viewport and visibility changes",
@@ -14,8 +14,7 @@ test("Android terminal retains input and grid across viewport and visibility cha
     args: ["--remote-debugging-port=0"],
   });
   t.after(() => server.close());
-  const profile = server.process().spawnargs.find(arg => arg.startsWith("--user-data-dir=")).split("=")[1];
-  const [port] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
+  const port = await waitForDevToolsPort(server.process());
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true });
   const context = browser.contexts()[0];
   const page = await context.newPage();
