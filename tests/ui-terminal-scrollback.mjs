@@ -18,6 +18,10 @@ export async function checkTerminalScrollback(page, send, start) {
   await send("touchStart", [start]);
   for (let dy = 15; dy <= 105; dy += 15) {
     await send("touchMove", [{ x: start.x, y: start.y + dy }]);
+    // A slow drag can span a redraw before the finger has moved a full row.
+    if (dy === 15) {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    }
   }
   await send("touchEnd", []);
   // A moved scrollbar alone doesn't mean the reader can see earlier lines.
