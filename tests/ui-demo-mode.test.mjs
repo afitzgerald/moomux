@@ -77,9 +77,7 @@ for (const { name, options, touch = false, bridge } of platforms) {
     }
     assert.equal(await list.getByText("Real work").count(), 0);
 
-    // The demo opens Chat first. Terminal still echoes what is typed.
     await press(page.getByRole("button", { name: /^Faster search suggestions/ }), touch);
-    await press(page.getByRole("button", { name: "Terminal", exact: true }), touch);
     const rows = page.locator(".xterm-rows");
     await rows.getByText("Search suggestions feel slow", { exact: false }).waitFor();
     await page.locator(".xterm-helper-textarea").focus();
@@ -142,7 +140,10 @@ for (const { name, options, touch = false, bridge } of chooserPlatforms.filter(p
     const page = await browser.newPage(options);
     t.after(() => page.close());
     await install(page, bridge);
-    await page.addInitScript(() => localStorage.setItem("demo", "1"));
+    await page.addInitScript(() => {
+      localStorage.setItem("demo", "1");
+      localStorage.setItem("chatByDefault", "true");
+    });
     await gotoStoredApp(page);
     await press(page.getByRole("button", { name: /^Explore Chat features/ }), touch);
     const chat = page.locator("#chat");

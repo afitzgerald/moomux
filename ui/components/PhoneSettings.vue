@@ -235,6 +235,7 @@ watch(connected, () => {
       <p>Sorting and session status colors are shared across devices connected to this computer.</p>
       <fieldset id="phone-device-prefs">
         <legend>This Device</legend>
+        <label><input type="checkbox" switch v-model="store.chatByDefault"> Open in Chat by Default</label>
         <label><input id="phone-list-emoji" type="checkbox" switch v-model="emoji" @change="setEmoji">Show Project Emoji</label>
         <label><input id="phone-mergeright-links" type="checkbox" switch v-model="mergeRight" @change="device('mergeRightLinks', mergeRight)">Open PRs in MergeRight</label>
         <label><select id="phone-app-appearance" aria-label="Appearance" v-model="appearance" @change="setAppearance(appearance)">

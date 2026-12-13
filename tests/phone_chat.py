@@ -69,8 +69,12 @@ def exercise(phone, core, scratch):
         phone.tap("Find in chat")
         type_text(text)
 
+    def open_chat(name):
+        phone.tap(f"Actions for {name}")
+        phone.tap("Open in Chat")
+
     try:
-        phone.tap(SESSION)
+        open_chat(SESSION.rsplit(": ", 1)[0])
         phone.tap("Other…")
         type_text("Amber")
         phone.tap("Other…")
@@ -94,7 +98,7 @@ def exercise(phone, core, scratch):
         core.expect("the original answer without the search text", lambda lines:
                     calls(lines, "SendText") == [{"id": "0", "key": "3", "text": "Amber"}])
         phone.tap("‹ Sessions")
-        phone.tap("Review uploads: done")
+        open_chat("Review uploads")
         core.expect("an initial read", lambda lines: bool(calls(lines, "CodexMessages")))
         # AXe exposes the button on iPhone. Android also exposes the explanation.
         phone.wait_for("Refresh messages" if isinstance(phone, Phone) else "Moomux can’t confirm where to send replies.")
