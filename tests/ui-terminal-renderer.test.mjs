@@ -7,8 +7,63 @@ const desktops = [
   ["Mac", "Macintosh"], ["Windows", "Windows NT 10.0"], ["Ubuntu", "X11; Linux x86_64"],
 ];
 for (const [platform, userAgent] of [...desktops, ...phoneUserAgents]) {
+  const desktop = desktops.some(([name]) => name === platform);
+
+  async function checkCodexMouse(t, startFresh) {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ userAgent, hasTouch: !desktop, isMobile: !desktop,
+      viewport: desktop ? { width: 1200, height: 780 } : { width: 402, height: 874 } });
+    await page.addInitScript(({ desktop, startFresh }) => {
+      window.moomuxDesktop = desktop;
+      window.moomuxPhoneRefresh = !desktop;
+      localStorage.setItem("host", "fixture.invalid");
+      window.input = [];
+      window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
+        if (method === "take_pairing_links") return [];
+        if (method === "watch") args.snapshots.onmessage({
+          sessions: [{ id: "1", name: "Width", project: "Test", agent: startFresh ? "claude" : "codex" }],
+          views: { 1: { state: startFresh ? "parked" : "working" } },
+        });
+        if (method === "session_action") {
+          if (args.action.method === "AgentOptions") return { agents: [{ name: "codex" }] };
+          return { cfg: {} };
+        }
+        if (method === "attach") {
+          // Codex requests all mouse movement, including motion with no button down.
+          window.cols = args.request.cols;
+          args.bytes.onmessage(new TextEncoder().encode("\x1b[?1049h\x1b[?1003h\x1b[?1006hhttps://example.test/doc\r\nReady"));
+          return new Promise(() => {});
+        }
+        if (method === "keys") input.push(new TextDecoder().decode(Uint8Array.from(args.data)));
+      } } };
+    }, { desktop, startFresh });
+    await gotoStoredApp(page);
+    await page.locator('#sessions .row[data-session-id="1"]').click();
+    if (startFresh) {
+      // Leave the parked snapshot in place until after the terminal opens.
+      await page.locator(".parked-picker summary").click();
+      await page.locator(".parked-picker").getByRole("button", { name: "codex" }).click();
+    }
+    await page.locator(".xterm-rows").getByText("Ready", { exact: true }).waitFor();
+    const row = await page.locator(".xterm-rows > div").first().boundingBox();
+    const cellWidth = row.width / await page.evaluate(() => window.cols);
+    const move = (col, line) => page.mouse.move(row.x + (col - 0.5) * cellWidth, row.y + (line - 0.5) * row.height);
+    await move(3, 1);
+    await page.locator(".xterm-cursor-pointer").waitFor();
+    await move(4, 2);
+    // A hover report alone would resize the shared tmux window to this client's width.
+    assert.deepEqual(await page.evaluate(() => input), []);
+    await page.mouse.down();
+    await move(8, 2);
+    await page.mouse.up();
+    await page.waitForFunction(() => input.at(-1)?.endsWith("m"));
+    assert.deepEqual(await page.evaluate(() => input), ["\x1b[<0;4;2M", "\x1b[<32;8;2M", "\x1b[<0;8;2m"]);
+  }
+  test(`${platform} keeps Codex hover local and sends clicks and drags to tmux`, t => checkCodexMouse(t, false));
+  test(`${platform} keeps hover local when starting fresh with Codex`, t => checkCodexMouse(t, true));
+
   test(`${platform} streams terminal output through xterm.js after upgrading`, async t => {
-    const desktop = desktops.some(([name]) => name === platform);
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage({ userAgent,
