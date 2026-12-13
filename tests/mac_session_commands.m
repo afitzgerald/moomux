@@ -59,7 +59,7 @@ static void testSettingsAndDiff(void) {
     [session update];
     assert(settings.enabled && !diff.enabled);
     assert([main performKeyEquivalent:shortcut(@",", 43, 0)]);
-    assert(([web.lastArguments isEqual:@{@"command":@"settings", @"revision":@"offline", @"instance":@""}]));
+    assert(([web.lastArguments isEqual:@{@"command":@"settings", @"revision":@"offline"}]));
     [main performKeyEquivalent:shortcut(@"d", 2, 0)];
     assert([web.lastArguments[@"command"] isEqual:@"settings"]);
     commands.state = @{@"revision":@"local", @"actions":@{@"settings":@YES, @"diff":@YES}};
@@ -68,16 +68,15 @@ static void testSettingsAndDiff(void) {
     assert([web.lastArguments[@"command"] isEqual:@"settings"]);
     assert([main performKeyEquivalent:shortcut(@"d", 2, 0)]);
     assert([web.lastArguments[@"command"] isEqual:@"diff"]);
-    NSView *terminal = [[NSView alloc] initWithFrame:web.frame];
-    terminal.identifier = @"active-pane";
-    [window.contentView addSubview:terminal];
-    assert([window makeFirstResponder:terminal]);
-    commands.state = @{@"revision":@"native", @"actions":@{}, @"terminal":@{
-        @"instance":@"active-pane", @"actions":@{@"settings":@YES, @"diff":@YES}}};
+    commands.state = @{@"revision":@"chat", @"actions":@{@"find":@"chat"}};
     [session update];
-    assert([main performKeyEquivalent:shortcut(@"d", 2, 0)]);
-    assert(([web.lastArguments isEqual:@{@"command":@"diff", @"revision":@"native", @"instance":@"active-pane"}]));
-    terminal.identifier = @"stale-pane";
+    assert([session itemWithTitle:@"Find in Chat…"].enabled);
+    assert([main performKeyEquivalent:shortcut(@"f", 3, 0)]);
+    assert(([web.lastArguments isEqual:@{@"command":@"find", @"revision":@"chat"}]));
+    commands.state = @{@"revision":@"sidebar", @"actions":@{@"find":@YES, @"diff":@YES}};
+    [session update];
+    assert([session itemWithTitle:@"Find Session…"].enabled);
+    assert([window makeFirstResponder:nil]);
     web.lastArguments = nil;
     [session update];
     assert(!diff.enabled);

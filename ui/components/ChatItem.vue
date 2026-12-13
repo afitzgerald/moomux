@@ -68,5 +68,5 @@ const summary = computed(() => props.node.t === "steps" ? stepsSummary(props.nod
     <div v-for="st in node.steps" :key="st.key" class="chat-step"><ChatItem v-for="m in st.said" :key="m.key" :node="m" :chat="chat" /><div class="chat-calls"><ChatItem v-for="c in st.cards" :key="c.key" :node="c" :chat="chat" /></div></div>
   </details>
   <p v-else-if="node.t === 'link'" class="chat-link">{{ node.prefix }}<a :href="node.url">{{ node.label }}</a></p>
-  <p v-else-if="node.t === 'cut'" class="chat-cut">{{ node.text }}<template v-if="node.terminal && onTerminal">{{ " " }}<button type="button" class="chat-open-terminal" @click="onTerminal()">Open in terminal</button></template></p>
+  <p v-else-if="node.t === 'cut'" class="chat-cut">{{ node.text }}</p>
 </template>

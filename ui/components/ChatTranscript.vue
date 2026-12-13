@@ -1,7 +1,9 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import ChatFind from "./ChatFind.vue";
 import ChatItem from "./ChatItem.vue";
 import ChatRecap from "./ChatRecap.vue";
+import { revealMatch } from "../chat-find.js";
 import { readingProgress } from "../chat-read.js";
 
 // Both live streams and refreshed snapshots deliver frames to the same transcript.
@@ -10,12 +12,15 @@ const { host, id, root } = props.chat;
 const { feed } = props;
 const messages = computed(() => props.question ? feed.list.slice(0, -1) : feed.list);
 const history = ref(null);
+const limited = ref(false);
 const recap = ref(null);
 const progress = readingProgress(host, id);
 const since = shallowRef(null);
 const running = computed(() => `${feed.shells.size} shell${feed.shells.size === 1 ? "" : "s"} running: ${[...feed.shells.values()].join(", ")}`);
 const scroll = useTemplateRef("scroll");
-let live = true, fit;
+const find = useTemplateRef("find");
+const origin = shallowRef(null);
+let live = true, fit, transcript;
 
 // Keep the last message in view while the area shrinks: the keyboard, a menu, a longer message.
 // A scroll seen after the area shrank, before the observer, says nothing about the reader.
@@ -23,7 +28,11 @@ let pinned = true, height = 0;
 const atBottom = () => scroll.value.scrollHeight - scroll.value.scrollTop - scroll.value.clientHeight < 40;
 // Scrolled up: a button over the message box brings the latest message back.
 const away = ref(false);
-const onScroll = () => { away.value = !atBottom(); if (scroll.value.clientHeight === height) pinned = !away.value; };
+function onScroll() {
+  if (origin.value) return;
+  away.value = !atBottom();
+  if (scroll.value.clientHeight === height) pinned = !away.value;
+}
 const toBottom = () => scroll.value.scrollTo({ top: scroll.value.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
 // Reconnecting replays the newest items. The start of that window may have moved,
@@ -42,7 +51,7 @@ function readingPosition(items) {
 }
 
 function remember() {
-  if (!scroll.value || !scroll.value.clientHeight) return;
+  if (origin.value || !scroll.value || !scroll.value.clientHeight) return;
   if (atBottom()) return progress.latest();
   const view = scroll.value.getBoundingClientRect();
   for (const row of [...rows()].reverse()) {
@@ -73,6 +82,7 @@ function markRead() {
 }
 
 function setHistory(frame) {
+  limited.value = !!frame.more;
   history.value = frame.more && frame.before ? { before: frame.before, busy: false, error: false } : null;
 }
 
@@ -110,10 +120,43 @@ function restore(anchor) {
   return true;
 }
 
+// Matches are previews. Only an explicit jump changes where the reader left off.
+function openFind() {
+  if (find.value) return find.value.focus();
+  remember();
+  origin.value = { anchor: readingPosition(), bottom: atBottom(), top: scroll.value.scrollTop, focus: document.activeElement };
+}
+async function closeFind(match) {
+  const start = origin.value;
+  origin.value = null;
+  await nextTick();
+  if (!live) return;
+  if (match) revealMatch(scroll.value, match);
+  else if (!restore(start.anchor)) scroll.value.scrollTop = start.bottom ? scroll.value.scrollHeight : start.top;
+  pinned = atBottom();
+  onScroll();
+  if (match) {
+    const row = match.message;
+    row.tabIndex = -1;
+    row.addEventListener("blur", () => row.removeAttribute("tabindex"), { once: true });
+    row.focus({ preventScroll: true });
+  } else {
+    const target = start.focus.isConnected && start.focus !== document.body ? start.focus : document.getElementById("chat-find-open");
+    target?.focus({ preventScroll: true });
+  }
+}
+watch(() => messages.value.some(node => node.t === "user" || node.t === "assistant"), available => {
+  props.chat.find.value = available ? openFind : null;
+}, { immediate: true });
+
 async function apply(frame) {
   const wasAtBottom = atBottom();
   const anchor = frame.reset && !wasAtBottom && readingPosition(frame.items || []);
-  if (frame.reset) setHistory(frame);
+  if (frame.reset) {
+    if (transcript !== frame.transcript) origin.value = null;
+    transcript = frame.transcript;
+    setHistory(frame);
+  }
   if (frame.reset || frame.recap) recap.value = frame.recap || null;
   feed.apply(frame);
   const update = progress.frame(frame, feed.list);
@@ -122,7 +165,7 @@ async function apply(frame) {
     since.value = progress.resume(feed.list);
   }
   await nextTick();
-  if (!live) return;
+  if (!live || origin.value) return;
   if (!restore(anchor) && (frame.reset || wasAtBottom)) scroll.value.scrollTop = scroll.value.scrollHeight;
   away.value = !atBottom();
   if (!document.hidden && !since.value && !away.value) progress.latest();
@@ -136,6 +179,7 @@ defineExpose({
 onMounted(() => {
   fit = new ResizeObserver(() => {
     height = scroll.value.clientHeight;
+    if (origin.value) return find.value?.reveal();
     if (!pinned) return;
     // When the area grows (the keyboard hides), WebKit on iOS clamps scrollTop
     // but leaves its native scroll view on the old offset, and the messages
@@ -152,6 +196,7 @@ onMounted(() => {
   fit.observe(scroll.value.querySelector(".chat-sent"));
 });
 onBeforeUnmount(() => {
+  props.chat.find.value = null;
   document.removeEventListener("visibilitychange", visibilityChanged);
   if (!document.hidden) remember();
   live = false;
@@ -160,13 +205,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <ChatFind v-if="origin" ref="find" :scroll="scroll" :history="history" :limited="limited" @earlier="loadEarlier" @close="closeFind" />
   <ChatRecap v-if="recap || since" :recap="recap" :id="id" :root="root" :since="since" :question="question"
     @first="firstNewReply" @read="markRead" />
   <div ref="scroll" class="chat-scroll" @scroll="onScroll">
-    <div v-if="history" class="chat-history">
+    <div v-if="history && !find?.offerEarlier" class="chat-history">
       <button type="button" :disabled="history.busy" @click="loadEarlier">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
       <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again.</p>
     </div>
+    <p v-else-if="limited && !origin && !chat.source.readOnly" class="chat-history chat-cut">Only recent messages are available.</p>
     <div class="chat-list" role="log" aria-label="Messages">
       <template v-for="node in messages" :key="node.key">
         <div v-if="since?.first && node.itemId === since.first" class="chat-unread" tabindex="-1">New replies</div>
@@ -187,5 +234,5 @@ onBeforeUnmount(() => {
     </div>
     <p class="chat-running" :hidden="!feed.shells.size">{{ running }}</p>
   </div>
-  <div class="chat-jump-anchor"><button type="button" class="chat-jump" :hidden="!away" aria-label="Scroll to latest" title="Scroll to latest" @click="toBottom"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button></div>
+  <div class="chat-jump-anchor"><button type="button" class="chat-jump" :hidden="!away || !!origin" aria-label="Scroll to latest" title="Scroll to latest" @click="toBottom"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button></div>
 </template>

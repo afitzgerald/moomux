@@ -71,16 +71,17 @@ export function useCodexMessages(chat, feed, transcript) {
       status.value = page.more ? "Read only · Recent messages" : "Read only";
       notice.value = items.length ? null : { title: "No messages yet", text: "Messages will appear here as Codex saves them.", retry: true };
       if (!items.length) clearMessages();
-      if (items.length && (!previous || items.length !== previous.length ||
+      const more = !!page.more;
+      if (items.length && (!previous || more !== previous.more || items.length !== previous.items.length ||
           items.some((item, i) => {
-            const old = previous[i];
+            const old = previous.items[i];
             return item.id !== old.id || item.role !== old.role || item.text !== old.text || item.cut !== old.cut;
           }))) {
         await nextTick();
         if (!current()) return;
-        await transcript.value.apply({ reset: true, transcript: "codex:" + thread, items });
+        await transcript.value.apply({ reset: true, transcript: "codex:" + thread, items, more });
       }
-      previous = items;
+      previous = { items, more };
       if (current()) timer = setTimeout(update, 8000);
     } catch (e) {
       if (!current()) return;

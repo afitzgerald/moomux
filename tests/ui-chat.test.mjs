@@ -195,6 +195,7 @@ test("chat renders each kind of message, with tool output as text", async t => {
     { ...item("r:0", "tool_result", { tool_id: "t1", text: "<img src=x onerror=window.pwned=1>", error: true }), role: "user" },
     { ...item("n:0", "note", { summary: "task-notification", text: "agent done" }), role: "user" },
     item("x:0", "unknown", { summary: "server_tool_use", text: "{}", cut: true }),
+    item("a:3", "text", { text: "A long reply", cut: true }),
   ] });
   const chat = page.locator("#chat");
   await chat.locator("strong", { hasText: "bold" }).waitFor({ state: "attached" });
@@ -211,8 +212,9 @@ test("chat renders each kind of message, with tool output as text", async t => {
   // A tool the API ran is a call in the work log, not a raw block in the conversation.
   assert.equal(await chat.locator("details", { hasText: "server_tool_use" }).count(), 0);
   assert.equal(await chat.locator(".chat-steps .chat-server", { hasText: "Server tool" }).count(), 1);
-  assert.ok(await chat.getByText("Earlier messages are in the terminal.").count());
-  await press(page, chat.getByRole("button", { name: "Open in terminal" }).last());
+  assert.ok(await chat.getByText("Only recent messages are available.").isVisible());
+  assert.doesNotMatch(await chat.innerText(), /Earlier messages are in the terminal/);
+  await press(page, chat.locator(".chat-msg.assistant").getByRole("button", { name: "Open in terminal" }));
   await page.locator("#terminal:not([hidden])").waitFor();
   assert.ok((await calls(page)).includes("conversation_stop"));
 });
@@ -602,14 +604,20 @@ const headerLook = async page => (await page.mouse.move(0, 0), page.evaluate(() 
 }));
 
 for (const [platform, device] of [["Mac", mac], ...phones]) {
-  test(`${platform}: the chat has the terminal's header, apart from the view switch`, async t => {
+  test(`${platform}: Chat keeps the session header in place before messages arrive`, async t => {
     const page = await openApp(t, { device });
     await press(page, page.getByRole("button", { name: "Lens: working" }));
     await page.locator("#terminal:not([hidden])").waitFor();
     const terminal = await headerLook(page);
+    if (!device.isMobile) assert.ok(await page.getByRole("group", { name: "Terminal actions" }).isVisible());
     await press(page, button(page, "Chat"));
     await page.waitForFunction(() => window.chat);
-    assert.deepEqual(await headerLook(page), terminal);
+    if (!device.isMobile) assert.ok(await page.getByRole("group", { name: "Chat actions" }).isVisible());
+    assert.deepEqual(await headerLook(page), terminal.map(part => part.replace(/\| Terminal actions$/, "| Chat actions")));
+    const toggle = await button(page, "Terminal").boundingBox();
+    await push(page, { reset: true, items: [item("reply", "text", { text: "A searchable reply" })] });
+    await button(page, "Find in chat").waitFor();
+    assert.deepEqual(await button(page, "Terminal").boundingBox(), toggle);
   });
 }
 
@@ -2098,6 +2106,208 @@ const many = n => Array.from({ length: n }, (_, i) => item(`a:${i}`, "text", { t
 // The first frame measures the resized scroll area. The next frame sees
 // the scroll position applied by ResizeObserver, even under load.
 const afterResize = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": Find in chat previews matches without losing a draft or reading position", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true, macMenu: platform === "Mac" });
+    if (device.isMobile) await page.setViewportSize({ width: 320, height: 680 });
+    await press(page, button(page, "Lens: working"));
+    await page.waitForFunction(() => window.chat);
+    const find = button(page, "Find in chat");
+    assert.ok(await find.isHidden());
+    const items = many(50);
+    items[3].text = "Ship **v2.0** after review.";
+    items[8].text = "Can we ship v2.0? Ship v2.0!";
+    items[8].role = "user";
+    const reset = { reset: true, transcript: "first", more: true, before: "older", items };
+    await push(page, reset);
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("Keep this draft");
+    const origin = page.getByText("message 25", { exact: true });
+    await afterResize(page);
+    await origin.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await button(page, "Scroll to latest").waitFor();
+    const before = (await origin.boundingBox()).y;
+    assert.ok(await find.isVisible());
+    if (device.isMobile) await press(page, find);
+    else if (platform === "Mac") {
+      assert.equal(await page.evaluate(() => window.menu.actions.find), "chat");
+      assert.ok(await page.evaluate(() => window.moomuxSessionCommand("find", window.menu.revision)));
+    } else await page.keyboard.press("Control+f");
+    const input = page.getByRole("searchbox", { name: "Find in chat" });
+    await input.waitFor({ timeout: 2000 });
+    assert.ok(await input.evaluate(el => el === document.activeElement));
+    const bar = page.locator(".chat-find");
+    await input.fill("ship v2.0");
+    const count = text => bar.getByText(text, { exact: true }).waitFor({ timeout: 2000 });
+    await count("1 of 3");
+    assert.ok(await bar.getByText("Loaded messages only").isVisible());
+    assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const expectVisible = text => page.waitForFunction(text => {
+      const [match] = CSS.highlights.get("chat-current");
+      const bounds = match.getBoundingClientRect();
+      const view = document.querySelector(".chat-scroll").getBoundingClientRect();
+      return match.toString() === text && bounds.top >= view.top && bounds.bottom <= view.bottom;
+    }, text, { timeout: 2000 });
+    await expectVisible("Ship v2.0");
+    if (device.isMobile) {
+      const keyboard = height => page.evaluate(height => {
+        Object.defineProperty(visualViewport, "height", { configurable: true, value: height || innerHeight });
+        visualViewport.dispatchEvent(new Event("resize"));
+      }, height);
+      await keyboard(332);
+      await page.locator("html.docked-keyboard").waitFor({ state: "attached" });
+      assert.ok(await page.locator(".chat-scroll").evaluate(el => el.clientHeight > 110));
+      await expectVisible("Ship v2.0");
+      await keyboard(0);
+      await page.locator("html.docked-keyboard").waitFor({ state: "detached" });
+    }
+    await press(page, button(page, "Previous match"));
+    await count("3 of 3");
+    await input.press("Enter");
+    await count("1 of 3");
+    await press(page, button(page, "Next match"));
+    await count("2 of 3");
+    await expectVisible("ship v2.0");
+    await push(page, { items: [item("more", "text", { text: "Ship v2.0" })] });
+    await count("2 of 4");
+    await expectVisible("ship v2.0");
+    assert.deepEqual(await sent(page, "ConversationHistory"), []);
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method !== "ConversationHistory") return {};
+        if (a.args.before === "older") return { more: true, before: "oldest", items: [
+          { id: "early", role: "user", kind: "text", text: "Ship v2.0 on Friday" },
+        ] };
+        return { items: [{ id: "first", role: "assistant", kind: "text", text: "Test on Wednesday" }] };
+      };
+    });
+    await press(page, button(page, "Load earlier messages"));
+    await count("3 of 5");
+    await expectVisible("ship v2.0");
+    await input.fill("Wednesday");
+    await count("No matches");
+    assert.equal(await button(page, "Load earlier messages").count(), 0);
+    assert.equal((await sent(page, "ConversationHistory")).length, 1);
+    await press(page, button(page, "Load earlier"));
+    await count("1 of 1");
+    await expectVisible("Wednesday");
+    assert.equal(await bar.locator("small").count(), 0);
+    await input.fill("Copy");
+    await count("No matches");
+    assert.ok(await button(page, "Next match").isDisabled());
+    await input.fill("ship v2.0");
+    await count("1 of 5");
+    // Escape must never interrupt a turn, even after a click left the search field.
+    await input.evaluate(el => el.blur());
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await sent(page, "Interrupt"), []);
+    assert.deepEqual(await sent(page, "SendKeys"), []);
+    await input.waitFor({ state: "hidden", timeout: 1500 });
+    const after = (await origin.boundingBox()).y;
+    assert.ok(Math.abs(after - before) < 2, `starting message moved from ${before} to ${after}`);
+    assert.equal(await box.inputValue(), "Keep this draft");
+    assert.equal(await page.evaluate(() => CSS.highlights.has("chat-current")), false);
+    assert.equal((await sent(page, "ConversationHistory")).length, 2);
+
+    // Even at the end, a reply received during a search must not replace the
+    // message the reader left when they opened Find.
+    await page.locator(".chat-scroll").evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await afterResize(page);
+    const last = page.locator('[data-chat-id="more"]');
+    const end = (await last.boundingBox()).y;
+    await press(page, find);
+    await input.fill("Wednesday");
+    await count("1 of 1");
+    await push(page, { items: many(54).slice(50) });
+    await press(page, button(page, "Cancel"));
+    await afterResize(page);
+    assert.ok(Math.abs((await last.boundingBox()).y - end) < 2, "return to the old end of the chat");
+    assert.ok(await button(page, "Scroll to latest").isVisible());
+    assert.ok(!(await calls(page)).includes("attach"));
+    if (!device.isMobile) {
+      await button(page, "Find a session").click();
+      await page.locator("#search").waitFor();
+      if (platform === "Mac") {
+        assert.equal(await page.evaluate(() => window.menu.actions.find), true);
+        assert.ok(await page.evaluate(() => window.moomuxSessionCommand("find", window.menu.revision)));
+      } else await page.keyboard.press("Control+f");
+      await page.locator("#search").waitFor({ state: "hidden", timeout: 2000 });
+      assert.ok(await input.isHidden());
+    }
+  });
+
+  test(platform + ": Find in chat follows a read-only refresh and keeps a chosen message", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true });
+    await chat.getByText("Can we retry the failed upload?").waitFor();
+    await page.evaluate(extra => {
+      window.thread.more = true;
+      window.thread.items.push(...extra);
+    }, many(40));
+    await press(page, button(page, "Refresh messages"));
+    await chat.getByText("message 39", { exact: true }).waitFor();
+    assert.doesNotMatch(await chat.innerText(), /terminal/i);
+    const find = button(page, "Find in chat");
+    assert.ok(await find.isVisible());
+    await press(page, find);
+    const input = page.getByRole("searchbox", { name: "Find in chat" });
+    await input.fill("failed");
+    const bar = chat.locator(".chat-find");
+    await bar.getByText("1 of 2").waitFor({ timeout: 2000 });
+    assert.ok(await bar.getByText("Recent messages only").isVisible());
+    await input.press("Shift+Enter");
+    await bar.getByText("2 of 2").waitFor({ timeout: 2000 });
+    await page.evaluate(() => {
+      window.thread.items.unshift({ id: "old", role: "user", text: "Failed again" });
+      window.thread.more = false;
+    });
+    await press(page, button(page, "Refresh messages"));
+    await bar.getByText("3 of 3").waitFor({ timeout: 2000 });
+    assert.doesNotMatch(await bar.innerText(), /Recent messages only/);
+    await press(page, button(page, "Go to message"));
+    await bar.waitFor({ state: "hidden", timeout: 1500 });
+    const view = await chat.locator(".chat-scroll").boundingBox();
+    const match = await chat.locator('[data-chat-id="2"]').boundingBox();
+    assert.ok(match.y >= view.y && match.y < view.y + view.height);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.chatId), "2");
+    await press(page, find);
+    assert.equal(await input.inputValue(), "");
+    await input.fill("message 39");
+    await bar.getByText("1 of 1").waitFor({ timeout: 2000 });
+    await press(page, button(page, "Cancel"));
+    assert.ok(Math.abs((await chat.locator('[data-chat-id="2"]').boundingBox()).y - match.y) < 2);
+    await press(page, find);
+    await input.fill("failed");
+    await page.evaluate(() => { window.thread.thread = "changed"; });
+    await press(page, button(page, "Refresh messages"));
+    await chat.getByText("The conversation changed").waitFor({ timeout: 2000 });
+    assert.ok(await find.isHidden() && await input.isHidden());
+    assert.equal(await page.evaluate(() => CSS.highlights.has("chat-current")), false);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+}
+
+test("Find in chat restores a scrolled code block without custom highlights", async t => {
+  const page = await openSavedChat(t);
+  const code = Array.from({ length: 100 }, (_, i) => `list(${i})[0]`).join("\n");
+  await push(page, { reset: true, items: [item("code", "text", { text: "```\n" + code + "\n```" })] });
+  const block = page.locator(".chat-code pre");
+  await block.evaluate(el => {
+    Object.defineProperty(CSS, "highlights", { value: undefined });
+    el.scrollTop = 120;
+  });
+  await button(page, "Find in chat").click();
+  const input = page.getByRole("searchbox", { name: "Find in chat" });
+  await input.fill("list(95)[0]");
+  await page.locator(".chat-find-current").waitFor({ timeout: 2000 });
+  await page.waitForFunction(() => document.querySelector(".chat-code pre").scrollTop > 1000, null, { timeout: 2000 });
+  await input.press("Escape");
+  assert.equal(await block.evaluate(el => el.scrollTop), 120);
+  assert.equal(await page.locator(".chat-find-match, .chat-find-current").count(), 0);
+  assert.equal((await block.textContent()).trim(), code);
+});
+
 async function returnToChat(page, frame) {
   await press(page, button(page, "Terminal"));
   await page.evaluate(() => { window.chat = null; });
