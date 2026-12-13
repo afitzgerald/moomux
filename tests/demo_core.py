@@ -119,14 +119,15 @@ def line(value):
 
 
 class DemoChat:
-    """One pending question and a second, read-only session for the native Chat journey."""
+    """An open question and a second chat that gains reply access on reconnect."""
 
     def __init__(self):
         self.answer = asyncio.get_running_loop().create_future()
         self.reads = 0
+        self.sent = False
         SESSIONS[1].update(agent="codex", name="Review uploads")
         VIEWS["0"]["chat"] = "interactive"
-        VIEWS["1"].update(state="done", chat="read-only")
+        VIEWS["1"].update(state="done", chat="read-only", check_chat_reply=True)
 
     async def respond(self, request, reader, writer):
         method = request["method"]
@@ -171,7 +172,17 @@ class DemoChat:
             items = [{"id": "1", "role": "assistant", "text": "Both files uploaded."}]
             if self.reads > 2:
                 items.append({"id": "2", "role": "assistant", "text": "Both files checked."})
-            writer.write(line({"result": {"thread": "uploads", "items": items}}))
+            page = {"thread": "uploads", "items": items}
+            if self.reads > 2 and args.get("check_reply"):
+                page["reply_token"] = "checked" if not self.sent else "finished"
+            if self.sent:
+                items.extend([{"id": "3", "role": "user", "text": "Recheck"},
+                              {"id": "4", "role": "assistant", "text": "Everything verified."}])
+            writer.write(line({"result": page}))
+        elif method == "SendCodexReply" and not self.sent and self.reads > 2 and args == {
+                "id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}:
+            self.sent = True
+            writer.write(line({"result": {"ok": True}}))
         else:
             return False
         return True
@@ -366,7 +377,7 @@ if __name__ == "__main__":
     group.add_argument("--listen", type=ipaddress.ip_address, metavar="IP",
                        help="serve a different machine over TCP; use a private test network")
     parser.add_argument("--benchmark", action="store_true")
-    parser.add_argument("--chat", action="store_true", help="start with a question and a read-only conversation")
+    parser.add_argument("--chat", action="store_true", help="start with a question and a conversation that gains reply access")
     parser.add_argument("--tmux-socket")
     parser.add_argument("--keybar", action="store_true")
     parser.add_argument("--legacy-attach", action="store_true", help="reject AttachExisting like core 0.6.106")

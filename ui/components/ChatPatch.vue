@@ -5,7 +5,7 @@ import { readWorktreeText } from "../markdown.js";
 // Line numbers and text belong to the patch recorded with this call.
 // The file in the worktree may have changed again since then.
 const props = defineProps({ file: Object, chat: Object });
-const addToDraft = inject("chatDraft", null);
+const addToDraft = inject("chatDraft");
 const reviewing = ref(false);
 const selected = ref(new Set());
 const changes = ref(null);
@@ -41,7 +41,7 @@ function close() {
 }
 function add() {
   const lines = props.file.lines.filter((_, i) => selected.value.has(i));
-  addToDraft(`Recorded patch for ${props.file.path}\n${lines.map(l => "> " + l.text).join("\n")}\n\n`);
+  addToDraft.value?.(`Recorded patch for ${props.file.path}\n${lines.map(l => "> " + l.text).join("\n")}\n\n`);
   close();
 }
 const label = l => `${l.line[0] === "-" ? "Removed" : l.line[0] === "+" ? "Added" : "Context"} line ${l.number}: ${l.line.slice(1)}`;

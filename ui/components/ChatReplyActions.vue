@@ -4,7 +4,7 @@ import { copyText } from "../clipboard.js";
 
 // Copy uses the original text. Quote requires an editable draft.
 const props = defineProps({ text: String, meta: String });
-const addToDraft = inject("chatDraft", null);
+const addToDraft = inject("chatDraft");
 const copied = ref("Copy");
 let reset;
 async function copy() {
@@ -27,7 +27,7 @@ function quote(event) {
   const excerpt = picked || selected(event);
   picked = "";
   const lines = excerpt ? excerpt.split("\n") : props.text.trim().split("\n").filter(l => l.trim()).slice(0, 6);
-  addToDraft?.(lines.map(l => `> ${l}`).join("\n") + "\n\n");
+  addToDraft.value?.(lines.map(l => `> ${l}`).join("\n") + "\n\n");
 }
 </script>
 

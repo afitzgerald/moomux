@@ -94,6 +94,12 @@ pub struct SessionView {
         skip_serializing_if = "Option::is_none"
     )]
     pub chat: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional_metadata",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub check_chat_reply: Option<bool>,
     pub quip: Option<String>,
     pub prompt: Option<String>,
     #[serde(default)]
@@ -206,6 +212,11 @@ mod snapshot_metadata_tests {
 
     #[test]
     fn watch_chat_access_is_optional_and_preserved() {
+        for flag in [json!(true), json!(false), json!(null), json!("yes")] {
+            let view: SessionView =
+                serde_json::from_value(json!({"check_chat_reply":flag})).unwrap();
+            assert_eq!(json!(view)["check_chat_reply"].as_bool(), flag.as_bool());
+        }
         for access in [
             json!("interactive"),
             json!("read-only"),

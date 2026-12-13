@@ -13,8 +13,9 @@ import ChatPr from "./ChatPr.vue";
 import ChatMarkup from "./ChatMarkup.vue";
 import ChatCow from "./ChatCow.vue";
 
-// Below the messages: the working line with Stop, the menu Claude waits on, and the composer.
-const props = defineProps({ chat: Object, offline: Boolean, thread: String });
+// One composer. Only prompt-based sessions have a menu, suggestions and Stop.
+const props = defineProps({ chat: Object, composer: Object, offline: Boolean, thread: String });
+const { terminalInput } = props.chat.source;
 const { host, id, invoke, action } = props.chat;
 let live = true;
 const box = useTemplateRef("box");
@@ -27,7 +28,7 @@ const say = message => { if (live) { setup.value = ""; error.value = message; } 
 const clearError = () => { error.value = ""; setup.value = ""; };
 const sentList = inject("chatSent");
 const { preview, busy: checking, saved, notice: promptNotice, supported, check, recover, restore, blocked } =
-  usePendingPrompt(props.chat, () => props.thread, appendDraft);
+  usePendingPrompt(props.chat, () => terminalInput && props.thread, appendDraft);
 const activity = inject("chatActivity", null);
 // Claude Code's suggested next message (see readSuggestions below); declared before the state watcher that clears it.
 const suggested = ref("");
@@ -42,9 +43,8 @@ const busyStep = computed(() => {
   return activity.call?.label || "";
 });
 
-// --- The working line. While Claude works a line says so, with the time, so a long turn doesn't
-// look stuck. A sent message counts as work until the session's state catches up, since its
-// snapshot can lag the send.
+// Show elapsed time during a turn. Count a sent message as work until
+// the agent reports its state, since a snapshot can lag the send.
 let current = "", sentAt = 0, since = Date.now(), ticking;
 const sending = ref(false), stopping = ref(false);
 const recentSend = shallowRef(null);
@@ -79,10 +79,10 @@ function showBusy() {
 // The session's state from each snapshot: "working" shows the busy line, "needs-input" its menu.
 // A sync watcher, so two snapshots in one tick are both seen.
 const needsInput = ref(false);
-watch(() => store.snapshot.views?.[id]?.state, value => {
+watch(() => terminalInput ? store.snapshot.views?.[id]?.state : props.composer.busy ? "working" : "idle", value => {
   // A new turn drops the last suggestion; a session that just went idle may have a new one.
   if (value === "working" || value === "needs-input") suggested.value = "";
-  else if (value !== current) readSuggestions();
+  else if (terminalInput && value !== current) readSuggestions();
   if (value === "working" && current !== "working") {
     if (!justSent()) since = Date.now();
   }
@@ -163,10 +163,11 @@ function enter(event) {
   event.preventDefault();
   event.target.form.requestSubmit();
 }
-const { menu } = inject("chatMenu");
+const { menu } = inject("chatMenu", { menu: shallowRef(null) });
 const uploading = ref(0);
 const sendHint = computed(() => {
   if (props.offline) return "Wait for Chat to reconnect.";
+  if (props.composer.busy) return "You can send this when the reply is ready.";
   if (menu.value) return menuShown.value ? "Answer above before sending your draft." : "Checking the question…";
   if (uploading.value) return "Uploading attachments…";
   if (checking.value || stopping.value) return "Checking for an unsent message…";
@@ -188,12 +189,16 @@ async function submit() {
   clearError();
   showBusy();
   try {
-    await action("SendPrompt", { id, prompt });
+    const result = await props.composer.send(prompt);
     mine.submitted = true;
+    if (result?.unconfirmed) {
+      mine.uncertain = true;
+      return;
+    }
     sentAt = current === "working" || needsInput.value ? 0 : Date.now();
     if (sentAt) since = sentAt;
   } catch (e) {
-    // Losing the reply to SendPrompt does not tell us whether Claude got it.
+    // A lost acknowledgement can follow a successful send. Never resend it.
     if (lostReply(e)) {
       mine.uncertain = mine.submitted = true;
       return;
@@ -335,7 +340,7 @@ function paste(event) {
 }
 
 // --- The mic: the clip goes to the core's Transcribe and the words into the box
-// at the cursor, to edit and send. No audio reaches Claude.
+// at the cursor, to edit and send. The agent receives only text.
 // A phone holds the mic to talk; a computer clicks it to start and again to stop.
 const micLabel = recording => desktop ? (recording ? "Click to stop" : "Click to talk") : "Hold to talk";
 const holdHint = "Hold the mic to talk, and let go to stop.";
@@ -438,8 +443,7 @@ async function insert(words) {
   await nextTick();
   el.selectionStart = el.selectionEnd = at + spaced.length;
 }
-// Esc while recording drops the clip, and Claude keeps working: this runs before
-// the interrupt above and takes the key.
+// Esc cancels the recording before any agent interrupt can take the key.
 const onMicKey = event => {
   if (event.key !== "Escape" || !talk || event.defaultPrevented) return;
   event.preventDefault();
@@ -482,7 +486,7 @@ onMounted(() => {
     }
   });
   composerSize.observe(box.value);
-  document.addEventListener("keydown", onKey);
+  if (terminalInput) document.addEventListener("keydown", onKey);
   document.addEventListener("keydown", onMicKey, true);
   grow();
 });
@@ -499,8 +503,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="foot" class="chat-foot">
-    <div class="chat-busy" :hidden="!busyShown"><ChatCow /><span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span><span class="chat-busy-said" role="status">{{ busyText }}</span><span class="chat-busy-step" :title="busyStep">{{ busyStep }}</span><button type="button" class="chat-stop" :hidden="sending" :disabled="stopping" @click="interrupt">Stop</button></div>
-    <ChatMenu :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
+    <div class="chat-busy" :hidden="!busyShown"><ChatCow /><span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span><span class="chat-busy-said" role="status">{{ busyText }}</span><span class="chat-busy-step" :title="busyStep">{{ busyStep }}</span><button v-if="terminalInput" type="button" class="chat-stop" :hidden="sending" :disabled="stopping" @click="interrupt">Stop</button></div>
+    <ChatMenu v-if="terminalInput" :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
     <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
     <section v-if="preview || promptNotice" class="chat-recovery" aria-label="Unsent message">
       <div v-if="promptNotice" role="status">{{ promptNotice }}</div>
@@ -546,7 +550,7 @@ onBeforeUnmount(() => {
     <p v-if="sendHint && text.trim() && !offline && (!menu || menuShown)" class="chat-status" role="status">{{ sendHint }}</p>
     <form :class="['chat-compose', { suggesting }]" @submit.prevent="submit()">
       <button type="button" class="chat-attach" aria-label="Attach" title="Attach a file" @click="file.click()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
-      <textarea ref="box" rows="1" :placeholder="suggesting ? suggested : placeholder" aria-label="Message" :value="text"
+      <textarea id="chat-message" ref="box" rows="1" :placeholder="suggesting ? suggested : placeholder" aria-label="Message" :value="text"
         :aria-description="suggesting ? `Suggested: ${suggested}.${desktop ? ' Press Tab to use it.' : ''}` : null"
         @input="typed" @keydown="enter" @paste="paste"></textarea>
       <kbd v-if="suggesting && desktop" class="chat-suggestion-tab" aria-hidden="true">Tab</kbd>

@@ -1,7 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from "vue";
 import { matchingQuestion } from "./chat-menu.js";
 
-export function useClaudeConversation(chat, feed, transcript, foot) {
+export function useClaudeConversation(chat, feed, transcript) {
   const { host, id, invoke, Channel } = chat;
   const OLD_CORE = 'unknown method "Conversation"';
   // A live single choice moves to the footer until it is answered. Keep the
@@ -68,28 +68,17 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
     });
   }
 
-  // Commands, quotes and review notes all go through the same editable draft.
-  provide("chatDraft", text => foot.value?.appendDraft(text));
+  const composer = shallowRef({ send: prompt => chat.action("SendPrompt", { id, prompt }) });
   // What Claude runs now, for the busy line; and the questions shown, so the menu needs no copy of one.
   provide("chatActivity", feed.activity);
   provide("chatAsked", () => feed.list.filter(n => n.t === "ask" && !n.plan).flatMap(n => n.questions.map(q => q.q)).slice(-4));
-  provide("chatSent", {
-    add(prompt) {
-      const mine = feed.send(prompt);
-      nextTick(() => transcript.value?.latest());
-      return mine;
-    },
-    fail: mine => feed.fail(mine),
-    dismiss: mine => feed.dismiss(mine),
-  });
 
   onMounted(connect);
   onBeforeUnmount(() => {
     live = false;
-    feed.leave();
     clearTimeout(retry);
     invoke("conversation_stop").catch(() => {});
   });
 
-  return { notice, status, connecting, connect, question, thread, composerKey };
+  return { notice, status, connecting, connect, question, thread, composerKey, composer };
 }

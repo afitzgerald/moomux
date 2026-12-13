@@ -2,7 +2,7 @@
 
     cargo build -p moomux-tauri --features desktop-webdriver   # after npm run build
     python3 tests/mac_smoke.py                 # xterm.js against the demo core
-    python3 tests/mac_smoke.py --chat          # lose a chat refresh, then read new messages without a tap
+    python3 tests/mac_smoke.py --chat          # recover a lost refresh and send a verified reply
     python3 tests/mac_smoke.py --forms         # also the New session form
     python3 tests/mac_smoke.py --manage        # row menu: rename, pin, archive
     python3 tests/mac_smoke.py --keybar        # key bar bytes in the WKWebView
@@ -98,9 +98,9 @@ def open_session_menu(js, label):
 
 
 def chat_reconnect(js, trace):
-    """Read and refresh a verified thread over the native socket without a terminal."""
+    """Recover a lost refresh and reply over the native socket without a terminal."""
     row = session_row("Review uploads")
-    assert js(f"return {row}.textContent.includes('Read only')")
+    assert not js(f"return {row}.textContent.includes('Read only')")
     js(f"{row}.click()")
 
     def shows(text):
@@ -110,18 +110,26 @@ def chat_reconnect(js, trace):
         return js("return !document.hidden")
 
     wait("first verified page", lambda: shows("Both files uploaded."), visible=visible)
+    assert shows("Read only")
+    assert not js("return !!document.querySelector('#chat .chat-compose')")
     js("""document.querySelector('#chat [aria-label="Refresh messages"]').click()""")
     wait("lost reply", lambda: shows("Reconnecting"), visible=visible)
     assert shows("Both files uploaded."), "A failed refresh removed the last verified messages"
     wait("automatic recovery", lambda: shows("Both files checked."), visible=visible)
     assert not shows("Reconnecting")
-    assert not js("return !!document.querySelector('#chat .chat-compose')")
+    js("""const box = document.querySelector('#chat .chat-compose textarea');
+        box.value = 'Recheck'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
+    js("""document.querySelector('#chat [aria-label="Send"]').click()""")
+    wait("verified reply", lambda: shows("Everything verified."), visible=visible)
+    assert not js("return !!document.querySelector('#chat .chat-sent .pending')")
     requests = [json.loads(line[4:]) for line in trace.read_text().splitlines() if line.startswith("rpc:")]
     reads = [r["args"] for r in requests if r["method"] == "CodexMessages"]
-    assert len(reads) >= 3 and all(args["id"] == "1" for args in reads), reads
+    assert len(reads) >= 4 and all(args["id"] == "1" and args["check_reply"] for args in reads), reads
+    assert [r["args"] for r in requests if r["method"] == "SendCodexReply"] == [
+        {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}]
     assert not {"Attach", "AttachExisting", "SendPrompt", "SendKeys", "SendText", "Interrupt"}.intersection(
         r["method"] for r in requests)
-    print("PASS Mac Chat kept the verified page through a dropped reply and recovered without attaching")
+    print("PASS Mac Chat recovered a dropped refresh and sent one verified reply without attaching")
 
 
 def manage_sessions(js, trace):
