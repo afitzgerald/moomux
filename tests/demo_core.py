@@ -119,7 +119,7 @@ def line(value):
 
 
 class DemoChat:
-    """Questions from Claude and Codex, followed by a Codex approval wait."""
+    """Questions from Claude and Codex, an active Codex follow-up, and an approval wait."""
 
     album_options = (
         {"label": "Family", "description": "Family photos.", "token": "album-family"},
@@ -131,6 +131,8 @@ class DemoChat:
         self.reads = 0
         self.reply_state = "ready"
         self.check_question = False
+        self.check_steer = False
+        self.follow_up = ""
         self.question_opened = False
         self.album = None
         SESSIONS[1].update(agent="codex", name="Review uploads")
@@ -201,6 +203,8 @@ class DemoChat:
                 messages.append(("assistant", "Both files checked."))
             if self.reply_state != "ready":
                 messages.extend([("user", "Recheck"), ("assistant", "I’ll compare the file sizes and checksums.")])
+            if self.follow_up:
+                messages.extend([("user", self.follow_up), ("assistant", "Checksums prioritized.")])
             if self.album:
                 messages.append(("assistant", f"{self.album} selected."))
             if self.reply_state in ("stopped", "summarized"):
@@ -218,22 +222,36 @@ class DemoChat:
                     page["waiting_for"] = "input"
                     if "question" in checks:
                         page["actions"] = {"question": {"token": "question-album"}}
-                elif self.reply_state == "waiting":
+                elif self.reply_state in ("active", "waiting"):
                     page["reply_busy"] = True
-                    page["waiting_for"] = "approval"
+                    if self.reply_state == "waiting":
+                        page["waiting_for"] = "approval"
+                    elif "steer" in checks:
+                        page["actions"] = {"steer": {"token": "steer-checked"}}
                     if "stop" in checks:
-                        page["actions"] = {"stop": {"token": "stop-checked"}}
+                        page.setdefault("actions", {})["stop"] = {"token": "stop-checked"}
                 else:
                     if self.reply_state == "ready":
                         self.check_question = "question" in checks
+                        self.check_steer = "steer" in checks
                     page["reply_token"] = {"ready": "checked", "stopped": "finished", "summarized": "next"}[self.reply_state]
             writer.write(line({"result": page}))
         elif method == "SendCodexReply" and self.reply_state == "ready" and self.reads > 2 and args == {
                 "id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}:
             self.reply_state = "question" if self.check_question else "waiting"
+            if self.check_steer:
+                self.reply_state = "active"
             # The session list can lag the more specific Chat read.
             VIEWS["1"]["state"] = "working"
             writer.write(line({"result": {"ok": True}}))
+        elif method == "SteerChatTurn":
+            if self.reply_state == "active" and args == {
+                    "id": "1", "thread": "uploads", "token": "steer-checked", "prompt": "Prioritize checksums."}:
+                self.follow_up = args["prompt"]
+                self.reply_state = "question" if self.check_question else "waiting"
+                writer.write(line({"result": {"ok": True}}))
+            else:
+                writer.write(line({"err": "The follow-up action is no longer available."}))
         elif method == "OpenChatQuestion":
             if self.reply_state == "question" and args == {"id": "1", "thread": "uploads", "token": "question-album"}:
                 self.question_opened = True
@@ -251,7 +269,7 @@ class DemoChat:
             else:
                 writer.write(line({"err": "The option is no longer available."}))
         elif method == "StopChatTurn":
-            if self.reply_state == "waiting" and args == {"id": "1", "thread": "uploads", "token": "stop-checked"}:
+            if self.reply_state in ("active", "waiting") and args == {"id": "1", "thread": "uploads", "token": "stop-checked"}:
                 self.reply_state = "stopped"
                 VIEWS["1"]["state"] = "done"
                 writer.write(line({"result": {"ok": True}}))

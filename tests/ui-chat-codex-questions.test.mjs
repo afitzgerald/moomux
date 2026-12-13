@@ -66,7 +66,7 @@ async function readDifferentThread(page, chat) {
 
 async function noTerminalInput(page) {
   assert.ok(!(await calls(page)).some(c => ["attach", "detach", "write"].includes(c)));
-  for (const method of ["SendCodexReply", "StopChatTurn", "Interrupt", "SendKeys", "SendText", "Capture"]) {
+  for (const method of ["SendCodexReply", "SteerChatTurn", "StopChatTurn", "Interrupt", "SendKeys", "SendText", "Capture"]) {
     assert.deepEqual(await sent(page, method), [], method);
   }
 }
@@ -137,7 +137,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.deepEqual(await sent(page, "OpenChatQuestion"), []);
     assert.ok(await choices.isHidden());
     const check = (await sent(page, "CodexMessages")).at(-1).args;
-    assert.deepEqual(check, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question"] });
+    assert.deepEqual(check, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"] });
 
     await capture(page, platform, "waiting");
     await press(page, opener);
@@ -203,6 +203,34 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await noTerminalInput(page);
   });
 
+  test(platform + ": Codex can check a replacement question after another device answers", async t => {
+    const { page, chat } = await waitingChat(t, device);
+    const draft = chat.getByRole("textbox", { name: "Message" });
+    await draft.fill("Keep this draft");
+    await read(page, chat, "same-turn");
+    await press(page, button(page, answerName));
+    const trips = button(page, "Trips");
+    await trips.waitFor();
+    await page.evaluate(() => {
+      window.question = { question: "Keep a backup?", options: [{ label: "Keep a copy", token: "new-option" }] };
+      window.choiceResult = () => { throw "Question changed"; };
+    });
+    await press(page, trips);
+    const retry = button(page, "Check again");
+    await retry.waitFor({ timeout: 2500 });
+    const status = chat.locator(".chat-busy");
+    assert.match(await status.innerText(), /Choice unavailable/);
+    assert.doesNotMatch(await chat.innerText(), /Checking Codex|Question for you|Keep a backup/);
+    assert.equal((await sent(page, "OpenChatQuestion")).length, 1);
+    await capture(page, platform, "declined");
+    await press(page, retry);
+    await button(page, "Keep a copy").waitFor();
+    assert.ok(await trips.isHidden());
+    assert.equal(await draft.inputValue(), "Keep this draft");
+    assert.deepEqual((await sent(page, "AnswerChatQuestion")).map(a => a.args.token), ["option-one"]);
+    await noTerminalInput(page);
+  });
+
   test(platform + ": Codex discards stale choices and never retries an uncertain answer", async t => {
     const { page, chat } = await waitingChat(t, device);
     const opener = button(page, answerName);
@@ -237,7 +265,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
 
     await read(page, chat, "answer");
     await page.evaluate(question => { window.question = question; }, question);
-    const uncertain = chat.getByText("Couldn’t confirm the answer. Checking Codex.", { exact: true });
+    const uncertain = chat.getByText("Couldn’t confirm the answer.", { exact: true });
+    const retry = button(page, "Check again");
     // A refreshed turn may still carry the same open token. It can only
     // produce fresh options after another deliberate open.
     const outcomes = ["lost", { unconfirmed: true }, { ok: true }, null, { resolved: true, ok: false }];
@@ -245,11 +274,11 @@ for (const [platform, device] of [...desktops, ...phones]) {
       await page.evaluate(outcome => {
         window.choiceResult = outcome === "lost" ? () => { throw "connection lost"; } : outcome;
       }, outcome);
-      await press(page, opener);
+      await press(page, i ? retry : opener);
       await press(page, trips);
       await uncertain.waitFor({ timeout: 2500 });
       assert.ok(await trips.isHidden());
-      await opener.waitFor();
+      await retry.waitFor({ timeout: 2500 });
       assert.equal((await sent(page, "OpenChatQuestion")).length, i + 3);
       assert.equal((await sent(page, "AnswerChatQuestion")).length, i + 1);
     }

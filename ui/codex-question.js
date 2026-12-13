@@ -1,8 +1,7 @@
 import { computed, ref, shallowRef } from "vue";
-import { lostReply } from "./chat-connection.js";
+import { actionToken, lostReply } from "./chat-connection.js";
 
 const text = (value, max) => typeof value === "string" && value.length <= max && !!value.trim();
-export const questionToken = value => text(value, 1024) && !/[\s\p{Cc}]/u.test(value);
 
 function readQuestion(value) {
   const { header, question, options } = value || {};
@@ -11,7 +10,7 @@ function readQuestion(value) {
   const labels = new Set(), tokens = new Set();
   for (const option of options) {
     const { label, description, token } = option || {};
-    if (!text(label, 256) || !questionToken(token) || tokens.has(token) ||
+    if (!text(label, 256) || !actionToken(token) || tokens.has(token) ||
         (description != null && description !== "" && !text(description, 1024))) return null;
     const shown = label.trim().replace(/\s+/gu, " ");
     if (labels.has(shown)) return null;
@@ -51,7 +50,7 @@ export function codexQuestion(chat, eligible, write, refresh) {
   function suspend() {
     context++;
     verify();
-    if (answering.value) note.value = "Couldn’t confirm the answer. Checking Codex.";
+    if (answering.value) note.value = "Couldn’t confirm the answer.";
   }
 
   function reset() {
@@ -101,14 +100,21 @@ export function codexQuestion(chat, eligible, write, refresh) {
     verify();
     const activeContext = context;
     answering.value = true;
+    failed.value = request;
     note.value = "Checking whether the question closed…";
     try {
-      const result = await write(thread, token);
-      if (context !== activeContext) return;
+      let refused = false;
+      const result = await write(thread, token).catch(error => {
+        refused = !lostReply(error);
+        return null;
+      });
+      if (context !== activeContext || failed.value !== request) return;
       const resolved = result?.resolved === true && result.unconfirmed == null && result.ok == null && !result.err;
-      // Another question can already be waiting on the same turn.
+      // Another device can replace this question without changing the
+      // turn token. Check again fetches choices and never replays an answer.
+      if (resolved) failed.value = null;
       closed.value = resolved && !offer.value;
-      note.value = resolved ? "" : "Couldn’t confirm the answer. Checking Codex.";
+      note.value = resolved ? "" : refused ? "Choice unavailable." : "Couldn’t confirm the answer.";
     } finally {
       answering.value = false;
     }

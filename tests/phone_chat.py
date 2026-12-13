@@ -50,7 +50,7 @@ def exercise(phone, core, scratch):
             phone.axe("type", text)
         else:
             wait_for_keyboard(phone, True)
-            phone.run("shell", "input", "text", text)
+            phone.run("shell", "input", "text", text.replace(" ", "%s"))
             phone.wait_for(text)
 
     def shot(name, *accents):
@@ -142,6 +142,22 @@ def exercise(phone, core, scratch):
         phone.tap("Send")
         first_reply = {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}
         core.expect("one reply on the verified thread", lambda lines: calls(lines, "SendCodexReply") == [first_reply])
+        follow_up = "Prioritize checksums."
+        phone.tap(composer)
+        type_text(follow_up)
+        if not isinstance(phone, Phone):
+            phone.wait_for("Adds to the current reply.")
+        phone.wait_for("Send")
+        assert not calls(core.log.read_text().splitlines(), "SteerChatTurn")
+        shot("active-follow-up")
+        phone.tap("Send")
+        steered = [{"id": "1", "thread": "uploads", "token": "steer-checked", "prompt": follow_up}]
+        core.expect("one follow-up on the active turn", lambda lines: calls(lines, "SteerChatTurn") == steered)
+        if isinstance(phone, Phone):
+            find("prioritized")
+            phone.tap("Go to message")
+        else:
+            phone.wait_for("Checksums prioritized.")
         phone.wait_for("Answer here")
         phone.tap(composer)
         type_text("Summarize")
@@ -187,15 +203,17 @@ def exercise(phone, core, scratch):
         lines = core.log.read_text().splitlines()
         assert calls(lines, "ConversationHistory") == history
         assert calls(lines, "SendCodexReply") == replies
+        assert calls(lines, "SteerChatTurn") == steered
         assert calls(lines, "OpenChatQuestion") == opened
         assert calls(lines, "AnswerChatQuestion") == answered
         assert calls(lines, "StopChatTurn") == stop_args
-        assert all(args["id"] == "1" and args["check_reply"] and {"stop", "question"} <= set(args["check_actions"])
+        assert all(args["id"] == "1" and args["check_reply"] and args["check_actions"] == ["stop", "question", "steer"]
                    for args in calls(lines, "CodexMessages"))
         assert len(calls(lines, "SendText")) == 1
         assert calls(lines, "SendKeys") == [{"id": "0", "keys": ["Down", "Down"]}]
         for method in ("SendPrompt", "Interrupt", "Attach", "AttachExisting"):
             assert not calls(lines, method), method
+        assert not any(line.startswith("input:") for line in lines)
     except Exception:
         shot("failure")
         raise
