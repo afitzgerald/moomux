@@ -68,7 +68,10 @@ export function useClaudeConversation(chat, feed, transcript) {
     });
   }
 
-  const composer = shallowRef({ send: prompt => chat.action("SendPrompt", { id, prompt }) });
+  const composer = shallowRef({
+    send: prompt => chat.action("SendPrompt", { id, prompt }),
+    stop: () => chat.action("Interrupt", { id }),
+  });
   // What Claude runs now, for the busy line; and the questions shown, so the menu needs no copy of one.
   provide("chatActivity", feed.activity);
   provide("chatAsked", () => feed.list.filter(n => n.t === "ask" && !n.plan).flatMap(n => n.questions.map(q => q.q)).slice(-4));

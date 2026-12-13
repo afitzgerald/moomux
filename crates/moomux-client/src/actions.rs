@@ -263,6 +263,8 @@ pub enum Action {
         choice: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         check_reply: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        check_actions: Option<Vec<String>>,
     },
     /// One text turn in the exact thread the core verified.
     SendCodexReply {
@@ -270,6 +272,12 @@ pub enum Action {
         thread: String,
         token: String,
         prompt: String,
+    },
+    /// Stop only the turn identified by the core's current action token.
+    StopChatTurn {
+        id: String,
+        thread: String,
+        token: String,
     },
     /// A page preceding the opaque cursor on a conversation frame.
     ConversationHistory {
@@ -293,7 +301,7 @@ pub enum Action {
         id: String,
         keys: Vec<String>,
     },
-    /// The chat's Stop: the core presses Escape once, only while Claude works.
+    /// Stop Claude in the pane. This action cannot target a Codex turn.
     Interrupt {
         id: String,
     },
@@ -473,6 +481,8 @@ mod chat_tests {
             json!({"method":"Capture","args":{"ids":["p:a"]}}),
             json!({"method":"CodexMessages","args":{"id":"p:a"}}),
             json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true,"check_reply":true}}),
+            json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true,"check_reply":true,"check_actions":["stop"]}}),
+            json!({"method":"StopChatTurn","args":{"id":"p:a","thread":"one","token":"observed-turn"}}),
             json!({"method":"SendCodexReply","args":{"id":"p:a","thread":"one","token":"observed","prompt":"check it"}}),
             json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true}}),
             json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true,"choice":"example"}}),

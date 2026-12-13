@@ -31,7 +31,9 @@ and check the pull request.
   and voice input.
 - **Reply to Codex in Chat.** The message box appears when the core can verify the
   active conversation on the shared Codex server. You can draft while Codex works.
-  Send becomes available when Codex finishes. Older cores, separate Codex processes
+  Choose **Stop** or press **Escape** to interrupt the current turn and keep your
+  draft. Stop appears when the core can verify that turn. Send becomes available
+  when Codex finishes. Older cores, separate Codex processes
   and conversations you pick from a list stay **Read only**. Chat explains when
   the computer running Codex needs an update. Choose **Switch chat** to check for
   the active conversation or **Refresh** to reload the one you picked.

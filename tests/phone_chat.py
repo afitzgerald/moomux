@@ -106,17 +106,25 @@ def exercise(phone, core, scratch):
         phone.tap("Send")
         core.expect("one reply on the verified thread", lambda lines: calls(lines, "SendCodexReply") == [
             {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}])
+        phone.wait_for("Stop")
+        shot("working")
+        phone.tap("Stop")
+        stop_args = [{"id": "1", "thread": "uploads", "token": "stop-checked"}]
+        core.expect("one stop on the verified turn", lambda lines: calls(lines, "StopChatTurn") == stop_args)
         if isinstance(phone, Phone):
             phone.tap("Find in chat")
             type_text("verified")
             phone.tap("Go to message")
-            phone.wait_for("Message")
+            snapshot, _ = phone.wait_for("Message")
+            assert "Stop" not in phone.controls(snapshot)
         else:
-            phone.wait_for("Everything verified.")
+            phone.wait_for("I verified the first file.")
         shot("reply")
         lines = core.log.read_text().splitlines()
         assert len(calls(lines, "SendCodexReply")) == 1
-        assert all(args["id"] == "1" and args["check_reply"] for args in calls(lines, "CodexMessages"))
+        assert calls(lines, "StopChatTurn") == stop_args
+        assert all(args["id"] == "1" and args["check_reply"] and "stop" in args.get("check_actions", [])
+                   for args in calls(lines, "CodexMessages"))
         assert len(calls(lines, "SendText")) == 1
         assert calls(lines, "SendKeys") == [{"id": "0", "keys": ["Down", "Down"]}]
         for method in ("SendPrompt", "Interrupt", "Attach", "AttachExisting"):

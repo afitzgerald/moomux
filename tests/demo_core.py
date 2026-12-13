@@ -119,12 +119,12 @@ def line(value):
 
 
 class DemoChat:
-    """An open question and a second chat that gains reply access on reconnect."""
+    """An open question and a second chat with verified Send and Stop."""
 
     def __init__(self):
         self.answer = asyncio.get_running_loop().create_future()
         self.reads = 0
-        self.sent = False
+        self.reply_state = "ready"
         SESSIONS[1].update(agent="codex", name="Review uploads")
         VIEWS["0"]["chat"] = "interactive"
         VIEWS["1"].update(state="done", chat="read-only", check_chat_reply=True)
@@ -137,15 +137,15 @@ class DemoChat:
                 {"label": "Red", "description": "Use a warm accent."},
                 {"label": "Green", "description": "Use a cool accent."},
             ]}
-            writer.write(line({"result": {}}))
-            writer.write(line({"reset": True, "transcript": "colors", "items": [
+            writer.write(line({"result": {"ok": True}}))
+            writer.write(line({"reset": True, "more": False, "transcript": "colors", "items": [
                 {"id": "1", "kind": "text", "role": "user", "text": "Which accent suits this preview?"},
                 {"id": "2", "kind": "tool_call", "tool": "AskUserQuestion", "tool_id": "color",
                  "role": "assistant", "text": json.dumps({"questions": [question]})},
             ]}))
             await writer.drain()
             answer = await self.answer
-            writer.write(line({"items": [
+            writer.write(line({"reset": False, "more": False, "items": [
                 {"id": "3", "kind": "tool_result", "role": "user", "tool_id": "color",
                  "text": f'"Pick a color"="{answer}"'},
                 {"id": "4", "kind": "text", "role": "assistant", "text": "Color saved."},
@@ -169,20 +169,37 @@ class DemoChat:
             # The next read must be safe to retry without a user action.
             if self.reads == 2:
                 return True
-            items = [{"id": "1", "role": "assistant", "text": "Both files uploaded."}]
+            messages = [("assistant", "Both files uploaded.")]
             if self.reads > 2:
-                items.append({"id": "2", "role": "assistant", "text": "Both files checked."})
-            page = {"thread": "uploads", "items": items}
-            if self.reads > 2 and args.get("check_reply"):
-                page["reply_token"] = "checked" if not self.sent else "finished"
-            if self.sent:
-                items.extend([{"id": "3", "role": "user", "text": "Recheck"},
-                              {"id": "4", "role": "assistant", "text": "Everything verified."}])
+                messages.append(("assistant", "Both files checked."))
+            if self.reply_state != "ready":
+                messages.extend([("user", "Recheck"), ("assistant", "I’ll compare the file sizes and checksums.")])
+            if self.reply_state == "stopped":
+                messages.append(("assistant", "I verified the first file."))
+            page = {"thread": "uploads", "more": False, "items": [
+                {"id": str(i), "role": role, "kind": "text", "ts": "", "text": text}
+                for i, (role, text) in enumerate(messages, 1)
+            ]}
+            if self.reads > 2 and args.get("check_reply") and not args.get("choice"):
+                if self.reply_state == "working":
+                    page["reply_busy"] = True
+                    if "stop" in (args.get("check_actions") or ()):
+                        page["actions"] = {"stop": {"token": "stop-checked"}}
+                else:
+                    page["reply_token"] = "checked" if self.reply_state == "ready" else "finished"
             writer.write(line({"result": page}))
-        elif method == "SendCodexReply" and not self.sent and self.reads > 2 and args == {
+        elif method == "SendCodexReply" and self.reply_state == "ready" and self.reads > 2 and args == {
                 "id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}:
-            self.sent = True
+            self.reply_state = "working"
+            VIEWS["1"]["state"] = "working"
             writer.write(line({"result": {"ok": True}}))
+        elif method == "StopChatTurn":
+            if self.reply_state == "working" and args == {"id": "1", "thread": "uploads", "token": "stop-checked"}:
+                self.reply_state = "stopped"
+                VIEWS["1"]["state"] = "done"
+                writer.write(line({"result": {"ok": True}}))
+            else:
+                writer.write(line({"err": "The Stop action is no longer available."}))
         else:
             return False
         return True

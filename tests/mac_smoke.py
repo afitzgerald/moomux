@@ -2,7 +2,7 @@
 
     cargo build -p moomux-tauri --features desktop-webdriver   # after npm run build
     python3 tests/mac_smoke.py                 # xterm.js against the demo core
-    python3 tests/mac_smoke.py --chat          # recover a lost refresh and send a verified reply
+    python3 tests/mac_smoke.py --chat          # recover a lost refresh, send a verified reply, and stop its turn
     python3 tests/mac_smoke.py --forms         # also the New session form
     python3 tests/mac_smoke.py --manage        # row menu: rename, pin, archive
     python3 tests/mac_smoke.py --keybar        # key bar bytes in the WKWebView
@@ -97,8 +97,8 @@ def open_session_menu(js, label):
     assert js("return document.querySelector('.pilot-row-menu')?.getAttribute('aria-label')") == f"Actions for {label}"
 
 
-def chat_reconnect(js, trace):
-    """Recover a lost refresh and reply over the native socket without a terminal."""
+def chat_reconnect(js, trace, screenshot):
+    """Recover a lost refresh, then Send and Stop over the native socket."""
     row = session_row("Review uploads")
     assert not js(f"return {row}.textContent.includes('Read only')")
     js(f"{row}.click()")
@@ -120,16 +120,29 @@ def chat_reconnect(js, trace):
     js("""const box = document.querySelector('#chat .chat-compose textarea');
         box.value = 'Recheck'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
     js("""document.querySelector('#chat [aria-label="Send"]').click()""")
-    wait("verified reply", lambda: shows("Everything verified."), visible=visible)
+    wait("verified Stop action", lambda: js("return !!document.querySelector('#chat .chat-stop:enabled')"), visible=visible)
+    js("""const box = document.querySelector('#chat .chat-compose textarea');
+        box.value = 'Check the second file next.'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
+    image = Path(".build/chat/mac/working.png")
+    image.parent.mkdir(exist_ok=True, parents=True)
+    image.write_bytes(screenshot())
+    js("document.querySelector('#chat .chat-stop').click()")
+    wait("idle transcript after Stop", lambda: shows("I verified the first file."), visible=visible)
+    assert not js("return !!document.querySelector('#chat .chat-stop')")
+    assert js("return document.querySelector('#chat .chat-compose textarea').value") == "Check the second file next."
+    assert js("""return !document.querySelector('#chat [aria-label="Send"]').disabled""")
     assert not js("return !!document.querySelector('#chat .chat-sent .pending')")
     requests = [json.loads(line[4:]) for line in trace.read_text().splitlines() if line.startswith("rpc:")]
     reads = [r["args"] for r in requests if r["method"] == "CodexMessages"]
-    assert len(reads) >= 4 and all(args["id"] == "1" and args["check_reply"] for args in reads), reads
+    assert len(reads) >= 5 and all(args["id"] == "1" and args["check_reply"] and
+                                   "stop" in args.get("check_actions", []) for args in reads), reads
     assert [r["args"] for r in requests if r["method"] == "SendCodexReply"] == [
         {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}]
+    assert [r["args"] for r in requests if r["method"] == "StopChatTurn"] == [
+        {"id": "1", "thread": "uploads", "token": "stop-checked"}]
     assert not {"Attach", "AttachExisting", "SendPrompt", "SendKeys", "SendText", "Interrupt"}.intersection(
         r["method"] for r in requests)
-    print("PASS Mac Chat recovered a dropped refresh and sent one verified reply without attaching")
+    print("PASS Mac Chat recovered a dropped refresh, sent once, and stopped the verified turn without attaching")
 
 
 def manage_sessions(js, trace):
@@ -263,7 +276,7 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         js("""localStorage.setItem('xtermWebgl', 'false');
             document.querySelector('#mac-notes-sheet[open]')?.close();""")
     if "--chat" in sys.argv:
-        chat_reconnect(js, trace)
+        chat_reconnect(js, trace, lambda: base64.b64decode(command("GET", prefix + "/screenshot")))
         return
     if "--manage" in sys.argv:
         manage_sessions(js, trace)
