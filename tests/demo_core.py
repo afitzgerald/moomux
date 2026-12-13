@@ -162,6 +162,11 @@ class DemoChat:
                     {"id": "older:0", "ts": "", "role": "assistant", "kind": "text",
                      "text": "[Earlier preview notes](https://example.invalid/notes)"},
                 ]}
+            elif args == {"id": "1", "before": "uploads-recent"}:
+                page = {"more": False, "items": [
+                    {"id": "0", "ts": "", "role": "assistant", "kind": "text",
+                     "text": "The upload passed verification.\n\n[Archive checksum](https://example.invalid/uploads)"},
+                ]}
             else:
                 writer.write(line({"err": "Unknown history cursor"}))
                 return True
@@ -186,7 +191,8 @@ class DemoChat:
             items = [{"id": "1", "role": "assistant", "text": "Both files uploaded."}]
             if self.reads > 2:
                 items.append({"id": "2", "role": "assistant", "text": "Both files checked."})
-            page = {"thread": "uploads", "items": items}
+            page = {"thread": "uploads", "transcript": "uploads-log", "more": True,
+                    "before": "uploads-recent", "items": items}
             if self.reads > 2 and args.get("check_reply"):
                 page["reply_token"] = "checked" if not self.sent else "finished"
             if self.sent:

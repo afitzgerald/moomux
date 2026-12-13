@@ -5,11 +5,42 @@ import { compare, isCoreVersion } from "./release-notes.js";
 
 const replyCore = "0.6.155";
 
+// Codex supplies text only. Drop other item types and any action metadata.
+function codexText(items) {
+  return items.filter(item => typeof item?.id === "string" && item.id &&
+    (item.role === "user" || item.role === "assistant") && typeof item.text === "string" &&
+    (item.kind === undefined || item.kind === "text"))
+    .map(({ id, role, text, cut }) => ({ id, kind: "text", role, text, cut: !!cut }));
+}
+
+function historyScope({ more, before }) {
+  return { more: more === true, before: more === true && typeof before === "string" && before ? before : undefined };
+}
+
+export function codexHistoryPage(page) {
+  if (page?.reset !== false || !Array.isArray(page.items)) return null;
+  return { ...historyScope(page), items: codexText(page.items) };
+}
+
+function appendedItems(previous, items, scope, retainHistory) {
+  const start = previous.items.findIndex(item => item.id === items[0].id);
+  if (start < 0 || (start > 0 && !retainHistory)) return null;
+  // A different cursor for the same boundary can mean the host restarted.
+  if (start === 0 && (previous.before !== scope.before || previous.more !== scope.more)) return null;
+  const overlap = previous.items.length - start;
+  if (overlap > items.length) return null;
+  for (let i = 0; i < overlap; i++) {
+    const item = items[i], old = previous.items[start + i];
+    if (item.id !== old.id || item.role !== old.role || item.text !== old.text || item.cut !== old.cut) return null;
+  }
+  return items.slice(overlap);
+}
+
 // Adapt Codex snapshots to the same transcript frames as a live chat. Only
 // this open view remembers a manual choice. The core checks it on every read.
 export function useCodexMessages(chat, feed, transcript) {
   const notice = shallowRef({ text: "Opening chat…" });
-  const status = ref("");
+  const checking = ref("");
   const connecting = ref(false);
   const choices = shallowRef([]);
   const selected = shallowRef(null);
@@ -18,6 +49,10 @@ export function useCodexMessages(chat, feed, transcript) {
   const thread = computed(() => threadID.value && "codex:" + threadID.value);
   const canCheck = () => store.snapshot.views?.[chat.id]?.check_chat_reply === true;
   const reconnecting = ref(false);
+  const status = computed(() => checking.value || [
+    !composer.value && "Read only",
+    transcript.value?.limited && (transcript.value.hasEarlier ? "Limited history" : "Recent messages"),
+  ].filter(Boolean).join(" · "));
   const readOnlyHint = computed(() => {
     if (composer.value || notice.value || reconnecting.value) return "";
     // A missing reply check can also mean a saved conversation. Only
@@ -36,6 +71,7 @@ export function useCodexMessages(chat, feed, transcript) {
   function clearMessages() {
     previous = undefined;
     rechecks = 0;
+    checking.value = "";
     composer.value = null;
     feed.list.splice(0);
   }
@@ -100,7 +136,7 @@ export function useCodexMessages(chat, feed, transcript) {
             page.choices.length === 1 && page.choices[0].thread === threadID.value && rechecks < 4) {
           rechecks++;
           composer.value = { offline: true };
-          status.value = "Checking the conversation…";
+          checking.value = "Checking the conversation…";
           timer = setTimeout(update, 1500);
           return;
         }
@@ -124,30 +160,31 @@ export function useCodexMessages(chat, feed, transcript) {
       }
       threadID.value = page.thread;
       rechecks = 0;
-      // A snapshot can supply text, never tools or actions.
-      const items = page.items.filter(m => ["user", "assistant"].includes(m.role) && typeof m.text === "string")
-        .map(({ id, role, text, cut }) => ({ id, kind: "text", role, text, cut: !!cut }));
+      const items = codexText(page.items);
+      const scope = historyScope(page);
+      const sourceID = typeof page.transcript === "string" ? page.transcript : "";
       const token = typeof page.reply_token === "string" && page.reply_token;
       const verified = args.check_reply && canCheck() && items.length && (token || page.reply_busy === true);
       composer.value = verified ? {
         busy: page.reply_busy === true,
         send: prompt => send(page.thread, token, prompt),
       } : null;
-      status.value = [!verified && "Read only", page.more && "Recent messages"].filter(Boolean).join(" · ");
+      checking.value = "";
       notice.value = items.length ? null : { title: "No messages yet", text: "Messages will appear here as Codex saves them.", retry: true };
-      if (!items.length) clearMessages();
-      const more = !!page.more;
-      if (items.length && (!previous || more !== previous.more || items.length !== previous.items.length ||
-          items.some((item, i) => {
-            const old = previous.items[i];
-            return item.id !== old.id || item.role !== old.role || item.text !== old.text || item.cut !== old.cut;
-          }))) {
+      if (!items.length) {
+        clearMessages();
+      } else {
         await nextTick();
         if (!valid()) return;
-        await transcript.value.apply({ reset: true, transcript: thread.value, items, more });
+        const retainHistory = transcript.value.retainHistory;
+        // Offsets and text alone can match after a rollout has been replaced.
+        const sameSource = previous && previous.sourceID === sourceID && (sourceID || !retainHistory);
+        const append = sameSource && appendedItems(previous, items, scope, retainHistory);
+        if (!append) await transcript.value.apply({ reset: true, transcript: thread.value, items, ...scope });
+        else if (append.length) await transcript.value.apply({ items: append });
         if (!valid()) return;
+        previous = { items, ...scope, sourceID };
       }
-      previous = { items, more };
       const pending = composer.value?.busy || feed.sent.some(node => node.pending);
       timer = setTimeout(update, pending ? 1500 : 8000);
     } catch (e) {
@@ -159,7 +196,7 @@ export function useCodexMessages(chat, feed, transcript) {
       if (!unverified && previous?.items.length && (lostReply(error) || /connection refused|network is unreachable/i.test(error))) {
         if (composer.value) composer.value = { offline: true };
         reconnecting.value = true;
-        status.value = composer.value ? "Reconnecting…" : "Read only · Reconnecting…";
+        checking.value = composer.value ? "Reconnecting…" : "Read only · Reconnecting…";
         timer = setTimeout(update, 3000);
         return;
       }
@@ -188,10 +225,7 @@ export function useCodexMessages(chat, feed, transcript) {
   }
 
   watch(canCheck, enabled => {
-    if (!enabled && composer.value) {
-      composer.value = null;
-      status.value = previous?.more ? "Read only · Recent messages" : "Read only";
-    }
+    if (!enabled) composer.value = null;
     if (enabled && !selected.value && !notice.value?.action) update();
   });
 

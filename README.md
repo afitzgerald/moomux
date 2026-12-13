@@ -40,7 +40,9 @@ and check the pull request.
   connection drops during a send, review the messages in Chat before sending again.
 - **Find a message.** Use the magnifying glass in Chat or press ⌘F on Mac and
   Ctrl+F on Windows or Ubuntu. Typing searches loaded messages.
-  Choose **Search earlier** to look further back when history is available.
+  Choose **Search earlier** to look further back in Claude or Codex when
+  the core provides older messages. You can also **Load earlier messages**
+  at the top of the chat, including in a read-only conversation.
   **Go to message** takes you to the match.
   **Cancel** returns you to where you were reading.
 - **Review before you merge.** Read the working tree, the unpushed commits and the history.

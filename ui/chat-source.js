@@ -1,10 +1,13 @@
 import { useClaudeConversation } from "./claude-conversation.js";
-import { useCodexMessages } from "./codex-messages.js";
+import { codexHistoryPage, useCodexMessages } from "./codex-messages.js";
 
 // Moomux owns the view. Providers adapt their messages to the shared feed
 // and expose only the actions the connection supports.
-const conversation = { useConversation: useClaudeConversation, terminalInput: true };
-const snapshots = { useConversation: useCodexMessages, terminalInput: false };
+const conversation = {
+  useConversation: useClaudeConversation, terminalInput: true,
+  historyPage: page => page?.more && !page.before ? null : page,
+};
+const snapshots = { useConversation: useCodexMessages, terminalInput: false, historyPage: codexHistoryPage };
 
 export function chatSource(agent) {
   // A session can start a different agent later. The conversation endpoint

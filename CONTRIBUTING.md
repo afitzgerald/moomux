@@ -166,10 +166,10 @@ not matter.
   types a custom answer and searches with the keyboard up. Typing must make no history
   requests. Search earlier must follow two cursors to a second match and leave the
   original answer ready to submit. The Mac test checks the same two cursors.
-  After submitting the answer, the phone test opens a
-  second chat as a reader and refreshes it. The fixture drops that reply to test recovery.
-  When the core verifies the thread, the test sends one message from the same chat and
-  checks that the reply appears.
+  After submitting the answer, the phone test opens a read-only Codex chat and
+  refreshes it. The fixture drops that reply to test recovery. Once the core verifies
+  the thread, Find retrieves an earlier Codex match with the same history request
+  Claude uses. The test sends one message from that chat and checks for the reply.
   The Android test also checks the color behind the message, question and Answer button in
   the actual WebView. A browser profile can support system colors that the WebView lacks.
   After the Mac build above, run `python3 tests/mac_smoke.py --chat` to check that the verified

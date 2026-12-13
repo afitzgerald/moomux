@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import { findMessages, revealMatch } from "../chat-find.js";
 
 const props = defineProps({
-  scroll: HTMLElement, limited: Boolean, history: Object, historyRevision: Number, loadEarlier: Function,
+  scroll: HTMLElement, limited: Boolean, hasEarlier: Boolean, history: Object, historyRevision: Number, loadEarlier: Function,
 });
 const emit = defineEmits(["close"]);
 const input = useTemplateRef("input");
@@ -112,8 +112,8 @@ async function searchEarlier() {
       }
       if (search(current.value, new Set(page.items.map(item => item.id)))) return;
     }
-    earlierStatus.value = props.history
-      ? `No matches in ${cursors.size.toLocaleString()} earlier pages`
+    earlierStatus.value = props.limited
+      ? `No matches in ${cursors.size.toLocaleString()} earlier ${cursors.size === 1 ? "page" : "pages"}`
       : "No earlier matches";
   } finally {
     if (currentSearch()) earlierSearch.value = null;
@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
         autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="next"
         @keydown.enter="enter">
       <div class="find-count" role="status" aria-atomic="true">
-        <span>{{ count }}</span><small v-if="limited">{{ history ? "Loaded" : "Recent" }}<span> messages</span> only</small>
+        <span>{{ count }}</span><small v-if="limited">{{ history || hasEarlier ? "Loaded" : "Recent" }}<span> messages</span> only</small>
       </div>
       <button type="button" class="prev" title="Previous match" aria-label="Previous match" :disabled="matches.length < 2" @mousedown.prevent @click="move(-1)">
         <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 12 5-5 5 5"/></svg>
