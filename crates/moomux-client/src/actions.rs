@@ -338,7 +338,7 @@ impl Endpoint {
         let message = json!(action);
         if matches!(
             action,
-            Action::SendPrompt { .. } | Action::SendCodexReply { .. }
+            Action::SendPrompt { .. } | Action::SendCodexReply { .. } | Action::StopChatTurn { .. }
         ) {
             return self.perform_chat_action(message, duration).await;
         }

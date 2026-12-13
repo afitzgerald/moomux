@@ -11,6 +11,10 @@ const SEND_PROMPT: &str =
     r#"{"method":"SendPrompt","args":{"id":"p:claude","prompt":"Check both files."}}"#;
 const SEND_CODEX_REPLY: &str = r#"{"method":"SendCodexReply","args":{"id":"p:codex","thread":"thread-1","token":"opaque-token","prompt":"Check both files."}}"#;
 
+const STOP_CHAT_TURN: &str =
+    r#"{"method":"StopChatTurn","args":{"id":"p:codex","thread":"thread-1","token":"one-turn"}}"#;
+const CHAT_WRITES: [&str; 3] = [SEND_PROMPT, SEND_CODEX_REPLY, STOP_CHAT_TURN];
+
 async fn fixture() -> (TcpListener, Endpoint) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = Endpoint::Tcp {
@@ -82,6 +86,10 @@ async fn codex_reads_keep_the_exact_opt_ins_and_reply_capabilities() {
         (
             r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true,"check_reply":true}}"#,
             r#"{"result":{"thread":"thread-1","more":false,"items":[{"id":"512","role":"assistant","kind":"text","ts":"","text":"Still available."}]}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","check_reply":true,"check_actions":["stop"]}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"reply_busy":true,"items":[{"id":"512","role":"user","kind":"text","ts":"","text":"Check the files."}],"actions":{"stop":{"token":"one-turn"},"future":{}}}}"#,
         ),
     ] {
         let expected: Value = serde_json::from_str(response).unwrap();
@@ -162,7 +170,7 @@ async fn claude_stream_preserves_legacy_frames_and_opaque_history_cursor() {
 
 #[tokio::test]
 async fn chat_writes_keep_confirmation_uncertainty_and_explicit_refusals() {
-    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+    for request in CHAT_WRITES {
         for (response, outcome) in [
             (
                 r#"{"result":{"ok":true,"extra":{"future":true}}}"#,
@@ -202,7 +210,7 @@ async fn chat_writes_keep_confirmation_uncertainty_and_explicit_refusals() {
 
 #[tokio::test]
 async fn broken_chat_write_acknowledgements_leave_delivery_unconfirmed() {
-    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+    for request in CHAT_WRITES {
         for response in ["", r#"{"result":{"ok":"#, "invalid json"] {
             let reply = action_round_trip(request, response).await;
             assert_eq!(reply.unwrap(), json!({"unconfirmed":true}), "{response}");
@@ -235,7 +243,7 @@ async fn reset_after_chat_request_starts_leaves_delivery_unconfirmed() {
 
 #[tokio::test]
 async fn ambiguous_chat_write_acknowledgements_leave_delivery_unconfirmed() {
-    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+    for request in CHAT_WRITES {
         for response in [
             r#"{}"#,
             r#"{"result":null}"#,
@@ -260,7 +268,7 @@ async fn chat_write_connection_failure_stays_an_error() {
         host: "192.0.2.1".into(),
         port: 9,
     };
-    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+    for request in CHAT_WRITES {
         let action = serde_json::from_str(request).unwrap();
         let error = timeout(Duration::from_secs(5), endpoint.action(action))
             .await

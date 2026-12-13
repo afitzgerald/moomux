@@ -59,13 +59,13 @@ export function useCodexMessages(chat, feed, transcript) {
     return update();
   }
 
-  function beginWrite() {
+  function beginWrite(turnStatus = "") {
     // A refresh already in flight can describe the turn before this write.
     clearTimeout(timer);
     revision++;
     connecting.value = false;
     writing = true;
-    composer.value = { busy: true };
+    composer.value = { busy: true, turnStatus };
   }
 
   async function send(thread, token, prompt) {
@@ -85,8 +85,7 @@ export function useCodexMessages(chat, feed, transcript) {
   async function stopTurn(thread, token) {
     if (!current() || !store.online || document.hidden || writing || pendingSend() || !canCheck() ||
         selected.value || threadID.value !== thread || composer.value?.stopKey !== token) return;
-    beginWrite();
-    status.value = "Checking whether the turn stopped…";
+    beginWrite("Checking whether the turn stopped…");
     let message = "Couldn’t confirm the stop. Checking Codex.";
     let refused = false;
     try {
@@ -101,7 +100,7 @@ export function useCodexMessages(chat, feed, transcript) {
     writing = false;
     if (current() && canCheck() && threadID.value === thread) {
       lastStop = { token, message, refused };
-      status.value = message;
+      composer.value = { busy: true, turnStatus: message };
     }
     update();
   }
@@ -173,10 +172,11 @@ export function useCodexMessages(chat, feed, transcript) {
       composer.value = verified ? {
         busy,
         send: prompt => send(page.thread, token, prompt),
+        turnStatus: lastStop?.message,
         stopKey: canStop ? stopToken : null,
         stop: canStop ? () => stopTurn(page.thread, stopToken) : null,
       } : null;
-      status.value = [!verified && "Read only", lastStop?.message, page.more && "Recent messages"].filter(Boolean).join(" · ");
+      status.value = [!verified && "Read only", page.more && "Recent messages"].filter(Boolean).join(" · ");
       notice.value = items.length ? null : { title: "No messages yet", text: "Messages will appear here as Codex saves them.", retry: true };
       if (!items.length) clearMessages();
       const more = !!page.more;

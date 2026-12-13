@@ -602,6 +602,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     // A press begun on the old button cannot stop the replacement turn.
     const old = await stop.elementHandle();
     const at = await old.boundingBox();
+    if (device.isMobile) assert.ok(at.height >= 44 && at.width >= 44, JSON.stringify(at));
     await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
     await page.mouse.down();
     await page.evaluate(() => window.busy("current-turn"));
@@ -620,6 +621,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.deepEqual((await stops()).map(a => a.args), [{ id: "7", thread: "pin", token: "current-turn" }]);
     await page.evaluate(() => { window.stopResponse({ ok: true }); window.stopResponse = null; });
     await chat.getByText("Stop requested. Waiting for Codex.").waitFor();
+    assert.doesNotMatch(await chat.innerText(), /You can send this when/);
     assert.ok(await chat.locator(".chat-busy").isVisible());
     assert.equal(await stop.count(), 0);
     await box.press("Escape");
@@ -638,6 +640,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     });
     await page.clock.fastForward(1600);
     assert.match(await chat.innerText(), /Couldn’t confirm the stop\. Checking Codex\./);
+    assert.doesNotMatch(await chat.innerText(), /You can send this when/);
     assert.equal(await stop.count(), 0);
     assert.equal((await stops()).length, 2);
 

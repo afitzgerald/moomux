@@ -389,8 +389,8 @@
   100% { transform: translateY(20px); opacity: 0 }
 }
 @keyframes chat-cow-wave { to { transform: translateX(236px) } }
-#chat .chat-stop { font: inherit; padding: 2px 10px; border-radius: 10px; border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
-@media (pointer: coarse) { #chat .chat-stop { padding: 6px 14px; border-radius: 14px } }
+#chat .chat-stop { flex: none; margin-inline-start: auto; font: inherit; padding: 4px 12px; border-radius: 16px; border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
+@media (pointer: coarse) { #chat .chat-stop { min-height: 44px; padding: 6px 18px; border-radius: 22px; font-size: 14px } }
 @keyframes chat-busy { to { transform: rotate(360deg) } }
 /* No rising or sliding with reduced motion: the full cow breathes slowly, since a still mark
    would read as a stalled session. */

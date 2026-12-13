@@ -276,6 +276,9 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         js("""localStorage.setItem('xtermWebgl', 'false');
             document.querySelector('#mac-notes-sheet[open]')?.close();""")
     if "--chat" in sys.argv:
+        # Chat waits for a visible window before reading. Put the test app
+        # on the primary display even if its saved position was offscreen.
+        command("POST", prefix + "/window/rect", {"x": 16, "y": 34, "width": 1100, "height": 790})
         chat_reconnect(js, trace, lambda: base64.b64decode(command("GET", prefix + "/screenshot")))
         return
     if "--manage" in sys.argv:
