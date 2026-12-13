@@ -271,20 +271,22 @@ for (const [platform, device] of [...desktops, ...phones]) {
   });
 }
 
-async function openCodex(page, { error = "", saved = false, choices } = {}) {
-  await page.evaluate(({ error, choices }) => {
-    window.publish("working", [{ id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" }]);
+async function openCodex(page, { error = "", saved = false, choices, reply = false } = {}) {
+  await page.evaluate(({ error, choices, reply }) => {
+    window.publish("working", [{ id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" }],
+      reply ? { chat: "read-only", check_chat_reply: true } : {});
     window.thread = { thread: "pin", items: [
       { id: "1", role: "user", text: "Can we retry the failed upload?" },
       { id: "2", role: "assistant", text: "**Yes.** Only the failed file goes back into the queue. The two completed uploads stay untouched." },
     ] };
+    if (reply) window.thread.reply_token = "first";
     window.reply = a => {
       if (a.method !== "CodexMessages") return {};
       if (error) throw error;
       if (choices && !a.args.choice) return { choices };
       return a.args.choice ? { ...window.thread, thread: a.args.choice } : window.thread;
     };
-  }, { error, choices });
+  }, { error, choices, reply });
   await press(page, button(page, "Lens: working"));
   if (!saved) {
     await page.waitForFunction(() => window.calls.includes("attach"));
@@ -466,6 +468,199 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, button(page, "Refresh messages"));
     await button(page, "Retry").waitFor({ timeout: 3000 });
     assert.equal(await reader.locator(".chat-msg").count(), 0);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex replies use the shared draft and the verified thread without Terminal", async t => {
+    const page = await openApp(t, { device, csp: true });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    await chat.getByText(/Only the failed file/).waitFor();
+    assert.deepEqual((await sent(page, "CodexMessages"))[0].args, { id: "7", allow_choices: true, check_reply: true });
+    assert.equal(await chat.getByText("Read only").count(), 0);
+    assert.ok(await box.isVisible());
+    await press(page, button(page, "Quote"));
+    assert.match(await box.inputValue(), /^> .*Only the failed file/);
+    const prompt = "Please retry that file.\nKeep the others.";
+    await box.fill(prompt);
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method === "CodexMessages") return window.thread;
+        if (a.method === "SendCodexReply") return new Promise(resolve => {
+          window.accept = () => {
+            window.thread.reply_token = "";
+            window.thread.reply_busy = true;
+            window.thread.items.push({ id: "3", role: "user", text: a.args.prompt });
+            resolve({ ok: true });
+          };
+        });
+        return {};
+      };
+    });
+    await press(page, button(page, "Send"));
+    await chat.locator(".chat-sent .pending").waitFor();
+    await box.fill("Any updates?");
+    assert.ok(await button(page, "Send").isDisabled());
+    await page.evaluate(() => window.accept());
+    await chat.locator(".chat-list .user", { hasText: "Please retry" }).waitFor();
+    assert.equal(await chat.locator(".chat-sent .pending").count(), 0);
+    assert.ok(await button(page, "Send").isDisabled());
+    assert.equal(await button(page, "Stop").count(), 0);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      window.thread.items.push({ id: "4", role: "assistant", text: "The retry worked." });
+      window.thread.reply_busy = false;
+      window.thread.reply_token = "second";
+    });
+    await setPageVisible(page, true);
+    await chat.getByText("The retry worked.").waitFor();
+    assert.ok(await button(page, "Send").isEnabled());
+    assert.equal(await box.inputValue(), "Any updates?");
+    assert.deepEqual((await sent(page, "SendCodexReply")).map(a => a.args), [{ id: "7", thread: "pin", token: "first", prompt }]);
+    assert.ok(!(await calls(page)).includes("attach"));
+    for (const method of ["SendPrompt", "SendText", "SendKeys", "Interrupt", "PendingPrompt", "Capture"]) {
+      assert.deepEqual(await sent(page, method), [], method);
+    }
+  });
+
+  test(platform + ": Codex restores a refused draft and never retries uncertain delivery", async t => {
+    const page = await openApp(t, { device });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method === "CodexMessages") return window.thread;
+        if (a.method === "SendCodexReply") {
+          if (!window.refused) { window.refused = true; throw "Message declined by Codex"; }
+          return { unconfirmed: true };
+        }
+        return {};
+      };
+    });
+    const prompt = "Retry the missing upload";
+    await box.fill(prompt);
+    await press(page, button(page, "Send"));
+    await chat.locator(".chat-sent .failed").waitFor();
+    assert.equal(await box.inputValue(), prompt);
+    await press(page, button(page, "Send"));
+    await chat.getByText("Connection lost. Check before sending again.").waitFor();
+    assert.equal(await box.inputValue(), "");
+    await page.evaluate(text => {
+      window.thread.items.push({ id: "3", role: "user", text });
+      window.thread.reply_token = "second";
+    }, prompt);
+    await setPageVisible(page, true);
+    await chat.locator(".chat-list .user", { hasText: prompt }).waitFor();
+    assert.equal(await chat.locator(".chat-sent .pending").count(), 0);
+    assert.equal((await sent(page, "SendCodexReply")).length, 2);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex waits for the same thread after a short reply without selecting a conversation", async t => {
+    const page = await openApp(t, { device });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    await box.fill("Yes");
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method === "SendCodexReply") throw "The computer disconnected before sending a complete reply.";
+        if (a.method === "CodexMessages") {
+          if (!window.waiting) {
+            window.waiting = true;
+            return { choices: [{ thread: "pin", title: "Review uploads" }] };
+          }
+          return { thread: "pin", reply_token: "second", items: [...window.thread.items,
+            { id: "3", role: "user", text: "Yes" },
+            { id: "4", role: "assistant", text: "Only the missing file was retried." }] };
+        }
+        return {};
+      };
+    });
+    await press(page, button(page, "Send"));
+    await page.waitForFunction(() => window.waiting);
+    assert.equal(await chat.locator(".chat-choices").count(), 0);
+    assert.ok(await box.isVisible());
+    await box.fill("Keep my next draft");
+    assert.ok(await button(page, "Send").isDisabled());
+    await chat.getByText("Only the missing file was retried.").waitFor({ timeout: 8000 });
+    assert.equal(await box.inputValue(), "Keep my next draft");
+    assert.ok(await button(page, "Send").isEnabled());
+    assert.equal(await chat.locator(".chat-sent .pending").count(), 0);
+    assert.ok((await sent(page, "CodexMessages")).every(a => !a.args.choice));
+    assert.equal((await sent(page, "SendCodexReply")).length, 1);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex ignores a late read and locks the draft when the host withdraws reply access", async t => {
+    const page = await openApp(t, { device });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    await box.fill("Only retry the failed upload");
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method === "SendCodexReply") {
+          window.thread.items.push({ id: "3", role: "user", text: a.args.prompt },
+            { id: "4", role: "assistant", text: "The upload is complete." });
+          window.thread.reply_token = "second";
+          return { ok: true };
+        }
+        if (a.method !== "CodexMessages") return {};
+        if (!window.latePage) return new Promise(resolve => {
+          window.latePage = () => resolve({ thread: "other", items: [], reply_token: "stale" });
+        });
+        return window.thread;
+      };
+    });
+    await setPageVisible(page, true);
+    await page.waitForFunction(() => window.latePage);
+    await press(page, button(page, "Send"));
+    await chat.getByText("The upload is complete.").waitFor();
+    await box.fill("Only in the verified chat");
+    await page.evaluate(() => window.latePage());
+    await page.evaluate(() => window.publish("working", [
+      { id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" },
+    ], { chat: "read-only" }));
+    await chat.getByText("Read only", { exact: true }).waitFor({ timeout: 2500 });
+    assert.equal(await box.count(), 0);
+    assert.ok(await chat.getByText("The upload is complete.").isVisible());
+    assert.equal(await button(page, "Quote").count(), 0);
+    await page.evaluate(() => window.publish("working", [
+      { id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" },
+    ], { chat: "read-only", check_chat_reply: true }));
+    await box.waitFor();
+    assert.equal(await box.inputValue(), "Only in the verified chat");
+    assert.equal((await sent(page, "SendCodexReply")).length, 1);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex moves no draft across a change of thread or manual selection", async t => {
+    const page = await openApp(t, { device });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    await box.fill("Stay in my first chat");
+    await page.evaluate(() => {
+      window.thread.thread = "different";
+      window.thread.reply_token = "second";
+    });
+    await setPageVisible(page, true);
+    await chat.getByText("The conversation changed").waitFor();
+    assert.equal(await box.count(), 0);
+    await press(page, button(page, "Open conversation"));
+    await box.waitFor();
+    assert.equal(await box.inputValue(), "");
+    assert.match(await chat.getByLabel("Previous draft").innerText(), /Stay in my first chat/);
+    await page.evaluate(() => {
+      window.reply = a => a.method === "CodexMessages"
+        ? a.args.choice ? window.thread : { choices: [{ thread: "different", title: "Review uploads" }] }
+        : {};
+    });
+    await setPageVisible(page, true);
+    await press(page, button(page, "Review uploads"));
+    await chat.getByText(/Only the failed file/).waitFor();
+    assert.equal(await box.count(), 0);
+    assert.equal(await button(page, "Quote").count(), 0);
+    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "different" });
+    assert.deepEqual(await sent(page, "SendCodexReply"), []);
     assert.ok(!(await calls(page)).includes("attach"));
   });
 

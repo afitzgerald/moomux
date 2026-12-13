@@ -28,7 +28,11 @@ and check the pull request.
 - **Open a session in Chat.** Supported live sessions open in Chat. Switch to Terminal
   and Moomux remembers that choice for this session on this computer. With older hosts,
   choose **Open in Chat** from the session menu. Claude supports messages, attachments
-  and voice input. Codex shows **Read only** in the session list.
+  and voice input.
+- **Reply to Codex in Chat.** The message box appears when the core can verify the
+  active conversation on the shared Codex server. You can draft while Codex works.
+  Send becomes available when Codex finishes. Older cores, separate Codex processes
+  and conversations you pick from a list stay **Read only**.
 - **Pick up where you left off.** After Stop, review any unsent message before you
   add it to your draft or set it aside. Drafts stay with their conversation. If a
   connection drops during a send, review the messages in Chat before sending again.

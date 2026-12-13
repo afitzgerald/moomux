@@ -851,7 +851,7 @@ function rowView(s, query) {
   const badges = sessionBadges(s, view, supportsLenses, phoneClient);
   if (view?.chat === "interactive" || view?.chat === "read-only") {
     if (!prefersChat(s.id)) badges.unshift({ text: "Terminal", title: "Opens in Terminal" });
-    else if (view.chat === "read-only") badges.unshift({ text: "Read only", title: "Chat is read only" });
+    else if (view.chat === "read-only" && !view.check_chat_reply) badges.unshift({ text: "Read only", title: "Chat is read only" });
   }
   if (supportsLenses && s.archived && query) badges.push({kind:"archived", text:"▤", title:"Archived"});
   return {
@@ -1146,7 +1146,7 @@ function openChat() {
     find: shallowRef(null),
     // Checking a message is temporary. An older host can also request
     // this fallback after the user has already moved to another chat.
-    onTerminal: source.readOnly ? undefined : () => {
+    onTerminal: !source.terminalInput ? undefined : () => {
       if (store.chat === chat && !store.switching) openTerminalFromChat();
     },
     openWaiting: openSessionChat,
@@ -2260,7 +2260,7 @@ const { phoneChanges, openFile, showTerminalFile, askDelete, askKill } = install
     if (host !== store.host || id !== store.selected || !canAttach(store.snapshot.views[id]) || store.switching) return false;
     showChat(true);
     await nextTick();
-    if (store.chat?.host !== host || store.chat?.id !== id || store.chat.source.readOnly) return false;
+    if (store.chat?.host !== host || store.chat?.id !== id || !store.chat.source.terminalInput) return false;
     await store.forms.appendReview(text);
     return true;
   },

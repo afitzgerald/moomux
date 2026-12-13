@@ -159,12 +159,14 @@ not matter.
   `python3 tests/phone_chat.py --udid <udid>` or
   `python3 tests/phone_chat.py --serial emulator-5584`. The script pairs to a loopback fixture,
   types a custom answer, searches with the keyboard up and submits the answer. It opens a
-  second, read-only chat and refreshes it. The fixture drops that reply to test recovery.
+  second chat as a reader and refreshes it. The fixture drops that reply to test recovery.
+  When the core verifies the thread, the test sends one message from the same chat and
+  checks that the reply appears.
   The Android test also checks the color behind the message, question and Answer button in
   the actual WebView. A browser profile can support system colors that the WebView lacks.
   After the Mac build above, run `python3 tests/mac_smoke.py --chat` to check that the verified
-  text stays visible across the same failure. The tests check the selected session, the exact
-  answer and the absence of a terminal attachment. Screenshots and the request log go to
+  text stays visible across the same failure and send a reply. The tests check the
+  selected session, the exact answer and thread, and the absence of a terminal attachment. Screenshots and the request log go to
   `.build/chat/`. Use this when changing Chat entry, phone insets or keyboard behavior.
 
 ## Screenshots for UI changes

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, useTemplateRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, provide, useTemplateRef } from "vue";
 import { createFeed } from "../chat-feed.js";
 import ChatWaiting from "./ChatWaiting.vue";
 import ChatFoot from "./ChatFoot.vue";
@@ -10,9 +10,24 @@ const { chat } = defineProps({ chat: { type: Object, required: true } });
 const feed = createFeed(chat.root, chat.host, chat.id);
 const transcript = useTemplateRef("transcript");
 const foot = useTemplateRef("foot");
-const { readOnly, useConversation } = chat.source;
-const { notice, status, connecting, connect, question, thread, composerKey, choices, selected, select } = useConversation(chat, feed, transcript, foot);
-const standalone = computed(() => notice.value && (readOnly || notice.value.unavailable));
+const { notice, status, connecting, connect, question, thread, composerKey, composer, choices, selected, select } =
+  chat.source.useConversation(chat, feed, transcript);
+const standalone = computed(() => notice.value && (!composer.value || notice.value.unavailable));
+// Draft actions and delivery tracking follow the open conversation, even when
+// the host changes its reply capability between two reads of the same thread.
+const appendDraft = text => foot.value?.appendDraft(text);
+provide("chatDraft", computed(() => composer.value ? appendDraft : null));
+provide("chatSent", {
+  add(prompt) {
+    const mine = feed.send(prompt);
+    nextTick(() => transcript.value?.latest());
+    return mine;
+  },
+  fail: mine => feed.fail(mine),
+  dismiss: mine => feed.dismiss(mine),
+});
+onBeforeUnmount(feed.leave);
+
 // A repeated prompt can give two chats the same title within one minute.
 // Keep the label while reading, but select and refresh only by thread ID.
 const options = computed(() => {
@@ -30,7 +45,7 @@ const options = computed(() => {
     return { ...choice, label, started };
   });
 });
-defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value?.appendDraft(text) });
+defineExpose({ focus: () => foot.value?.focus(), appendDraft });
 </script>
 
 <template>
@@ -45,9 +60,10 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value
       </button>
     </div>
   </ChatNotice>
-  <p v-else-if="!readOnly" class="chat-status" role="status">{{ status }}</p>
-  <ChatFoot v-if="!readOnly && !standalone" ref="foot" :key="composerKey" :thread="thread" :chat="chat" :offline="!!notice" />
-  <div v-if="readOnly && (!notice || (selected && notice.retry && !notice.action))" class="chat-controls">
+  <p v-else-if="composer" class="chat-status" role="status">{{ status }}</p>
+  <ChatFoot v-if="composer && !standalone" ref="foot" :key="composerKey" :thread="thread" :chat="chat"
+    :composer="composer" :offline="!!notice || composer.offline" />
+  <div v-if="!composer && (!notice || (selected && notice.retry && !notice.action))" class="chat-controls">
     <span role="status"><strong v-if="selected">{{ selected.label }}</strong>{{ notice ? "Read only" : status }}</span>
     <button v-if="selected" type="button" :disabled="connecting" aria-label="Choose another conversation" @click="select(null)">Switch chat</button>
     <button v-if="!notice" type="button" :disabled="connecting" aria-label="Refresh messages" @click="connect">{{ connecting ? "Checking…" : "Refresh" }}</button>

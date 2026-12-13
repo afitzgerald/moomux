@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
       <button type="button" :disabled="history.busy" @click="loadEarlier">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
       <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again.</p>
     </div>
-    <p v-else-if="limited && !origin && !chat.source.readOnly" class="chat-history chat-cut">Only recent messages are available.</p>
+    <p v-else-if="limited && !origin && chat.source.terminalInput" class="chat-history chat-cut">Only recent messages are available.</p>
     <div class="chat-list" role="log" aria-label="Messages">
       <template v-for="node in messages" :key="node.key">
         <div v-if="since?.first && node.itemId === since.first" class="chat-unread" tabindex="-1">New replies</div>
@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
         <div v-if="node.pending && node.submitted" class="chat-receipt">
           <span role="status">{{ node.uncertain ? "Connection lost. Check before sending again." : "Awaiting confirmation" }}</span>
           <button v-if="messages.length" type="button" @click="reviewMessages">Review messages</button>
-          <button v-else type="button" @click="chat.onTerminal">Check in Terminal</button>
+          <button v-else-if="chat.onTerminal" type="button" @click="chat.onTerminal">Check in Terminal</button>
           <button type="button" aria-label="Dismiss unconfirmed message" @click="feed.dismiss(node)">Dismiss</button>
         </div>
       </template>

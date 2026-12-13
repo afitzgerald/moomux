@@ -9,7 +9,7 @@ import { copyText } from "../clipboard.js";
 // each mermaid fence its diagram. The buttons answer one click listener on the message.
 const props = defineProps({ html: String, chat: Object, diagrams: Boolean, enrich: Boolean, cut: Boolean, onTerminal: Function });
 const el = useTemplateRef("el");
-const addToDraft = inject("chatDraft", null);
+const addToDraft = inject("chatDraft");
 const markup = computed(() => {
   if (!props.cut) return props.html;
   const hint = props.onTerminal
@@ -68,7 +68,7 @@ function enrichReply() {
     a.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M12 10.8V7a2 2 0 0 0-2-2H8.5M10 3.3L8.3 5 10 6.7"/></svg>`;
     a.append(node("span", "chat-pr-name", `${pr[1]} #${pr[2]}`), node("span", "chat-pr-open", "View on GitHub"));
   }
-  if (!addToDraft) return;
+  if (!props.chat.source.terminalInput) return;
   for (const code of el.value.querySelectorAll(":not(pre) > code")) {
     if (!/^\/[a-z][\w:-]*$/.test(code.textContent) || /^\/(tmp|etc|usr|var|opt|bin|sbin|dev|home|root|private|proc|sys|lib|mnt|srv)$/.test(code.textContent)) continue;
     const b = node("button", "chat-command");
@@ -89,7 +89,7 @@ function click(event) {
   const copying = event.target.closest(".chat-copy");
   const command = event.target.closest(".chat-command");
   if (copying) copy(copying);
-  else if (command) addToDraft?.(command.textContent);
+  else if (command) addToDraft.value?.(command.textContent);
   else if (event.target.closest(".chat-open-terminal")) props.onTerminal?.();
 }
 

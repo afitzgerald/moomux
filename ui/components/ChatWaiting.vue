@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { readMenu } from "../chat-menu.js";
-import { canAnswerInChat } from "../chat-source.js";
+import { canPrepareChatInput } from "../chat-source.js";
 import { store } from "../store.js";
 
 const props = defineProps({ chat: Object });
@@ -14,7 +14,7 @@ const waiting = computed(() => {
   const { snapshot, online, host, switching } = store;
   if (!online || switching || snapshot.err || host !== props.chat.host || store.chat !== props.chat) return [];
   return (snapshot.sessions || []).filter(s => s.id !== props.chat.id && !s.archived &&
-    canAnswerInChat(s) && snapshot.views?.[s.id]?.state === "needs-input");
+    canPrepareChatInput(s) && snapshot.views?.[s.id]?.state === "needs-input");
 });
 
 // Read only on expansion or a change of waiting sessions. Ordinary snapshots

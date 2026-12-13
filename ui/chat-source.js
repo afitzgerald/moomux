@@ -3,8 +3,8 @@ import { useCodexMessages } from "./codex-messages.js";
 
 // Moomux owns the view. Providers adapt their messages to the shared feed
 // and expose only the actions the connection supports.
-const conversation = { useConversation: useClaudeConversation, readOnly: false };
-const snapshots = { useConversation: useCodexMessages, readOnly: true };
+const conversation = { useConversation: useClaudeConversation, terminalInput: true };
+const snapshots = { useConversation: useCodexMessages, terminalInput: false };
 
 export function chatSource(agent) {
   // A session can start a different agent later. The conversation endpoint
@@ -12,8 +12,8 @@ export function chatSource(agent) {
   return agent === "codex" ? snapshots : conversation;
 }
 
-// Previews and review drafts can be prepared before a connection opens.
-// Only offer them for sessions known to support interactive conversations.
-export function canAnswerInChat(session) {
+// Question previews and review notes need a known target before Chat opens.
+// Codex can accept a reply only after the core verifies the open conversation.
+export function canPrepareChatInput(session) {
   return (session.agent || "claude") === "claude";
 }

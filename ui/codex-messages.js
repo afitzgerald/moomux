@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { store } from "./store.js";
 import { lostReply } from "./chat-connection.js";
 
@@ -10,19 +10,25 @@ export function useCodexMessages(chat, feed, transcript) {
   const connecting = ref(false);
   const choices = shallowRef([]);
   const selected = shallowRef(null);
-  let live = true, thread, timer, previous;
+  const composer = shallowRef(null);
+  const threadID = ref();
+  const thread = computed(() => threadID.value && "codex:" + threadID.value);
+  const canCheck = () => store.snapshot.views?.[chat.id]?.check_chat_reply === true;
+  let live = true, timer, previous, sending = false, revision = 0, rechecks = 0;
   const current = () => live && store.chat === chat && store.host === chat.host && !store.switching &&
     store.selected === chat.id && store.snapshot.sessions?.find(s => s.id === chat.id)?.agent === "codex";
 
   function clearMessages() {
     previous = undefined;
+    rechecks = 0;
+    composer.value = null;
     feed.list.splice(0);
   }
 
   function select(choice) {
     if (connecting.value) return;
     clearMessages();
-    thread = undefined;
+    threadID.value = undefined;
     selected.value = choice;
     choices.value = [];
     notice.value = { text: "Opening chat…" };
@@ -36,18 +42,52 @@ export function useCodexMessages(chat, feed, transcript) {
     return update();
   }
 
+  async function send(thread, token, prompt) {
+    if (!current() || sending || !canCheck() || !token || selected.value || threadID.value !== thread) {
+      throw Error("Check the conversation before sending.");
+    }
+    // A refresh already in flight may describe the thread before this turn.
+    // Ignore it and read again after the write, including a lost reply.
+    clearTimeout(timer);
+    revision++;
+    connecting.value = false;
+    sending = true;
+    composer.value = { busy: true };
+    try {
+      const result = await chat.action("SendCodexReply", { id: chat.id, thread, token, prompt });
+      return result?.ok === true ? result : { unconfirmed: true };
+    } finally {
+      sending = false;
+      update();
+    }
+  }
+
   async function update() {
-    if (connecting.value || !current() || document.hidden) return;
+    if (connecting.value || sending || !current() || document.hidden) return;
+    const read = revision;
+    const valid = () => current() && read === revision;
     clearTimeout(timer);
     connecting.value = true;
     const requested = selected.value?.thread;
     try {
       const args = { id: chat.id, allow_choices: true };
       if (requested) args.choice = requested;
+      else if (canCheck()) args.check_reply = true;
       const page = await chat.action("CodexMessages", args);
-      if (!current()) return;
+      if (!valid()) return;
       if (requested && page?.thread !== requested) throw Error("choice unavailable");
       if (!page?.thread && Array.isArray(page?.choices) && page.choices.length) {
+        // The rollout and the pane can update at different times. For a
+        // pending turn, wait briefly for the same sole candidate to verify
+        // again. Never choose it, show new content or enable Send on a guess.
+        if (args.check_reply && composer.value && feed.sent.some(node => node.pending) &&
+            page.choices.length === 1 && page.choices[0].thread === threadID.value && rechecks < 4) {
+          rechecks++;
+          composer.value = { offline: true };
+          status.value = "Checking the conversation…";
+          timer = setTimeout(update, 1500);
+          return;
+        }
         clearMessages();
         choices.value = page.choices;
         const single = page.choices.length === 1;
@@ -59,17 +99,24 @@ export function useCodexMessages(chat, feed, transcript) {
         return;
       }
       if (!page?.thread || !Array.isArray(page.items)) throw Error();
-      if (thread && thread !== page.thread) {
+      if (threadID.value && threadID.value !== page.thread) {
         clearMessages();
         notice.value = { title: "The conversation changed", text: "Open the new conversation for this session?",
           retry: true, action: "Open conversation" };
         return;
       }
-      thread = page.thread;
-      // Ignore tool and action fields in a read-only snapshot.
+      threadID.value = page.thread;
+      rechecks = 0;
+      // A snapshot can supply text, never tools or actions.
       const items = page.items.filter(m => ["user", "assistant"].includes(m.role) && typeof m.text === "string")
         .map(({ id, role, text, cut }) => ({ id, kind: "text", role, text, cut: !!cut }));
-      status.value = page.more ? "Read only · Recent messages" : "Read only";
+      const token = typeof page.reply_token === "string" && page.reply_token;
+      const verified = args.check_reply && canCheck() && items.length && (token || page.reply_busy === true);
+      composer.value = verified ? {
+        busy: page.reply_busy === true,
+        send: prompt => send(page.thread, token, prompt),
+      } : null;
+      status.value = [!verified && "Read only", page.more && "Recent messages"].filter(Boolean).join(" · ");
       notice.value = items.length ? null : { title: "No messages yet", text: "Messages will appear here as Codex saves them.", retry: true };
       if (!items.length) clearMessages();
       const more = !!page.more;
@@ -79,19 +126,22 @@ export function useCodexMessages(chat, feed, transcript) {
             return item.id !== old.id || item.role !== old.role || item.text !== old.text || item.cut !== old.cut;
           }))) {
         await nextTick();
-        if (!current()) return;
-        await transcript.value.apply({ reset: true, transcript: "codex:" + thread, items, more });
+        if (!valid()) return;
+        await transcript.value.apply({ reset: true, transcript: thread.value, items, more });
+        if (!valid()) return;
       }
       previous = { items, more };
-      if (current()) timer = setTimeout(update, 8000);
+      const pending = composer.value?.busy || feed.sent.some(node => node.pending);
+      timer = setTimeout(update, pending ? 1500 : 8000);
     } catch (e) {
-      if (!current()) return;
+      if (!valid()) return;
       const error = String(e);
       // A dropped read tells us nothing about identity. Keep the last verified
       // page and its scroll position. Verification failures still clear it below.
       const unverified = /unavailable|no longer available|cannot verify|no saved Codex|no live Codex/i.test(error);
       if (!unverified && previous?.items.length && (lostReply(error) || /connection refused|network is unreachable/i.test(error))) {
-        status.value = "Read only · Reconnecting…";
+        if (composer.value) composer.value = { offline: true };
+        status.value = composer.value ? "Reconnecting…" : "Read only · Reconnecting…";
         timer = setTimeout(update, 3000);
         return;
       }
@@ -116,8 +166,16 @@ export function useCodexMessages(chat, feed, transcript) {
           retry: true,
         };
       }
-    } finally { connecting.value = false; }
+    } finally { if (read === revision) connecting.value = false; }
   }
+
+  watch(canCheck, enabled => {
+    if (!enabled && composer.value) {
+      composer.value = null;
+      status.value = previous?.more ? "Read only · Recent messages" : "Read only";
+    }
+    if (enabled && !selected.value && !notice.value?.action) update();
+  });
 
   function visibility() {
     clearTimeout(timer);
@@ -132,5 +190,5 @@ export function useCodexMessages(chat, feed, transcript) {
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", visibility);
   });
-  return { notice, status, connecting, connect, choices, selected, select };
+  return { notice, status, connecting, connect, choices, selected, select, composer, thread, composerKey: thread };
 }

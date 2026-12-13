@@ -77,13 +77,28 @@ def exercise(phone, core, scratch):
             phone.tap("Find in chat")
             type_text("checked")
             phone.tap("Go to message")
-            snapshot, _ = phone.wait_for("Refresh messages")
+            snapshot, _ = phone.wait_for("Message")
             assert "Go to message" not in phone.controls(snapshot)
         else:
             phone.wait_for("Both files checked.")
         shot("reader")
+        # Android omits the accessible name of an empty web textarea.
+        phone.tap("Message" if isinstance(phone, Phone) else "chat-message")
+        type_text("Recheck")
+        phone.tap("Send")
+        core.expect("one reply on the verified thread", lambda lines: calls(lines, "SendCodexReply") == [
+            {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}])
+        if isinstance(phone, Phone):
+            phone.tap("Find in chat")
+            type_text("verified")
+            phone.tap("Go to message")
+            phone.wait_for("Message")
+        else:
+            phone.wait_for("Everything verified.")
+        shot("reply")
         lines = core.log.read_text().splitlines()
-        assert all(args["id"] == "1" for args in calls(lines, "CodexMessages"))
+        assert len(calls(lines, "SendCodexReply")) == 1
+        assert all(args["id"] == "1" and args["check_reply"] for args in calls(lines, "CodexMessages"))
         assert len(calls(lines, "SendText")) == 1
         assert calls(lines, "SendKeys") == [{"id": "0", "keys": ["Down", "Down"]}]
         for method in ("SendPrompt", "Interrupt", "Attach", "AttachExisting"):
