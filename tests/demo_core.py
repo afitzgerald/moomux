@@ -138,7 +138,7 @@ class DemoChat:
                 {"label": "Green", "description": "Use a cool accent."},
             ]}
             writer.write(line({"result": {"ok": True}}))
-            writer.write(line({"reset": True, "more": False, "transcript": "colors", "items": [
+            writer.write(line({"reset": True, "more": True, "before": "colors-recent", "transcript": "colors", "items": [
                 {"id": "1", "kind": "text", "role": "user", "text": "Which accent suits this preview?"},
                 {"id": "2", "kind": "tool_call", "tool": "AskUserQuestion", "tool_id": "color",
                  "role": "assistant", "text": json.dumps({"questions": [question]})},
@@ -152,6 +152,25 @@ class DemoChat:
             ]}))
             await writer.drain()
             await reader.read()
+        elif method == "ConversationHistory":
+            if args == {"id": "0", "before": "colors-recent"}:
+                page = {"more": True, "before": "colors-older", "items": [
+                    {"id": "recent:0", "ts": "", "role": "assistant", "kind": "text", "text": "I saved the chosen colors."},
+                ]}
+            elif args == {"id": "0", "before": "colors-older"}:
+                page = {"more": False, "items": [
+                    {"id": "older:0", "ts": "", "role": "assistant", "kind": "text",
+                     "text": "[Earlier preview notes](https://example.invalid/notes)"},
+                ]}
+            elif args == {"id": "1", "before": "uploads-recent"}:
+                page = {"more": False, "items": [
+                    {"id": "0", "ts": "", "role": "assistant", "kind": "text",
+                     "text": "The upload passed verification.\n\n[Archive checksum](https://example.invalid/uploads)"},
+                ]}
+            else:
+                writer.write(line({"err": "Unknown history cursor"}))
+                return True
+            writer.write(line({"result": {"reset": False, **page}}))
         elif method == "Capture" and "0" in args["ids"]:
             menu = ("─────────────────\n Ask · Color\n\nPick a color\n\n❯ 1. Red\n     Red\n  2. Green\n"
                     "     Green\n  3. Type something else\n─────────────────\n  4. Chat about this\n"
@@ -178,7 +197,7 @@ class DemoChat:
                 messages.append(("assistant", "I verified the first file."))
             if self.reply_state == "summarized":
                 messages.extend([("user", "Summarize"), ("assistant", "The first file was verified. The second still needs a check.")])
-            page = {"thread": "uploads", "more": False, "items": [
+            page = {"thread": "uploads", "transcript": "uploads-log", "more": True, "before": "uploads-recent", "items": [
                 {"id": str(i), "role": role, "kind": "text", "ts": "", "text": text}
                 for i, (role, text) in enumerate(messages, 1)
             ]}

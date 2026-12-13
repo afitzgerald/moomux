@@ -40,6 +40,13 @@ and check the pull request.
 - **Pick up where you left off.** After Stop, review any unsent message before you
   add it to your draft or set it aside. Drafts stay with their conversation. If a
   connection drops during a send, review the messages in Chat before sending again.
+- **Find a message.** Use the magnifying glass in Chat or press ⌘F on Mac and
+  Ctrl+F on Windows or Ubuntu. Typing searches loaded messages.
+  Choose **Search earlier** to look further back in Claude or Codex when
+  the core provides older messages. You can also **Load earlier messages**
+  at the top of the chat, including in a read-only conversation.
+  **Go to message** takes you to the match.
+  **Cancel** returns you to where you were reading.
 - **Review before you merge.** Read the working tree, the unpushed commits and the history.
   The pull request's state, checks and unresolved comments sit beside the session.
 - **Open the session's dev server.** From a phone or another computer, the session's

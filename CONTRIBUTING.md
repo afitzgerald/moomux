@@ -62,14 +62,19 @@ Check that each engine reports one passing test.
 
 ```sh
 pattern='^Mac: a chat reconnect keeps the message being read in place$'
-npm run test:ui:both -- --test-name-pattern "$pattern" tests/ui-chat.test.mjs
+npm run test:ui:both -- --test-name-pattern "$pattern" tests/ui-chat-history.test.mjs
 ```
 
 After editing only the test, skip the build and run the same case again.
 
 ```sh
-node tests/run-ui-both.mjs --test-name-pattern "$pattern" tests/ui-chat.test.mjs
+node tests/run-ui-both.mjs --test-name-pattern "$pattern" tests/ui-chat-history.test.mjs
 ```
+
+The Chat tests share `tests/ui-chat-fixtures.mjs`. Search for the test title to find
+the file to run. Keep related cases together so the runner can distribute Chat
+across the existing workers. Run all Chat cases against the built UI with
+`node tests/run-ui-both.mjs tests/ui-chat*.test.mjs`.
 
 ### Before finalizing
 
@@ -158,9 +163,13 @@ not matter.
   for the Android pixel checks. Use
   `python3 tests/phone_chat.py --udid <udid>` or
   `python3 tests/phone_chat.py --serial emulator-5584`. The script pairs to a loopback fixture,
-  types a custom answer, searches with the keyboard up and submits the answer. It opens a
-  second chat as a reader and refreshes it. The fixture drops that reply to test recovery.
-  After the core verifies the thread, the test sends a message, types a follow-up
+  types a custom answer and searches with the keyboard up. Typing must make no history
+  requests. Search earlier must follow two cursors to a second match and leave the
+  original answer ready to submit. The Mac test checks the same two cursors.
+  After submitting the answer, the phone test opens a read-only Codex chat and
+  refreshes it. The fixture drops that reply to test recovery. Once the core verifies
+  the thread, Find retrieves an earlier Codex match with the same history request
+  Claude uses. The test sends a message, types a follow-up
   and taps Stop with the keyboard open. It sends the preserved draft with the new
   token and checks that the same thread received two messages and one Stop.
   The Android test also checks the color behind the message, question and Answer button in

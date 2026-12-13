@@ -13,9 +13,16 @@ test("UI shards are deterministic and cover current and future files once", () =
 });
 
 test("the longest UI files are distributed across the jobs", () => {
-  const heavy = ["ui-chat", "ui-file-navigation", "ui-create"].map(name => `tests/${name}.test.mjs`);
+  const heavy = ["ui-chat-access", "ui-file-navigation", "ui-create"].map(name => `tests/${name}.test.mjs`);
   const shards = planUiShards([...heavy, "tests/ui-future-test.test.mjs"], 3);
   assert.deepEqual(shards.map(shard => shard.filter(file => heavy.includes(file)).length), [1, 1, 1]);
+});
+
+test("Chat browser tests run in each CI shard", () => {
+  const shards = planUiShards(uiTestFiles("browser"), 3);
+  for (const files of shards) {
+    assert.ok(files.some(file => /^tests\/ui-chat-.+\.test\.mjs$/.test(file)), "one job has no Chat coverage");
+  }
 });
 
 test("the Linux and macOS UI suites cover every test file once", () => {

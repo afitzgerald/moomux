@@ -65,15 +65,28 @@ def exercise(phone, core, scratch):
         return [entry.get("args") for line in lines if line.startswith("rpc:")
                 and (entry := json.loads(line[4:]))["method"] == method]
 
+    def find(text):
+        phone.tap("Find in chat")
+        type_text(text)
+
     try:
         phone.tap(SESSION)
         phone.tap("Other…")
         type_text("Amber")
         phone.tap("Other…")
         shot("answer", "Other…", "Answer")
-        phone.tap("Find in chat")
-        type_text("preview")
+        find("preview")
         shot("find", "Which accent suits this preview?")
+        phone.wait_for("Go to message")
+        assert not calls(core.log.read_text().splitlines(), "ConversationHistory")
+        phone.tap("Search earlier")
+        history = [{"id": "0", "before": "colors-recent"}, {"id": "0", "before": "colors-older"}]
+        core.expect("two earlier pages after Search earlier", lambda lines: calls(lines, "ConversationHistory") == history)
+        # AXe exposes the link as a control even when it omits message text.
+        phone.wait_for("Earlier preview notes")
+        if not isinstance(phone, Phone):
+            phone.wait_for("1 of 2")
+        shot("earlier")
         # Use the actual labeled control, including its center. A tap near
         # the edge can pass even if the system bar owns the rest of it.
         phone.tap("Go to message")
@@ -93,14 +106,26 @@ def exercise(phone, core, scratch):
         # Only the recovered page contains "checked". AXe exposes web
         # controls but not message text. A matching result enables Go.
         if isinstance(phone, Phone):
-            phone.tap("Find in chat")
-            type_text("checked")
+            find("checked")
             phone.tap("Go to message")
             snapshot, _ = phone.wait_for("Message")
             assert "Go to message" not in phone.controls(snapshot)
         else:
             phone.wait_for("Both files checked.")
         shot("reader")
+        find("checksum")
+        if not isinstance(phone, Phone):
+            phone.wait_for("No matches")
+        assert calls(core.log.read_text().splitlines(), "ConversationHistory") == history
+        phone.tap("Search earlier")
+        history.append({"id": "1", "before": "uploads-recent"})
+        core.expect("one earlier Codex page", lambda lines: calls(lines, "ConversationHistory") == history)
+        phone.wait_for("Archive checksum")
+        if not isinstance(phone, Phone):
+            phone.wait_for("1 of 1")
+        shot("codex-earlier")
+        phone.tap("Go to message")
+        assert not calls(core.log.read_text().splitlines(), "SendCodexReply")
         # Android omits the accessible name of an empty web textarea.
         composer = "Message" if isinstance(phone, Phone) else "chat-message"
         phone.tap(composer)
@@ -118,8 +143,7 @@ def exercise(phone, core, scratch):
         stop_args = [{"id": "1", "thread": "uploads", "token": "stop-checked"}]
         core.expect("one stop on the verified turn", lambda lines: calls(lines, "StopChatTurn") == stop_args)
         if isinstance(phone, Phone):
-            phone.tap("Find in chat")
-            type_text("verified")
+            find("verified")
             phone.tap("Go to message")
             snapshot, _ = phone.wait_for("Message")
             assert "Stop" not in phone.controls(snapshot)
@@ -131,6 +155,7 @@ def exercise(phone, core, scratch):
         phone.tap("Send")
         core.expect("the preserved draft on the newly verified thread", lambda lines: calls(lines, "SendCodexReply") == replies)
         lines = core.log.read_text().splitlines()
+        assert calls(lines, "ConversationHistory") == history
         assert calls(lines, "SendCodexReply") == replies
         assert calls(lines, "StopChatTurn") == stop_args
         assert all(args["id"] == "1" and args["check_reply"] and "stop" in args.get("check_actions", [])

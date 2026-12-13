@@ -45,9 +45,10 @@ test("desktop Changes previews Markdown before and after and opens the working f
         } } };
       }, { fixture, guidePatch, base });
       await gotoStoredApp(page, { csp: true });
-      page.setDefaultTimeout(5000);
       await page.locator('#sessions .row[data-session-id="0"]').click();
       await page.getByRole("button", { name: "Changes", exact: true }).click();
+      // Opening Changes can take over five seconds on a busy macOS runner. Keep the shorter timeout for the review itself.
+      page.setDefaultTimeout(5000);
       const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
       const guide = dialog.locator('.changes-file[title="docs/guide.md"]');
       await guide.click();

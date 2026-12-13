@@ -2,7 +2,7 @@
 
     cargo build -p moomux-tauri --features desktop-webdriver   # after npm run build
     python3 tests/mac_smoke.py                 # xterm.js against the demo core
-    python3 tests/mac_smoke.py --chat          # recover a lost refresh, send a verified reply, and stop its turn
+    python3 tests/mac_smoke.py --chat          # find earlier messages, recover a lost refresh, reply, and stop
     python3 tests/mac_smoke.py --forms         # also the New session form
     python3 tests/mac_smoke.py --manage        # row menu: rename, pin, archive
     python3 tests/mac_smoke.py --keybar        # key bar bytes in the WKWebView
@@ -97,8 +97,13 @@ def open_session_menu(js, label):
     assert js("return document.querySelector('.pilot-row-menu')?.getAttribute('aria-label')") == f"Actions for {label}"
 
 
-def chat_reconnect(js, trace, screenshot):
-    """Recover a lost refresh, then Send and Stop over the native socket."""
+def chat_requests(trace, method):
+    return [entry["args"] for line in trace.read_text().splitlines() if line.startswith("rpc:")
+            and (entry := json.loads(line[4:]))["method"] == method]
+
+
+def chat_reconnect(js, trace, history, screenshot):
+    """Recover a lost refresh, find earlier messages, then Send and Stop."""
     row = session_row("Review uploads")
     assert not js(f"return {row}.textContent.includes('Read only')")
     js(f"{row}.click()")
@@ -117,6 +122,11 @@ def chat_reconnect(js, trace, screenshot):
     assert shows("Both files uploaded."), "A failed refresh removed the last verified messages"
     wait("automatic recovery", lambda: shows("Both files checked."), visible=visible)
     assert not shows("Reconnecting") and not shows("where to send replies")
+    history = find_earlier_messages(js, trace, "checksum", initial="No matches", count="1 of 1",
+                                    text="Archive checksum", previous=history,
+                                    pages=[{"id": "1", "before": "uploads-recent"}])
+    assert shows("Both files checked.") and not shows("Read only")
+    assert not chat_requests(trace, "SendCodexReply")
     js("""const box = document.querySelector('#chat .chat-compose textarea');
         box.value = 'Recheck'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
     js("""document.querySelector('#chat [aria-label="Send"]').click()""")
@@ -128,6 +138,7 @@ def chat_reconnect(js, trace, screenshot):
     image.write_bytes(screenshot())
     js("document.querySelector('#chat .chat-stop').click()")
     wait("idle transcript after Stop", lambda: shows("I verified the first file."), visible=visible)
+    assert shows("Archive checksum")
     assert not js("return !!document.querySelector('#chat .chat-stop')")
     assert js("return document.querySelector('#chat .chat-compose textarea').value") == "Check the second file next."
     assert js("""return !document.querySelector('#chat [aria-label="Send"]').disabled""")
@@ -140,9 +151,30 @@ def chat_reconnect(js, trace, screenshot):
         {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}]
     assert [r["args"] for r in requests if r["method"] == "StopChatTurn"] == [
         {"id": "1", "thread": "uploads", "token": "stop-checked"}]
+    assert chat_requests(trace, "ConversationHistory") == history
     assert not {"Attach", "AttachExisting", "SendPrompt", "SendKeys", "SendText", "Interrupt"}.intersection(
         r["method"] for r in requests)
-    print("PASS Mac Chat recovered a dropped refresh, sent once, and stopped the verified turn without attaching")
+    print("PASS Mac Chat recovered, found earlier Codex history, sent once, and stopped without attaching")
+
+
+def find_earlier_messages(js, trace, query, *, initial, count, text, pages, previous=()):
+    def shows_count(value):
+        return js(f"return document.querySelector('.find-count > span')?.textContent === {json.dumps(value)}")
+
+    js("document.querySelector('#chat-find-open').click()")
+    wait("Find in chat", lambda: js("return !!document.querySelector('.chat-find input')"))
+    js(f"""const box = document.querySelector('.chat-find input');
+        box.value = {json.dumps(query)}; box.dispatchEvent(new Event('input', {{bubbles: true}}))""")
+    wait(f"local results for {query}", lambda: shows_count(initial))
+    assert chat_requests(trace, "ConversationHistory") == list(previous)
+    js("document.querySelector('.chat-find .earlier').click()")
+    wait(f"earlier match for {query}", lambda: shows_count(count) and js(
+        f"return document.querySelector('.chat-list').innerText.includes({json.dumps(text)})"))
+    history = [*previous, *pages]
+    assert chat_requests(trace, "ConversationHistory") == history
+    js("document.querySelector('.chat-find .go').click()")
+    wait("Find closed", lambda: js("return !document.querySelector('.chat-find')"))
+    return history
 
 
 def manage_sessions(js, trace):
@@ -279,7 +311,16 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         # Chat waits for a visible window before reading. Put the test app
         # on the primary display even if its saved position was offscreen.
         command("POST", prefix + "/window/rect", {"x": 16, "y": 34, "width": 1100, "height": 790})
-        chat_reconnect(js, trace, lambda: base64.b64decode(command("GET", prefix + "/screenshot")))
+        js(f"{session_row('Compare terminal renderers')}.click()")
+        wait("Claude question", lambda: js("return document.querySelector('#chat')?.innerText.includes('Which accent')"),
+             visible=lambda: js("return !document.hidden"))
+        history = find_earlier_messages(js, trace, "preview", initial="1 of 1", count="1 of 2",
+                                        text="Earlier preview notes", pages=[
+                                            {"id": "0", "before": "colors-recent"},
+                                            {"id": "0", "before": "colors-older"},
+                                        ])
+        print("PASS Mac Chat found an earlier Claude match across two pages and kept the current match")
+        chat_reconnect(js, trace, history, lambda: base64.b64decode(command("GET", prefix + "/screenshot")))
         return
     if "--manage" in sys.argv:
         manage_sessions(js, trace)
