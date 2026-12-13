@@ -92,7 +92,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
   });
 
   test(platform + ": Codex replies use the shared draft and the verified thread without Terminal", async t => {
-    const page = await openApp(t, { device, csp: true });
+    const page = await openApp(t, { device, chatOn: true, csp: true });
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await chat.getByText(/Only the failed file/).waitFor();
@@ -144,7 +144,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
   });
 
   test(platform + ": Codex restores a refused draft and never retries uncertain delivery", async t => {
-    const page = await openApp(t, { device });
+    const page = await openApp(t, { device, chatOn: true });
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await page.evaluate(() => {
@@ -177,7 +177,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
   });
 
   test(platform + ": Codex waits for the same thread after a short reply without selecting a conversation", async t => {
-    const page = await openApp(t, { device });
+    const page = await openApp(t, { device, chatOn: true });
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await box.fill("Yes");
@@ -212,7 +212,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
   });
 
   test(platform + ": Codex ignores a late read and locks the draft when the host withdraws reply access", async t => {
-    const page = await openApp(t, { device });
+    const page = await openApp(t, { device, chatOn: true });
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await box.fill("Only retry the failed upload");
@@ -254,7 +254,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
   });
 
   test(platform + ": Codex moves no draft across a change of thread or manual selection", async t => {
-    const page = await openApp(t, { device });
+    const page = await openApp(t, { device, chatOn: true });
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await box.fill("Stay in my first chat");

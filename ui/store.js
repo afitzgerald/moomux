@@ -17,6 +17,7 @@ export const store = shallowReactive({
   selected: null,                                  // selected session id
   pane: null,                                      // the attached terminal pane for `selected`
   showingPaneDetails: false,                       // the phone shows details over a live pane
+  chatByDefault: localStorage.getItem("chatByDefault") === "true",
   folderFirst: localStorage.getItem("folderFirst") === "true",
   file: { back: "", title: "", status: "", content: "", open: null, name: "" }, // what the file sheet shows
   phoneSettings: null,                             // asks the phone Settings screen to open: "root" or "agents"

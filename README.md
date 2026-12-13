@@ -25,9 +25,10 @@ and check the pull request.
 - **See which sessions need you.** Every session shows its state: working, needs input, done
   or parked. The Mac menu bar and the Windows and Ubuntu tray count the ones that wait.
   Phones notify you.
-- **Open a session in Chat.** Supported live sessions open in Chat. Switch to Terminal
-  and Moomux remembers that choice for this session on this computer. With older hosts,
-  choose **Open in Chat** from the session menu. Claude supports messages, attachments
+- **Open a session in Chat.** Sessions open in Terminal by default. Turn on
+  **Open in Chat by Default** in Settings on this device to change that.
+  Switching views overrides the default for that session. With older hosts, choose
+  **Open in Chat** from the session menu. Claude supports messages, attachments
   and voice input.
 - **Reply to Codex in Chat.** The message box appears when the core can verify the
   active conversation on the shared Codex server. You can draft while Codex works.

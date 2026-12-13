@@ -129,7 +129,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
-  test(platform + ": the first tap opens Chat and a deliberate Terminal switch survives a reload", async t => {
+  test(platform + ": Terminal is the default and session choices override the Chat preference", async t => {
     const page = await openApp(t, { device, csp: true });
     const live = () => page.evaluate(() => {
       window.snapshot({
@@ -151,6 +151,20 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const title = page.locator("#title:visible, .mac-session-pill-name:visible").last();
     const lens = button(page, "Lens: working");
     const build = button(page, "Build: done");
+    await live();
+    await press(page, lens);
+    await page.waitForFunction(() => window.calls.includes("attach"));
+    assert.ok(!(await calls(page)).includes("conversation"));
+    await back();
+    await press(page, device.isMobile ? button(page, "List options") : page.locator("#mac-workspace-options"));
+    await press(page, button(page, "Settings…"));
+    const sheet = page.locator(device.isMobile ? "#phone-settings" : "#settings-sheet");
+    if (!device.isMobile) await press(page, button(page, "General"));
+    const preference = sheet.getByLabel("Open in Chat by Default");
+    assert.equal(await preference.isChecked(), false);
+    await press(page, preference);
+    assert.equal(await preference.isChecked(), true);
+    await page.reload();
     await live();
     assert.ok(await build.getByText("Read only", { exact: true }).isVisible());
     assert.match(await build.getAttribute("aria-description"), /Chat is read only/);

@@ -528,6 +528,7 @@ if (macDesktop) document.addEventListener("keydown", event => {
 });
 // The list's inputs are bound to the store (Sidebar.vue, SettingsSheet.vue); a change redraws at once.
 watchStore(() => store.folderProjects, on => { localStorage.setItem("showFolderProjects", String(on)); draw(); }, { flush: "sync" });
+watchStore(() => store.chatByDefault, on => { localStorage.setItem("chatByDefault", String(on)); draw(); }, { flush: "sync" });
 watchStore(() => store.folderFirst, on => { localStorage.setItem("folderFirst", String(on)); draw(); }, { flush: "sync" });
 watchStore([() => store.search, () => store.archived], draw, { flush: "sync" });
 if (macDesktop) {
@@ -606,7 +607,7 @@ function prefersChat(id) {
   const key = chatKey(id);
   if (terminalSessions.has(key)) return false;
   const access = store.snapshot.views[id]?.chat;
-  return chatSessions.has(key) || access === "interactive" || access === "read-only";
+  return chatSessions.has(key) || (store.chatByDefault && (access === "interactive" || access === "read-only"));
 }
 
 function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = false } = {}) {
@@ -850,8 +851,12 @@ function rowView(s, query) {
   const view = store.snapshot.views[s.id];
   const badges = sessionBadges(s, view, supportsLenses, phoneClient);
   if (view?.chat === "interactive" || view?.chat === "read-only") {
-    if (!prefersChat(s.id)) badges.unshift({ text: "Terminal", title: "Opens in Terminal" });
-    else if (view.chat === "read-only" && !view.check_chat_reply) badges.unshift({ text: "Read only", title: "Chat is read only" });
+    const chat = prefersChat(s.id);
+    if (chat && view.chat === "read-only" && !view.check_chat_reply) badges.unshift({ text: "Read only", title: "Chat is read only" });
+    else if (chat !== store.chatByDefault) {
+      const text = chat ? "Chat" : "Terminal";
+      badges.unshift({ text, title: `Opens in ${text}` });
+    }
   }
   if (supportsLenses && s.archived && query) badges.push({kind:"archived", text:"▤", title:"Archived"});
   return {

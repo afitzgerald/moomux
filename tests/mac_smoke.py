@@ -102,11 +102,17 @@ def chat_requests(trace, method):
             and (entry := json.loads(line[4:]))["method"] == method]
 
 
+def open_chat(js, name):
+    open_session_menu(js, name)
+    js("""[...document.querySelectorAll('.pilot-row-menu [role=menuitem]')]
+        .find(item => item.textContent === 'Open in Chat').click()""")
+
+
 def chat_reconnect(js, trace, history):
     """Recover a lost refresh and reply over the native socket without a terminal."""
     row = session_row("Review uploads")
     assert not js(f"return {row}.textContent.includes('Read only')")
-    js(f"{row}.click()")
+    open_chat(js, "Review uploads")
 
     def shows(text):
         return js(f"return document.querySelector('#chat')?.innerText.includes({json.dumps(text)})")
@@ -297,7 +303,7 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         # Chat waits for a visible window before reading. Put the test app
         # on the primary display even if its saved position was offscreen.
         command("POST", prefix + "/window/rect", {"x": 16, "y": 34, "width": 1100, "height": 790})
-        js(f"{session_row('Compare terminal renderers')}.click()")
+        open_chat(js, "Compare terminal renderers")
         wait("Claude question", lambda: js("return document.querySelector('#chat')?.innerText.includes('Which accent')"),
              visible=lambda: js("return !document.hidden"))
         history = find_earlier_messages(js, trace, "preview", initial="1 of 1", count="1 of 2",

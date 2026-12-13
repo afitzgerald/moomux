@@ -181,6 +181,7 @@ onMounted(() => {
       <div id="hidden-models-row" title="Models left out of the model pickers">Hidden Models <span id="hidden-model-count">{{ hiddenModelCount }}</span><button type="button" id="choose-models" :disabled="!core.agents" @click="core.modelsOpen = true">Choose…</button></div>
       <p id="visibility-status" role="status">{{ core.visibilityStatus }}</p>
     </fieldset>
+      <label v-if="!phoneClient" class="settings-row"><input type="checkbox" switch v-model="store.chatByDefault"> Open in Chat by Default</label>
       <label v-if="!phoneClient"><input id="autofocus-new" v-model="autofocus" type="checkbox" switch aria-describedby="autofocus-help" @change="remember('autoFocusNewSession', $event.target.checked)"> Open New Sessions</label>
     </fieldset>
     <p class="settings-caption" id="autofocus-help">Off leaves the sidebar selection where it was.</p></div>
