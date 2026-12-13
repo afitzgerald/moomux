@@ -26,6 +26,57 @@ for (const [platform, device] of phones) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: sending from an earlier message keeps the reply above the keyboard`, async t => {
+    const page = await openApp(t, { device, chatOn: true });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const scroll = chat.locator(".chat-scroll");
+    const field = chat.getByRole("textbox", { name: "Message" });
+    await field.waitFor();
+    await page.evaluate(() => {
+      Object.assign(window.thread, { transcript: "uploads", items: [
+        { id: "1", role: "assistant", text: "Archive checksum." },
+        { id: "2", role: "assistant", text: "Both files uploaded." },
+        { id: "3", role: "assistant", text: "Both files checked." },
+      ] });
+      window.reply = request => {
+        if (request.method === "CodexMessages") return window.thread;
+        if (request.method !== "SendCodexReply") return {};
+        window.thread.items.push({ id: "4", role: "user", text: request.args.prompt },
+          { id: "5", role: "assistant", text: "I’ll compare the file sizes and checksums." });
+        Object.assign(window.thread, { reply_token: "", reply_busy: true, waiting_for: "approval" });
+        return { ok: true };
+      };
+    });
+    await setPageVisible(page, true);
+    await chat.getByText("Both files checked.").waitFor();
+    const small = { width: device.viewport.width, height: 335 };
+    await page.setViewportSize(small);
+    await afterResize(page);
+    await press(page, button(page, "Find in chat"));
+    await chat.getByRole("searchbox").fill("checksum");
+    await press(page, button(page, "Go to message"));
+    await afterResize(page);
+    assert.ok(await button(page, "Scroll to latest").isVisible(), "the earlier match is above the latest reply");
+
+    // Hiding the keyboard lets the entire transcript fit. Sending from
+    // here cannot fire a scroll event to announce the jump to the bottom.
+    await page.setViewportSize(device.viewport);
+    await afterResize(page);
+    await field.fill("Recheck");
+    await press(page, button(page, "Send"));
+    await chat.getByText("Waiting for approval").waitFor();
+    await chat.getByText("I’ll compare the file sizes and checksums.").waitFor();
+    await afterResize(page);
+    await field.fill("Summarize");
+    await page.setViewportSize(small);
+    await afterResize(page);
+    const gap = await scroll.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+    assert.ok(Math.abs(gap) < 2, `the newest reply is ${gap}px below the visible transcript`);
+    assert.equal(await button(page, "Scroll to latest").isVisible(), false);
+    assert.equal(await field.inputValue(), "Summarize");
+    assert.equal((await sent(page, "SendCodexReply")).length, 1);
+  });
+
   test(`${platform}: resizing wraps and unwraps a draft while keeping the transcript at the bottom`, async t => {
     const page = await openSavedChat(t, device);
     const errors = [];

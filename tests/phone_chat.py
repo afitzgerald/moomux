@@ -144,7 +144,9 @@ def exercise(phone, core, scratch):
         keyboard(phone, True)
         # AXe exposes Stop on iPhone. Android also exposes the status text.
         if not isinstance(phone, Phone):
-            phone.wait_for("Waiting for approval")
+            reply = phone.wait_for("I’ll compare the file sizes and checksums.")
+            status = phone.wait_for("Waiting for approval")
+            assert 0 < reply[1] < reply[3] <= status[1], (reply, status)
         shot("waiting")
         phone.tap("Stop")
         stop_args = [{"id": "1", "thread": "uploads", "token": "stop-checked"}]

@@ -199,7 +199,13 @@ async function apply(frame) {
 
 defineExpose({
   apply, limited, hasEarlier, retainHistory,
-  latest: () => { scroll.value.scrollTop = scroll.value.scrollHeight; },
+  latest() {
+    // Send resumes following replies. If the transcript fits while the
+    // keyboard is hidden, setting scrollTop fires no scroll event.
+    pinned = true;
+    away.value = false;
+    scroll.value.scrollTop = scroll.value.scrollHeight;
+  },
 });
 
 onMounted(() => {
