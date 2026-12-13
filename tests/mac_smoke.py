@@ -2,6 +2,7 @@
 
     cargo build -p moomux-tauri --features desktop-webdriver   # after npm run build
     python3 tests/mac_smoke.py                 # xterm.js against the demo core
+    python3 tests/mac_smoke.py --chat          # lose a chat refresh, then read new messages without a tap
     python3 tests/mac_smoke.py --forms         # also the New session form
     python3 tests/mac_smoke.py --manage        # row menu: rename, pin, archive
     python3 tests/mac_smoke.py --keybar        # key bar bytes in the WKWebView
@@ -26,12 +27,20 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 
-def wait(description, check):
+def wait(description, check, *, visible=None):
     deadline = time.monotonic() + 15
+    limit = deadline + 45
     while time.monotonic() < deadline:
         try:
             if value := check():
                 return value
+            # Chat suspends reads when WebKit reports an obscured window.
+            # Allow a full wait on return. A hidden window cannot prove recovery.
+            if visible and not visible():
+                if time.monotonic() >= limit:
+                    print(f"SKIP (needs a human): keep the Mac window visible for {description}")
+                    sys.exit(77)
+                deadline = time.monotonic() + 15
         except OSError:
             pass
         time.sleep(0.1)
@@ -75,20 +84,50 @@ class NeedsPermission(Exception):
     """The run needs a macOS permission this terminal lacks. main() exits 77 (skipped) with the reason."""
 
 
+# Row text carries state glyphs after the name, so match on the start.
+def session_row(label):
+    return f"[...document.querySelectorAll('#sessions .row')].find(r => r.textContent.startsWith({json.dumps(label)}))"
+
+
+def open_session_menu(js, label):
+    """Open the row's context menu, as a right click does."""
+    js(f"""const r = {session_row(label)}; const b = r.getBoundingClientRect();
+        r.dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, cancelable: true,
+            clientX: b.x + 10, clientY: b.y + 5}}))""")
+    assert js("return document.querySelector('.pilot-row-menu')?.getAttribute('aria-label')") == f"Actions for {label}"
+
+
+def chat_reconnect(js, trace):
+    """Read and refresh a verified thread over the native socket without a terminal."""
+    open_session_menu(js, "Review uploads")
+    js("""const open = [...document.querySelectorAll('.pilot-row-menu [role=menuitem]')]
+        .find(item => item.textContent === 'Open in Chat');
+        open.click()""")
+
+    def shows(text):
+        return js(f"return document.querySelector('#chat')?.innerText.includes({json.dumps(text)})")
+
+    def visible():
+        return js("return !document.hidden")
+
+    wait("first verified page", lambda: shows("Both files uploaded."), visible=visible)
+    js("""document.querySelector('#chat [aria-label="Refresh messages"]').click()""")
+    wait("lost reply", lambda: shows("Reconnecting"), visible=visible)
+    assert shows("Both files uploaded."), "A failed refresh removed the last verified messages"
+    wait("automatic recovery", lambda: shows("Both files checked."), visible=visible)
+    assert not shows("Reconnecting")
+    assert not js("return !!document.querySelector('#chat .chat-compose')")
+    requests = [json.loads(line[4:]) for line in trace.read_text().splitlines() if line.startswith("rpc:")]
+    reads = [r["args"] for r in requests if r["method"] == "CodexMessages"]
+    assert len(reads) >= 3 and all(args["id"] == "1" for args in reads), reads
+    assert not {"Attach", "AttachExisting", "SendPrompt", "SendKeys", "SendText", "Interrupt"}.intersection(
+        r["method"] for r in requests)
+    print("PASS Mac Chat kept the verified page through a dropped reply and recovered without attaching")
+
+
 def manage_sessions(js, trace):
     old = "Restore connection after sleep"
     name = "Renamed parked session"
-
-    # Row text carries state glyphs after the name, so match on the start.
-    def row(label):
-        return f"[...document.querySelectorAll('#sessions .row')].find(r => r.textContent.startsWith({json.dumps(label)}))"
-
-    def open_menu(label):
-        """Open the row's context menu, as a right click does."""
-        js(f"""const r = {row(label)}; const b = r.getBoundingClientRect();
-            r.dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, cancelable: true,
-                clientX: b.x + 10, clientY: b.y + 5}}))""")
-        assert js("return document.querySelector('.pilot-row-menu')?.getAttribute('aria-label')") == f"Actions for {label}"
 
     def items():
         return js("return [...document.querySelectorAll('.pilot-row-menu [role=menuitem]')].map(i => i.textContent)")
@@ -101,25 +140,25 @@ def manage_sessions(js, trace):
         wait("menu closed", lambda: js("return !document.querySelector('.pilot-row-menu')"))
 
     def pick(item):
-        open_menu(name)
+        open_session_menu(js, name)
         assert item in items(), items()
         twice(item)
 
     assert "watch:open" in trace.read_text()
-    open_menu(old)
+    open_session_menu(js, old)
     twice("Edit Session…")
     wait("edit loaded", lambda: js("return document.querySelector('#edit-session-sheet').open && !document.querySelector('#save-session-edit').disabled"))
     js(f"""const field = document.querySelector('#apple-session-fields [name=name]');
         field.value = {json.dumps(name)}; field.dispatchEvent(new Event('input', {{bubbles: true}}));
         const save = document.querySelector('#save-session-edit'); save.click(); save.click()""")
     wait("edit sheet closed", lambda: js("return !document.querySelector('#edit-session-sheet').open"))
-    wait("renamed Watch row", lambda: js(f"return !!{row(name)} && !{row(old)}"))
-    open_menu(name)
+    wait("renamed Watch row", lambda: js(f"return !!{session_row(name)} && !{session_row(old)}"))
+    open_session_menu(js, name)
     assert "Pin to Top" in items(), items()
     twice("Pin to Top")
 
     def pinned():
-        open_menu(name)
+        open_session_menu(js, name)
         if "Unpin" in items():
             js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
             return True
@@ -127,18 +166,18 @@ def manage_sessions(js, trace):
         return False
 
     wait("pinned Watch selection", pinned)
-    open_menu(name)
+    open_session_menu(js, name)
     assert "Archive" in items(), items()
     twice("Archive")
-    wait("archived row hidden", lambda: js(f"return !{row(name)} && document.querySelectorAll('#sessions .row').length === 3"))
+    wait("archived row hidden", lambda: js(f"return !{session_row(name)} && document.querySelectorAll('#sessions .row').length === 3"))
     js("document.querySelector('#archived').click()")
-    wait("archived row listed", lambda: js(f"return !!{row(name)}"))
-    open_menu(name)
+    wait("archived row listed", lambda: js(f"return !!{session_row(name)}"))
+    open_session_menu(js, name)
     assert "Unarchive" in items(), items()
     twice("Unarchive")
     js("document.querySelector('#archived').click()")
-    wait("restored Watch row", lambda: js(f"return !!{row(name)} && document.querySelectorAll('#sessions .row').length === 4"))
-    open_menu(name)
+    wait("restored Watch row", lambda: js(f"return !!{session_row(name)} && document.querySelectorAll('#sessions .row').length === 4"))
+    open_session_menu(js, name)
     assert "Unpin" in items() and "Archive" in items(), items()
     js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
 
@@ -216,6 +255,9 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
     if "--drop-capture" in sys.argv:
         js("""localStorage.setItem('xtermWebgl', 'false');
             document.querySelector('#mac-notes-sheet[open]')?.close();""")
+    if "--chat" in sys.argv:
+        chat_reconnect(js, trace)
+        return
     if "--manage" in sys.argv:
         manage_sessions(js, trace)
         Path(".build/mac-manage/restored.png").write_bytes(base64.b64decode(command("GET", prefix + "/screenshot")))
@@ -472,6 +514,8 @@ def main():
                     app.wait()
                     reset_window_frame()
         return
+    if "--chat" in sys.argv and sys.argv[1:] != ["--chat"]:
+        raise SystemExit("--chat requires the disposable demo core. Run it alone.")
     manage = "--manage" in sys.argv
     if manage and sys.argv[1:] != ["--manage"]:
         raise SystemExit("--manage requires the disposable demo core; run it alone")

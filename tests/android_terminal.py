@@ -35,7 +35,23 @@ class Emulator:
     def run(self, *args):
         return subprocess.check_output([*self.command, *args], timeout=20)
 
+    def connect(self, port, cleanup):
+        """Pair with the local fixture and keep the software keyboard available."""
+        self.run("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+        self.run("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
+        self.run("reverse", f"tcp:{port}", f"tcp:{port}")
+        cleanup.callback(self.run, "reverse", "--remove", f"tcp:{port}")
+        link = f"moomux://connect?host=127.0.0.1&port={port}"
+        self.run("shell", f"am start -W -a android.intent.action.VIEW -d '{link}' -p {PACKAGE}")
+        self.tap("Connect")
+        self.close_whats_new()
+
     def tap(self, label):
+        left, top, right, bottom = self.wait_for(label)
+        self.run("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+    def wait_for(self, label):
+        """Return the screen bounds of the first enabled control or text with this label."""
         deadline = time.monotonic() + 35
         while True:
             dump = self.run("exec-out", "uiautomator", "dump", "/dev/tty")
@@ -47,9 +63,7 @@ class Emulator:
                     names = [node.get(attr) for attr in ("resource-id", "text", "content-desc")]
                     labels.extend(filter(None, names))
                     if label in names and node.get("enabled") == "true":
-                        x, y, right, bottom = map(int, re.findall(r"-?\d+", node.attrib["bounds"]))
-                        self.run("shell", "input", "tap", str((x + right) // 2), str((y + bottom) // 2))
-                        return
+                        return tuple(map(int, re.findall(r"-?\d+", node.attrib["bounds"])))
             if time.monotonic() >= deadline:
                 raise AssertionError(f"Expected {label!r}; available: {labels}; {dump[:100]!r}")
             time.sleep(0.2)
@@ -227,20 +241,12 @@ def main():
     emulator = Emulator(args.adb, args.serial)
     scratch = Path(".build/android-lifecycle") if args.lifecycle else SCRATCH
     scratch.mkdir(parents=True, exist_ok=True)
-    # A clean app, with the notification prompt answered: its state must not depend on earlier runs.
+    # Start with a clean test app regardless of the previous run.
     emulator.run("shell", "pm", "clear", PACKAGE)
-    emulator.run("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
-    # The emulator counts the host keyboard as a hardware one and hides the on-screen keyboard.
-    emulator.run("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
     with fixture("127.0.0.1", "core", scratch, port=0, drop_capture=True) as core, ExitStack() as cleanup:
         port = re.search(r"^port:(\d+)$", core.log.read_text(), re.MULTILINE)[1]
         endpoint = f"127.0.0.1:{port}"
-        emulator.run("reverse", f"tcp:{port}", f"tcp:{port}")
-        cleanup.callback(emulator.run, "reverse", "--remove", f"tcp:{port}")
-        link = f"moomux://connect?host=127.0.0.1&port={port}"
-        emulator.run("shell", f"am start -W -a android.intent.action.VIEW -d '{link}' -p {PACKAGE}")
-        emulator.tap("Connect")
-        emulator.close_whats_new()
+        emulator.connect(port, cleanup)
         emulator.tap("Compare terminal renderers: needs-input")
         core.expect("session 0 attached", lambda lines: "attach:0" in lines)
         if args.lifecycle:

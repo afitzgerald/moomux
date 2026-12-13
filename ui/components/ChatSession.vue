@@ -12,6 +12,7 @@ const transcript = useTemplateRef("transcript");
 const foot = useTemplateRef("foot");
 const { readOnly, useConversation } = chat.source;
 const { notice, status, connecting, connect, question, choices, selected, select } = useConversation(chat, feed, transcript, foot);
+const standalone = computed(() => notice.value && (readOnly || notice.value.unavailable));
 // A repeated prompt can give two chats the same title within one minute.
 // Keep the label while reading, but select and refresh only by thread ID.
 const options = computed(() => {
@@ -34,8 +35,8 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value
 
 <template>
   <ChatWaiting :chat="chat" />
-  <ChatTranscript v-if="!readOnly || !notice" ref="transcript" :chat="chat" :feed="feed" :question="!!question" />
-  <ChatNotice v-if="notice" :class="{ standalone: readOnly }" :notice="notice" :busy="connecting" @retry="connect">
+  <ChatTranscript v-if="!standalone" ref="transcript" :chat="chat" :feed="feed" :question="!!question" />
+  <ChatNotice v-if="notice" :class="{ standalone }" :notice="notice" :busy="connecting" @retry="connect">
     <div v-if="options.length" class="chat-choices">
       <button v-for="choice in options" :key="choice.thread" type="button" :disabled="connecting" @click="select(choice)">
         <span>{{ choice.label }}</span>
@@ -45,8 +46,8 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value
     </div>
   </ChatNotice>
   <p v-else-if="!readOnly" class="chat-status" role="status">{{ status }}</p>
-  <ChatFoot v-if="!readOnly" ref="foot" :chat="chat" />
-  <div v-else-if="!notice || (selected && notice.retry && !notice.action)" class="chat-controls">
+  <ChatFoot v-if="!readOnly && !standalone" ref="foot" :chat="chat" :offline="!!notice" />
+  <div v-if="readOnly && (!notice || (selected && notice.retry && !notice.action))" class="chat-controls">
     <span role="status"><strong v-if="selected">{{ selected.label }}</strong>{{ notice ? "Read only" : status }}</span>
     <button v-if="selected" type="button" :disabled="connecting" aria-label="Choose another conversation" @click="select(null)">Switch chat</button>
     <button v-if="!notice" type="button" :disabled="connecting" aria-label="Refresh messages" @click="connect">{{ connecting ? "Checking…" : "Refresh" }}</button>
@@ -60,7 +61,7 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value
   text-align: left; min-height: 52px; border-radius: 12px; cursor: pointer; padding: 12px; border: 1px solid var(--edge);
   font: inherit; font-weight: 600; background: Canvas; color: CanvasText }
 .chat-choices span { overflow-wrap: anywhere }
-.chat-choices button:hover { border-color: AccentColor }
+.chat-choices button:hover { border-color: var(--chat-accent) }
 .chat-choices small { grid-column: 1; font-size: 13px; color: var(--muted); font-weight: 400 }
 .chat-choices svg { grid-area: 1 / 2 / 3; color: var(--muted) }
 .chat-controls { display: flex; align-items: center; gap: 12px; justify-content: space-between;

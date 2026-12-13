@@ -1,6 +1,7 @@
 <script setup>
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { store } from "../store.js";
+import { lostReply } from "../chat-connection.js";
 import { readSuggestion } from "../chat-menu.js";
 import { draftKey, thumbData } from "../chat-draft.js";
 import { remoteDropText, uploadDroppedFile } from "../mac-terminal-drop.js";
@@ -12,7 +13,7 @@ import ChatMarkup from "./ChatMarkup.vue";
 import ChatCow from "./ChatCow.vue";
 
 // Below the messages: the working line with Stop, the menu Claude waits on, and the composer.
-const props = defineProps({ chat: Object });
+const props = defineProps({ chat: Object, offline: Boolean });
 const { host, id, invoke, action } = props.chat;
 let live = true;
 const box = useTemplateRef("box");
@@ -42,7 +43,8 @@ const busyStep = computed(() => {
 // look stuck. A sent message counts as work until the session's state catches up, since its
 // snapshot can lag the send.
 let current = "", sentAt = 0, since = Date.now(), ticking;
-const sending = ref(false);
+const sending = ref(false), stopping = ref(false);
+const recentSend = shallowRef(null);
 const busyShown = ref(false), busyText = ref("");
 // What the line shows: a cow word for the turn, drawn once as it starts and kept until it ends, then
 // the time. Screen readers hear busyText ("Working · 12s"); the word is for the eye.
@@ -59,7 +61,8 @@ function cowWord() {
   }
   return word;
 }
-const justSent = () => sentAt && Date.now() - sentAt < 8000;
+const justSent = () => sentAt && !recentSend.value?.answered && Date.now() - sentAt < 8000;
+watch(() => recentSend.value?.answered, showBusy);
 function showBusy() {
   clearTimeout(ticking);
   busyShown.value = live && (sending.value || current === "working" || (justSent() && current !== "needs-input"));
@@ -79,8 +82,8 @@ watch(() => store.snapshot.views?.[id]?.state, value => {
   else if (value !== current) readSuggestions();
   if (value === "working" && current !== "working") {
     if (!justSent()) since = Date.now();
-    sentAt = 0;
   }
+  if (value === "working" || value === "needs-input") sentAt = 0;
   current = value;
   needsInput.value = value === "needs-input";
   showBusy();
@@ -88,8 +91,19 @@ watch(() => store.snapshot.views?.[id]?.state, value => {
 
 // Stop, for a phone without a keyboard: the core presses Escape once, and only
 // while Claude works (SendKeys refuses while Claude's input box shows).
-function interrupt() {
-  action("Interrupt", { id }).catch(e => say(String(e)));
+async function interrupt() {
+  if (sending.value || stopping.value) return;
+  const request = recentSend.value;
+  stopping.value = true;
+  try {
+    await action("Interrupt", { id });
+    if (request === recentSend.value) sentAt = 0;
+  } catch (e) {
+    say(String(e));
+  } finally {
+    stopping.value = false;
+    showBusy();
+  }
 }
 // Escape interrupts Claude, as it does in the terminal, unless a popup or
 // dialog took it first. Only while Claude works or shows a menu: idle, a
@@ -130,26 +144,37 @@ function enter(event) {
   event.preventDefault();
   event.target.form.requestSubmit();
 }
-const sendDisabled = ref(false);
+const { menu } = inject("chatMenu");
+const uploading = ref(0);
+const sendHint = computed(() => {
+  if (props.offline) return "Wait for Chat to reconnect.";
+  if (menu.value) return menuShown.value ? "Answer above before sending your draft." : "Checking the question…";
+  if (uploading.value) return "Uploading attachments…";
+  return "";
+});
+const sendDisabled = computed(() => sending.value || !!sendHint.value || recording.value || micDisabled.value || !text.value.trim());
 async function submit() {
   const prompt = text.value;
-  if (!prompt.trim() || sendDisabled.value) return;
+  if (sendDisabled.value) return;
   suggested.value = "";
   const mine = sentList.add(prompt);
+  // A rejected send must not reuse the previous turn's timer.
+  sentAt = 0;
+  recentSend.value = mine;
   // A switch during the request must not offer the same text as a new draft.
   text.value = "";
   keep();
-  sendDisabled.value = sending.value = true;
+  sending.value = true;
   clearError();
   showBusy();
   try {
     await action("SendPrompt", { id, prompt });
     mine.submitted = true;
-    sentAt = Date.now();
-    if (current !== "working") since = sentAt;
+    sentAt = current === "working" || needsInput.value ? 0 : Date.now();
+    if (sentAt) since = sentAt;
   } catch (e) {
     // Losing the reply to SendPrompt does not tell us whether Claude got it.
-    if (/connection (?:reset|closed|lost|aborted)|broken pipe|timed out|unexpected eof|disconnected/i.test(String(e))) {
+    if (lostReply(e)) {
       mine.uncertain = mine.submitted = true;
       return;
     }
@@ -161,7 +186,7 @@ async function submit() {
       if (live) text.value = prompt;
     }
   } finally {
-    sendDisabled.value = sending.value = false;
+    sending.value = false;
     syncThumbs();
     showBusy();
   }
@@ -218,24 +243,34 @@ watch(text, () => { if (!sending.value) syncThumbs(); });
 // A file goes up through SaveFile and its path into the message, as a
 // file dropped on the terminal does. An image shows dimmed while it uploads.
 async function attachFiles(files) {
-  for (const f of files) {
-    let thumb;
-    if (f.type.startsWith("image/")) {
-      // A data: URL: the app's CSP loads images from data: but not blob:.
-      const src = await new Promise(done => {
-        const reader = new FileReader();
-        reader.onloadend = () => done(reader.result || "");
-        reader.readAsDataURL(f);
-      });
-      thumb = addThumb(src, f.name);
+  // A paste may overlap a picker upload. Neither can send the caption alone.
+  uploading.value++;
+  try {
+    for (const file of files) {
+      if (!live) break;
+      await attachFile(file);
     }
-    await uploadDroppedFile(f, () => live, payload => action("SaveFile", payload), pasted => {
-      insertAttachment(pasted);
-      if (thumb) thumbData.set(thumb.path = pasted.trim(), thumb.src);
-      keep();
-    }).catch(e => say(String(e)));
-    if (thumb && !thumb.path) dropThumb(thumb);
+  } finally {
+    uploading.value--;
   }
+}
+async function attachFile(f) {
+  let thumb;
+  if (f.type.startsWith("image/")) {
+    // A data: URL: the app's CSP loads images from data: but not blob:.
+    const src = await new Promise(done => {
+      const reader = new FileReader();
+      reader.onloadend = () => done(reader.result || "");
+      reader.readAsDataURL(f);
+    });
+    thumb = addThumb(src, f.name);
+  }
+  await uploadDroppedFile(f, () => live, payload => action("SaveFile", payload), pasted => {
+    insertAttachment(pasted);
+    if (thumb) thumbData.set(thumb.path = pasted.trim(), thumb.src);
+    keep();
+  }).catch(e => say(String(e)));
+  if (thumb && !thumb.path) dropThumb(thumb);
 }
 const editing = ref(null);
 async function saveMarkup(thumb, file) {
@@ -421,7 +456,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="foot" class="chat-foot">
-    <div class="chat-busy" :hidden="!busyShown"><ChatCow /><span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span><span class="chat-busy-said" role="status">{{ busyText }}</span><span class="chat-busy-step" :title="busyStep">{{ busyStep }}</span><button type="button" class="chat-stop" :hidden="sending" @click="interrupt">Stop</button></div>
+    <div class="chat-busy" :hidden="!busyShown"><ChatCow /><span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span><span class="chat-busy-said" role="status">{{ busyText }}</span><span class="chat-busy-step" :title="busyStep">{{ busyStep }}</span><button type="button" class="chat-stop" :hidden="sending" :disabled="stopping" @click="interrupt">Stop</button></div>
     <ChatMenu :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
     <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
     <div class="chat-thumbs" :style="sending ? { display: 'none' } : null">
@@ -433,6 +468,7 @@ onBeforeUnmount(() => {
     </div>
     <ChatMarkup v-if="editing" :thumb="editing" :save="saveMarkup" @close="editing = null" />
     <p class="chat-mic-hint" :hidden="!recording">{{ desktop ? "Esc to cancel" : "‹ Slide to cancel" }}</p>
+    <p v-if="sendHint && text.trim() && !offline && (!menu || menuShown)" class="chat-status" role="status">{{ sendHint }}</p>
     <form :class="['chat-compose', { suggesting }]" @submit.prevent="submit()">
       <button type="button" class="chat-attach" aria-label="Attach" title="Attach a file" @click="file.click()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
       <textarea ref="box" rows="1" :placeholder="suggesting ? suggested : placeholder" aria-label="Message" :value="text"
@@ -441,7 +477,7 @@ onBeforeUnmount(() => {
       <kbd v-if="suggesting && desktop" class="chat-suggestion-tab" aria-hidden="true">Tab</kbd>
       <button v-if="suggesting && !desktop" type="button" class="chat-suggestion-use" aria-label="Use the suggested message" @click="useSuggestion">Use</button>
       <button type="button" :class="['chat-mic', { recording }]" :aria-label="micLabel(recording)" :title="micLabel(recording)" :disabled="micDisabled" v-on="micEvents"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-      <button type="submit" class="chat-send" aria-label="Send" title="Send (Enter)" :disabled="sendDisabled"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      <button type="submit" class="chat-send" aria-label="Send" :title="sendHint || 'Send (Enter)'" :disabled="sendDisabled"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       <input ref="file" type="file" multiple hidden @change="picked">
     </form>
     <ChatPr :id="id" />
