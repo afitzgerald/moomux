@@ -152,6 +152,21 @@ not matter.
   `emulator -avd <name> -port 5584 -no-window -no-audio -no-boot-anim -no-snapshot-save -memory 2048 -cores 2`.
   Kill it (`adb -s emulator-5584 emu kill`) before starting another.
 
+- **Chat** (`tests/phone_chat.py`). Run the same journey on each disposable phone after installing
+  the debug build. Start with fresh app data. On the iPhone, use `tests/iphone_fresh.sh` first.
+  On Android, use a new emulator or clear only the test app on that emulator. Install Pillow
+  for the Android pixel checks. Use
+  `python3 tests/phone_chat.py --udid <udid>` or
+  `python3 tests/phone_chat.py --serial emulator-5584`. The script pairs to a loopback fixture,
+  types a custom answer, searches with the keyboard up and submits the answer. It opens a
+  second, read-only chat and refreshes it. The fixture drops that reply to test recovery.
+  The Android test also checks the color behind the message, question and Answer button in
+  the actual WebView. A browser profile can support system colors that the WebView lacks.
+  After the Mac build above, run `python3 tests/mac_smoke.py --chat` to check that the verified
+  text stays visible across the same failure. The tests check the selected session, the exact
+  answer and the absence of a terminal attachment. Screenshots and the request log go to
+  `.build/chat/`. Use this when changing Chat entry, phone insets or keyboard behavior.
+
 ## Screenshots for UI changes
 
 For visible UI changes, capture the affected screen in Chromium and in WebKit, light and dark,

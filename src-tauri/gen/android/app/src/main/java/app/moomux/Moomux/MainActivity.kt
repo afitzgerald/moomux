@@ -74,18 +74,15 @@ class MainActivity : TauriActivity() {
     // schedules or cancels the job (moomuxAndroidRefresh below).
     PhoneRefresh.configure(filesDir.path)
     super.onCreate(savedInstanceState)
-    // An edge-to-edge window does not resize for the keyboard, so the page sat under it and its key bar
-    // was hidden. While the keyboard is up, its height is the one bottom inset: pad the content by it
-    // and hand the page the system bars with their bottom removed, so nothing is padded twice. Every
-    // dispatch recomputes this, so it also holds after the app returns from the background.
+    // Some WebViews expose zero CSS insets in an edge-to-edge window. Keep taps
+    // inside the system bars and pass on only the insets we haven't applied.
+    // The keyboard and navigation bar share the same bottom edge.
     ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { view, insets ->
       val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-      val keyboard = ime > bars.bottom
-      view.setPadding(0, 0, 0, if (keyboard) ime else 0)
-      if (!keyboard) insets
-      else WindowInsetsCompat.Builder(insets)
-        .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(bars.left, bars.top, bars.right, 0))
+      view.setPadding(bars.left, bars.top, bars.right, maxOf(ime, bars.bottom))
+      WindowInsetsCompat.Builder(insets)
+        .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
         .build()
     }
     // The launch intent, then every later one. The listener avoids overriding

@@ -123,14 +123,14 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr) auto 44px 44px auto auto; grid-template-areas: "query count prev next go cancel" }
 input[type=search] { grid-area: query; box-sizing: border-box; width: 100%; min-width: 0; height: 38px; appearance: none; padding: 0 12px; border: 0;
   border-radius: 10px; background: color-mix(in srgb, CanvasText 7%, Canvas); color: CanvasText; font: inherit; font-size: 16px }
-input:focus { outline: 2px solid AccentColor; outline-offset: -1px }
+input:focus { outline: 2px solid var(--chat-accent); outline-offset: -1px }
 .find-count { grid-area: count; display: grid; justify-items: center; font-size: 13px; color: var(--muted); padding: 0 4px;
   font-variant-numeric: tabular-nums; text-align: center }
 small { font-size: 11px }
 button { cursor: pointer; border: 0; padding: 0 6px; background: none; font: inherit; font-size: 14px; font-weight: 600;
   min-height: 44px; color: light-dark(#1159b5, #8ab9ff); border-radius: 9px }
 button:disabled { color: var(--muted); opacity: .55; cursor: default }
-@media (hover: hover) { button:enabled:hover { background: color-mix(in srgb, AccentColor 10%, transparent) } }
+@media (hover: hover) { button:enabled:hover { background: color-mix(in srgb, var(--chat-accent) 10%, transparent) } }
 svg { display: block; margin: auto; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
 .prev { grid-area: prev }
 .next { grid-area: next }

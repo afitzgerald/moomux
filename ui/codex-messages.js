@@ -1,5 +1,6 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { store } from "./store.js";
+import { lostReply } from "./chat-connection.js";
 
 // Adapt Codex snapshots to the same transcript frames as a live chat. Only
 // this open view remembers a manual choice. The core checks it on every read.
@@ -85,12 +86,20 @@ export function useCodexMessages(chat, feed, transcript) {
       if (current()) timer = setTimeout(update, 8000);
     } catch (e) {
       if (!current()) return;
+      const error = String(e);
+      // A dropped read tells us nothing about identity. Keep the last verified
+      // page and its scroll position. Verification failures still clear it below.
+      const unverified = /unavailable|no longer available|cannot verify|no saved Codex|no live Codex/i.test(error);
+      if (!unverified && previous?.items.length && (lostReply(error) || /connection refused|network is unreachable/i.test(error))) {
+        status.value = "Read only · Reconnecting…";
+        timer = setTimeout(update, 3000);
+        return;
+      }
       clearMessages();
       choices.value = [];
-      const error = String(e);
       if (error.includes("unknown method")) {
         notice.value = { title: "Update required", text: "Update Moomux on the computer running Codex to read this chat." };
-      } else if (requested && /unavailable|no longer available|cannot verify|no saved Codex|no live Codex/.test(error)) {
+      } else if (requested && unverified) {
         notice.value = { title: "Conversation no longer available", text: "Check which conversations are still active in this folder.",
           retry: true, action: "Check conversations" };
       } else if (error.includes("show /status in Codex")) {

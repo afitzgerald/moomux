@@ -71,6 +71,10 @@ const press = (page, locator) => page.evaluate(() => window.moomuxDesktop) .then
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const push = (page, frame) => page.evaluate(frame => window.chat.frames.onmessage(frame), frame);
 const calls = page => page.evaluate(() => window.calls);
+const setPageVisible = (page, shown) => page.evaluate(shown => {
+  Object.defineProperty(document, "hidden", { configurable: true, value: !shown });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, shown);
 const resizeVisualViewport = (page, height) => page.evaluate(height => {
   Object.defineProperty(visualViewport, "height", { configurable: true, value: height ?? innerHeight });
   visualViewport.dispatchEvent(new Event("resize"));
@@ -330,6 +334,85 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await chat.getByText("The first response").waitFor({ timeout: 2400 });
     assert.doesNotMatch(await chat.innerText(), /The next response/);
     assert.ok(!(await calls(page)).some(c => ["attach", "detach", "write"].includes(c)));
+  });
+
+  test(platform + ": an unavailable Chat offers no composer and recovers the draft on retry", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    await push(page, { reset: true, transcript: "same", items: [item("prior", "text", { text: "Earlier conversation" })] });
+    await field.fill("Only for this session");
+    await page.evaluate(() => window.endChat("chat works with claude sessions only, for now"));
+    await page.getByText("Chat unavailable", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Earlier conversation", { exact: true }).count(), 0);
+    for (const name of ["Send", "Attach", "Stop", "Click to talk", "Hold to talk", "Find in chat"]) {
+      assert.equal(await button(page, name).count(), 0, name);
+    }
+    assert.equal(await field.count(), 0);
+    const retry = async () => {
+      await page.evaluate(() => { window.chat = null; });
+      await press(page, button(page, "Retry"));
+      await page.waitForFunction(() => !!window.chat);
+    };
+    await retry();
+    await page.evaluate(() => window.endChat("connection reset"));
+    await page.getByText("Reconnecting to chat…", { exact: true }).waitFor();
+    assert.equal(await field.count(), 0);
+    assert.equal(await page.getByText("Earlier conversation", { exact: true }).count(), 0);
+    await retry();
+    await push(page, { reset: true, transcript: "same", items: [item("retry", "text", { text: "New messages" })] });
+    await page.getByText("New messages", { exact: true }).waitFor({ timeout: 3000 });
+    assert.equal(await field.inputValue(), "Only for this session");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": a lost refresh keeps the verified chat until it recovers or verification fails", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    await page.clock.install();
+    const reader = await openCodex(page, { saved: true });
+    const reply = reader.getByText(/Only the failed file/);
+    await reply.waitFor();
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method !== "CodexMessages") return {};
+        if (!window.reachable) throw "connection reset by peer";
+        return window.thread;
+      };
+    });
+    await press(page, button(page, "Refresh messages"));
+    await reader.getByText(/reconnect|connection/i).first().waitFor({ timeout: 3000 });
+    assert.ok(await reply.isVisible());
+    assert.equal(await reader.getByRole("textbox").count(), 0);
+    await page.evaluate(() => {
+      window.thread.items.push({ id: "3", role: "assistant", text: "One retry succeeded." });
+      window.reachable = true;
+    });
+    await page.clock.fastForward(8100);
+    await reader.getByText("One retry succeeded.").waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await reader.innerText(), /reconnect|connection/i);
+
+    // A covered Mac window and a phone in the background pause automatic
+    // retries. Returning should check the same conversation immediately.
+    await page.evaluate(() => { window.reachable = false; });
+    await press(page, button(page, "Refresh messages"));
+    await reader.getByText(/Reconnecting/).waitFor();
+    await setPageVisible(page, false);
+    const reads = () => sent(page, "CodexMessages").then(list => list.length);
+    const before = await reads();
+    await page.clock.fastForward(8100);
+    assert.equal(await reads(), before);
+    assert.ok(await reply.isVisible());
+    await page.evaluate(() => { window.reachable = true; });
+    await setPageVisible(page, true);
+    await reader.getByText(/Reconnecting/).waitFor({ state: "hidden", timeout: 2000 });
+    assert.equal(await reads(), before + 1);
+    assert.ok(await reply.isVisible());
+
+    await page.evaluate(() => { window.reply = () => { throw "cannot verify the saved Codex thread: connection reset"; }; });
+    await press(page, button(page, "Refresh messages"));
+    await button(page, "Retry").waitFor({ timeout: 3000 });
+    assert.equal(await reader.locator(".chat-msg").count(), 0);
+    assert.ok(!(await calls(page)).includes("attach"));
   });
 
   test(platform + ": Codex reopens directly in Chat without a terminal connection", async t => {
@@ -1436,6 +1519,39 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": a reload after a lost send never submits again or replaces a newer draft", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    const start = { reset: true, transcript: "one", items: [item("ready", "text", { text: "Ready" })] };
+    await push(page, start);
+    await page.evaluate(() => {
+      window.reply = action => {
+        if (action.method === "SendPrompt") throw "The computer disconnected before sending a complete reply.";
+        return {};
+      };
+    });
+    const first = "Check the first build";
+    await field.fill(first);
+    await press(page, button(page, "Send"));
+    await page.getByText("Connection lost. Check before sending again.", { exact: true }).waitFor();
+    assert.equal((await sent(page, "SendPrompt")).length, 1);
+    await field.fill("Keep the second draft");
+    assert.ok(!await page.evaluate(text => Object.values(localStorage).some(value => value.includes(text)), first));
+
+    await page.reload();
+    await press(page, button(page, "Lens: working"));
+    await page.waitForFunction(() => window.chat);
+    await push(page, start);
+    assert.equal(await field.inputValue(), "Keep the second draft");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    // The host eventually confirms the first message. Only the second is editable.
+    await push(page, { items: [item("first", "text", { role: "user", text: first })] });
+    assert.equal(await page.getByText(first, { exact: true }).count(), 1);
+    assert.equal(await field.inputValue(), "Keep the second draft");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
   test(platform + ": delivery follows the exact chat across switches without sending twice", async t => {
     const page = await openSavedChat(t, device);
     const field = page.getByRole("textbox", { name: "Message" });
@@ -1544,16 +1660,12 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     await page.evaluate(screen => { window.reply = a => a.method === "Capture" ? { screens: { 7: screen } } : {}; }, screenAsk);
     await page.evaluate(() => window.publish("needs-input"));
     await page.locator("#chat .chat-menu").waitFor();
-    const show = shown => page.evaluate(shown => {
-      Object.defineProperty(document, "hidden", { configurable: true, get: () => !shown });
-      document.dispatchEvent(new Event("visibilitychange"));
-    }, shown);
     const reads = () => sent(page, "Capture").then(list => list.length);
-    await show(false);
+    await setPageVisible(page, false);
     const before = await reads();
     await page.waitForTimeout(2000); // Longer than one 1.5 s poll.
     assert.equal(await reads(), before, "no read while hidden");
-    await show(true);
+    await setPageVisible(page, true);
     await page.waitForFunction(before => window.actions.filter(a => a.method === "Capture").length > before, before);
   });
 }
@@ -1986,6 +2098,132 @@ test("a markup save failure keeps the attachment, draft and marks for retry", as
   await canvas.waitFor({ state: "hidden" });
   assert.deepEqual(await sent(page, "SendPrompt"), []);
 });
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": a fast reply or a single Stop ends optimistic activity without a working snapshot", async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "one", items: [] });
+    await page.evaluate(() => {
+      window.publish("done");
+      window.reply = a => {
+        if (a.method === "SendPrompt" && a.args.prompt === "Rejected follow-up") throw "Prompt already has text";
+        if (a.method === "SendPrompt") return new Promise(resolve => { window.ack = resolve; });
+        if (a.method === "Interrupt") return new Promise(resolve => { window.stopped = resolve; });
+        return {};
+      };
+    });
+    const field = page.getByRole("textbox", { name: "Message" });
+    const stop = button(page, "Stop");
+    const busy = page.locator("#chat .chat-busy");
+    const start = async text => {
+      await field.fill(text);
+      await press(page, button(page, "Send"));
+      await page.waitForFunction(() => !!window.ack);
+    };
+    const acknowledge = () => page.evaluate(() => { window.ack({}); window.ack = null; });
+    for (const early of [true, false]) {
+      const prompt = early ? "First check" : "Second check";
+      await start(prompt);
+      if (!early) {
+        await acknowledge();
+        await stop.waitFor();
+        await push(page, { items: [item("other", "text", { text: "A reply from another turn." })] });
+        assert.ok(await stop.isVisible());
+      }
+      await push(page, { items: [item("q-" + prompt, "text", { role: "user", text: prompt }),
+        item("a-" + prompt, "text", { text: "Finished " + prompt })] });
+      if (early) await acknowledge();
+      await busy.waitFor({ state: "hidden", timeout: 1800 });
+    }
+    // A refused follow-up must not revive the completed turn's Stop button.
+    await field.fill("Rejected follow-up");
+    await press(page, button(page, "Send"));
+    await page.getByRole("alert").filter({ hasText: "Prompt already has text" }).first().waitFor();
+    assert.ok(await busy.isHidden(), "a rejected follow-up must not show Stop");
+    assert.equal(await field.inputValue(), "Rejected follow-up");
+
+    await start("Long check");
+    await acknowledge();
+    await press(page, stop);
+    await page.waitForFunction(() => !!window.stopped);
+    await field.press("Escape");
+    assert.equal((await sent(page, "Interrupt")).length, 1);
+    await page.evaluate(() => window.stopped({}));
+    await busy.waitFor({ state: "hidden", timeout: 1800 });
+    await field.press("Escape");
+    assert.equal((await sent(page, "Interrupt")).length, 1);
+
+    // Claude may restore the interrupted prompt. Keep the new draft and
+    // never try to clear the other input or send it on the user's behalf.
+    await page.evaluate(() => {
+      window.reply = action => {
+        if (action.method === "SendPrompt") throw "the terminal's prompt has typed text; send or clear it there first";
+        return {};
+      };
+    });
+    await field.fill("Next task");
+    await press(page, button(page, "Send"));
+    await page.getByRole("alert").filter({ hasText: "prompt has typed text" }).first().waitFor();
+    assert.equal(await field.inputValue(), "Next task");
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt),
+      ["First check", "Second check", "Rejected follow-up", "Long check", "Next task"]);
+    assert.deepEqual(await sent(page, "SendKeys"), []);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": a draft waits for the last upload and the answer before Send", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    const send = button(page, "Send");
+    await page.evaluate(screen => {
+      window.uploads = {};
+      window.reply = a => {
+        if (a.method === "Capture") return { screens: { 7: screen } };
+        if (a.method === "SaveFile") return new Promise(resolve => {
+          window.uploads[a.args.name] = () => resolve({ path: "/tmp/" + a.args.name });
+        });
+        return {};
+      };
+    }, screenAsk);
+    await field.fill("Compare ");
+    const pick = async (name, mimeType) => {
+      await page.locator("#chat input[type=file]").setInputFiles({ name, mimeType, buffer: Buffer.from("example") });
+      await page.waitForFunction(name => window.uploads[name], name);
+    };
+    const blocked = async () => {
+      assert.ok(await send.isDisabled());
+      // Exercise the form submission path too. Disabling the button alone cannot guard Enter.
+      await field.evaluate(el => el.form.requestSubmit());
+      assert.deepEqual(await sent(page, "SendPrompt"), []);
+    };
+    await pick("photo.png", "image/png");
+    await pick("notes.txt", "text/plain");
+    await blocked();
+    await page.evaluate(() => window.uploads["photo.png"]());
+    await page.waitForFunction(() => document.querySelector("#chat textarea").value.includes("photo.png"));
+    await blocked();
+    await page.evaluate(() => window.uploads["notes.txt"]());
+    await page.waitForFunction(() => document.querySelector("#chat textarea").value.includes("notes.txt"));
+    assert.ok(await send.isEnabled());
+    const draft = await field.inputValue();
+    assert.match(draft, /^Compare .*photo\.png .*notes\.txt/);
+    await page.evaluate(() => window.publish("needs-input"));
+    await button(page, "2. Green").waitFor();
+    await field.fill(draft + "after the change");
+    await blocked();
+    await press(page, button(page, "2. Green"));
+    await page.waitForFunction(() => window.actions.some(a => a.method === "SendKeys"));
+    // The session can still need free-form input after the menu closes.
+    await page.evaluate(() => { window.reply = a => a.method === "Capture" ? { screens: { 7: "Ready" } } : {}; });
+    await button(page, "2. Green").waitFor({ state: "hidden" });
+    assert.ok(await send.isEnabled());
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    await press(page, send);
+    assert.deepEqual(await sent(page, "SendPrompt"), [{ method: "SendPrompt", args: { id: "7", prompt: draft + "after the change" } }]);
+    assert.equal(await field.inputValue(), "");
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+}
 
 test("an attached file's path goes into the message", async t => {
   const page = await openApp(t);
@@ -3078,6 +3316,50 @@ for (const [platform, device] of [...desktops, ...phones]) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": Chat colors separate the message, question and primary actions in both themes", async t => {
+    const page = await openSavedChat(t, device);
+    await showColors(page);
+    await push(page, { reset: true, items: [
+      item("mine", "text", { role: "user", text: "Which accent suits this preview?" }), colorQuestion,
+    ] });
+    await press(page, button(page, "Other…"));
+    await page.getByRole("textbox", { name: "Your answer" }).fill("Amber");
+
+    async function checkFills(colorScheme) {
+      await page.emulateMedia({ colorScheme });
+      const fills = await page.locator("#chat").evaluate(chat => {
+        // Canvas resolves both rgb() and color-mix() without depending on CSS serialization.
+        const ctx = document.createElement("canvas").getContext("2d");
+        return [".chat-msg.user", ".chat-menu", ".chat-menu-answer button", ".chat-send"].map(selector => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = getComputedStyle(chat.querySelector(selector)).backgroundColor;
+          ctx.fillRect(0, 0, 1, 1);
+          return [...ctx.getImageData(0, 0, 1, 1).data];
+        });
+      });
+      for (const [r, g, b, alpha] of fills) {
+        assert.equal(alpha, 255, colorScheme + " background is missing");
+        assert.ok(Math.max(r, g, b) - Math.min(r, g, b) >= 8, colorScheme + " accent is missing");
+      }
+      const [message, question, answer, send] = fills;
+      assert.notDeepEqual(message, question);
+      assert.notDeepEqual(question, answer);
+      assert.deepEqual(answer, send);
+    }
+    await checkFills("light");
+    await checkFills("dark");
+
+    // Have the real CSS parser reject the two system colors, as in Android WebView 134.
+    const css = await readFile(new URL("app.css", appUrl), "utf8");
+    await page.evaluate(css => {
+      const style = document.createElement("style");
+      style.textContent = css;
+      document.querySelector('link[href$="app.css"]').replaceWith(style);
+    }, css.replace(/\bAccentColor(Text)?\b/gi, "UnknownSystemColor"));
+    await checkFills("light");
+    await checkFills("dark");
+  });
+
   test(platform + ": a waiting question keeps an unsent answer through Find and a failed check", async t => {
     const page = await openSavedChat(t, device);
     const draft = page.getByRole("textbox", { name: "Message" });
@@ -3088,6 +3370,38 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, button(page, "Other…"));
     const answer = page.getByRole("textbox", { name: "Your answer" });
     await answer.fill("Blue with a light border");
+    // Reopening the active typed option should focus the existing answer.
+    const other = button(page, "Other…");
+    async function checkChoices() {
+      const body = await page.locator(".chat-menu-body").boundingBox();
+      const choices = await page.locator(".chat-menu-options").boundingBox();
+      assert.ok(choices.y >= body.y && choices.y + choices.height <= body.y + body.height + 1,
+        `both short options need to fit above Other, got ${body.height}px for the question and choices`);
+      assert.ok(await answer.isVisible());
+    }
+    if (device.isMobile) {
+      await page.setViewportSize({ width: device.viewport.width, height: 530 });
+      await afterResize(page);
+      await checkChoices();
+      assert.equal(await draft.inputValue(), "Next message");
+    }
+    const option = await other.boundingBox();
+    const input = await answer.boundingBox();
+    assert.ok(option.y + option.height <= input.y, "Other and the answer need separate tap targets");
+    await press(page, other);
+    assert.equal(await answer.inputValue(), "Blue with a light border");
+    assert.ok(await answer.evaluate(el => el === document.activeElement));
+    if (device.isMobile) {
+      // A short phone keyboard can leave just the top border of the first choice.
+      await page.setViewportSize(device.viewport);
+      await resizeVisualViewport(page, 360);
+      await afterResize(page);
+      await checkChoices();
+      assert.ok(await page.locator(".chat-compose").isHidden());
+      await resizeVisualViewport(page);
+      await afterResize(page);
+      assert.equal(await draft.inputValue(), "Next message");
+    }
 
     const start = page.getByText("message 22", { exact: true });
     await start.evaluate(el => el.scrollIntoView({ block: "center" }));
@@ -3097,7 +3411,18 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await page.getByRole("searchbox", { name: "Find in chat" }).fill("message 4");
     const bar = page.locator(".chat-find");
     await bar.getByText("1 of 1").waitFor();
-    if (device.isMobile) await resizeVisualViewport(page, 332);
+    if (device.isMobile) {
+      // Some phones resize the whole WebView. The visual and layout viewports
+      // then agree, even though a software keyboard is in front of the user.
+      await page.setViewportSize({ width: device.viewport.width, height: 530 });
+      await afterResize(page);
+      assert.ok(await page.locator(".chat-menu").isHidden());
+      assert.ok(await page.locator(".chat-compose").isHidden());
+      const go = await button(page, "Go to message").boundingBox();
+      assert.ok(go && go.y > 0 && go.y + go.height < 530);
+      await page.setViewportSize(device.viewport);
+      await resizeVisualViewport(page, 332);
+    }
     await afterResize(page);
     const area = await page.locator(".chat-scroll").boundingBox();
     const result = await page.getByText("message 4", { exact: true }).boundingBox();
@@ -3125,6 +3450,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const menu = page.locator(".chat-menu");
     await menu.waitFor({ state: "hidden" });
     assert.ok(await page.getByText("Checking the question again…").isVisible());
+    assert.equal(await page.getByRole("status").filter({ hasText: "Checking the question" }).count(), 1);
+    assert.ok(await button(page, "Send").isDisabled());
     await push(page, frame);
     await page.evaluate(() => window.check(false));
     await menu.waitFor();

@@ -1,0 +1,122 @@
+"""Run the same Chat journey on a disposable iPhone simulator or Android emulator.
+
+Use a fresh install. See CONTRIBUTING.md for setup. A browser viewport cannot
+tell us whether the OS intercepts a tap or where the software keyboard types.
+"""
+import argparse
+from contextlib import ExitStack
+import json
+from pathlib import Path
+import re
+import subprocess
+
+from android_terminal import Emulator, wait_for_keyboard
+from iphone_computers import Phone, SESSION, fixture, launch_fixture
+
+
+def check_android_accents(phone, path, *labels):
+    # Older Android WebViews drop declarations using AccentColor. Measure
+    # the dominant fill under each label, away from the system keyboard.
+    from PIL import Image
+
+    with Image.open(path) as screenshot:
+        for label in labels:
+            region = screenshot.crop(phone.wait_for(label)).convert("RGB")
+            _, fill = max(region.getcolors(region.width * region.height))
+            assert max(fill) - min(fill) >= 8, f"{label!r} lost its accent in {path}: {fill}"
+
+
+def exercise(phone, core, scratch):
+    def type_text(text):
+        if isinstance(phone, Phone):
+            phone.axe("type", text)
+        else:
+            wait_for_keyboard(phone, True)
+            phone.run("shell", "input", "text", text)
+            phone.wait_for(text)
+
+    def shot(name, *accents):
+        path = scratch / (name + ".png")
+        if isinstance(phone, Phone):
+            subprocess.run(["xcrun", "simctl", "io", phone.udid, "screenshot",
+                            "--display=primary", path], check=True)
+        else:
+            path.write_bytes(phone.run("exec-out", "screencap", "-p"))
+            if accents:
+                check_android_accents(phone, path, *accents)
+
+    def calls(lines, method):
+        return [entry.get("args") for line in lines if line.startswith("rpc:")
+                and (entry := json.loads(line[4:]))["method"] == method]
+
+    try:
+        phone.tap("Actions for " + SESSION.split(":")[0])
+        phone.tap("Open in Chat")
+        phone.tap("Other…")
+        type_text("Amber")
+        phone.tap("Other…")
+        shot("answer", "Other…", "Answer")
+        phone.tap("Find in chat")
+        type_text("preview")
+        shot("find", "Which accent suits this preview?")
+        # Use the actual labeled control, including its center. A tap near
+        # the edge can pass even if the system bar owns the rest of it.
+        phone.tap("Go to message")
+        phone.tap("Answer")
+        core.expect("the original answer without the search text", lambda lines:
+                    calls(lines, "SendText") == [{"id": "0", "key": "3", "text": "Amber"}])
+        phone.tap("‹ Sessions")
+        phone.tap("Actions for Review uploads")
+        phone.tap("Open in Chat")
+        core.expect("an initial read", lambda lines: bool(calls(lines, "CodexMessages")))
+        before = len(calls(core.log.read_text().splitlines(), "CodexMessages"))
+        phone.tap("Refresh messages")
+        core.expect("refresh and recovery after a lost reply", lambda lines:
+                    len(calls(lines, "CodexMessages")) >= max(3, before + 1))
+        # Only the recovered page contains "checked". AXe exposes web
+        # controls but not message text. A matching result enables Go.
+        if isinstance(phone, Phone):
+            phone.tap("Find in chat")
+            type_text("checked")
+            phone.tap("Go to message")
+            snapshot, _ = phone.wait_for("Refresh messages")
+            assert "Go to message" not in phone.controls(snapshot)
+        else:
+            phone.wait_for("Both files checked.")
+        shot("reader")
+        lines = core.log.read_text().splitlines()
+        assert all(args["id"] == "1" for args in calls(lines, "CodexMessages"))
+        assert len(calls(lines, "SendText")) == 1
+        assert calls(lines, "SendKeys") == [{"id": "0", "keys": ["Down", "Down"]}]
+        for method in ("SendPrompt", "Interrupt", "Attach", "AttachExisting"):
+            assert not calls(lines, method), method
+    except Exception:
+        shot("failure")
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    device = parser.add_mutually_exclusive_group(required=True)
+    device.add_argument("--udid", help="throwaway iPhone simulator")
+    device.add_argument("--serial", help="throwaway Android emulator")
+    parser.add_argument("--adb", default="adb")
+    args = parser.parse_args()
+    if args.serial and not re.fullmatch(r"emulator-\d+", args.serial):
+        parser.error("Use a disposable emulator serial")
+    scratch = Path(".build/chat") / ("iphone" if args.udid else "android")
+    scratch.mkdir(parents=True, exist_ok=True)
+    with fixture("127.0.0.1", "core", scratch, port=0, chat=True) as core, ExitStack() as cleanup:
+        port = re.search(r"^port:(\d+)$", core.log.read_text(), re.MULTILINE)[1]
+        if args.udid:
+            phone = Phone(args.udid)
+            launch_fixture(phone, core, f"127.0.0.1:{port}")
+        else:
+            phone = Emulator(args.adb, args.serial)
+            phone.connect(port, cleanup)
+        exercise(phone, core, scratch)
+    print(f"Chat passed. Screenshots in {scratch}")
+
+
+if __name__ == "__main__":
+    main()

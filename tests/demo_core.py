@@ -1,4 +1,4 @@
-"""Disposable core for terminal tests. Never opens real sessions."""
+"""Disposable core for native app tests. Never opens real sessions."""
 import argparse
 import asyncio
 import base64
@@ -118,6 +118,64 @@ def line(value):
     return (json.dumps(value) + "\n").encode()
 
 
+class DemoChat:
+    """One pending question and a second, read-only session for the native Chat journey."""
+
+    def __init__(self):
+        self.answer = asyncio.get_running_loop().create_future()
+        self.reads = 0
+        SESSIONS[1].update(agent="codex", name="Review uploads")
+        VIEWS["1"]["state"] = "done"
+
+    async def respond(self, request, reader, writer):
+        method = request["method"]
+        args = request.get("args") or {}
+        if method == "Conversation" and args["id"] == "0":
+            question = {"header": "Color", "question": "Pick a color", "options": [
+                {"label": "Red", "description": "Use a warm accent."},
+                {"label": "Green", "description": "Use a cool accent."},
+            ]}
+            writer.write(line({"result": {}}))
+            writer.write(line({"reset": True, "transcript": "colors", "items": [
+                {"id": "1", "kind": "text", "role": "user", "text": "Which accent suits this preview?"},
+                {"id": "2", "kind": "tool_call", "tool": "AskUserQuestion", "tool_id": "color",
+                 "role": "assistant", "text": json.dumps({"questions": [question]})},
+            ]}))
+            await writer.drain()
+            answer = await self.answer
+            writer.write(line({"items": [
+                {"id": "3", "kind": "tool_result", "role": "user", "tool_id": "color",
+                 "text": f'"Pick a color"="{answer}"'},
+                {"id": "4", "kind": "text", "role": "assistant", "text": "Color saved."},
+            ]}))
+            await writer.drain()
+            await reader.read()
+        elif method == "Capture" and "0" in args["ids"]:
+            menu = ("─────────────────\n Ask · Color\n\nPick a color\n\n❯ 1. Red\n     Red\n  2. Green\n"
+                    "     Green\n  3. Type something else\n─────────────────\n  4. Chat about this\n"
+                    "\nEnter to select · ↑/↓ to navigate · Esc to cancel\n────── claude-code-transcript-viewer ─\n")
+            writer.write(line({"result": {"screens": {"0": "" if self.answer.done() else menu}}}))
+        elif method == "SendKeys" and args["id"] == "0" and args["keys"] == ["Down", "Down"]:
+            writer.write(line({"result": {}}))
+        elif method == "SendText" and args["id"] == "0" and args["key"] == "3" and not self.answer.done():
+            self.answer.set_result(args["text"])
+            VIEWS["0"]["state"] = "done"
+            writer.write(line({"result": {}}))
+        elif method == "CodexMessages" and args["id"] == "1":
+            self.reads += 1
+            # Close the connection before the first refresh gets a reply.
+            # The next read must be safe to retry without a user action.
+            if self.reads == 2:
+                return True
+            items = [{"id": "1", "role": "assistant", "text": "Both files uploaded."}]
+            if self.reads > 2:
+                items.append({"id": "2", "role": "assistant", "text": "Both files checked."})
+            writer.write(line({"result": {"thread": "uploads", "items": items}}))
+        else:
+            return False
+        return True
+
+
 async def benchmark(reader, writer):
     # DSR replies come from the emulator after it has consumed the preceding
     # bytes. This is an end-to-end parser/input-path metric, not time to paint.
@@ -137,7 +195,7 @@ async def benchmark(reader, writer):
 
 
 async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, keybar=False, legacy_attach=False,
-                omit_watch_view=None, reject_resize=False, active_attachments=None, drop_capture=False):
+                omit_watch_view=None, reject_resize=False, active_attachments=None, drop_capture=False, chat=None):
     method = None
     attached_id = None
     try:
@@ -147,6 +205,9 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
         request = json.loads(first_line)
         method = request["method"]
         print("rpc:" + json.dumps(request), flush=True)
+        if chat and await chat.respond(request, reader, writer):
+            await writer.drain()
+            return
         if method == "Watch":
             print("watch:open", flush=True)
             while True:
@@ -269,7 +330,8 @@ async def serve(reader, writer, measure=False, tmux_socket=None, sizes=None, key
 
 
 async def main(socket, measure, tmux_socket, keybar=False, host="127.0.0.1", port=45876, legacy_attach=False,
-               omit_watch_view=None, reject_resize=False, drop_capture=False):
+               omit_watch_view=None, reject_resize=False, drop_capture=False, chat=False):
+    chat_fixture = DemoChat() if chat else None
     sizes = {}
     active_attachments = set()
     # SIGUSR1 turns "Preserve scrollback on switch" to needs-input (tests/iphone_refresh.py).
@@ -280,7 +342,7 @@ async def main(socket, measure, tmux_socket, keybar=False, host="127.0.0.1", por
         asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, needs_input)
     async def connection(reader, writer):
         await serve(reader, writer, measure, tmux_socket, sizes, keybar, legacy_attach, omit_watch_view,
-                    reject_resize, active_attachments, drop_capture)
+                    reject_resize, active_attachments, drop_capture, chat_fixture)
     if socket is None:
         server = await asyncio.start_server(connection, host, port)
         print(f"port:{server.sockets[0].getsockname()[1]}", flush=True)
@@ -303,6 +365,7 @@ if __name__ == "__main__":
     group.add_argument("--listen", type=ipaddress.ip_address, metavar="IP",
                        help="serve a different machine over TCP; use a private test network")
     parser.add_argument("--benchmark", action="store_true")
+    parser.add_argument("--chat", action="store_true", help="start with a question and a read-only conversation")
     parser.add_argument("--tmux-socket")
     parser.add_argument("--keybar", action="store_true")
     parser.add_argument("--legacy-attach", action="store_true", help="reject AttachExisting like core 0.6.106")
@@ -316,4 +379,4 @@ if __name__ == "__main__":
         parser.error("--listen cannot attach to tmux")
     host = str(args.listen) if args.listen else args.host
     asyncio.run(main(args.socket, args.benchmark, args.tmux_socket, args.keybar, host, args.port,
-                     args.legacy_attach, args.omit_watch_view, args.reject_resize, args.drop_capture))
+                     args.legacy_attach, args.omit_watch_view, args.reject_resize, args.drop_capture, args.chat))

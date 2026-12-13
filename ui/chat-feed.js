@@ -161,7 +161,7 @@ export function createFeed(root, host, id) {
       sent.push(node);
     }
   }
-  let matchedId;
+  let matchedId, waitingForReply;
   let replayed;
   let serial = 0;
   // What Claude is running now, for the busy line; and when the last message was sent, for each reply's time.
@@ -280,6 +280,7 @@ export function createFeed(root, host, id) {
     const items = frame.items || [];
     if (frame.reset && !frame.older) {
       switchThread(frame.transcript);
+      waitingForReply = undefined;
       opened = true;
     }
     replayed = null;
@@ -315,11 +316,13 @@ export function createFeed(root, host, id) {
 
   function echoedText(item) {
     const text = item.text || "";
+    waitingForReply = undefined;
     if (!replayed?.has(item)) {
       const match = sent.find(w => w.pending && w.prompt === text)
         || sent.find(w => w.pending && (w.imageEcho === text || matchesAttachment(w.prompt, text)));
       if (match) {
         matchedId = item.id;
+        waitingForReply = match;
         sent.splice(sent.indexOf(match), 1);
         if (match.prompt !== text) echoedImages.set(item.id, { text, expanded: match.prompt });
       }
@@ -403,6 +406,12 @@ export function createFeed(root, host, id) {
           }
           activity.agents.clear();
           break;
+        }
+        // A fast turn can finish between two state snapshots. Only a reply
+        // after our own echo counts. Rebuilding older history cannot finish it.
+        if (!older && waitingForReply) {
+          waitingForReply.answered = true;
+          waitingForReply = undefined;
         }
         row = make({ t: "assistant", html: renderSafeMarkdown(item.text || "", { links: true, imageLinks: true }), cut: !!(item.cut || item.images),
           text: item.text || "", meta: replyMeta(item.ts), narration: false });

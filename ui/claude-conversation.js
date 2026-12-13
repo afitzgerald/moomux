@@ -22,7 +22,7 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
   const connecting = ref(false);
   let live = true, retry;
 
-  function apply(frame) {
+  async function apply(frame) {
     if (frame.reset) thread.value = frame.transcript;
     connecting.value = false;
     notice.value = null;
@@ -30,7 +30,9 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
     // A result can reach us before the pane stops echoing the old choices.
     const pending = question.value && feed.list.at(-1);
     if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;
-    transcript.value.apply(frame);
+    // A successful retry mounts the transcript again after an unavailable notice.
+    if (!transcript.value) await nextTick();
+    transcript.value?.apply(frame);
   }
   function connect() {
     clearTimeout(retry);
@@ -44,23 +46,25 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
       connecting.value = false;
       const text = String(error);
       status.value = "";
-      if (text.includes(OLD_CORE)) {
-        notice.value = { title: "Update required", text: "Update Moomux on the computer running Claude to read this chat." };
+      const oldCore = text.includes(OLD_CORE);
+      if (oldCore || text.includes("chat works with claude sessions only")) {
+        menu.value = null;
+        notice.value = oldCore
+          ? { unavailable: true, title: "Update required", text: "Update Moomux on the computer running Claude to read this chat." }
+          : { unavailable: true, title: "Chat unavailable", text: "This session can’t share messages yet.", retry: true };
         return;
       }
-      if (text.includes("chat works with claude sessions only")) {
-        notice.value = { title: "Chat unavailable", text: "This session can’t share messages yet.", retry: true };
-        return;
-      }
+      // A connection failure on Retry cannot re-enable an unsupported conversation.
+      const unavailable = notice.value?.unavailable;
       notice.value = text.includes("no claude conversation")
-        ? { title: "Waiting for Claude", text: "Chat will open when Claude starts.", retry: true }
-        : { title: "Reconnecting to chat…", text: "Your draft will stay here while Moomux reconnects.", retry: true };
+        ? { unavailable, title: "Waiting for Claude", text: "Chat will open when Claude starts.", retry: true }
+        : { unavailable, title: "Reconnecting to chat…", text: "Your draft will stay here while Moomux reconnects.", retry: true };
       retry = setTimeout(connect, 2000);
     });
   }
 
   // Commands, quotes and review notes all go through the same editable draft.
-  provide("chatDraft", text => foot.value.appendDraft(text));
+  provide("chatDraft", text => foot.value?.appendDraft(text));
   // What Claude runs now, for the busy line; and the questions shown, so the menu needs no copy of one.
   provide("chatActivity", feed.activity);
   provide("chatAsked", () => feed.list.filter(n => n.t === "ask" && !n.plan).flatMap(n => n.questions.map(q => q.q)).slice(-4));
