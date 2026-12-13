@@ -96,7 +96,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await chat.getByText(/Only the failed file/).waitFor();
-    assert.deepEqual((await sent(page, "CodexMessages"))[0].args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question"] });
+    assert.deepEqual((await sent(page, "CodexMessages"))[0].args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"] });
     assert.equal(await chat.getByText("Read only").count(), 0);
     assert.ok(await box.isVisible());
     await press(page, button(page, "Quote"));
@@ -143,6 +143,198 @@ for (const [platform, device] of [...desktops, ...phones]) {
     }
   });
 
+  test(platform + ": Codex sends a follow-up only with a verified active turn", async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    const send = button(page, "Send");
+    const stop = button(page, "Stop");
+    const addsToReply = chat.getByText("Adds to the current reply.", { exact: true });
+    const prompt = "Check the original file sizes too.";
+    const next = "Summarize the results.";
+    const request = { id: "7", thread: "pin", token: "active-follow-up", prompt };
+    await box.waitFor();
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method === "CodexMessages") {
+          if (window.holdRead) {
+            window.holdRead = false;
+            return new Promise(resolve => { window.resumeRead = () => resolve(window.thread); });
+          }
+          return window.thread;
+        }
+        if (a.method === "SteerChatTurn") return new Promise(resolve => { window.finishFollowUp = resolve; });
+        if (a.method === "StopChatTurn") return new Promise(resolve => { window.finishStop = resolve; });
+        if (a.method === "SendCodexReply") return { ok: true };
+        return {};
+      };
+    });
+    async function read(label, fields) {
+      await page.evaluate(({ label, fields }) => {
+        delete window.thread.reply_token;
+        delete window.thread.waiting_for;
+        Object.assign(window.thread, { reply_busy: true, actions: {}, ...fields });
+        window.thread.items.push({ id: label, role: "assistant", text: label });
+      }, { label, fields });
+      await setPageVisible(page, true);
+      await chat.getByText(label, { exact: true }).waitFor();
+    }
+
+    await read("The active reply has no follow-up offer.", {});
+    await chat.getByText("You can send this when the reply is ready.", { exact: true }).waitFor();
+    assert.equal(await box.inputValue(), "");
+    assert.ok(await send.isDisabled());
+    await box.fill(prompt);
+    const actions = { steer: { token: request.token }, stop: { token: "active-stop" } };
+    for (const [label, fields] of [
+      ["The turn also offered an idle reply.", { reply_token: "conflicting" }],
+      ["The turn needs input.", { waiting_for: "input" }],
+      ["The turn needs approval.", { waiting_for: "approval" }],
+      ["The turn has an unfamiliar wait.", { waiting_for: "future wait" }],
+      ["The turn has a malformed wait.", { waiting_for: { reason: "input" } }],
+      ["The turn has a malformed follow-up token.", { actions: { steer: { token: {} } } }],
+    ]) {
+      await read(label, { actions, ...fields });
+      assert.ok(await send.isDisabled(), label);
+      assert.ok(await addsToReply.isHidden(), label);
+    }
+    // A press started on one offer must not land on a replacement turn.
+    await read("The old reply accepts a follow-up.", { actions: { ...actions, steer: { token: "previous" } } });
+    await addsToReply.waitFor();
+    const old = await send.elementHandle();
+    const at = await old.boundingBox();
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await read("The active reply accepts a follow-up.", { actions });
+    await page.mouse.up();
+    assert.ok(!await old.evaluate(el => el.isConnected));
+    assert.deepEqual(await sent(page, "SteerChatTurn"), []);
+    await addsToReply.waitFor();
+    await setPageVisible(page, false);
+    await page.evaluate(() => { window.holdRead = true; });
+    await setPageVisible(page, true);
+    await page.waitForFunction(() => window.resumeRead);
+    assert.ok(await send.isDisabled());
+    assert.ok(await stop.isHidden());
+    assert.equal(await box.inputValue(), prompt);
+    await page.evaluate(() => { window.resumeRead(); window.resumeRead = null; });
+    await addsToReply.waitFor();
+    assert.ok(await send.isEnabled());
+    assert.equal(await send.evaluate(el => document.getElementById(el.getAttribute("aria-describedby"))?.textContent),
+      "Adds to the current reply.");
+    await send.evaluate(el => { el.click(); el.click(); });
+    await page.waitForFunction(() => window.finishFollowUp);
+    await box.fill(next);
+    assert.ok(await send.isDisabled());
+    await page.evaluate(() => {
+      window.holdRead = true;
+      window.finishFollowUp({ ok: true });
+    });
+    await page.waitForFunction(() => window.resumeRead);
+    await chat.getByText("Awaiting confirmation", { exact: true }).waitFor();
+    assert.ok(await chat.getByText("You can send this when the reply is ready.", { exact: true }).isHidden());
+    assert.ok(await send.isDisabled());
+    await page.evaluate(prompt => {
+      window.thread.items.push({ id: "follow-up", role: "user", text: prompt });
+      window.thread.actions.steer.token = "next-follow-up";
+      window.resumeRead();
+    }, prompt);
+    await chat.locator(".chat-list .user", { hasText: prompt }).waitFor();
+    await addsToReply.waitFor();
+    assert.ok(await send.isEnabled());
+    assert.deepEqual((await sent(page, "SteerChatTurn")).map(a => a.args), [request]);
+
+    await press(page, stop);
+    await page.waitForFunction(() => window.finishStop);
+    assert.ok(await send.isDisabled());
+    assert.ok(await addsToReply.isHidden());
+    assert.equal(await box.inputValue(), next);
+    await page.evaluate(() => {
+      delete window.thread.actions;
+      window.finishStop({ ok: true });
+    });
+    await chat.getByText("Stop requested. Waiting for Codex.", { exact: true }).waitFor();
+    assert.ok(await send.isDisabled());
+    await read("The turn is finished.", { reply_busy: false, reply_token: "idle-reply" });
+    assert.ok(await addsToReply.isHidden());
+    assert.equal(await box.inputValue(), next);
+    await press(page, send);
+    assert.deepEqual((await sent(page, "SteerChatTurn")).map(a => a.args), [request]);
+    assert.deepEqual((await sent(page, "SendCodexReply")).map(a => a.args), [
+      { id: "7", thread: "pin", token: "idle-reply", prompt: next },
+    ]);
+    assert.ok(!(await calls(page)).some(c => ["attach", "detach", "write"].includes(c)));
+    for (const method of ["SendPrompt", "SendKeys", "SendText", "Interrupt", "Capture"]) {
+      assert.deepEqual(await sent(page, method), [], method);
+    }
+  });
+
+  test(platform + ": Codex restores a refused follow-up and never retries an unknown receipt", async t => {
+    const page = await openApp(t, { device, chatOn: true });
+    await page.clock.install();
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    const send = button(page, "Send");
+    const prompt = "Keep the local copy.";
+    const addsToReply = chat.getByText("Adds to the current reply.", { exact: true });
+    await box.waitFor();
+    await page.evaluate(() => {
+      delete window.thread.reply_token;
+      Object.assign(window.thread, { reply_busy: true, actions: { steer: { token: "old-follow-up" } } });
+      window.reply = a => {
+        if (a.method === "CodexMessages") {
+          if (window.holdRead) {
+            window.holdRead = false;
+            return new Promise(resolve => { window.resumeRead = () => resolve(window.thread); });
+          }
+          return window.thread;
+        }
+        if (a.method === "SteerChatTurn") {
+          window.holdRead = true;
+          if (a.args.token === "old-follow-up") throw "Codex declined the follow-up";
+          return { unknown: true };
+        }
+        return {};
+      };
+    });
+    await box.fill(prompt);
+    await setPageVisible(page, true);
+    await addsToReply.waitFor();
+    await press(page, send);
+    await chat.locator(".chat-sent .failed").waitFor();
+    await page.waitForFunction(() => window.resumeRead);
+    assert.equal(await box.inputValue(), prompt);
+    assert.ok(await send.isDisabled());
+    await page.evaluate(() => {
+      window.thread.actions.steer.token = "fresh-follow-up";
+      window.resumeRead();
+      window.resumeRead = null;
+    });
+    await addsToReply.waitFor();
+    await press(page, send);
+    await chat.getByText("Connection lost. Check before sending again.", { exact: true }).waitFor();
+    await page.waitForFunction(() => window.resumeRead);
+    assert.equal(await box.inputValue(), "");
+    await box.fill("Keep my next draft.");
+    assert.ok(await send.isDisabled());
+    await page.evaluate(prompt => {
+      window.thread.items.push({ id: "follow-up", role: "user", text: prompt });
+      window.thread.actions.steer.token = "another-follow-up";
+      window.resumeRead();
+    }, prompt);
+    await chat.locator(".chat-list .user", { hasText: prompt }).waitFor();
+    await addsToReply.waitFor();
+    const reads = (await sent(page, "CodexMessages")).length;
+    await page.clock.fastForward(3200);
+    await page.waitForFunction(reads => window.actions.filter(a => a.method === "CodexMessages").length > reads, reads);
+    assert.equal(await box.inputValue(), "Keep my next draft.");
+    assert.deepEqual((await sent(page, "SteerChatTurn")).map(a => a.args), [
+      { id: "7", thread: "pin", token: "old-follow-up", prompt },
+      { id: "7", thread: "pin", token: "fresh-follow-up", prompt },
+    ]);
+    assert.deepEqual(await sent(page, "SendCodexReply"), []);
+  });
+
   test(platform + ": Codex stops only the turn the user chose and checks the next read", async t => {
     const page = await openApp(t, { device, chatOn: true, csp: true });
     await page.clock.install();
@@ -181,7 +373,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await setPageVisible(page, true);
     await stop.waitFor();
     assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args,
-      { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question"] });
+      { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"] });
 
     // A press begun on the old button cannot stop the replacement turn.
     const old = await stop.elementHandle();
@@ -414,7 +606,9 @@ for (const [platform, device] of [...desktops, ...phones]) {
       window.reply = a => {
         if (a.method !== "CodexMessages") return {};
         if (window.offline) throw "connection reset by peer";
-        if (window.changing && !a.args.choice) return { choices: [{ thread: "pin", title: "Review uploads" }] };
+        if (window.changing && !a.args.choice) return { choices: [
+          { thread: "pin", title: "Review uploads" }, { thread: "other", title: "Check receipts" },
+        ] };
         return window.thread;
       };
     });
@@ -448,6 +642,118 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "pin" });
     assert.deepEqual(await sent(page, "StopChatTurn"), []);
     assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex rechecks a single candidate on open without choosing it", async t => {
+    const page = await openApp(t, { device, chatOn: true });
+    await page.clock.install();
+    const chat = await openCodex(page, { saved: true, reply: true, choices: [{ thread: "pin" }] });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    await chat.getByText("Open this chat?").waitFor();
+    assert.ok(await box.isHidden());
+    await setPageVisible(page, false);
+    await page.clock.fastForward(10000);
+    assert.equal((await sent(page, "CodexMessages")).length, 1);
+    await page.evaluate(() => { window.reply = () => { throw "connection reset by peer"; }; });
+    await setPageVisible(page, true);
+    await page.waitForFunction(() => window.actions.filter(a => a.method === "CodexMessages").length === 2);
+    assert.ok(await chat.getByText("Open this chat?").isVisible());
+    await page.evaluate(() => { window.reply = a => a.method === "CodexMessages" ? window.thread : {}; });
+    await page.clock.fastForward(8100);
+    await box.waitFor({ timeout: 2500 });
+    await box.fill("Keep the successful uploads.");
+    assert.ok(await button(page, "Send").isEnabled());
+    assert.ok((await sent(page, "CodexMessages")).every(a => a.args.check_reply && !("choice" in a.args)));
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": Codex keeps the draft editable when the active chat briefly loses verification", async t => {
+    const page = await openApp(t, { device, chatOn: true });
+    await page.clock.install();
+    const chat = await openCodex(page, { saved: true, reply: true });
+    const box = chat.getByRole("textbox", { name: "Message" });
+    const send = button(page, "Send");
+    const stop = button(page, "Stop");
+    const answer = button(page, "Answer here");
+    const previousReply = chat.getByText(/Only the failed file/);
+    await box.fill("Keep the originals.");
+    await page.evaluate(() => {
+      Object.assign(window.thread, { reply_token: "", reply_busy: true, waiting_for: "input",
+        actions: { stop: { token: "old-stop" }, question: { token: "old-question" } } });
+      window.reply = a => {
+        if (a.method === "SendCodexReply") return { ok: true };
+        if (a.method !== "CodexMessages") return {};
+        if (!window.unverified) return window.thread;
+        window.unverifiedReads = (window.unverifiedReads || 0) + 1;
+        return { choices: [{ thread: "pin", title: "Review uploads" }] };
+      };
+    });
+    await setPageVisible(page, true);
+    await answer.waitFor();
+    assert.ok(await stop.isEnabled());
+
+    await page.evaluate(() => { window.unverified = true; });
+    await setPageVisible(page, true);
+    await page.waitForFunction(() => window.unverifiedReads === 1);
+    assert.ok(await previousReply.isVisible());
+    assert.ok(await box.isEditable());
+    assert.equal(await box.inputValue(), "Keep the originals.");
+    assert.ok(await send.isDisabled());
+    assert.ok(await stop.isHidden());
+    assert.ok(await answer.isHidden());
+    assert.equal(await button(page, "Review uploads").count(), 0);
+    await box.fill("Keep the originals. Retry the failed upload.");
+    await box.press("Escape");
+
+    await page.clock.fastForward(8100);
+    await page.waitForFunction(() => window.unverifiedReads >= 2);
+    assert.ok(await previousReply.isVisible());
+    assert.equal(await box.inputValue(), "Keep the originals. Retry the failed upload.");
+    assert.ok(await send.isDisabled());
+
+    await page.evaluate(() => {
+      window.unverified = false;
+      Object.assign(window.thread, { waiting_for: "", actions: { stop: { token: "fresh-stop" } } });
+      window.thread.items.push({ id: "3", role: "assistant", text: "I am checking the upload." });
+    });
+    await page.clock.fastForward(8100);
+    await chat.getByText("I am checking the upload.").waitFor({ timeout: 2000 });
+    assert.ok(await send.isDisabled());
+    assert.ok(await stop.isEnabled());
+    assert.equal(await box.inputValue(), "Keep the originals. Retry the failed upload.");
+    // Reading the transcript succeeded, but the core could not check the
+    // live server. An old follow-up token must not survive that read.
+    await page.evaluate(() => {
+      delete window.thread.reply_busy;
+      window.thread.actions.steer = { token: "expired" };
+      window.thread.items.push({ id: "pause", role: "assistant", text: "The check is almost complete." });
+    });
+    await setPageVisible(page, true);
+    await chat.getByText("The check is almost complete.").waitFor();
+    assert.ok(await box.isEditable());
+    assert.ok(await send.isDisabled());
+    assert.ok(await stop.isHidden());
+    assert.deepEqual(await sent(page, "SteerChatTurn"), []);
+    const draft = "Keep the originals. Report the failed upload.";
+    await box.fill(draft);
+
+    await page.evaluate(() => {
+      Object.assign(window.thread, { reply_busy: false, reply_token: "fresh-reply", actions: {} });
+      window.thread.items.push({ id: "4", role: "assistant", text: "The upload check finished." });
+    });
+    await page.clock.fastForward(8100);
+    await chat.getByText("The upload check finished.").waitFor({ timeout: 2000 });
+    assert.equal(await box.inputValue(), draft);
+    assert.ok(await send.isEnabled());
+    assert.deepEqual(await sent(page, "SendCodexReply"), []);
+    await press(page, send);
+    assert.deepEqual((await sent(page, "SendCodexReply")).map(a => a.args),
+      [{ id: "7", thread: "pin", token: "fresh-reply", prompt: draft }]);
+    assert.ok((await sent(page, "CodexMessages")).every(a => a.args.check_reply && !("choice" in a.args)));
+    assert.ok(!(await calls(page)).some(c => ["attach", "detach", "write"].includes(c)));
+    for (const method of ["StopChatTurn", "OpenChatQuestion", "AnswerChatQuestion", "SendPrompt", "SendText", "SendKeys", "Interrupt"]) {
+      assert.deepEqual(await sent(page, method), [], method);
+    }
   });
 
   test(platform + ": Codex restores a refused draft and never retries uncertain delivery", async t => {
@@ -485,6 +791,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
 
   test(platform + ": Codex waits for the same thread after a short reply without selecting a conversation", async t => {
     const page = await openApp(t, { device, chatOn: true });
+    await page.clock.install();
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await box.fill("Yes");
@@ -496,20 +803,26 @@ for (const [platform, device] of [...desktops, ...phones]) {
             window.waiting = true;
             return { choices: [{ thread: "pin", title: "Review uploads" }] };
           }
-          return { thread: "pin", reply_token: "second", items: [...window.thread.items,
-            { id: "3", role: "user", text: "Yes" },
-            { id: "4", role: "assistant", text: "Only the missing file was retried." }] };
+          // Hold the recheck until the user finishes typing, even on a slow device.
+          return new Promise(resolve => {
+            window.confirmChat = () => resolve({ thread: "pin", reply_token: "second", items: [...window.thread.items,
+              { id: "3", role: "user", text: "Yes" },
+              { id: "4", role: "assistant", text: "Only the missing file was retried." }] });
+          });
         }
         return {};
       };
     });
     await press(page, button(page, "Send"));
-    await page.waitForFunction(() => window.waiting);
+    await chat.getByText("Checking this chat. You can keep typing.").waitFor();
+    await page.clock.fastForward(1600);
+    await page.waitForFunction(() => window.confirmChat);
     assert.equal(await chat.locator(".chat-choices").count(), 0);
     assert.ok(await box.isVisible());
     await box.fill("Keep my next draft");
     assert.ok(await button(page, "Send").isDisabled());
-    await chat.getByText("Only the missing file was retried.").waitFor({ timeout: 8000 });
+    await page.evaluate(() => window.confirmChat());
+    await chat.getByText("Only the missing file was retried.").waitFor();
     assert.equal(await box.inputValue(), "Keep my next draft");
     assert.ok(await button(page, "Send").isEnabled());
     assert.equal(await chat.locator(".chat-sent .pending").count(), 0);
@@ -578,7 +891,9 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.match(await chat.getByLabel("Previous draft").innerText(), /Stay in my first chat/);
     await page.evaluate(() => {
       window.reply = a => a.method === "CodexMessages"
-        ? a.args.choice ? window.thread : { choices: [{ thread: "different", title: "Review uploads" }] }
+        ? a.args.choice ? window.thread : { choices: [
+          { thread: "different", title: "Review uploads" }, { thread: "other", title: "Check receipts" },
+        ] }
         : {};
     });
     await setPageVisible(page, true);
@@ -598,7 +913,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await box.count(), 0);
     await press(page, button(page, "Choose another conversation"));
     await box.waitFor();
-    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question"] });
+    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"] });
     assert.equal(await box.inputValue(), "");
     assert.equal(await chat.getByText("Only the active chat can receive replies.").count(), 0);
     assert.deepEqual(await sent(page, "SendCodexReply"), []);

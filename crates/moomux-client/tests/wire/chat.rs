@@ -13,7 +13,13 @@ const SEND_CODEX_REPLY: &str = r#"{"method":"SendCodexReply","args":{"id":"p:cod
 
 const STOP_CHAT_TURN: &str =
     r#"{"method":"StopChatTurn","args":{"id":"p:codex","thread":"thread-1","token":"one-turn"}}"#;
-const CHAT_WRITES: [&str; 3] = [SEND_PROMPT, SEND_CODEX_REPLY, STOP_CHAT_TURN];
+const STEER_CHAT_TURN: &str = r#"{"method":"SteerChatTurn","args":{"id":"p:codex","thread":"thread-1","token":"steer-one-turn","prompt":"Check both files."}}"#;
+const CHAT_WRITES: [&str; 4] = [
+    SEND_PROMPT,
+    SEND_CODEX_REPLY,
+    STOP_CHAT_TURN,
+    STEER_CHAT_TURN,
+];
 const OPEN_CHAT_QUESTION: &str = r#"{"method":"OpenChatQuestion","args":{"id":"p:codex","thread":"thread-1","token":"question-offer"}}"#;
 const ANSWER_CHAT_QUESTION: &str = r#"{"method":"AnswerChatQuestion","args":{"id":"p:codex","thread":"thread-1","token":"option-seal"}}"#;
 
@@ -100,6 +106,14 @@ async fn codex_reads_keep_the_exact_opt_ins_and_reply_capabilities() {
         (
             r#"{"method":"CodexMessages","args":{"id":"p:codex","check_reply":true,"check_actions":["stop","question"]}}"#,
             r#"{"result":{"thread":"thread-1","more":false,"reply_busy":true,"waiting_for":"input","items":[{"id":"512","role":"user","kind":"text","ts":"","text":"Check the files."}],"actions":{"stop":{"token":"one-turn"}}}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","check_reply":true,"check_actions":["stop","question","steer"]}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"reply_busy":true,"items":[{"id":"512","role":"user","kind":"text","ts":"","text":"Check the files."}],"actions":{"stop":{"token":"one-turn"},"steer":{"token":"steer-one-turn"}}}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","check_reply":true,"check_actions":["stop","question","steer"]}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"reply_busy":true,"items":[{"id":"512","role":"user","kind":"text","ts":"","text":"Check the files."}],"actions":{"stop":{"token":"one-turn"}}}}"#,
         ),
     ] {
         let expected: Value = serde_json::from_str(response).unwrap();
@@ -296,7 +310,7 @@ async fn broken_chat_write_acknowledgements_leave_delivery_unconfirmed() {
 
 #[tokio::test]
 async fn reset_after_chat_request_starts_leaves_delivery_unconfirmed() {
-    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+    for request in [SEND_PROMPT, SEND_CODEX_REPLY, STEER_CHAT_TURN] {
         let mut message: Value = serde_json::from_str(request).unwrap();
         message["args"]["prompt"] = "x".repeat(64 * 1024).into();
         let action = serde_json::from_value(message).unwrap();

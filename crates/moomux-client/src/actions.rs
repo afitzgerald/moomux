@@ -273,6 +273,13 @@ pub enum Action {
         token: String,
         prompt: String,
     },
+    /// One text message for the running turn identified by the core's action token.
+    SteerChatTurn {
+        id: String,
+        thread: String,
+        token: String,
+        prompt: String,
+    },
     /// Stop only the turn identified by the core's current action token.
     StopChatTurn {
         id: String,
@@ -356,6 +363,7 @@ impl Endpoint {
         match action {
             Action::SendPrompt { .. }
             | Action::SendCodexReply { .. }
+            | Action::SteerChatTurn { .. }
             | Action::StopChatTurn { .. } => {
                 return self
                     .perform_chat_action(message, duration, ChatReceipt::Accepted)

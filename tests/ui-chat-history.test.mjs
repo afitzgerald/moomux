@@ -699,13 +699,13 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 26);
   });
 
-  test(`${platform}: a rolling Codex page keeps the selected reply through an approval wait`, async t => {
+  test(`${platform}: Chat keeps a search result while answering a question on a moving page`, async t => {
     const page = await openApp(t, { device, chatOn: true });
     const chat = await openCodex(page, { saved: true, reply: true });
     const draft = chat.getByRole("textbox", { name: "Message" });
     const send = button(page, "Send");
     await draft.waitFor();
-    const update = async (start, fields) => {
+    const update = async (start, fields = {}) => {
       const items = many(start + 100).slice(start);
       await page.evaluate(({ start, items, fields }) => Object.assign(window.thread, {
         items, more: true, before: `cursor-${start}`, transcript: "same-rollout", ...fields,
@@ -728,18 +728,61 @@ for (const [platform, device] of [...desktops, ...phones]) {
       return rect.top >= scroll.top && rect.bottom <= scroll.bottom;
     }), "a surviving reply is also in view");
 
-    await update(102, { reply_busy: true, waiting_for: "approval", reply_token: "" });
+    async function checkReadingPosition(step) {
+      await afterResize(page);
+      assert.equal(await draft.inputValue(), "Keep this draft", step);
+      assert.equal(await chosen.count(), 1, step);
+      const offset = await readingOffset(chosen);
+      assert.ok(Math.abs(offset - before) < 2, `${step}: the reading offset moved from ${before}px to ${offset}px`);
+    }
+    await page.evaluate(() => {
+      const reply = window.reply;
+      window.reply = action => {
+        if (action.method === "OpenChatQuestion") return {
+          header: "Photos", question: "Which album?",
+          options: [{ label: "Trips", token: "album-trips" }, { label: "Family", token: "album-family" }],
+        };
+        if (action.method === "AnswerChatQuestion") {
+          delete window.thread.actions.question;
+          window.thread.waiting_for = "approval";
+          return { resolved: true };
+        }
+        return reply(action);
+      };
+    });
+    const answer = button(page, "Answer here");
+    const choices = chat.getByRole("group", { name: "Which album?" });
+    const trips = choices.getByRole("button", { name: "Trips" });
+    await update(101, {
+      reply_busy: true, waiting_for: "input", reply_token: "",
+      actions: { question: { token: "question-album" }, stop: { token: "turn-stop" } },
+    });
+    await checkReadingPosition("after the selected reply leaves the page");
+    await press(page, answer);
+    await trips.waitFor();
+    await checkReadingPosition("after opening the question");
+    await update(102);
+    assert.ok(await trips.isVisible());
+    await checkReadingPosition("after the page shifts with the question open");
+    await press(page, chat.getByRole("button", { name: "Back", exact: true }));
+    await choices.waitFor({ state: "hidden" });
+    await checkReadingPosition("after Back");
+    assert.deepEqual(await sent(page, "AnswerChatQuestion"), []);
+
+    await press(page, answer);
+    await trips.waitFor();
+    await checkReadingPosition("after reopening the question");
+    await press(page, trips);
     await chat.getByText("Waiting for approval", { exact: true }).waitFor();
+    await checkReadingPosition("after answering the question");
+    assert.ok(await choices.isHidden());
+    assert.equal(await answer.count(), 0);
     assert.ok(await send.isDisabled());
-    assert.equal(await draft.inputValue(), "Keep this draft");
-    assert.equal(await chosen.count(), 1, "the selected reply remains after the page rolls past it");
-    assert.ok(Math.abs(await readingOffset(chosen) - before) < 2, "the selected reply stays at its reading position");
 
     await update(103, { reply_busy: false, waiting_for: null, reply_token: "ready" });
     assert.equal(await chat.getByText("Waiting for approval", { exact: true }).count(), 0);
     assert.ok(await send.isEnabled());
-    assert.equal(await draft.inputValue(), "Keep this draft");
-    assert.ok(Math.abs(await readingOffset(chosen) - before) < 2, "clearing the wait keeps the same reading position");
+    await checkReadingPosition("after the approval wait ends");
     const jump = button(page, "Scroll to latest");
     await press(page, jump);
     await jump.waitFor({ state: "hidden" });
@@ -748,9 +791,15 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await afterResize(page);
     assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 100, "following again releases the extra rows");
     assert.equal(await chosen.count(), 0);
-    assert.deepEqual(await sent(page, "ConversationHistory"), []);
-    assert.deepEqual(await sent(page, "SendCodexReply"), []);
-    assert.ok(!(await calls(page)).includes("attach"));
+    const question = { id: "7", thread: "pin", token: "question-album" };
+    assert.deepEqual((await sent(page, "OpenChatQuestion")).map(a => a.args), [question, question]);
+    assert.deepEqual((await sent(page, "AnswerChatQuestion")).map(a => a.args), [
+      { id: "7", thread: "pin", token: "album-trips" },
+    ]);
+    for (const method of ["ConversationHistory", "SendCodexReply", "StopChatTurn", "Interrupt", "SendKeys", "SendText", "Capture"]) {
+      assert.deepEqual(await sent(page, method), [], method);
+    }
+    assert.ok(!(await calls(page)).some(call => ["attach", "detach", "write"].includes(call)));
   });
 
   test(`${platform}: an expired Codex history cursor refreshes only the open conversation`, async t => {

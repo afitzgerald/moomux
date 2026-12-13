@@ -1,7 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import { store } from "./store.js";
-import { codexQuestion, questionToken } from "./codex-question.js";
-import { lostReply } from "./chat-connection.js";
+import { codexQuestion } from "./codex-question.js";
+import { actionToken, lostReply } from "./chat-connection.js";
 import { appendedItems } from "./chat-replay.js";
 import { compare, isCoreVersion } from "./release-notes.js";
 
@@ -63,6 +63,8 @@ export function useCodexMessages(chat, feed, transcript) {
   const current = () => live && store.chat === chat && store.host === chat.host && !store.switching &&
     store.selected === chat.id && store.snapshot.sessions?.find(s => s.id === chat.id)?.agent === "codex";
   const pendingSend = () => feed.sent.some(node => node.pending);
+  const checkingCandidate = () => canCheck() && !selected.value && !threadID.value && choices.value.length === 1;
+  const mayRefresh = () => !notice.value?.action || checkingCandidate();
   const questionAllowed = thread => current() && connected() && !document.hidden && !writing && !pendingSend() &&
     canCheck() && !selected.value && threadID.value === thread;
   const question = codexQuestion(chat, questionAllowed, answerQuestion, update);
@@ -79,8 +81,6 @@ export function useCodexMessages(chat, feed, transcript) {
     pauseReads();
     try {
       return await chat.action("AnswerChatQuestion", { id: chat.id, thread, token });
-    } catch {
-      return null;
     } finally {
       writing = false;
       update();
@@ -95,6 +95,12 @@ export function useCodexMessages(chat, feed, transcript) {
     checking.value = "";
     composer.value = null;
     feed.list.splice(0);
+  }
+
+  function keepDraft() {
+    question.suspend();
+    composer.value = { offline: true };
+    checking.value = "Checking this chat. You can keep typing.";
   }
 
   function select(choice) {
@@ -125,13 +131,15 @@ export function useCodexMessages(chat, feed, transcript) {
     composer.value = { busy: true, turnStatus };
   }
 
-  async function send(thread, token, prompt) {
-    if (!current() || writing || !canCheck() || !token || selected.value || threadID.value !== thread) {
+  async function send(thread, token, prompt, followUp) {
+    if (!current() || !connected() || document.hidden || writing || !canCheck() || selected.value ||
+        threadID.value !== thread || !token || composer.value?.sendKey !== token) {
       throw Error("Check the conversation before sending.");
     }
     beginWrite();
     try {
-      const result = await chat.action("SendCodexReply", { id: chat.id, thread, token, prompt });
+      // A follow-up belongs to this turn. Never retry it as a new turn.
+      const result = await chat.action(followUp ? "SteerChatTurn" : "SendCodexReply", { id: chat.id, thread, token, prompt });
       return result?.ok === true ? result : { unconfirmed: true };
     } finally {
       writing = false;
@@ -162,6 +170,53 @@ export function useCodexMessages(chat, feed, transcript) {
     update();
   }
 
+  function refreshComposer(page, items, checkReply) {
+    const token = actionToken(page.reply_token) && page.reply_token;
+    const busy = page.reply_busy === true;
+    const verified = checkReply && canCheck() && items.length && (token || busy);
+    const verifiedBusy = verified && busy && (page.reply_token == null || page.reply_token === "") &&
+      typeof page.thread === "string" && page.thread.trim() !== "";
+    const waiting = verifiedBusy ? waitMessages.get(page.waiting_for) : undefined;
+    const questionKey = page.actions?.question?.token;
+    const canAnswer = waiting && page.waiting_for === "input" && actionToken(questionKey) &&
+      questionAllowed(page.thread);
+    if (waiting && page.waiting_for === "input") question.verify(page.thread, canAnswer ? questionKey : undefined);
+    else question.reset();
+    const waitStatus = canAnswer ? { label: "Question for you" } : waiting;
+    const capability = page.actions?.stop?.token;
+    const stopToken = verifiedBusy && actionToken(capability) ? capability : null;
+    // While core suppresses duplicate Stops the page stays busy without
+    // a token. Keep the outcome until the turn ends or another takes over.
+    if (!verified || !busy || (stopToken && stopToken !== lastStop?.token)) lastStop = null;
+    const canStop = stopToken && !pendingSend() && (!lastStop || lastStop.refused);
+    const steer = page.actions?.steer?.token;
+    const followUp = verifiedBusy && !lastStop && (page.waiting_for == null || page.waiting_for === "") &&
+      actionToken(steer);
+    const sendKey = followUp ? steer : !busy && token;
+    if (!verified && checkReply && canCheck() && composer.value && items.length) {
+      // The transcript is still readable, but the live check can time
+      // out. Keep the local draft while all writes are unavailable.
+      keepDraft();
+      return;
+    }
+    checking.value = "";
+    rechecks = 0;
+    if (!verified || !connected()) {
+      composer.value = verified ? { offline: true } : null;
+      return;
+    }
+    composer.value = {
+      busy,
+      waitStatus,
+      sendKey,
+      get followUp() { return followUp && !pendingSend(); },
+      send: prompt => send(page.thread, sendKey, prompt, followUp),
+      turnStatus: lastStop?.message || (busy && !waiting && !followUp ? "You can send this when the reply is ready." : ""),
+      stopKey: canStop ? stopToken : null,
+      stop: canStop ? () => stopTurn(page.thread, stopToken) : null,
+    };
+  }
+
   async function update() {
     if (connecting.value || writing || !current() || document.hidden) return;
     const read = revision;
@@ -174,23 +229,20 @@ export function useCodexMessages(chat, feed, transcript) {
       if (requested) args.choice = requested;
       else if (canCheck()) {
         args.check_reply = true;
-        args.check_actions = ["stop", "question"];
+        args.check_actions = ["stop", "question", "steer"];
       }
       const page = await chat.action("CodexMessages", args);
       if (!valid()) return;
       reconnecting.value = false;
       if (requested && page?.thread !== requested) throw Error("choice unavailable");
       if (!page?.thread && Array.isArray(page?.choices) && page.choices.length) {
-        // The rollout and the pane can update at different times. For a
-        // pending turn, wait briefly for the same sole candidate to verify
-        // again. Never choose it, show new content or enable Send on a guess.
-        if (args.check_reply && composer.value && pendingSend() &&
-            page.choices.length === 1 && page.choices[0].thread === threadID.value && rechecks < 4) {
-          question.suspend();
-          rechecks++;
-          composer.value = { offline: true };
-          checking.value = "Checking the conversation…";
-          timer = setTimeout(update, 1500);
+        // When the pane scrolls, the last verified chat may temporarily
+        // become the only candidate. Keep the draft and last verified text,
+        // but drop every action until an automatic read proves identity.
+        if (args.check_reply && canCheck() && composer.value && previous?.items.length &&
+            page.choices.length === 1 && page.choices[0]?.thread === threadID.value) {
+          keepDraft();
+          timer = setTimeout(update, ++rechecks <= 4 ? 1500 : 5000);
           return;
         }
         clearMessages();
@@ -202,47 +254,25 @@ export function useCodexMessages(chat, feed, transcript) {
             : "These chats open read-only. Moomux can’t confirm which one is active.",
           retry: true, secondary: true, action: "Refresh list",
         };
+        // A first read can coincide with a screen redraw. Only a new
+        // automatic read can establish access. Never pass the candidate ID.
+        if (checkingCandidate()) timer = setTimeout(update, 5000);
         return;
       }
       if (!page?.thread || !Array.isArray(page.items)) throw Error();
-      if (threadID.value && threadID.value !== page.thread) {
+      const priorThread = threadID.value || (checkingCandidate() && choices.value[0]?.thread);
+      choices.value = [];
+      if (priorThread && priorThread !== page.thread) {
         clearMessages();
         notice.value = { title: "The conversation changed", text: "Open the new conversation for this session?",
           retry: true, action: "Open conversation" };
         return;
       }
       threadID.value = page.thread;
-      rechecks = 0;
       const items = codexText(page.items);
       const scope = historyScope(page);
       const sourceID = typeof page.transcript === "string" ? page.transcript : "";
-      const token = typeof page.reply_token === "string" && page.reply_token;
-      const busy = page.reply_busy === true;
-      const verified = args.check_reply && canCheck() && items.length && (token || busy);
-      const verifiedBusy = verified && busy && (page.reply_token == null || page.reply_token === "") &&
-        typeof page.thread === "string" && page.thread.trim() !== "";
-      const waiting = verifiedBusy ? waitMessages.get(page.waiting_for) : undefined;
-      const questionKey = page.actions?.question?.token;
-      const canAnswer = waiting && page.waiting_for === "input" && questionToken(questionKey) &&
-        questionAllowed(page.thread);
-      if (waiting && page.waiting_for === "input") question.verify(page.thread, canAnswer ? questionKey : undefined);
-      else question.reset();
-      const waitStatus = canAnswer ? { label: "Question for you" } : waiting;
-      const capability = page.actions?.stop?.token;
-      const stopToken = verifiedBusy && typeof capability === "string" && capability.trim() ? capability : null;
-      // While core suppresses duplicate Stops the page stays busy without
-      // a token. Keep the outcome until the turn ends or another takes over.
-      if (!verified || !busy || (stopToken && stopToken !== lastStop?.token)) lastStop = null;
-      const canStop = stopToken && !pendingSend() && (!lastStop || lastStop.refused);
-      composer.value = waitStatus && !connected() ? { offline: true } : verified ? {
-        busy,
-        waitStatus,
-        send: prompt => send(page.thread, token, prompt),
-        turnStatus: lastStop?.message,
-        stopKey: canStop ? stopToken : null,
-        stop: canStop ? () => stopTurn(page.thread, stopToken) : null,
-      } : null;
-      checking.value = "";
+      refreshComposer(page, items, args.check_reply);
       notice.value = items.length ? null : { title: "No messages yet", text: "Messages will appear here as Codex saves them.", retry: true };
       if (!items.length) {
         clearMessages();
@@ -268,14 +298,15 @@ export function useCodexMessages(chat, feed, transcript) {
         previous = currentPage;
       }
       const pending = composer.value?.busy || pendingSend();
-      timer = setTimeout(update, pending ? 1500 : 8000);
+      timer = setTimeout(update, checking.value ? 5000 : pending ? 1500 : 8000);
     } catch (e) {
       if (!valid()) return;
       const error = String(e);
       // A dropped read tells us nothing about identity. Keep the last verified
       // page and its scroll position. Verification failures still clear it below.
       const unverified = /unavailable|no longer available|cannot verify|no saved Codex|no live Codex/i.test(error);
-      if (!unverified && previous?.items.length && (lostReply(error) || /connection refused|network is unreachable/i.test(error))) {
+      if (!unverified && (previous?.items.length || checkingCandidate()) &&
+          (lostReply(error) || /connection refused|network is unreachable/i.test(error))) {
         question.suspend();
         if (composer.value) composer.value = { offline: true };
         reconnecting.value = true;
@@ -314,19 +345,19 @@ export function useCodexMessages(chat, feed, transcript) {
       question.suspend();
       composer.value = null;
     }
-    if (enabled && !selected.value && !notice.value?.action) update();
+    if (enabled && !selected.value && mayRefresh()) update();
   });
 
   watch(connected, online => {
     if (online) {
-      if (!notice.value?.action) update();
+      if (mayRefresh()) update();
       return;
     }
     // A read begun on the old connection cannot restore the waiting cue.
     revision++;
     connecting.value = false;
     question.suspend();
-    if (composer.value?.waitStatus) composer.value = { offline: true };
+    if (composer.value) composer.value = { offline: true };
   });
 
   function visibility() {
@@ -334,8 +365,11 @@ export function useCodexMessages(chat, feed, transcript) {
     if (document.hidden) {
       revision++;
       connecting.value = false;
-      question.suspend();
-    } else if (!notice.value?.action) update();
+      // A turn can change while the app is in the background. Keep the
+      // mounted draft but require a fresh read before another action.
+      if (composer.value) keepDraft();
+      else question.suspend();
+    } else if (mayRefresh()) update();
   }
   onMounted(() => {
     document.addEventListener("visibilitychange", visibility);

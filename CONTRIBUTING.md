@@ -169,10 +169,11 @@ not matter.
   After submitting the answer, the phone test opens a read-only Codex chat and
   refreshes it. The fixture drops that reply to test recovery. Once the core verifies
   the thread, Find retrieves an earlier Codex match with the same history request
-  Claude uses. The test sends a message, types a follow-up while Codex waits
-  for approval and taps Stop with the keyboard open. Check the waiting message
-  above the keyboard in `waiting.png`. The test sends the preserved draft with the new
-  token and checks that the same thread received two messages and one Stop.
+  Claude uses. The test starts a turn, sends a follow-up during that turn,
+  answers a question and taps Stop during an approval wait. Check the follow-up
+  hint in `active-follow-up.png` and the wait above the keyboard in `waiting.png`.
+  The test sends the preserved draft with a fresh token. It checks that the same
+  thread received two ordinary messages, one active follow-up and one Stop.
   The Android test also checks the color behind the message, question and Answer button in
   the actual WebView. A browser profile can support system colors that the WebView lacks.
   After the Mac build above, run `python3 tests/mac_smoke.py --chat` to check that the verified
