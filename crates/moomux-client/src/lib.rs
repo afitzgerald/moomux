@@ -346,10 +346,26 @@ impl<T> Response<T> {
     }
 }
 
-async fn request(socket: &mut Stream, value: Value) -> io::Result<()> {
+fn encode_request(value: Value) -> io::Result<Vec<u8>> {
     let mut line = serde_json::to_vec(&value)?;
     line.push(b'\n');
-    socket.write_all(&line).await
+    Ok(line)
+}
+
+async fn request(socket: &mut Stream, value: Value) -> io::Result<()> {
+    socket.write_all(&encode_request(value)?).await
+}
+
+async fn read_response<T: serde::de::DeserializeOwned>(socket: &mut Stream) -> io::Result<T> {
+    let mut reply = Vec::new();
+    socket.read_to_end(&mut reply).await?;
+    match serde_json::from_slice(&reply) {
+        Err(err) if err.is_eof() => Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "The computer disconnected before sending a complete reply.",
+        )),
+        result => Ok(result?),
+    }
 }
 
 /// 1, 2, 4, 8 seconds, then every 8 seconds.
@@ -478,15 +494,7 @@ impl Endpoint {
             // No half-close: the core reads one JSON value without EOF (v0.6.25+),
             // and a bridge (socat, WSL's localhost relay) may drop the reply after one.
             request(&mut socket, message).await?;
-            let mut reply = Vec::new();
-            socket.read_to_end(&mut reply).await?;
-            match serde_json::from_slice(&reply) {
-                Err(err) if err.is_eof() => Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "The computer disconnected before sending a complete reply.",
-                )),
-                result => Ok(result?),
-            }
+            read_response(&mut socket).await
         })
         .await?
     }

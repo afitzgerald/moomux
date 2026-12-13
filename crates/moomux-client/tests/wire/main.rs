@@ -1,6 +1,7 @@
 // These tests use independent fixtures, so they can run in parallel in one
 // integration binary instead of building and launching one binary per module.
 mod apple_usage;
+mod chat;
 mod create_picker;
 mod folder_actions;
 mod legacy_replies;

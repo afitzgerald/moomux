@@ -1,7 +1,8 @@
-use super::Endpoint;
+use super::{encode_request, read_response, Endpoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{io, time::Duration};
+use tokio::{io::AsyncWriteExt, time::timeout};
 
 /// The core decodes this nested request by Go field name rather than the
 /// snake_case keys used everywhere else on the wire.
@@ -325,9 +326,15 @@ impl Endpoint {
         }
         // Worktree creation and user scripts can legitimately take minutes.
         // Never retry a mutation: a lost reply isn't proof the write failed.
-        let reply = self
-            .call_with_timeout(json!(action), Duration::from_secs(600))
-            .await?;
+        let duration = Duration::from_secs(600);
+        let message = json!(action);
+        if matches!(
+            action,
+            Action::SendPrompt { .. } | Action::SendCodexReply { .. }
+        ) {
+            return self.perform_chat_action(message, duration).await;
+        }
+        let reply = self.call_with_timeout(message, duration).await?;
         if matches!(action, Action::AddProject { .. })
             && reply.code.as_deref() == Some("not_git_repo")
             && reply.err.as_ref().is_some_and(|err| !err.is_empty())
@@ -361,6 +368,52 @@ impl Endpoint {
             }
         }
         Ok(result)
+    }
+
+    async fn perform_chat_action(&self, message: Value, duration: Duration) -> io::Result<Value> {
+        let bytes = encode_request(message)?;
+        let mut wrote_request_bytes = false;
+        let response = timeout(duration, async {
+            let mut socket = self.connect().await?;
+            let written = socket.write(&bytes).await?;
+            if written == 0 {
+                return Err(io::ErrorKind::WriteZero.into());
+            }
+            // The core can act on the complete JSON without the trailing newline.
+            // A write failure after partial progress leaves delivery uncertain.
+            wrote_request_bytes = true;
+            socket.write_all(&bytes[written..]).await?;
+            read_response(&mut socket).await
+        })
+        .await
+        .unwrap_or_else(|err| Err(err.into()));
+
+        let unconfirmed = || Ok(json!({"unconfirmed":true}));
+        let mut reply: Value = match response {
+            Ok(reply) => reply,
+            Err(_) if wrote_request_bytes => return unconfirmed(),
+            Err(err) => return Err(err),
+        };
+
+        let error = &reply["err"];
+        if let Some(error) = error.as_str().filter(|error| !error.is_empty()) {
+            return Err(io::Error::other(error.to_owned()));
+        }
+        if !error.is_null() && error != "" {
+            return unconfirmed();
+        }
+
+        let Some(result) = reply.get_mut("result") else {
+            return unconfirmed();
+        };
+        let ok = &result["ok"];
+        let uncertain = &result["unconfirmed"];
+        if (ok == true && (uncertain.is_null() || uncertain == false))
+            || (uncertain == true && (ok.is_null() || ok == false))
+        {
+            return Ok(result.take());
+        }
+        unconfirmed()
     }
 }
 

@@ -1,0 +1,271 @@
+use moomux_client::{Action, Endpoint};
+use serde_json::{json, Value};
+use std::{cell::Cell, io, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::TcpListener,
+    time::timeout,
+};
+
+const SEND_PROMPT: &str =
+    r#"{"method":"SendPrompt","args":{"id":"p:claude","prompt":"Check both files."}}"#;
+const SEND_CODEX_REPLY: &str = r#"{"method":"SendCodexReply","args":{"id":"p:codex","thread":"thread-1","token":"opaque-token","prompt":"Check both files."}}"#;
+
+async fn fixture() -> (TcpListener, Endpoint) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = Endpoint::Tcp {
+        host: "127.0.0.1".into(),
+        port: listener.local_addr().unwrap().port(),
+    };
+    (listener, endpoint)
+}
+
+async fn read_request(listener: &TcpListener, expected: &str) -> BufReader<tokio::net::TcpStream> {
+    let mut peer = BufReader::new(listener.accept().await.unwrap().0);
+    let mut request = String::new();
+    peer.read_line(&mut request).await.unwrap();
+    assert!(request.ends_with('\n'));
+    assert_eq!(
+        serde_json::from_str::<Value>(&request).unwrap(),
+        serde_json::from_str::<Value>(expected).unwrap()
+    );
+    peer
+}
+
+async fn action_round_trip(request: &str, response: &str) -> io::Result<Value> {
+    let (listener, endpoint) = fixture().await;
+    let action: Action = serde_json::from_str(request).unwrap();
+    let received = Cell::new(false);
+    let peer = async {
+        let mut peer = read_request(&listener, request).await;
+        received.set(true);
+        peer.write_all(response.as_bytes()).await.unwrap();
+        drop(peer);
+        listener.accept().await.unwrap();
+        panic!("client sent another request after {request}");
+    };
+    let reply = timeout(Duration::from_secs(5), async {
+        tokio::select! {
+            reply = endpoint.action(action) => reply,
+            _ = peer => unreachable!(),
+        }
+    })
+    .await
+    .expect("client did not finish after the peer closed");
+    assert!(received.get(), "client did not send {request}");
+    reply
+}
+
+#[tokio::test]
+async fn codex_reads_keep_the_exact_opt_ins_and_reply_capabilities() {
+    for (request, response) in [
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex"}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"items":[{"id":"512","role":"assistant","kind":"text","ts":"","text":"Done."}]}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true}}"#,
+            r#"{"result":{"thread":"","more":false,"items":[],"choices":[{"thread":"thread-1","title":"Check the receipt","started_at":"2025-11-01T12:00:00Z"}]}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true,"choice":"thread-1"}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"items":[{"id":"512","role":"assistant","kind":"text","ts":"","text":"Done."}]}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true,"check_reply":true}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"reply_token":"opaque-token","items":[{"id":"512","role":"assistant","kind":"text","ts":"","text":"Done.","extra":{"format":2}}],"extra":{"revision":3}},"future_metadata":true}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true,"check_reply":true}}"#,
+            r#"{"result":{"thread":"thread-1","more":true,"reply_busy":true,"items":[{"id":"1024","role":"user","kind":"text","ts":"","text":"Check both files.","cut":true}]}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true,"check_reply":true}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"items":[{"id":"512","role":"assistant","kind":"text","ts":"","text":"Still available."}]}}"#,
+        ),
+    ] {
+        let expected: Value = serde_json::from_str(response).unwrap();
+        assert_eq!(
+            action_round_trip(request, response).await.unwrap(),
+            expected["result"],
+            "{request}"
+        );
+    }
+
+    let request = r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true,"choice":"thread-1"}}"#;
+    let refusal = r#"{"err":"selected conversation no longer available"}"#;
+    assert_eq!(
+        action_round_trip(request, refusal)
+            .await
+            .unwrap_err()
+            .to_string(),
+        "selected conversation no longer available"
+    );
+}
+
+#[tokio::test]
+async fn claude_stream_preserves_legacy_frames_and_opaque_history_cursor() {
+    for first in [
+        r#"{"reset":true,"more":true,"items":[{"id":"m:0","ts":"","role":"user","kind":"text","text":"Check the receipt."}]}"#,
+        r#"{"reset":true,"transcript":"opaque-transcript","more":true,"before":"opaque-cursor","recap":{"request":"Check the receipt."},"items":[{"id":"m:0","ts":"","role":"user","kind":"text","text":"Check the receipt.","annotation":{"future":true}}]}"#,
+    ] {
+        let (listener, endpoint) = fixture().await;
+        let since = r#"{"reset":false,"more":false,"items":[{"id":"n:0","ts":"","role":"assistant","kind":"text","text":"Done."}]}"#;
+        let request = r#"{"method":"Conversation","args":{"id":"p:claude"}}"#;
+        let server = async {
+            let mut peer = read_request(&listener, request).await;
+            peer.write_all(
+                format!("{{\"result\":{{\"ok\":true}}}}\n{first}\n{since}\n").as_bytes(),
+            )
+            .await
+            .unwrap();
+            if first.contains("opaque-cursor") {
+                let mut history = read_request(
+                    &listener,
+                    r#"{"method":"ConversationHistory","args":{"id":"p:claude","before":"opaque-cursor"}}"#,
+                )
+                .await;
+                history.write_all(br#"{"result":{"reset":false,"more":false,"items":[{"id":"older:0","ts":"","role":"user","kind":"text","text":"Original question."}]}}"#)
+                    .await
+                    .unwrap();
+            }
+        };
+        let client = async {
+            let mut stream = endpoint.conversation("p:claude").await.unwrap();
+            let opening = stream.next_frame().await.unwrap();
+            assert_eq!(opening, serde_json::from_str::<Value>(first).unwrap());
+            if let Some(before) = opening["before"].as_str() {
+                let history = endpoint
+                    .action(Action::ConversationHistory {
+                        id: "p:claude".into(),
+                        before: before.into(),
+                    })
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    history,
+                    json!({"reset":false,"more":false,"items":[{"id":"older:0","ts":"","role":"user","kind":"text","text":"Original question."}]})
+                );
+            }
+            assert_eq!(
+                stream.next_frame().await.unwrap(),
+                serde_json::from_str::<Value>(since).unwrap()
+            );
+        };
+        timeout(Duration::from_secs(5), async {
+            tokio::join!(client, server)
+        })
+        .await
+        .expect("chat stream or history request did not finish");
+    }
+}
+
+#[tokio::test]
+async fn chat_writes_keep_confirmation_uncertainty_and_explicit_refusals() {
+    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+        for (response, outcome) in [
+            (
+                r#"{"result":{"ok":true,"extra":{"future":true}}}"#,
+                json!({"ok":true,"extra":{"future":true}}),
+            ),
+            (
+                r#"{"result":{"unconfirmed":true,"extra":{"future":true}}}"#,
+                json!({"unconfirmed":true,"extra":{"future":true}}),
+            ),
+        ] {
+            assert_eq!(action_round_trip(request, response).await.unwrap(), outcome);
+        }
+        for response in [
+            r#"{"result":{"ok":true},"err":"session changed during verification"}"#,
+            r#"{"result":{"ok":true},"err":"session changed during verification","code":{"future":true}}"#,
+        ] {
+            assert_eq!(
+                action_round_trip(request, response)
+                    .await
+                    .unwrap_err()
+                    .to_string(),
+                "session changed during verification"
+            );
+        }
+    }
+    assert_eq!(
+        action_round_trip(
+            SEND_CODEX_REPLY,
+            r#"{"err":"unknown method \"SendCodexReply\""}"#
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+        "unknown method \"SendCodexReply\""
+    );
+}
+
+#[tokio::test]
+async fn broken_chat_write_acknowledgements_leave_delivery_unconfirmed() {
+    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+        for response in ["", r#"{"result":{"ok":"#, "invalid json"] {
+            let reply = action_round_trip(request, response).await;
+            assert_eq!(reply.unwrap(), json!({"unconfirmed":true}), "{response}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn reset_after_chat_request_starts_leaves_delivery_unconfirmed() {
+    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+        let mut message: Value = serde_json::from_str(request).unwrap();
+        message["args"]["prompt"] = "x".repeat(64 * 1024).into();
+        let action = serde_json::from_value(message).unwrap();
+        let (listener, endpoint) = fixture().await;
+        let server = async {
+            let (mut peer, _) = listener.accept().await.unwrap();
+            assert_eq!(peer.read_u8().await.unwrap(), b'{');
+            socket2::SockRef::from(&peer)
+                .set_linger(Some(Duration::ZERO))
+                .unwrap();
+        };
+        let (response, ()) = timeout(Duration::from_secs(5), async {
+            tokio::join!(endpoint.action(action), server)
+        })
+        .await
+        .expect("chat write did not finish after the reset");
+        assert_eq!(response.unwrap(), json!({"unconfirmed":true}));
+    }
+}
+
+#[tokio::test]
+async fn ambiguous_chat_write_acknowledgements_leave_delivery_unconfirmed() {
+    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+        for response in [
+            r#"{}"#,
+            r#"{"result":null}"#,
+            r#"{"result":[]}"#,
+            r#"{"result":{}}"#,
+            r#"{"result":{"ok":"true"}}"#,
+            r#"{"result":{"ok":false}}"#,
+            r#"{"result":{"ok":true,"unconfirmed":true}}"#,
+            r#"{"result":{"ok":true,"unconfirmed":"true"}}"#,
+            r#"{"result":{"ok":true},"err":false}"#,
+        ] {
+            let reply = action_round_trip(request, response).await;
+            assert_eq!(reply.unwrap(), json!({"unconfirmed":true}), "{response}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn chat_write_connection_failure_stays_an_error() {
+    // The endpoint rejects documentation addresses before opening a socket.
+    let endpoint = Endpoint::Tcp {
+        host: "192.0.2.1".into(),
+        port: 9,
+    };
+    for request in [SEND_PROMPT, SEND_CODEX_REPLY] {
+        let action = serde_json::from_str(request).unwrap();
+        let error = timeout(Duration::from_secs(5), endpoint.action(action))
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+}
