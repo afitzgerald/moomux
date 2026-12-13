@@ -169,12 +169,15 @@ not matter.
   After submitting the answer, the phone test opens a read-only Codex chat and
   refreshes it. The fixture drops that reply to test recovery. Once the core verifies
   the thread, Find retrieves an earlier Codex match with the same history request
-  Claude uses. The test sends one message from that chat and checks for the reply.
+  Claude uses. The test sends a message, types a follow-up
+  and taps Stop with the keyboard open. It sends the preserved draft with the new
+  token and checks that the same thread received two messages and one Stop.
   The Android test also checks the color behind the message, question and Answer button in
   the actual WebView. A browser profile can support system colors that the WebView lacks.
   After the Mac build above, run `python3 tests/mac_smoke.py --chat` to check that the verified
-  text stays visible across the same failure and send a reply. The tests check the
-  selected session, the exact answer and thread, and the absence of a terminal attachment. Screenshots and the request log go to
+  text stays visible across the same failure and that Stop preserves a draft.
+  The tests check the selected session, the exact answer, thread and turn, and
+  the absence of a terminal attachment. Screenshots and the request log go to
   `.build/chat/`. Use this when changing Chat entry, phone insets or keyboard behavior.
 
 ## Screenshots for UI changes

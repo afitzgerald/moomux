@@ -45,6 +45,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 | Inspector Tags and Edit buttons | Work | Same (#27) | Same (#27) | |
 | Open links and files from the terminal | ⌘-click: browser, MergeRight, file preview, Reveal in Finder | Ctrl-click: web links (#27) and file paths in the core's file preview. Images and PDFs: a private temporary copy with a safe name and a known extension opens in the default app (`desktop_copy.rs`, same command as the Mac). Every platform names copies by the same rules (`safe_name.rs`) | Same. A file that cannot be previewed opens its folder (`xdg-open`) | Checked on a Windows Server 2025 runner and in an Ubuntu 24.04 VM (check E; Ubuntu's folder reveal in check I). Copies stay in the temp folder (the opener does not wait, so nothing removes them) |
 | Links in chat, ticket and PR fields | Open | Same (#27) | Same (#27) | |
+| Stop a Codex turn | Offer Stop and Escape for a verified turn. Keep the draft and recheck the conversation. | Same | Same | `tests/ui-chat-access.test.mjs` and `tests/mac_smoke.py --chat` |
 | Reply to Codex in Chat | Use the shared message box when the core verifies the active conversation. Explain read-only access before a manual choice and below the transcript. | Same | Same | `tests/ui-chat-access.test.mjs` and `tests/mac_smoke.py --chat` |
 | Find in chat | Use the toolbar or ⌘F to search loaded messages. Search earlier checks up to three older Claude or Codex pages per click when the core provides a cursor. Read-only chats keep the same controls. Find Session still works in the sidebar. | Same with Ctrl+F | Same with Ctrl+F | `tests/ui-chat-history.test.mjs` and `tests/mac_smoke.py --chat` |
 | Chat's pull request link | Under the message box: the session's PR tag with its state, else the last link a `gh pr` command printed (shared `ui/components/ChatPr.vue`) | Same | Same | Mac, iPhone and Android: `tests/ui-chat-messages.test.mjs` |
@@ -89,6 +90,7 @@ A Mac connected to a remote computer loses the same local-only features as Windo
 |---|---|---|---|
 | Select and copy terminal text | Long-press, grips, Copy | Same (#26) | |
 | Swipe between tmux windows | Horizontal flick | Same (#26) | |
+| Stop a Codex turn | Tap Stop for the active turn. Keep the draft until the next reply. | Same | `tests/phone_chat.py` |
 | Reply to Codex in Chat | Use the same message box as on desktop. Show the same read-only guidance. The core checks the conversation again on Send. | Same | `tests/phone_chat.py` |
 | Find in chat | Tap the magnifying glass to search loaded messages. Tap Search earlier for older Claude or Codex messages, including in a read-only chat. Cancel restores your place. Go to message keeps the match in view. | Same | `tests/ui-chat-history.test.mjs` and `tests/phone_chat.py` |
 | Ticket and PR links (Details, More) | Yes | Same, in the system browser (#26) | |

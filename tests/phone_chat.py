@@ -12,6 +12,7 @@ import subprocess
 
 from android_terminal import Emulator, wait_for_keyboard
 from iphone_computers import Phone, SESSION, fixture, launch_fixture
+from iphone_sticky_keyboard import wait_for_keyboard as wait_for_iphone_keyboard
 
 
 def capture_android(phone, path, *labels):
@@ -130,22 +131,39 @@ def exercise(phone, core, scratch):
         phone.tap("Go to message")
         assert not calls(core.log.read_text().splitlines(), "SendCodexReply")
         # Android omits the accessible name of an empty web textarea.
-        phone.tap("Message" if isinstance(phone, Phone) else "chat-message")
+        composer = "Message" if isinstance(phone, Phone) else "chat-message"
+        phone.tap(composer)
         type_text("Recheck")
         phone.tap("Send")
-        core.expect("one reply on the verified thread", lambda lines: calls(lines, "SendCodexReply") == [
-            {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}])
+        first_reply = {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}
+        core.expect("one reply on the verified thread", lambda lines: calls(lines, "SendCodexReply") == [first_reply])
+        phone.wait_for("Stop")
+        phone.tap(composer)
+        type_text("Summarize")
+        keyboard = wait_for_iphone_keyboard if isinstance(phone, Phone) else wait_for_keyboard
+        keyboard(phone, True)
+        shot("working")
+        phone.tap("Stop")
+        stop_args = [{"id": "1", "thread": "uploads", "token": "stop-checked"}]
+        core.expect("one stop on the verified turn", lambda lines: calls(lines, "StopChatTurn") == stop_args)
         if isinstance(phone, Phone):
             find("verified")
             phone.tap("Go to message")
-            phone.wait_for("Message")
+            snapshot, _ = phone.wait_for("Message")
+            assert "Stop" not in phone.controls(snapshot)
         else:
-            phone.wait_for("Everything verified.")
+            phone.wait_for("I verified the first file.")
         shot("reply")
+        second_reply = {"id": "1", "thread": "uploads", "token": "finished", "prompt": "Summarize"}
+        replies = [first_reply, second_reply]
+        phone.tap("Send")
+        core.expect("the preserved draft on the newly verified thread", lambda lines: calls(lines, "SendCodexReply") == replies)
         lines = core.log.read_text().splitlines()
         assert calls(lines, "ConversationHistory") == history
-        assert len(calls(lines, "SendCodexReply")) == 1
-        assert all(args["id"] == "1" and args["check_reply"] for args in calls(lines, "CodexMessages"))
+        assert calls(lines, "SendCodexReply") == replies
+        assert calls(lines, "StopChatTurn") == stop_args
+        assert all(args["id"] == "1" and args["check_reply"] and "stop" in args.get("check_actions", [])
+                   for args in calls(lines, "CodexMessages"))
         assert len(calls(lines, "SendText")) == 1
         assert calls(lines, "SendKeys") == [{"id": "0", "keys": ["Down", "Down"]}]
         for method in ("SendPrompt", "Interrupt", "Attach", "AttachExisting"):

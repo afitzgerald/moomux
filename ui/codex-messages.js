@@ -64,12 +64,14 @@ export function useCodexMessages(chat, feed, transcript) {
     }
     return selected.value ? "Only the active chat can receive replies." : "Moomux can’t confirm where to send replies.";
   });
-  let live = true, timer, previous, sending = false, revision = 0, rechecks = 0;
+  let live = true, timer, previous, writing = false, revision = 0, rechecks = 0, lastStop;
   const current = () => live && store.chat === chat && store.host === chat.host && !store.switching &&
     store.selected === chat.id && store.snapshot.sessions?.find(s => s.id === chat.id)?.agent === "codex";
+  const pendingSend = () => feed.sent.some(node => node.pending);
 
   function clearMessages() {
     previous = undefined;
+    lastStop = null;
     rechecks = 0;
     checking.value = "";
     composer.value = null;
@@ -93,28 +95,54 @@ export function useCodexMessages(chat, feed, transcript) {
     return update();
   }
 
-  async function send(thread, token, prompt) {
-    if (!current() || sending || !canCheck() || !token || selected.value || threadID.value !== thread) {
-      throw Error("Check the conversation before sending.");
-    }
-    // A refresh already in flight may describe the thread before this turn.
-    // Ignore it and read again after the write, including a lost reply.
+  function beginWrite(turnStatus = "") {
+    // A refresh already in flight can describe the turn before this write.
     clearTimeout(timer);
     revision++;
     connecting.value = false;
-    sending = true;
-    composer.value = { busy: true };
+    writing = true;
+    composer.value = { busy: true, turnStatus };
+  }
+
+  async function send(thread, token, prompt) {
+    if (!current() || writing || !canCheck() || !token || selected.value || threadID.value !== thread) {
+      throw Error("Check the conversation before sending.");
+    }
+    beginWrite();
     try {
       const result = await chat.action("SendCodexReply", { id: chat.id, thread, token, prompt });
       return result?.ok === true ? result : { unconfirmed: true };
     } finally {
-      sending = false;
+      writing = false;
       update();
     }
   }
 
+  async function stopTurn(thread, token) {
+    if (!current() || !store.online || document.hidden || writing || pendingSend() || !canCheck() ||
+        selected.value || threadID.value !== thread || composer.value?.stopKey !== token) return;
+    beginWrite("Checking whether the turn stopped…");
+    let message = "Couldn’t confirm the stop. Checking Codex.";
+    let refused = false;
+    try {
+      const result = await chat.action("StopChatTurn", { id: chat.id, thread, token });
+      if (result?.ok === true && (result.unconfirmed == null || result.unconfirmed === false)) {
+        message = "Stop requested. Waiting for Codex.";
+      }
+    } catch (e) {
+      refused = !lostReply(e);
+      if (refused) message = "Couldn’t stop this turn. Try again if it’s still active.";
+    }
+    writing = false;
+    if (current() && canCheck() && threadID.value === thread) {
+      lastStop = { token, message, refused };
+      composer.value = { busy: true, turnStatus: message };
+    }
+    update();
+  }
+
   async function update() {
-    if (connecting.value || sending || !current() || document.hidden) return;
+    if (connecting.value || writing || !current() || document.hidden) return;
     const read = revision;
     const valid = () => current() && read === revision;
     clearTimeout(timer);
@@ -123,7 +151,10 @@ export function useCodexMessages(chat, feed, transcript) {
     try {
       const args = { id: chat.id, allow_choices: true };
       if (requested) args.choice = requested;
-      else if (canCheck()) args.check_reply = true;
+      else if (canCheck()) {
+        args.check_reply = true;
+        args.check_actions = ["stop"];
+      }
       const page = await chat.action("CodexMessages", args);
       if (!valid()) return;
       reconnecting.value = false;
@@ -132,7 +163,7 @@ export function useCodexMessages(chat, feed, transcript) {
         // The rollout and the pane can update at different times. For a
         // pending turn, wait briefly for the same sole candidate to verify
         // again. Never choose it, show new content or enable Send on a guess.
-        if (args.check_reply && composer.value && feed.sent.some(node => node.pending) &&
+        if (args.check_reply && composer.value && pendingSend() &&
             page.choices.length === 1 && page.choices[0].thread === threadID.value && rechecks < 4) {
           rechecks++;
           composer.value = { offline: true };
@@ -164,10 +195,22 @@ export function useCodexMessages(chat, feed, transcript) {
       const scope = historyScope(page);
       const sourceID = typeof page.transcript === "string" ? page.transcript : "";
       const token = typeof page.reply_token === "string" && page.reply_token;
-      const verified = args.check_reply && canCheck() && items.length && (token || page.reply_busy === true);
+      const busy = page.reply_busy === true;
+      const verified = args.check_reply && canCheck() && items.length && (token || busy);
+      const capability = page.actions?.stop?.token;
+      const stopToken = verified && busy && (page.reply_token == null || page.reply_token === "") &&
+        typeof page.thread === "string" && page.thread.trim() && typeof capability === "string" &&
+        capability.trim() ? capability : null;
+      // While core suppresses duplicate Stops the page stays busy without
+      // a token. Keep the outcome until the turn ends or another takes over.
+      if (!verified || !busy || (stopToken && stopToken !== lastStop?.token)) lastStop = null;
+      const canStop = stopToken && !pendingSend() && (!lastStop || lastStop.refused);
       composer.value = verified ? {
-        busy: page.reply_busy === true,
+        busy,
         send: prompt => send(page.thread, token, prompt),
+        turnStatus: lastStop?.message,
+        stopKey: canStop ? stopToken : null,
+        stop: canStop ? () => stopTurn(page.thread, stopToken) : null,
       } : null;
       checking.value = "";
       notice.value = items.length ? null : { title: "No messages yet", text: "Messages will appear here as Codex saves them.", retry: true };
@@ -185,7 +228,7 @@ export function useCodexMessages(chat, feed, transcript) {
         if (!valid()) return;
         previous = { items, ...scope, sourceID };
       }
-      const pending = composer.value?.busy || feed.sent.some(node => node.pending);
+      const pending = composer.value?.busy || pendingSend();
       timer = setTimeout(update, pending ? 1500 : 8000);
     } catch (e) {
       if (!valid()) return;
