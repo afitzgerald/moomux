@@ -137,21 +137,35 @@ class DemoChat:
                 {"label": "Red", "description": "Use a warm accent."},
                 {"label": "Green", "description": "Use a cool accent."},
             ]}
-            writer.write(line({"result": {}}))
-            writer.write(line({"reset": True, "transcript": "colors", "items": [
+            writer.write(line({"result": {"ok": True}}))
+            writer.write(line({"reset": True, "more": True, "before": "colors-recent", "transcript": "colors", "items": [
                 {"id": "1", "kind": "text", "role": "user", "text": "Which accent suits this preview?"},
                 {"id": "2", "kind": "tool_call", "tool": "AskUserQuestion", "tool_id": "color",
                  "role": "assistant", "text": json.dumps({"questions": [question]})},
             ]}))
             await writer.drain()
             answer = await self.answer
-            writer.write(line({"items": [
+            writer.write(line({"reset": False, "more": False, "items": [
                 {"id": "3", "kind": "tool_result", "role": "user", "tool_id": "color",
                  "text": f'"Pick a color"="{answer}"'},
                 {"id": "4", "kind": "text", "role": "assistant", "text": "Color saved."},
             ]}))
             await writer.drain()
             await reader.read()
+        elif method == "ConversationHistory":
+            if args == {"id": "0", "before": "colors-recent"}:
+                page = {"more": True, "before": "colors-older", "items": [
+                    {"id": "recent:0", "ts": "", "role": "assistant", "kind": "text", "text": "I saved the chosen colors."},
+                ]}
+            elif args == {"id": "0", "before": "colors-older"}:
+                page = {"more": False, "items": [
+                    {"id": "older:0", "ts": "", "role": "assistant", "kind": "text",
+                     "text": "[Earlier preview notes](https://example.invalid/notes)"},
+                ]}
+            else:
+                writer.write(line({"err": "Unknown history cursor"}))
+                return True
+            writer.write(line({"result": {"reset": False, **page}}))
         elif method == "Capture" and "0" in args["ids"]:
             menu = ("─────────────────\n Ask · Color\n\nPick a color\n\n❯ 1. Red\n     Red\n  2. Green\n"
                     "     Green\n  3. Type something else\n─────────────────\n  4. Chat about this\n"

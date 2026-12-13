@@ -73,6 +73,16 @@ def exercise(phone, core, scratch):
         phone.tap("Find in chat")
         type_text("preview")
         shot("find", "Which accent suits this preview?")
+        phone.wait_for("Go to message")
+        assert not calls(core.log.read_text().splitlines(), "ConversationHistory")
+        phone.tap("Search earlier")
+        history = [{"id": "0", "before": "colors-recent"}, {"id": "0", "before": "colors-older"}]
+        core.expect("two earlier pages after Search earlier", lambda lines: calls(lines, "ConversationHistory") == history)
+        # AXe exposes the link as a control even when it omits message text.
+        phone.wait_for("Earlier preview notes")
+        if not isinstance(phone, Phone):
+            phone.wait_for("1 of 2")
+        shot("earlier")
         # Use the actual labeled control, including its center. A tap near
         # the edge can pass even if the system bar owns the rest of it.
         phone.tap("Go to message")
@@ -115,6 +125,7 @@ def exercise(phone, core, scratch):
             phone.wait_for("Everything verified.")
         shot("reply")
         lines = core.log.read_text().splitlines()
+        assert calls(lines, "ConversationHistory") == history
         assert len(calls(lines, "SendCodexReply")) == 1
         assert all(args["id"] == "1" and args["check_reply"] for args in calls(lines, "CodexMessages"))
         assert len(calls(lines, "SendText")) == 1

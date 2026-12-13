@@ -132,6 +132,28 @@ def chat_reconnect(js, trace):
     print("PASS Mac Chat recovered a dropped refresh and sent one verified reply without attaching")
 
 
+def find_earlier_messages(js, trace):
+    """Find a match past a page with no hits, using the native history pull."""
+    js(f"{session_row('Compare terminal renderers')}.click()")
+    wait("Claude question", lambda: js("return document.querySelector('#chat')?.innerText.includes('Which accent')"),
+         visible=lambda: js("return !document.hidden"))
+    js("document.querySelector('#chat-find-open').click()")
+    wait("Find in chat", lambda: js("return !!document.querySelector('.chat-find input')"))
+    js("""const box = document.querySelector('.chat-find input');
+        box.value = 'preview'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
+    wait("one local match", lambda: js("return document.querySelector('.find-count').innerText.includes('1 of 1')"))
+    assert "ConversationHistory" not in trace.read_text()
+    js("document.querySelector('.chat-find .earlier').click()")
+    wait("earlier match selected", lambda: js("""return document.querySelector('.find-count').innerText.includes('1 of 2') &&
+        document.querySelector('.chat-list').innerText.includes('Earlier preview notes')"""))
+    pulls = [json.loads(line[4:]) for line in trace.read_text().splitlines() if line.startswith("rpc:")]
+    assert [p["args"] for p in pulls if p["method"] == "ConversationHistory"] == [
+        {"id": "0", "before": "colors-recent"}, {"id": "0", "before": "colors-older"}]
+    js("document.querySelector('.chat-find .go').click()")
+    wait("Find closed", lambda: js("return !document.querySelector('.chat-find')"))
+    print("PASS Mac Chat found an earlier match across two pages and kept the current match")
+
+
 def manage_sessions(js, trace):
     old = "Restore connection after sleep"
     name = "Renamed parked session"
@@ -263,6 +285,10 @@ def smoke(port, pid, trace, real=False, server=None, reconnect=None, agent_log=N
         js("""localStorage.setItem('xtermWebgl', 'false');
             document.querySelector('#mac-notes-sheet[open]')?.close();""")
     if "--chat" in sys.argv:
+        # Chat waits for a visible window before reading. Put the test app
+        # on the primary display even if its saved position was offscreen.
+        command("POST", prefix + "/window/rect", {"x": 16, "y": 34, "width": 1100, "height": 790})
+        find_earlier_messages(js, trace)
         chat_reconnect(js, trace)
         return
     if "--manage" in sys.argv:

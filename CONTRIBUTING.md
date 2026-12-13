@@ -163,7 +163,10 @@ not matter.
   for the Android pixel checks. Use
   `python3 tests/phone_chat.py --udid <udid>` or
   `python3 tests/phone_chat.py --serial emulator-5584`. The script pairs to a loopback fixture,
-  types a custom answer, searches with the keyboard up and submits the answer. It opens a
+  types a custom answer and searches with the keyboard up. Typing must make no history
+  requests. Search earlier must follow two cursors to a second match and leave the
+  original answer ready to submit. The Mac test checks the same two cursors.
+  After submitting the answer, the phone test opens a
   second chat as a reader and refreshes it. The fixture drops that reply to test recovery.
   When the core verifies the thread, the test sends one message from the same chat and
   checks that the reply appears.
