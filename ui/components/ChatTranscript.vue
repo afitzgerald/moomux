@@ -14,6 +14,8 @@ const messages = computed(() => props.question ? feed.list.slice(0, -1) : feed.l
 const history = ref(null);
 const historyRevision = ref(0);
 const limited = ref(false);
+const hasEarlier = ref(false);
+const retainHistory = computed(() => hasEarlier.value || !!history.value?.busy);
 const recap = ref(null);
 const progress = readingProgress(host, id);
 const since = shallowRef(null);
@@ -98,8 +100,9 @@ async function loadEarlier(keepPage) {
   request.error = false;
   let page;
   try {
-    page = await props.chat.action("ConversationHistory", { id, before: request.before });
-    if (!page?.items?.length || (page.more && (!page.before || page.before === request.before))) throw new Error();
+    const result = await props.chat.action("ConversationHistory", { id, before: request.before });
+    page = props.chat.source.historyPage(result);
+    if (!page?.items?.length || (page.more && page.before === request.before)) throw new Error();
   } catch {
     if (wanted()) request.error = true;
     return;
@@ -111,6 +114,7 @@ async function loadEarlier(keepPage) {
   const anchor = readingPosition();
   const bottom = scroll.value.scrollHeight - scroll.value.scrollTop;
   setHistory(page);
+  hasEarlier.value = true;
   feed.prepend(page);
   await nextTick();
   if (!wanted()) return;
@@ -176,6 +180,7 @@ async function apply(frame) {
     if (transcript !== frame.transcript) origin.value = null;
     transcript = frame.transcript;
     historyRevision.value++;
+    hasEarlier.value = false;
     setHistory(frame);
   }
   if (frame.reset || frame.recap) recap.value = frame.recap || null;
@@ -193,7 +198,7 @@ async function apply(frame) {
 }
 
 defineExpose({
-  apply,
+  apply, limited, hasEarlier, retainHistory,
   latest: () => { scroll.value.scrollTop = scroll.value.scrollHeight; },
 });
 
@@ -226,7 +231,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ChatFind v-if="origin" ref="find" :scroll="scroll" :history="history" :limited="limited"
+  <ChatFind v-if="origin" ref="find" :scroll="scroll" :history="history" :limited="limited" :has-earlier="hasEarlier"
     :history-revision="historyRevision" :load-earlier="loadEarlier" @close="closeFind" />
   <ChatRecap v-if="recap || since" :recap="recap" :id="id" :root="root" :since="since" :question="question"
     @first="firstNewReply" @read="markRead" />

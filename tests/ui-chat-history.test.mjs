@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   mac, desktops, phones, openApp, press, button, push, calls, resizeVisualViewport, openChat,
-  openSavedChat, item, openCodex, sent, screenAsk, many, afterResize,
+  openSavedChat, item, openCodex, sent, setPageVisible, screenAsk, many, afterResize,
 } from "./ui-chat-fixtures.mjs";
 
 for (const [platform, device] of phones) {
@@ -406,6 +406,197 @@ const paged = () => ({
   reset: true, more: true, before: "p2", items: many(55),
   recap: { request: "Check the retry count", latest: "All checks finished.", files: ["/w/queue/retry.go"] },
 });
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: Codex keeps earlier messages and Find across rolling snapshots`, async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    await chat.getByText(/Only the failed file/).waitFor();
+    const draft = chat.getByRole("textbox", { name: "Message" });
+    await draft.fill("Keep the draft");
+    const messages = number => Array.from({ length: 100 }, (_, i) => ({
+      id: String(number + i), role: "assistant", text: `Recent reply ${number + i}`,
+    }));
+    await page.evaluate(items => {
+      Object.assign(window.thread, { items, more: true, before: "cursor-100", transcript: "source-one" });
+      window.reply = a => {
+        if (a.method === "CodexMessages") return window.thread;
+        if (a.method !== "ConversationHistory") return {};
+        if (a.args.before === "cursor-105") return { reset: false, more: true, before: "cursor-90", items: [
+          { id: "90", role: "assistant", kind: "text", text: "Read this earlier reply." },
+          { id: "91", role: "tool", kind: "tool_result", text: "Unexpected tool result" },
+          { id: "92", role: "assistant", kind: "tool_call", tool: "ExitPlanMode", text: "Unexpected approval" },
+        ] };
+        return new Promise(resolve => { window.resolveHistory = resolve; });
+      };
+    }, messages(100));
+    await setPageVisible(page, true);
+    await chat.getByText("Recent reply 199", { exact: true }).waitFor();
+    const load = button(page, "Load earlier messages");
+    assert.equal(await load.count(), 1);
+    // Once the newest window rolls, Chat is still bounded until the reader loads history.
+    await page.evaluate(items => Object.assign(window.thread, { items, before: "cursor-105" }), messages(105));
+    await setPageVisible(page, true);
+    await chat.getByText("Recent reply 204", { exact: true }).waitFor();
+    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 100);
+    assert.equal(await chat.getByText("Recent reply 100", { exact: true }).count(), 0);
+    const scroll = chat.locator(".chat-scroll");
+    await afterResize(page);
+    await scroll.evaluate(el => el.scrollTop = 0);
+    const boundary = chat.getByText("Recent reply 105", { exact: true });
+    const top = async () => (await boundary.boundingBox()).y;
+    const beforeLoad = await top();
+    await press(page, load);
+    await chat.getByText("Read this earlier reply.").waitFor();
+    assert.ok(Math.abs(await top() - beforeLoad) < 2);
+    assert.doesNotMatch(await chat.innerText(), /Unexpected approval|Unexpected tool result/);
+    const beforeFind = await top();
+    await press(page, button(page, "Find in chat"));
+    const find = chat.getByRole("searchbox", { name: "Find in chat" });
+    await find.fill("archive keyword");
+    assert.equal((await sent(page, "ConversationHistory")).length, 1);
+    await press(page, button(page, "Search earlier"));
+    await page.waitForFunction(() => !!window.resolveHistory);
+    await page.evaluate(items => Object.assign(window.thread, { items, before: "cursor-110" }), messages(110));
+    await setPageVisible(page, true);
+    await chat.getByText("Recent reply 209", { exact: true }).waitFor();
+    await page.evaluate(() => window.resolveHistory({ reset: false, more: true, before: "cursor-80", items: [
+      { id: "80", role: "user", kind: "text", text: "The archive keyword is here." },
+    ] }));
+    const search = chat.getByRole("search");
+    await search.getByText("1 of 1").waitFor();
+    assert.equal(await find.inputValue(), "archive keyword");
+    assert.ok(await search.getByText("Loaded messages only").isVisible());
+    await press(page, button(page, "Cancel"));
+    assert.ok(Math.abs(await top() - beforeFind) < 2);
+    assert.equal(await draft.inputValue(), "Keep the draft");
+    assert.deepEqual(await chat.locator(".chat-list > [data-chat-id]").evaluateAll(rows => rows.map(row => row.dataset.chatId)),
+      ["80", "90", ...Array.from({ length: 105 }, (_, i) => String(105 + i))]);
+    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args), [
+      { id: "7", before: "cursor-105" }, { id: "7", before: "cursor-90" },
+    ]);
+    await page.evaluate(() => { window.resolveHistory = null; });
+    await press(page, load);
+    await page.waitForFunction(() => !!window.resolveHistory);
+    // The new rollout can reuse message offsets and text from the old one.
+    await page.evaluate(items => Object.assign(window.thread,
+      { items, before: "replacement-115", transcript: "source-two" }), messages(115));
+    await setPageVisible(page, true);
+    await chat.getByText("Recent reply 214", { exact: true }).waitFor();
+    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 100);
+    assert.equal(await chat.getByText("Read this earlier reply.").count(), 0);
+    assert.equal(await draft.inputValue(), "Keep the draft");
+    await page.evaluate(() => window.resolveHistory({ reset: false, more: false, items: [
+      { id: "70", role: "assistant", text: "A reply from the previous rollout" },
+    ] }));
+    await afterResize(page);
+    assert.equal(await chat.getByText("A reply from the previous rollout").count(), 0);
+    await page.evaluate(() => { window.resolveHistory = null; });
+    await press(page, load);
+    await page.waitForFunction(() => !!window.resolveHistory);
+    assert.equal((await sent(page, "ConversationHistory")).at(-1).args.before, "replacement-115");
+    await page.evaluate(() => window.resolveHistory({ reset: false, more: false, items: [
+      { id: "114", role: "assistant", text: "The earlier reply for this rollout" },
+    ] }));
+    await chat.getByText("The earlier reply for this rollout").waitFor();
+    await page.evaluate(items => {
+      Object.assign(window.thread, { items, before: undefined });
+      delete window.thread.transcript;
+    }, messages(120));
+    await setPageVisible(page, true);
+    await chat.getByText("Recent reply 219", { exact: true }).waitFor();
+    assert.equal(await chat.getByText("The earlier reply for this rollout").count(), 0);
+    assert.equal(await load.count(), 0);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(`${platform}: Codex history stays read-only and reports incomplete search scope`, async t => {
+    const page = await openApp(t, { device, chatOn: true, csp: true });
+    const chat = await openCodex(page, { saved: true, reply: true, choices: [{ thread: "saved", title: "Saved review" }] });
+    const choice = button(page, "Saved review");
+    await choice.waitFor();
+    await page.evaluate(() => { window.thread.more = true; });
+    await press(page, choice);
+    await chat.getByText(/Only the failed file/).waitFor();
+    const find = button(page, "Find in chat");
+    const search = chat.getByRole("search");
+    const input = chat.getByRole("searchbox", { name: "Find in chat" });
+    await press(page, find);
+    await input.fill("missing match");
+    assert.ok(await search.getByText("Recent messages only").isVisible());
+    assert.equal(await button(page, "Search earlier").count(), 0);
+    assert.deepEqual(await sent(page, "ConversationHistory"), []);
+    await press(page, button(page, "Cancel"));
+    await page.evaluate(() => {
+      Object.assign(window.thread, { thread: "saved", before: "paged-saved", transcript: "saved-source" });
+      window.reply = a => {
+        if (a.method === "CodexMessages") return a.args.choice ? window.thread : {
+          choices: [{ thread: "saved", title: "Saved review" }],
+        };
+        if (a.method === "ConversationHistory") return { reset: false, more: true, reply_token: "ignored", items: [
+          { id: "0", role: "assistant", kind: "text", text: "An older reply." },
+        ] };
+        return {};
+      };
+    });
+    await press(page, button(page, "Refresh messages"));
+    const load = button(page, "Load earlier messages");
+    await load.waitFor();
+    await press(page, find);
+    await input.fill("missing match");
+    assert.ok(await search.getByText("Loaded messages only").isVisible());
+    await press(page, button(page, "Search earlier"));
+    await chat.getByText("An older reply.").waitFor();
+    await search.getByText("No matches in 1 earlier page").waitFor();
+    assert.ok(await search.getByText("Loaded messages only").isVisible());
+    assert.equal(await button(page, "Search earlier").count(), 0);
+    await input.fill("older reply");
+    await search.getByText("1 of 1").waitFor();
+    await press(page, button(page, "Cancel"));
+    assert.equal(await load.count(), 0);
+    assert.equal(await chat.getByRole("textbox", { name: "Message" }).count(), 0);
+    assert.equal(await button(page, "Quote").count(), 0);
+    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args), [{ id: "7", before: "paged-saved" }]);
+    await page.evaluate(() => {
+      window.thread.before = "pending-saved";
+      const reply = window.reply;
+      window.reply = a => a.method === "ConversationHistory"
+        ? new Promise(resolve => { window.resolveHistory = resolve; }) : reply(a);
+    });
+    await press(page, button(page, "Refresh messages"));
+    // A core restart can replace the cursor without changing any recent item.
+    await load.waitFor({ timeout: 2000 });
+    assert.equal(await chat.getByText("An older reply.").count(), 0);
+    await press(page, load);
+    await page.waitForFunction(() => !!window.resolveHistory);
+    assert.equal((await sent(page, "ConversationHistory")).at(-1).args.before, "pending-saved");
+    await page.evaluate(() => { delete window.thread.before; });
+    await press(page, button(page, "Refresh messages"));
+    await chat.locator(".chat-history button").waitFor({ state: "detached", timeout: 2000 });
+    await page.evaluate(() => window.resolveHistory({ reset: false, more: false, items: [
+      { id: "stale", role: "assistant", text: "Page from the invalidated cursor" },
+    ] }));
+    await afterResize(page);
+    assert.equal(await chat.getByText("Page from the invalidated cursor").count(), 0);
+    await page.evaluate(() => {
+      window.thread.before = "pinned-saved";
+      window.resolveHistory = null;
+    });
+    await press(page, button(page, "Refresh messages"));
+    await press(page, load);
+    await page.waitForFunction(() => !!window.resolveHistory);
+    await press(page, button(page, "Choose another conversation"));
+    await choice.waitFor();
+    await page.evaluate(() => window.resolveHistory({ reset: false, more: false, items: [
+      { id: "stale", role: "assistant", text: "Page from the closed conversation" },
+    ] }));
+    await press(page, choice);
+    await chat.getByText(/Only the failed file/).waitFor();
+    assert.doesNotMatch(await chat.innerText(), /Page from the closed conversation|An older reply/);
+    assert.deepEqual(await sent(page, "SendCodexReply"), []);
+    assert.ok(!(await calls(page)).some(c => ["attach", "detach", "conversation", "write"].includes(c)));
+  });
+}
 
 for (const [platform, device] of [...desktops, ...phones]) {
   test(`${platform}: earlier chat keeps the visible message and the live tail`, async t => {
