@@ -35,14 +35,16 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await page.evaluate(() => {
       Object.assign(window.thread, { transcript: "uploads", items: [
         { id: "1", role: "assistant", text: "Archive checksum." },
-        { id: "2", role: "assistant", text: "Both files uploaded." },
-        { id: "3", role: "assistant", text: "Both files checked." },
+        { id: "2", role: "assistant", text: "The first file arrived." },
+        { id: "3", role: "assistant", text: "The second file arrived." },
+        { id: "4", role: "assistant", text: "Both files uploaded." },
+        { id: "5", role: "assistant", text: "Both files checked." },
       ] });
       window.reply = request => {
         if (request.method === "CodexMessages") return window.thread;
         if (request.method !== "SendCodexReply") return {};
-        window.thread.items.push({ id: "4", role: "user", text: request.args.prompt },
-          { id: "5", role: "assistant", text: "I’ll compare the file sizes and checksums." });
+        window.thread.items.push({ id: "6", role: "user", text: request.args.prompt },
+          { id: "7", role: "assistant", text: "I’ll compare the file sizes and checksums." });
         Object.assign(window.thread, { reply_token: "", reply_busy: true, waiting_for: "approval" });
         return { ok: true };
       };
@@ -62,6 +64,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     // here cannot fire a scroll event to announce the jump to the bottom.
     await page.setViewportSize(device.viewport);
     await afterResize(page);
+    assert.ok(await scroll.evaluate(el => el.scrollHeight === el.clientHeight), "all messages fit before Send");
     await field.fill("Recheck");
     await press(page, button(page, "Send"));
     await chat.getByText("Waiting for approval").waitFor();
