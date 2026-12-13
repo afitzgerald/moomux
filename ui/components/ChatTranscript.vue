@@ -120,6 +120,19 @@ function restore(anchor) {
   return true;
 }
 
+// Jump to the latest recorded user message. Pending bubbles are outside
+// this list and cannot serve as proof of delivery.
+function reviewMessages() {
+  const list = scroll.value.querySelector(".chat-list");
+  const last = [...list.querySelectorAll(":scope > .chat-msg.user")].at(-1)
+    || [...list.querySelectorAll(":scope > .chat-msg.assistant")].at(-1) || list.lastElementChild;
+  if (!last) return;
+  last.tabIndex = -1;
+  last.addEventListener("blur", () => last.removeAttribute("tabindex"), { once: true });
+  last.scrollIntoView({ block: "center" });
+  last.focus({ preventScroll: true });
+}
+
 // Matches are previews. Only an explicit jump changes where the reader left off.
 function openFind() {
   if (find.value) return find.value.focus();
@@ -222,12 +235,18 @@ onBeforeUnmount(() => {
     </div>
     <p v-if="messages.at(-1)?.matched" role="status" class="chat-recorded">In chat</p>
     <div class="chat-sent">
+      <div v-if="feed.delivery.missing.length" class="chat-receipt chat-unconfirmed">
+        <span role="status">{{ feed.delivery.missing.length === 1 ? "A previous message may not have arrived." : "Some previous messages may not have arrived." }}</span>
+        <button v-if="messages.length" type="button" @click="reviewMessages">Review messages</button>
+        <button type="button" aria-label="Dismiss delivery warning" @click="feed.delivery.dismiss">Dismiss</button>
+      </div>
       <template v-for="node in feed.sent" :key="node.key">
         <ChatItem :node="node" :chat="chat" />
         <div v-if="node.pending && node.returned && !node.submitted" class="chat-receipt" role="status">Sending…</div>
         <div v-if="node.pending && node.submitted" class="chat-receipt">
           <span role="status">{{ node.uncertain ? "Connection lost. Check before sending again." : "Awaiting confirmation" }}</span>
-          <button type="button" @click="chat.onTerminal">Check in Terminal</button>
+          <button v-if="messages.length" type="button" @click="reviewMessages">Review messages</button>
+          <button v-else type="button" @click="chat.onTerminal">Check in Terminal</button>
           <button type="button" aria-label="Dismiss unconfirmed message" @click="feed.dismiss(node)">Dismiss</button>
         </div>
       </template>

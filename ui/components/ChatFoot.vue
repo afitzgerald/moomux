@@ -1,9 +1,10 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { usePendingPrompt } from "../claude-prompt.js";
 import { store } from "../store.js";
 import { lostReply } from "../chat-connection.js";
 import { readSuggestion } from "../chat-menu.js";
-import { draftKey, thumbData } from "../chat-draft.js";
+import { chatDraft, thumbData } from "../chat-draft.js";
 import { remoteDropText, uploadDroppedFile } from "../mac-terminal-drop.js";
 import { attachmentPayload } from "../prepare-attachment.js";
 import { android, desktop, ios } from "../platform-info.js";
@@ -13,7 +14,7 @@ import ChatMarkup from "./ChatMarkup.vue";
 import ChatCow from "./ChatCow.vue";
 
 // Below the messages: the working line with Stop, the menu Claude waits on, and the composer.
-const props = defineProps({ chat: Object, offline: Boolean });
+const props = defineProps({ chat: Object, offline: Boolean, thread: String });
 const { host, id, invoke, action } = props.chat;
 let live = true;
 const box = useTemplateRef("box");
@@ -25,6 +26,8 @@ const setup = ref("");
 const say = message => { if (live) { setup.value = ""; error.value = message; } };
 const clearError = () => { error.value = ""; setup.value = ""; };
 const sentList = inject("chatSent");
+const { preview, busy: checking, saved, notice: promptNotice, supported, check, recover, restore, blocked } =
+  usePendingPrompt(props.chat, props.thread, appendDraft);
 const activity = inject("chatActivity", null);
 // Claude Code's suggested next message (see readSuggestions below); declared before the state watcher that clears it.
 const suggested = ref("");
@@ -92,12 +95,13 @@ watch(() => store.snapshot.views?.[id]?.state, value => {
 // Stop, for a phone without a keyboard: the core presses Escape once, and only
 // while Claude works (SendKeys refuses while Claude's input box shows).
 async function interrupt() {
-  if (sending.value || stopping.value) return;
+  if (sending.value || stopping.value || blocked.value) return;
   const request = recentSend.value;
   stopping.value = true;
   try {
     await action("Interrupt", { id });
     if (request === recentSend.value) sentAt = 0;
+    check(true);
   } catch (e) {
     say(String(e));
   } finally {
@@ -119,10 +123,12 @@ const onKey = event => {
   else interrupt();
 };
 
-// --- The message box. The draft stays with its session.
-const draft = draftKey(host, id);
-const text = ref(localStorage.getItem(draft) || "");
-const keep = () => text.value ? localStorage.setItem(draft, text.value) : localStorage.removeItem(draft);
+// ChatSession remounts the composer when the actual conversation changes.
+// Any late response still holds the original draft and cannot edit the next one.
+const draft = chatDraft(host, id, props.thread);
+const previous = shallowRef(draft.previous());
+const text = ref(draft.read());
+const keep = () => draft.save(text.value);
 const grow = () => {
   const b = box.value;
   if (!b) return;
@@ -150,9 +156,10 @@ const sendHint = computed(() => {
   if (props.offline) return "Wait for Chat to reconnect.";
   if (menu.value) return menuShown.value ? "Answer above before sending your draft." : "Checking the question…";
   if (uploading.value) return "Uploading attachments…";
+  if (checking.value || stopping.value) return "Checking for an unsent message…";
   return "";
 });
-const sendDisabled = computed(() => sending.value || !!sendHint.value || recording.value || micDisabled.value || !text.value.trim());
+const sendDisabled = computed(() => sending.value || blocked.value || !!sendHint.value || recording.value || micDisabled.value || !text.value.trim());
 async function submit() {
   const prompt = text.value;
   if (sendDisabled.value) return;
@@ -178,24 +185,35 @@ async function submit() {
       mine.uncertain = mine.submitted = true;
       return;
     }
-    say(String(e));
-    // It stays, marked, and its text goes back in the box to send again.
+    const conflict = live && supported() && String(e).includes("prompt has typed text");
     sentList.fail(mine);
-    if (!localStorage.getItem(draft) && !text.value) {
-      localStorage.setItem(draft, prompt);
+    if (!draft.read() && !text.value) {
+      draft.save(prompt);
       if (live) text.value = prompt;
     }
+    if (conflict) {
+      if (text.value === prompt) sentList.dismiss(mine);
+      await check();
+    } else say(String(e));
   } finally {
     sending.value = false;
     syncThumbs();
     showBusy();
   }
 }
-async function appendDraft(content) {
+async function appendDraft(content, from) {
   const current = text.value.trimEnd();
-  text.value = current ? `${current}\n\n${content}` : content;
-  keep();
+  const combined = current ? `${current}\n\n${content}` : content;
+  if (from) {
+    if (!draft.move(from, combined)) {
+      previous.value = draft.previous();
+      return say("The other draft changed. Review it again.");
+    }
+    previous.value = null;
+  } else draft.save(combined);
+  text.value = combined;
   await nextTick();
+  if (!live) return;
   box.value.focus();
   box.value.selectionStart = box.value.selectionEnd = text.value.length;
 }
@@ -439,13 +457,25 @@ const micEvents = desktop ? { click: () => talk ? letGo() : hold() } : {
   keyup(event) { if (event.key === " " || event.key === "Enter") letGo(); },
 };
 
+// A narrower phone, split view or a sidebar resize can wrap an unchanged
+// draft. Watch width only so growing the box doesn't trigger itself.
+let composerSize;
 onMounted(() => {
+  let width = box.value.clientWidth;
+  composerSize = new ResizeObserver(() => {
+    if (box.value && box.value.clientWidth !== width) {
+      width = box.value.clientWidth;
+      grow();
+    }
+  });
+  composerSize.observe(box.value);
   document.addEventListener("keydown", onKey);
   document.addEventListener("keydown", onMicKey, true);
   grow();
 });
 onBeforeUnmount(() => {
   live = false;
+  composerSize?.disconnect();
   document.removeEventListener("keydown", onKey);
   document.removeEventListener("keydown", onMicKey, true);
   letGo();
@@ -459,6 +489,38 @@ onBeforeUnmount(() => {
     <div class="chat-busy" :hidden="!busyShown"><ChatCow /><span class="chat-busy-text" aria-hidden="true">{{ busyShownText }}</span><span class="chat-busy-said" role="status">{{ busyText }}</span><span class="chat-busy-step" :title="busyStep">{{ busyStep }}</span><button type="button" class="chat-stop" :hidden="sending" :disabled="stopping" @click="interrupt">Stop</button></div>
     <ChatMenu :chat="chat" :needs-input="needsInput" @error="say" @visible="menuShown = $event" />
     <p class="chat-compose-error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
+    <section v-if="preview || promptNotice" class="chat-recovery" aria-label="Unsent message">
+      <div v-if="promptNotice" role="status">{{ promptNotice }}</div>
+      <template v-if="preview">
+        <strong>{{ preview.stash_only ? "Claude has a folded paste" : "Claude has an unsent message" }}</strong>
+        <p>{{ preview.text }}</p>
+        <template v-if="preview.stash_only">
+          <div>Claude will keep the full text and bring it back after your next send.</div>
+          <div><button type="button" :disabled="checking || offline" @click="recover(false)">Keep in Claude</button></div>
+        </template>
+        <div v-else>
+          <button type="button" :disabled="checking || offline" @click="recover(true)">{{ text.trim() ? "Add to draft" : "Edit message" }}</button>
+          <button type="button" :disabled="checking || offline" @click="recover(false)">Set aside</button>
+        </div>
+      </template>
+      <div v-else>
+        <button type="button" :disabled="checking || offline" @click="check()">Check again</button>
+        <button type="button" @click="promptNotice = ''">Dismiss</button>
+      </div>
+    </section>
+    <div v-else-if="saved" class="chat-aside">
+      <span role="status">Message set aside</span>
+      <button type="button" @click="restore">Restore</button>
+      <button type="button" aria-label="Dismiss set-aside message" @click="saved = ''">Dismiss</button>
+    </div>
+    <section v-else-if="previous && !menuShown" class="chat-recovery" aria-label="Previous draft">
+      <strong>Draft from another chat</strong>
+      <p>{{ previous.text }}</p>
+      <div>
+        <button type="button" @click="appendDraft(previous.text, previous)">Bring draft here</button>
+        <button type="button" @click="previous = null">Leave there</button>
+      </div>
+    </section>
     <div class="chat-thumbs" :style="sending ? { display: 'none' } : null">
       <button v-for="t in thumbs" :key="t.id" type="button" class="chat-thumb" :data-path="t.path" :disabled="!t.path"
         :aria-description="t.path ? 'Uploaded and in your draft.' : null"

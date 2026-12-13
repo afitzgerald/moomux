@@ -77,8 +77,9 @@ for (const { name, options, touch = false, bridge } of platforms) {
     }
     assert.equal(await list.getByText("Real work").count(), 0);
 
-    // A finished session opens its terminal on the canned screen and echoes what is typed.
+    // The demo opens Chat first. Terminal still echoes what is typed.
     await press(page.getByRole("button", { name: /^Faster search suggestions/ }), touch);
+    await press(page.getByRole("button", { name: "Terminal", exact: true }), touch);
     const rows = page.locator(".xterm-rows");
     await rows.getByText("Search suggestions feel slow", { exact: false }).waitFor();
     await page.locator(".xterm-helper-textarea").focus();
@@ -144,7 +145,6 @@ for (const { name, options, touch = false, bridge } of chooserPlatforms.filter(p
     await page.addInitScript(() => localStorage.setItem("demo", "1"));
     await gotoStoredApp(page);
     await press(page.getByRole("button", { name: /^Explore Chat features/ }), touch);
-    await press(page.locator("#view-toggle"), touch);
     const chat = page.locator("#chat");
     const image = chat.getByRole("img", { name: "sample.png" });
     await image.waitFor();
@@ -182,12 +182,10 @@ for (const { name, options, touch = false, bridge } of chooserPlatforms.filter(p
 
     if (touch) await page.locator("#back").tap();
     await press(page.getByRole("button", { name: /^Invoice PDF footer/ }), touch);
-    await press(page.locator("#view-toggle"), touch);
     await press(chat.getByRole("button", { name: "1. VAT number" }), touch);
     await chat.getByText("I’ll use the", { exact: false }).waitFor();
     if (touch) await page.locator("#back").tap();
     await press(page.getByRole("button", { name: /^Faster search suggestions/ }), touch);
-    await press(page.getByRole("button", { name: "Chat", exact: true }), touch);
     await page.getByRole("log", { name: "Messages" }).getByText("Search suggestions feel slow", { exact: false }).waitFor();
     const calls = await page.evaluate(() => JSON.parse(sessionStorage.getItem("bridgeCalls") || "[]"));
     assert.deepEqual(calls.filter(([command, demo]) => demo && ["conversation", "session_action"].includes(command)), []);

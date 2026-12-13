@@ -75,6 +75,7 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
       return mine;
     },
     fail: mine => feed.fail(mine),
+    dismiss: mine => feed.dismiss(mine),
   });
 
   onMounted(connect);
@@ -85,5 +86,5 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
     invoke("conversation_stop").catch(() => {});
   });
 
-  return { notice, status, connecting, connect, question };
+  return { notice, status, connecting, connect, question, thread };
 }

@@ -11,7 +11,7 @@ const feed = createFeed(chat.root, chat.host, chat.id);
 const transcript = useTemplateRef("transcript");
 const foot = useTemplateRef("foot");
 const { readOnly, useConversation } = chat.source;
-const { notice, status, connecting, connect, question, choices, selected, select } = useConversation(chat, feed, transcript, foot);
+const { notice, status, connecting, connect, question, thread, choices, selected, select } = useConversation(chat, feed, transcript, foot);
 const standalone = computed(() => notice.value && (readOnly || notice.value.unavailable));
 // A repeated prompt can give two chats the same title within one minute.
 // Keep the label while reading, but select and refresh only by thread ID.
@@ -46,7 +46,7 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft: text => foot.value
     </div>
   </ChatNotice>
   <p v-else-if="!readOnly" class="chat-status" role="status">{{ status }}</p>
-  <ChatFoot v-if="!readOnly && !standalone" ref="foot" :chat="chat" :offline="!!notice" />
+  <ChatFoot v-if="!readOnly && !standalone" ref="foot" :key="thread || ''" :thread="thread" :chat="chat" :offline="!!notice" />
   <div v-if="readOnly && (!notice || (selected && notice.retry && !notice.action))" class="chat-controls">
     <span role="status"><strong v-if="selected">{{ selected.label }}</strong>{{ notice ? "Read only" : status }}</span>
     <button v-if="selected" type="button" :disabled="connecting" aria-label="Choose another conversation" @click="select(null)">Switch chat</button>

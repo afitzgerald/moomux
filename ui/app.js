@@ -8,7 +8,7 @@ import { ClipboardAddon } from "@xterm/addon-clipboard";
 import "@xterm/xterm/css/xterm.css";
 import "./terminal-fonts.css";
 import "./style.css";
-import { draftKey } from "./chat-draft.js";
+import { forgetChat } from "./chat-draft.js";
 import { readKey } from "./chat-read.js";
 import { helpUrl, issuesUrl } from "./brand.mjs";
 import "./chat-view.css";
@@ -172,8 +172,9 @@ let parkedLaunch = null;
 let watchRetry = 0;
 let phoneNotices;
 let watchDisconnects = 0;
-// Sessions the user switched to chat, as a JSON list of "host|id".
+// Keep explicit choices, including Chat on hosts that predate access hints.
 const chatSessions = new Set(JSON.parse(localStorage.getItem("chatSessions") || "[]"));
+const terminalSessions = new Set(JSON.parse(localStorage.getItem("terminalSessions") || "[]"));
 let infoInstance = null;
 const panes = new Map();
 // An ended local tmux client must not take the session back on a Watch
@@ -601,6 +602,13 @@ if ((ios || android) && window.visualViewport) {
 }
 
 let phoneListScroll = 0;
+function prefersChat(id) {
+  const key = chatKey(id);
+  if (terminalSessions.has(key)) return false;
+  const access = store.snapshot.views[id]?.chat;
+  return chatSessions.has(key) || access === "interactive" || access === "read-only";
+}
+
 function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = false } = {}) {
   if (store.showingPaneDetails && store.selected === id && !detailsOnly) {
     $("back").click();
@@ -631,7 +639,7 @@ function selectSession(id, { detailsOnly = false, autoAttach = true, explicit = 
   if (phoneClient && !document.body.classList.contains("selected")) phoneListScroll = $("sessions").scrollTop;
   document.body.classList.add("selected");
   draw();
-  if (!detailsOnly && canAttach(store.snapshot.views[id]) && chatSessions.has(chatKey(id)) && (explicit || !manualAttach.has(id))) openChat();
+  if (!detailsOnly && canAttach(store.snapshot.views[id]) && prefersChat(id) && (explicit || !manualAttach.has(id))) openChat();
   else if (autoAttach && (explicit || !manualAttach.has(id)) && !detailsOnly && !store.pane && !store.chat && canAttach(store.snapshot.views[id]) &&
       (phoneClient || matchMedia("(min-width:651px)").matches)) openPane();
 }
@@ -841,6 +849,10 @@ function noPhoneProjects() {
 function rowView(s, query) {
   const view = store.snapshot.views[s.id];
   const badges = sessionBadges(s, view, supportsLenses, phoneClient);
+  if (view?.chat === "interactive" || view?.chat === "read-only") {
+    if (!prefersChat(s.id)) badges.unshift({ text: "Terminal", title: "Opens in Terminal" });
+    else if (view.chat === "read-only") badges.unshift({ text: "Read only", title: "Chat is read only" });
+  }
   if (supportsLenses && s.archived && query) badges.push({kind:"archived", text:"▤", title:"Archived"});
   return {
     id: s.id, name: s.name, state: supportsLenses ? knownState(view?.state) : view?.state || "unknown",
@@ -1151,10 +1163,16 @@ function openChat() {
   store.chat = chat;
   updateInspector();
 }
-function rememberChat(on) {
-  if (on) chatSessions.add(chatKey(store.selected));
-  else chatSessions.delete(chatKey(store.selected));
-  localStorage.setItem("chatSessions", JSON.stringify([...chatSessions]));
+function rememberChat(on, id = store.selected) {
+  const key = chatKey(id);
+  for (const [name, sessions, selected] of [
+    ["chatSessions", chatSessions, true], ["terminalSessions", terminalSessions, false],
+  ]) {
+    if (on === selected) sessions.add(key);
+    else sessions.delete(key);
+    localStorage.setItem(name, JSON.stringify([...sessions]));
+  }
+  draw();
 }
 function showChat(on) {
   rememberChat(on);
@@ -2176,7 +2194,8 @@ function focusCreatedSession() {
       (phoneClient && !document.body.classList.contains("selected")))) attachWhenLive = null;
   if (attachWhenLive && canAttach(store.snapshot.views[attachWhenLive])) {
     attachWhenLive = null;
-    openPane();
+    if (prefersChat(store.selected)) openChat();
+    else openPane();
   }
   if (!pendingCreated) return;
   const { id, origin } = pendingCreated;
@@ -2207,7 +2226,8 @@ const { phoneChanges, openFile, showTerminalFile, askDelete, askKill } = install
   sessionById: id => store.online && !store.switching && store.snapshot.sessions?.find(s => s.id === id),
   onDeleting: id => { deletingSession = id; },
   onDeleted: id => {
-    localStorage.removeItem(draftKey(store.host, id));
+    forgetChat(store.host, id);
+    rememberChat(null, id);
     localStorage.removeItem(readKey(store.host, id));
     if (phoneClient && store.selected === id) leavePhoneSession();
   },

@@ -200,7 +200,17 @@ export function demoBridge(core) {
   async function invoke(command, args = {}) {
     switch (command) {
       case "watch":
-        publish = () => args.snapshots.onmessage(structuredClone({ sessions, views }));
+        publish = () => {
+          const snapshot = structuredClone({ sessions, views });
+          for (const { id, agent, archived } of sessions) {
+            const view = snapshot.views[id];
+            if (!archived && view.state !== "parked") {
+              if (agent === "codex") view.chat = "read-only";
+              else if (!agent || agent === "claude") view.chat = "interactive";
+            }
+          }
+          args.snapshots.onmessage(snapshot);
+        };
         publish();
         return new Promise(() => {});
       case "refresh_watch": publish?.(); return;
