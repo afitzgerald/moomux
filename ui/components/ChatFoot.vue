@@ -477,16 +477,18 @@ const micEvents = desktop ? { click: () => talk ? letGo() : hold() } : {
   keyup(event) { if (event.key === " " || event.key === "Enter") letGo(); },
 };
 
-// A narrower phone, split view or a sidebar resize can wrap an unchanged
-// draft. Watch width only so growing the box doesn't trigger itself.
-let composerSize;
+// A width change can wrap an unchanged draft. Resize before the next layout
+// so ResizeObserver can deliver the textarea and shallower transcript sizes.
+let composerSize, resizeFrame;
 onMounted(() => {
   let width = box.value.clientWidth;
   composerSize = new ResizeObserver(() => {
-    if (box.value && box.value.clientWidth !== width) {
+    if (box.value.clientWidth === width || resizeFrame !== undefined) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = undefined;
       width = box.value.clientWidth;
       grow();
-    }
+    });
   });
   composerSize.observe(box.value);
   document.addEventListener("keydown", onKey);
@@ -496,6 +498,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   live = false;
   composerSize?.disconnect();
+  if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
   document.removeEventListener("keydown", onKey);
   document.removeEventListener("keydown", onMicKey, true);
   letGo();

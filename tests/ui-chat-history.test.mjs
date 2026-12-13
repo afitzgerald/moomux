@@ -26,6 +26,45 @@ for (const [platform, device] of phones) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: resizing wraps and unwraps a draft while keeping the transcript at the bottom`, async t => {
+    const page = await openSavedChat(t, device);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await push(page, { reset: true, transcript: "one", items: many(60) });
+    const field = page.getByRole("textbox", { name: "Message" });
+    const draft = device.isMobile ? "Keep the preview private."
+      : "Keep the preview private until I have checked every photo.";
+    const oneLine = await field.evaluate(el => el.clientHeight);
+    const pinned = () => page.locator("#chat .chat-scroll").evaluate(el =>
+      el.scrollHeight > el.clientHeight && el.scrollHeight - el.clientHeight - el.scrollTop < 2);
+    const waitForFit = async wrapped => {
+      await page.waitForFunction(({ oneLine, wrapped }) => {
+        const field = document.getElementById("chat-message");
+        return field.scrollHeight <= field.clientHeight + 1 &&
+          (wrapped ? field.clientHeight > oneLine : field.clientHeight === oneLine);
+      }, { oneLine, wrapped }, { timeout: 5000 });
+      await afterResize(page);
+    };
+    await field.fill(draft);
+    await waitForFit(false);
+    assert.ok(await pinned());
+
+    await page.setViewportSize({ width: device.isMobile ? 320 : 700, height: 640 });
+    if (device.isMobile) {
+      await resizeVisualViewport(page, 328);
+      await page.locator("html.docked-keyboard").waitFor({ state: "attached" });
+    }
+    await waitForFit(true);
+    assert.ok(await pinned(), "the last message stays in view when the draft wraps");
+
+    await page.setViewportSize(device.viewport);
+    if (device.isMobile) await resizeVisualViewport(page);
+    await waitForFit(false);
+    assert.ok(await pinned(), "the last message stays in view when the draft unwraps");
+    assert.equal(await field.inputValue(), draft);
+    assert.deepEqual(errors, []);
+  });
+
   test(platform + ": Find in chat previews matches without losing a draft or reading position", async t => {
     const page = await openApp(t, { device, chatOn: true, csp: true, macMenu: platform === "Mac" });
     if (device.isMobile) await page.setViewportSize({ width: 320, height: 680 });
