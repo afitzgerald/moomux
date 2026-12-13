@@ -160,8 +160,9 @@ not matter.
   `python3 tests/phone_chat.py --serial emulator-5584`. The script pairs to a loopback fixture,
   types a custom answer, searches with the keyboard up and submits the answer. It opens a
   second chat as a reader and refreshes it. The fixture drops that reply to test recovery.
-  After the core verifies the thread, the test sends one message and stops its turn.
-  It checks the target of each action and the messages after Stop.
+  After the core verifies the thread, the test sends a message, types a follow-up
+  and taps Stop with the keyboard open. It sends the preserved draft with the new
+  token and checks that the same thread received two messages and one Stop.
   The Android test also checks the color behind the message, question and Answer button in
   the actual WebView. A browser profile can support system colors that the WebView lacks.
   After the Mac build above, run `python3 tests/mac_smoke.py --chat` to check that the verified

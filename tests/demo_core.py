@@ -174,8 +174,10 @@ class DemoChat:
                 messages.append(("assistant", "Both files checked."))
             if self.reply_state != "ready":
                 messages.extend([("user", "Recheck"), ("assistant", "I’ll compare the file sizes and checksums.")])
-            if self.reply_state == "stopped":
+            if self.reply_state in ("stopped", "summarized"):
                 messages.append(("assistant", "I verified the first file."))
+            if self.reply_state == "summarized":
+                messages.extend([("user", "Summarize"), ("assistant", "The first file was verified. The second still needs a check.")])
             page = {"thread": "uploads", "more": False, "items": [
                 {"id": str(i), "role": role, "kind": "text", "ts": "", "text": text}
                 for i, (role, text) in enumerate(messages, 1)
@@ -186,7 +188,7 @@ class DemoChat:
                     if "stop" in (args.get("check_actions") or ()):
                         page["actions"] = {"stop": {"token": "stop-checked"}}
                 else:
-                    page["reply_token"] = "checked" if self.reply_state == "ready" else "finished"
+                    page["reply_token"] = {"ready": "checked", "stopped": "finished", "summarized": "next"}[self.reply_state]
             writer.write(line({"result": page}))
         elif method == "SendCodexReply" and self.reply_state == "ready" and self.reads > 2 and args == {
                 "id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}:
@@ -200,6 +202,10 @@ class DemoChat:
                 writer.write(line({"result": {"ok": True}}))
             else:
                 writer.write(line({"err": "The Stop action is no longer available."}))
+        elif method == "SendCodexReply" and self.reply_state == "stopped" and args == {
+                "id": "1", "thread": "uploads", "token": "finished", "prompt": "Summarize"}:
+            self.reply_state = "summarized"
+            writer.write(line({"result": {"ok": True}}))
         else:
             return False
         return True
