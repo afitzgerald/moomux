@@ -375,6 +375,8 @@
 /* The status says "Working · 12s" to screen readers; the eye gets the cow word in .chat-busy-text. */
 #chat .chat-busy-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 #chat .chat-busy-text { flex: none }
+#chat .chat-busy-wait { min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4 }
+#chat .chat-busy-wait strong { display: block; color: CanvasText; font-weight: 600 }
 /* The working mark: moomux's cow filling with milk (ChatCow.vue). */
 #chat .chat-cow { flex: none; width: 19px; height: 16px; overflow: visible }
 #chat .chat-cow-empty { fill: color-mix(in srgb, CanvasText 14%, transparent) }

@@ -139,11 +139,14 @@ def chat_reconnect(js, trace, history, screenshot):
     wait("verified Stop action", lambda: js("return !!document.querySelector('#chat .chat-stop:enabled')"), visible=visible)
     js("""const box = document.querySelector('#chat .chat-compose textarea');
         box.value = 'Check the second file next.'; box.dispatchEvent(new Event('input', {bubbles: true}))""")
-    image = Path(".build/chat/mac/working.png")
+    assert shows("Waiting for approval") and shows("Review the request in Codex.")
+    assert js("""return document.querySelector('#chat [aria-label="Send"]').disabled""")
+    image = Path(".build/chat/mac/waiting.png")
     image.parent.mkdir(exist_ok=True, parents=True)
     image.write_bytes(screenshot())
     js("document.querySelector('#chat .chat-stop').click()")
     wait("idle transcript after Stop", lambda: shows("I verified the first file."), visible=visible)
+    assert not shows("Waiting for approval")
     assert shows("Archive checksum")
     assert not js("return !!document.querySelector('#chat .chat-stop')")
     assert js("return document.querySelector('#chat .chat-compose textarea').value") == "Check the second file next."

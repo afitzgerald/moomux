@@ -4,6 +4,10 @@ import { lostReply } from "./chat-connection.js";
 import { compare, isCoreVersion } from "./release-notes.js";
 
 const replyCore = "0.6.155";
+const waitMessages = new Map([
+  ["input", { label: "Waiting for input", hint: "Answer the question in Codex." }],
+  ["approval", { label: "Waiting for approval", hint: "Review the request in Codex." }],
+]);
 
 // Codex supplies text only. Drop other item types and any action metadata.
 function codexText(items) {
@@ -48,6 +52,7 @@ export function useCodexMessages(chat, feed, transcript) {
   const threadID = ref();
   const thread = computed(() => threadID.value && "codex:" + threadID.value);
   const canCheck = () => store.snapshot.views?.[chat.id]?.check_chat_reply === true;
+  const connected = () => store.online && !store.snapshot.err;
   const reconnecting = ref(false);
   const status = computed(() => checking.value || [
     !composer.value && "Read only",
@@ -197,16 +202,18 @@ export function useCodexMessages(chat, feed, transcript) {
       const token = typeof page.reply_token === "string" && page.reply_token;
       const busy = page.reply_busy === true;
       const verified = args.check_reply && canCheck() && items.length && (token || busy);
+      const verifiedBusy = verified && busy && (page.reply_token == null || page.reply_token === "") &&
+        typeof page.thread === "string" && page.thread.trim() !== "";
+      const waitStatus = verifiedBusy ? waitMessages.get(page.waiting_for) : undefined;
       const capability = page.actions?.stop?.token;
-      const stopToken = verified && busy && (page.reply_token == null || page.reply_token === "") &&
-        typeof page.thread === "string" && page.thread.trim() && typeof capability === "string" &&
-        capability.trim() ? capability : null;
+      const stopToken = verifiedBusy && typeof capability === "string" && capability.trim() ? capability : null;
       // While core suppresses duplicate Stops the page stays busy without
       // a token. Keep the outcome until the turn ends or another takes over.
       if (!verified || !busy || (stopToken && stopToken !== lastStop?.token)) lastStop = null;
       const canStop = stopToken && !pendingSend() && (!lastStop || lastStop.refused);
-      composer.value = verified ? {
+      composer.value = waitStatus && !connected() ? { offline: true } : verified ? {
         busy,
+        waitStatus,
         send: prompt => send(page.thread, token, prompt),
         turnStatus: lastStop?.message,
         stopKey: canStop ? stopToken : null,
@@ -270,6 +277,17 @@ export function useCodexMessages(chat, feed, transcript) {
   watch(canCheck, enabled => {
     if (!enabled) composer.value = null;
     if (enabled && !selected.value && !notice.value?.action) update();
+  });
+
+  watch(connected, online => {
+    if (online) {
+      if (!notice.value?.action) update();
+      return;
+    }
+    // A read begun on the old connection cannot restore the waiting cue.
+    revision++;
+    connecting.value = false;
+    if (composer.value?.waitStatus) composer.value = { offline: true };
   });
 
   function visibility() {

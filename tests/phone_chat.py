@@ -142,7 +142,10 @@ def exercise(phone, core, scratch):
         type_text("Summarize")
         keyboard = wait_for_iphone_keyboard if isinstance(phone, Phone) else wait_for_keyboard
         keyboard(phone, True)
-        shot("working")
+        # AXe exposes Stop on iPhone. Android also exposes the status text.
+        if not isinstance(phone, Phone):
+            phone.wait_for("Waiting for approval")
+        shot("waiting")
         phone.tap("Stop")
         stop_args = [{"id": "1", "thread": "uploads", "token": "stop-checked"}]
         core.expect("one stop on the verified turn", lambda lines: calls(lines, "StopChatTurn") == stop_args)
