@@ -50,8 +50,7 @@ def exercise(phone, core, scratch):
                 and (entry := json.loads(line[4:]))["method"] == method]
 
     try:
-        phone.tap("Actions for " + SESSION.split(":")[0])
-        phone.tap("Open in Chat")
+        phone.tap(SESSION)
         phone.tap("Other…")
         type_text("Amber")
         phone.tap("Other…")
@@ -66,8 +65,7 @@ def exercise(phone, core, scratch):
         core.expect("the original answer without the search text", lambda lines:
                     calls(lines, "SendText") == [{"id": "0", "key": "3", "text": "Amber"}])
         phone.tap("‹ Sessions")
-        phone.tap("Actions for Review uploads")
-        phone.tap("Open in Chat")
+        phone.tap("Review uploads: done")
         core.expect("an initial read", lambda lines: bool(calls(lines, "CodexMessages")))
         before = len(calls(core.log.read_text().splitlines(), "CodexMessages"))
         phone.tap("Refresh messages")

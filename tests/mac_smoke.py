@@ -99,10 +99,9 @@ def open_session_menu(js, label):
 
 def chat_reconnect(js, trace):
     """Read and refresh a verified thread over the native socket without a terminal."""
-    open_session_menu(js, "Review uploads")
-    js("""const open = [...document.querySelectorAll('.pilot-row-menu [role=menuitem]')]
-        .find(item => item.textContent === 'Open in Chat');
-        open.click()""")
+    row = session_row("Review uploads")
+    assert js(f"return {row}.textContent.includes('Read only')")
+    js(f"{row}.click()")
 
     def shows(text):
         return js(f"return document.querySelector('#chat')?.innerText.includes({json.dumps(text)})")

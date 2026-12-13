@@ -25,9 +25,13 @@ and check the pull request.
 - **See which sessions need you.** Every session shows its state: working, needs input, done
   or parked. The Mac menu bar and the Windows and Ubuntu tray count the ones that wait.
   Phones notify you.
-- **Open a session in Chat.** Choose **Open in Chat** from the session menu. Moomux
-  remembers the view for that session. Chat supports messages, attachments and voice
-  input with Claude. Codex messages are read-only. You can switch to Terminal at any time.
+- **Open a session in Chat.** Supported live sessions open in Chat. Switch to Terminal
+  and Moomux remembers that choice for this session on this computer. With older hosts,
+  choose **Open in Chat** from the session menu. Claude supports messages, attachments
+  and voice input. Codex shows **Read only** in the session list.
+- **Pick up where you left off.** After Stop, review any unsent message before you
+  add it to your draft or set it aside. Drafts stay with their conversation. If a
+  connection drops during a send, review the messages in Chat before sending again.
 - **Review before you merge.** Read the working tree, the unpushed commits and the history.
   The pull request's state, checks and unresolved comments sit beside the session.
 - **Open the session's dev server.** From a phone or another computer, the session's

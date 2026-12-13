@@ -294,6 +294,60 @@ async function openCodex(page, { error = "", saved = false, choices } = {}) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": the first tap opens Chat and a deliberate Terminal switch survives a reload", async t => {
+    const page = await openApp(t, { device, csp: true });
+    const live = () => page.evaluate(() => {
+      window.snapshot({
+        sessions: [
+          { id: "7", project: "Test", name: "Lens", worktree_path: "/w", agent: "claude" },
+          { id: "8", project: "Test", name: "Build", worktree_path: "/f", agent: "codex" },
+          { id: "9", project: "Test", name: "Shell", worktree_path: "/s", agent: "opencode" },
+        ],
+        views: {
+          7: { state: "working", quip: "Checking the tests", chat: "interactive" },
+          8: { state: "done", quip: "All clear", chat: "read-only" },
+          9: { state: "working" },
+        },
+      });
+      window.reply = a => a.method === "CodexMessages"
+        ? { thread: "verified", items: [{ id: "c", role: "assistant", text: "All checks passed." }] } : {};
+    });
+    const back = async () => { if (device.isMobile) await press(page, page.locator("#back")); };
+    const title = page.locator("#title:visible, .mac-session-pill-name:visible").last();
+    const lens = button(page, "Lens: working");
+    const build = button(page, "Build: done");
+    await live();
+    assert.ok(await build.getByText("Read only", { exact: true }).isVisible());
+    assert.match(await build.getAttribute("aria-description"), /Chat is read only/);
+    await press(page, lens);
+    await page.waitForFunction(() => !!window.chat || window.calls.includes("attach"));
+    assert.ok(!(await calls(page)).includes("attach"));
+    await push(page, { reset: true, transcript: "one", items: [item("ready", "text", { text: "Ready" })] });
+    assert.equal(await title.innerText(), "Lens");
+    assert.ok(await page.locator("#selected-quip").isHidden());
+    assert.ok(await page.getByRole("textbox", { name: "Message" }).isVisible());
+    await back();
+    await press(page, build);
+    await page.getByText("All checks passed.", { exact: true }).waitFor({ timeout: 2200 });
+    assert.equal(await title.innerText(), "Build");
+    assert.equal(await page.locator("#chat textarea").count(), 0);
+    assert.ok(!(await calls(page)).includes("attach"));
+    await press(page, button(page, "Terminal"));
+    await page.waitForFunction(() => window.calls.includes("attach"));
+    await page.reload();
+    await live();
+    await press(page, build);
+    await page.waitForFunction(() => window.calls.includes("attach"), null, { timeout: 2200 });
+    assert.deepEqual(await sent(page, "CodexMessages"), []);
+    await back();
+    await press(page, lens);
+    await page.waitForFunction(() => !!window.chat);
+    assert.equal((await calls(page)).filter(c => c === "attach").length, 1);
+    await back();
+    await press(page, button(page, "Shell: working"));
+    await page.waitForFunction(() => window.calls.filter(c => c === "attach").length === 2);
+  });
+
   test(platform + ": Open in Chat starts with the same view for either agent and never attaches", async t => {
     const page = await openApp(t, { device, csp: true });
     await page.evaluate(() => {
@@ -697,10 +751,10 @@ for (const [platform, phone] of phones) {
 }
 
 // The header's visible parts: what each is, where it sits, how it looks and what it says.
-// The view switch's name and glyph are left out: they are what changes.
+// Check the view switch and the change from a quip to a name separately.
 const headerLook = async page => (await page.mouse.move(0, 0), page.evaluate(() => {
   const header = document.querySelector("#detail > header");
-  return [header, ...header.querySelectorAll("*")].filter(el => !el.closest("svg") && el.checkVisibility()).map(el => {
+  return [header, ...header.querySelectorAll("*")].filter(el => !el.closest("svg, #selected-quip, #title") && el.checkVisibility()).map(el => {
     const s = getComputedStyle(el), b = el.getBoundingClientRect();
     const switcher = !!el.closest("#view-toggle");
     return [el.id || el.className, [b.x, b.y, b.width, b.height].map(Math.round).join(),
@@ -715,10 +769,16 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     await press(page, page.getByRole("button", { name: "Lens: working" }));
     await page.locator("#terminal:not([hidden])").waitFor();
     const terminal = await headerLook(page);
+    if (device.isMobile) assert.ok(await page.locator("#selected-quip").isVisible());
     if (!device.isMobile) assert.ok(await page.getByRole("group", { name: "Terminal actions" }).isVisible());
     await press(page, button(page, "Chat"));
     await page.waitForFunction(() => window.chat);
     if (!device.isMobile) assert.ok(await page.getByRole("group", { name: "Chat actions" }).isVisible());
+    if (device.isMobile) {
+      assert.ok(await page.locator("#title").isVisible());
+      assert.equal(await page.locator("#title").innerText(), "Lens");
+      assert.ok(await page.locator("#selected-quip").isHidden());
+    }
     assert.deepEqual(await headerLook(page), terminal.map(part => part.replace(/\| Terminal actions$/, "| Chat actions")));
     const toggle = await button(page, "Terminal").boundingBox();
     await push(page, { reset: true, items: [item("reply", "text", { text: "A searchable reply" })] });
@@ -1519,6 +1579,84 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 }
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": starting a draft while Chat loads preserves the cursor and binds only fresh text", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    const open = transcript => push(page, { reset: true, transcript, items: [item("a", "text", { text: "Ready" })] });
+    await field.fill("Keep typing");
+    await field.evaluate(el => el.setSelectionRange(4, 4));
+    await open("one");
+    assert.equal(await field.inputValue(), "Keep typing");
+    assert.ok(await field.evaluate(el => el === document.activeElement && el.selectionStart === 4));
+    assert.equal(await button(page, "Bring draft here").count(), 0);
+    await open("two");
+    assert.equal(await field.inputValue(), "");
+    await open("one");
+    assert.equal(await field.inputValue(), "Keep typing");
+
+    // Text left behind before a previous visit got a conversation ID is ambiguous.
+    await page.reload();
+    await button(page, "Lens: working").click();
+    await page.waitForFunction(() => window.chat);
+    await field.fill("From an earlier visit");
+    await page.reload();
+    await button(page, "Lens: working").click();
+    await page.waitForFunction(() => window.chat);
+    await open("one");
+    assert.equal(await field.inputValue(), "Keep typing");
+    await press(page, button(page, "Bring draft here"));
+    assert.equal(await field.inputValue(), "Keep typing\n\nFrom an earlier visit");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+  });
+
+  test(platform + ": a changed conversation offers a separate draft and only moves it on request", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    const open = transcript => push(page, { reset: true, transcript, items: [item("a", "text", { text: "Ready" })] });
+    await open("one");
+    await field.fill("Private to the first chat");
+    await open("one");
+    assert.equal(await field.inputValue(), "Private to the first chat");
+    await open("two");
+    assert.equal(await field.inputValue(), "");
+    await press(page, button(page, "Leave there"));
+    await field.fill("Second chat");
+    await open("one");
+    assert.equal(await field.inputValue(), "Private to the first chat");
+    await open("two");
+    assert.equal(await field.inputValue(), "Second chat");
+    await press(page, button(page, "Bring draft here"));
+    assert.equal(await field.inputValue(), "Second chat\n\nPrivate to the first chat");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    await open("one");
+    assert.equal(await field.inputValue(), "");
+    await open("two");
+    assert.equal(await field.inputValue(), "Second chat\n\nPrivate to the first chat");
+    assert.equal(await button(page, "Bring draft here").count(), 0);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": a send refused after changing chats restores only the original draft", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    const open = transcript => push(page, { reset: true, transcript, items: [] });
+    await open("one");
+    await page.evaluate(() => {
+      window.reply = a => a.method === "SendPrompt" ? new Promise((_, reject) => { window.reject = reject; }) : {};
+    });
+    await field.fill("First draft");
+    await press(page, button(page, "Send"));
+    await page.waitForFunction(() => !!window.reject);
+    await open("two");
+    await field.fill("Later draft");
+    await page.evaluate(() => window.reject("a menu is open"));
+    assert.equal(await field.inputValue(), "Later draft");
+    assert.doesNotMatch(await page.locator("#chat").innerText(), /a menu is open/);
+    await open("one");
+    assert.equal(await field.inputValue(), "First draft");
+    assert.equal((await sent(page, "SendPrompt")).length, 1);
+  });
+
   test(platform + ": a reload after a lost send never submits again or replaces a newer draft", async t => {
     const page = await openSavedChat(t, device);
     const field = page.getByRole("textbox", { name: "Message" });
@@ -1544,8 +1682,23 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await push(page, start);
     assert.equal(await field.inputValue(), "Keep the second draft");
     assert.deepEqual(await sent(page, "SendPrompt"), []);
+    const warning = page.getByText("A previous message may not have arrived.", { exact: true });
+    await warning.waitFor({ timeout: 2200 });
+    await press(page, button(page, "Review messages"));
+    assert.equal(await page.locator("#chat .chat-list :focus").innerText(), "Ready");
+    await push(page, { ...start, transcript: "two" });
+    assert.ok(await warning.isHidden());
+    assert.equal(await field.inputValue(), "");
+    await push(page, start);
+    assert.ok(await warning.isVisible());
+    // A different message and a replay from before the send prove nothing.
+    await push(page, { items: [item("other", "text", { role: "user", text: "Different" })] });
+    await push(page, { ...start, items: [item("earlier", "text", { role: "user", text: first }), ...start.items] });
+    assert.ok(await warning.isVisible());
+    await push(page, start);
     // The host eventually confirms the first message. Only the second is editable.
     await push(page, { items: [item("first", "text", { role: "user", text: first })] });
+    await warning.waitFor({ state: "hidden", timeout: 2200 });
     assert.equal(await page.getByText(first, { exact: true }).count(), 1);
     assert.equal(await field.inputValue(), "Keep the second draft");
     assert.deepEqual(await sent(page, "SendPrompt"), []);
@@ -2100,6 +2253,116 @@ test("a markup save failure keeps the attachment, draft and marks for retry", as
 });
 
 for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": Stop offers the interrupted message without sending or replacing a newer edit", async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "one", items: [item("first", "text", { role: "user", text: "Wait for me" })] });
+    await page.evaluate(() => {
+      window.publish("working", undefined, { chat: "interactive" });
+      window.pending = { text: "Wait for me", token: "revision-1" };
+      window.reply = ({ method, args }) => {
+        if (method === "Interrupt") window.publish("done", undefined, { chat: "interactive" });
+        if (method === "PendingPrompt") {
+          if (!args.token) return window.pending;
+          if (args.token !== window.pending.token) throw "the prompt changed; check it again";
+          window.pending = {};
+        }
+        return { ok: true };
+      };
+    });
+    const field = page.getByRole("textbox", { name: "Message" });
+    const preview = page.getByRole("region", { name: "Unsent message" });
+    await field.fill("Start another check");
+    await press(page, button(page, "Stop"));
+    await preview.getByText("Wait for me", { exact: true }).waitFor({ timeout: 2400 });
+    if (device.isMobile) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await press(page, button(page, "Find in chat"));
+      await page.getByRole("searchbox", { name: "Find in chat" }).fill("Wait");
+      await resizeVisualViewport(page, 332);
+      await afterResize(page);
+      assert.ok(await page.locator(".chat-scroll").evaluate(el => el.clientHeight > 110));
+      assert.ok(await preview.isHidden());
+      await press(page, button(page, "Go to message"));
+      await resizeVisualViewport(page);
+      await page.setViewportSize(device.viewport);
+      assert.ok(await preview.isVisible());
+      assert.equal(await field.inputValue(), "Start another check");
+    }
+    assert.deepEqual((await sent(page, "PendingPrompt")).map(a => a.args), [{ id: "7", transcript: "one" }]);
+    assert.ok(await button(page, "Send").isDisabled());
+    await page.evaluate(() => { window.pending = { text: "Wait for a review", token: "revision-2" }; });
+    await press(page, button(page, "Set aside"));
+    await preview.getByText("Wait for a review", { exact: true }).waitFor({ timeout: 2000 });
+    assert.equal(await field.inputValue(), "Start another check");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    await press(page, button(page, "Set aside"));
+    await button(page, "Restore").waitFor({ timeout: 2000 });
+    assert.equal(await field.inputValue(), "Start another check");
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.deepEqual((await sent(page, "PendingPrompt")).filter(a => a.args.token).map(a => a.args), [
+      { id: "7", transcript: "one", token: "revision-1" }, { id: "7", transcript: "one", token: "revision-2" },
+    ]);
+    await press(page, button(page, "Send"));
+    await press(page, button(page, "Restore"));
+    assert.equal(await field.inputValue(), "Wait for a review");
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["Start another check"]);
+    assert.deepEqual(await sent(page, "SendKeys"), []);
+    assert.equal((await sent(page, "Interrupt")).length, 1);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": a folded paste stays in Claude and cannot be copied as a placeholder", async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "one", items: [] });
+    await page.evaluate(() => {
+      window.publish("working", undefined, { chat: "interactive" });
+      window.reply = ({ method, args }) => {
+        if (method === "Interrupt") window.publish("done", undefined, { chat: "interactive" });
+        if (method === "PendingPrompt" && !args.token)
+          return { text: "[Pasted text #2 +3 lines]", token: "version", stash_only: true };
+        return { ok: true };
+      };
+    });
+    const field = page.getByRole("textbox", { name: "Message" });
+    await field.fill("Next question");
+    await press(page, button(page, "Stop"));
+    const stash = button(page, "Keep in Claude");
+    await stash.waitFor({ timeout: 2000 });
+    assert.equal(await button(page, "Add to draft").count(), 0);
+    await press(page, stash);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+    assert.equal(await button(page, "Restore").count(), 0);
+    assert.equal(await field.inputValue(), "Next question");
+    await press(page, button(page, "Send"));
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["Next question"]);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": a blocked send offers both texts for editing and never retries automatically", async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "new", items: [] });
+    await page.evaluate(() => {
+      window.publish("done", undefined, { chat: "interactive" });
+      window.reply = ({ method, args }) => {
+        if (method === "SendPrompt") throw "the terminal's prompt has typed text; send or clear it there first";
+        if (method === "PendingPrompt" && !args.token) return { text: "Previous message", token: "revision" };
+        return { ok: true };
+      };
+    });
+    const field = page.getByRole("textbox", { name: "Message" });
+    await field.fill("Keep this draft");
+    await press(page, button(page, "Send"));
+    const add = button(page, "Add to draft");
+    await add.waitFor({ timeout: 2400 });
+    assert.equal(await field.inputValue(), "Keep this draft");
+    await press(page, add);
+    await page.waitForFunction(() => document.querySelector("#chat textarea")?.value.includes("Previous message"));
+    assert.equal(await field.inputValue(), "Keep this draft\n\nPrevious message");
+    assert.equal(await page.locator(".chat-msg.failed").count(), 0);
+    assert.equal((await sent(page, "SendPrompt")).length, 1);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+
   test(platform + ": a fast reply or a single Stop ends optimistic activity without a working snapshot", async t => {
     const page = await openSavedChat(t, device);
     await push(page, { reset: true, transcript: "one", items: [] });
@@ -2386,6 +2649,26 @@ const many = n => Array.from({ length: n }, (_, i) => item(`a:${i}`, "text", { t
 // The first frame measures the resized scroll area. The next frame sees
 // the scroll position applied by ResizeObserver, even under load.
 const afterResize = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+for (const [platform, device] of phones) {
+  test(platform + ": narrowing Chat keeps the name and both lines of the draft above the keyboard", async t => {
+    const page = await openSavedChat(t, device);
+    await page.evaluate(() => window.publish("done", [{ id: "7", project: "Test", name: "Review Chat on phones", worktree_path: "/w" }],
+      { chat: "interactive", quip: "All clear" }));
+    await push(page, { reset: true, transcript: "one", items: [item("a", "text", { text: "Ready" })] });
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("Check the menu instead.");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await resizeVisualViewport(page, 314);
+    await afterResize(page);
+    assert.ok(await box.evaluate(el => el.scrollHeight <= el.clientHeight + 1), "the draft should grow after a resize");
+    assert.ok(await page.locator("#title").evaluate(el => el.clientWidth >= 100 && el.scrollHeight <= el.clientHeight + 1));
+    assert.ok(await box.evaluate(el => el.getBoundingClientRect().bottom <= 314));
+    assert.ok(await page.locator("#chat .chat-scroll").evaluate(el => el.clientHeight > 40));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+}
 
 for (const [platform, device] of [...desktops, ...phones]) {
   test(platform + ": Find in chat previews matches without losing a draft or reading position", async t => {

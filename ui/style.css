@@ -130,6 +130,11 @@ nav h2 { margin: 14px 7px 5px; font-size: 12px; color: var(--muted) }
 h1 { font-size: 21px } p { color: var(--muted) }
 #terminal { flex: 1; min-height: 0; position: relative; background: #1a1b26 }
 .terminal-surface { position: absolute; inset: 6px }
+@media (any-pointer: coarse) {
+  /* xterm replaces text spans on redraw. Keep each touch on the row so
+     later moves in the same swipe still reach the terminal. */
+  .terminal-surface .xterm-rows span { pointer-events: none }
+}
 .mac-settings .terminal-surface:has(> .xterm) { inset: 2px }
 .mac-settings #terminal .terminal-surface { left: 0 }
 /* Keep text off the sidebar edge. FitAddon subtracts this padding when it sizes the grid. */

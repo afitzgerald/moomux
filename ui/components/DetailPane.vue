@@ -1,7 +1,7 @@
 <template>
   <section id="detail">
     <header :data-tauri-drag-region="macDesktop ? '' : null"><button id="back" aria-label="‹ Sessions" title="Back to sessions"><span class="header-label">‹ Sessions</span><svg class="phone-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg></button><strong id="title" :data-state-label="desktop && session ? detail.stateLabel : null">{{ title }}</strong>
-      <span id="selected-quip" :hidden="!detail.quip" :title="detail.quip"><span>{{ detail.quip }}</span></span>
+      <span id="selected-quip" :hidden="!detail.quip || !!store.chat" :title="detail.quip"><span>{{ detail.quip }}</span></span>
       <button id="detail-computer" aria-label="Choose computer" title="Choose computer">
         <svg aria-hidden="true" width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1" y="1" width="16" height="10" rx="2"/><path d="M9 11v3m-4 0h8"/></svg>
       </button>

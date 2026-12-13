@@ -1,6 +1,7 @@
 import { markRaw, reactive } from "vue";
 import { renderSafeMarkdown } from "./markdown.js";
 import { chatImagePaths } from "./chat-images.js";
+import { deliveries } from "./chat-delivery.js";
 import { chartFor } from "./chat-chart.js";
 
 // The conversation feed: turns the core's chat items into the nodes ChatView draws.
@@ -133,6 +134,7 @@ export function createFeed(root, host, id) {
   let planText = null;
   // Messages sent from here that the transcript hasn't brought back yet, oldest first.
   const sent = reactive([]);
+  const delivery = deliveries(host, id);
   const echoedImages = new Map();
   let latestId, thread, opened = false;
   function leave() {
@@ -152,6 +154,7 @@ export function createFeed(root, host, id) {
     }
     thread = key;
     const saved = pendingChats.get(key);
+    delivery.open(transcript, saved?.pending || sent);
     if (!saved) return;
     pendingChats.delete(key);
     latestId = saved.latestId;
@@ -323,6 +326,7 @@ export function createFeed(root, host, id) {
       if (match) {
         matchedId = item.id;
         waitingForReply = match;
+        delivery.forget(match.receipt);
         sent.splice(sent.indexOf(match), 1);
         if (match.prompt !== text) echoedImages.set(item.id, { text, expanded: match.prompt });
       }
@@ -519,6 +523,7 @@ export function createFeed(root, host, id) {
     leave,
     shells,
     sent,
+    delivery,
     activity,
     prepend(page) {
       this.apply({ ...page, items: page.items.concat(loaded), reset: true, older: true });
@@ -528,20 +533,24 @@ export function createFeed(root, host, id) {
       // A message that didn't send makes way for the next try.
       for (const w of sent.filter(w => w.failed)) sent.splice(sent.indexOf(w), 1);
       const mine = make({ t: "user", parts: userParts(prompt), tail: [], prompt, imageEcho: imageEcho(prompt), pending: true, failed: false });
+      mine.receipt = delivery.begin(prompt, latestId);
       sent.push(mine);
       return mine;
     },
     // It stays, marked, unless the transcript already brought it back.
     fail(mine) {
+      delivery.forget(mine.receipt);
       mine.pending = false;
       mine.failed = true;
     },
     dismiss(mine) {
+      delivery.forget(mine.receipt);
       const i = sent.indexOf(mine);
       if (i >= 0) sent.splice(i, 1);
     },
     apply(frame) {
       startFrame(frame);
+      delivery.verify(frame);
       if (frame.reset) {
         list.splice(0);
         loaded = frame.before ? frame.items.slice() : null;

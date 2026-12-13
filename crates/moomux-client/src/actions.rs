@@ -271,6 +271,13 @@ pub enum Action {
         id: String,
         prompt: String,
     },
+    /// Read an unsent prompt. A preview token sets aside the same input.
+    PendingPrompt {
+        id: String,
+        transcript: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
     /// The chat's menu buttons; the core allows only the keys a menu takes.
     SendKeys {
         id: String,
@@ -398,6 +405,8 @@ mod chat_tests {
             json!({"method":"SendPrompt","args":{"id":"p:a","prompt":"fix it"}}),
             json!({"method":"SendKeys","args":{"id":"p:a","keys":["2","Tab"]}}),
             json!({"method":"Interrupt","args":{"id":"p:a"}}),
+            json!({"method":"PendingPrompt","args":{"id":"p:a","transcript":"one"}}),
+            json!({"method":"PendingPrompt","args":{"id":"p:a","transcript":"one","token":"preview"}}),
             json!({"method":"SendText","args":{"id":"p:a","key":"3","text":"2 days"}}),
             json!({"method":"Capture","args":{"ids":["p:a"]}}),
             json!({"method":"CodexMessages","args":{"id":"p:a"}}),

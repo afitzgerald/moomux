@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { appUrl, launchBrowser, phoneUserAgents, touchscreen } from "./ui-browser.mjs";
+import { checkTerminalScrollback } from "./ui-terminal-scrollback.mjs";
 
 for (const [platform, userAgent] of phoneUserAgents) {
   test(`${platform} terminal size: live menu and pinch, scroll and selection, persistence and stream bytes`, async t => {
@@ -17,7 +18,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
           views: { First: { state: "working" }, Next: { state: "working" } } });
         if (method === "attach") {
           calls.push({ method, ...args.request });
-          window.write = text => args.bytes.onmessage(new TextEncoder().encode(text).buffer);
+          window.writeTerminal = text => args.bytes.onmessage(new TextEncoder().encode(text).buffer);
           return new Promise(() => {});
         }
         if (["detach", "resize", "keys"].includes(method)) calls.push({ method, ...args });
@@ -65,14 +66,7 @@ for (const [platform, userAgent] of phoneUserAgents) {
     assert.equal(await size.inputValue(), "21");
     if (process.env.FONT_SIZE_SHOT) await page.screenshot({ path: process.env.FONT_SIZE_SHOT });
     await close();
-    await page.evaluate(() => write(Array.from({ length: 100 }, (_, i) => `fixture line ${i}\r\n`).join("")));
-    const scroll = () => page.locator(".xterm-viewport").evaluate(el => el.scrollTop);
-    await page.waitForFunction(() => document.querySelector(".xterm-viewport").scrollTop > 100);
-    const bottom = await scroll();
-    await touch("touchStart", [{ x: 90, y: 160 }]);
-    for (let y = 175; y <= 265; y += 15) await touch("touchMove", [{ x: 90, y }]);
-    await touch("touchEnd", []);
-    assert.ok(await scroll() < bottom);
+    await checkTerminalScrollback(page, touch, { x: 90, y: 160 });
     assert.equal(await saved(), "21");
     // An active selection belongs to the reader. A two-touch start on it
     // must reach the surface uncancelled instead of becoming a font gesture.
@@ -85,8 +79,11 @@ for (const [platform, userAgent] of phoneUserAgents) {
     await page.locator(highlight).first().waitFor();
     // xterm replaces the highlight on redraw. Find and measure the current
     // node in one browser call so a detached node cannot yield a null box.
-    const selectionBox = () => page.evaluate(selector =>
-      document.querySelector(selector)?.getBoundingClientRect().toJSON(), highlight);
+    const selectionBox = () => page.evaluate(async selector => {
+      // xterm draws the last mouse move on the next frame.
+      await new Promise(requestAnimationFrame);
+      return document.querySelector(selector)?.getBoundingClientRect().toJSON();
+    }, highlight);
     const before = await selectionBox();
     assert.ok(before?.width > 0 && before.height > 0);
     const allowed = await page.locator(".xterm-rows").evaluate(el => {

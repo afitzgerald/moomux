@@ -11,6 +11,7 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
   // Replaying history replaces the rows. Repeated questions can have identical
   // labels, so keep a typed answer only for the same call in the same thread.
   const thread = ref();
+  const composerKey = ref(0);
   const promptKey = computed(() => {
     const last = feed.list.at(-1);
     const call = last?.t === "ask" && !last.tail.length ? last.toolId : null;
@@ -23,7 +24,11 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
   let live = true, retry;
 
   async function apply(frame) {
-    if (frame.reset) thread.value = frame.transcript;
+    if (frame.reset) {
+      // Learning the initial ID must keep the live editor, selection and uploads.
+      if (thread.value && thread.value !== frame.transcript) composerKey.value++;
+      thread.value = frame.transcript;
+    }
     connecting.value = false;
     notice.value = null;
     status.value = frame.reset && !frame.items?.length ? "No messages yet. Start with a question below." : "";
@@ -75,6 +80,7 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
       return mine;
     },
     fail: mine => feed.fail(mine),
+    dismiss: mine => feed.dismiss(mine),
   });
 
   onMounted(connect);
@@ -85,5 +91,5 @@ export function useClaudeConversation(chat, feed, transcript, foot) {
     invoke("conversation_stop").catch(() => {});
   });
 
-  return { notice, status, connecting, connect, question };
+  return { notice, status, connecting, connect, question, thread, composerKey };
 }

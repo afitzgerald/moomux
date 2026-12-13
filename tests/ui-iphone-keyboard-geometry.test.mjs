@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { appUrl, engine, launchBrowser, touchscreen } from "./ui-browser.mjs";
+import { checkTerminalScrollback } from "./ui-terminal-scrollback.mjs";
 
 test("iPhone terminal and key bar fit the visual viewport through keyboard and rotation changes", async t => {
   const browser = await launchBrowser();
@@ -139,18 +140,8 @@ test("iPhone terminal and key bar fit the visual viewport through keyboard and r
   assert.deepEqual(await placement(), dragged);
   // Scroll from an empty lower corner of the cluster: the pad has no
   // full-surface gesture listener and its empty grid cells do not hit-test.
-  await page.evaluate(() => writeTerminal(Array.from({ length: 130 }, (_, i) => `line ${i}\r\n`).join("")));
-  const viewport = page.locator(".xterm-viewport");
-  await page.waitForFunction(() => document.querySelector(".xterm-viewport").scrollTop > 100);
-  const scroll = await viewport.evaluate(el => el.scrollTop);
   const corner = { x: moved.x + 12, y: moved.y + moved.height - 20 };
-  assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest(".terminal-surface"), corner));
-  await touch.send("touchStart", [corner]);
-  for (let dy = 15; dy <= 105; dy += 15) {
-    await touch.send("touchMove", [{ x: corner.x, y: corner.y + dy }]);
-  }
-  await touch.send("touchEnd", []);
-  await page.waitForFunction(previous => document.querySelector(".xterm-viewport").scrollTop < previous, scroll);
+  await checkTerminalScrollback(page, touch.send, corner);
   if (process.env.ARROW_PAD_SHOT) await page.screenshot({ path: process.env.ARROW_PAD_SHOT });
   const typing = await check(525, "b", 8);
   assert.equal(typing.cols, portrait.cols);

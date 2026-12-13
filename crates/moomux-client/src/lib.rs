@@ -88,6 +88,12 @@ pub struct Session {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct SessionView {
+    #[serde(
+        default,
+        deserialize_with = "optional_metadata",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub chat: Option<String>,
     pub quip: Option<String>,
     pub prompt: Option<String>,
     #[serde(default)]
@@ -197,6 +203,19 @@ pub struct LayoutRow {
 #[cfg(test)]
 mod snapshot_metadata_tests {
     use super::*;
+
+    #[test]
+    fn watch_chat_access_is_optional_and_preserved() {
+        for access in [
+            json!("interactive"),
+            json!("read-only"),
+            json!(null),
+            json!({}),
+        ] {
+            let view: SessionView = serde_json::from_value(json!({"chat":access})).unwrap();
+            assert_eq!(json!(view)["chat"].as_str(), access.as_str());
+        }
+    }
 
     #[test]
     fn watch_preserves_stored_and_recovered_prompt_when_present() {

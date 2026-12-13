@@ -125,7 +125,8 @@ class DemoChat:
         self.answer = asyncio.get_running_loop().create_future()
         self.reads = 0
         SESSIONS[1].update(agent="codex", name="Review uploads")
-        VIEWS["1"]["state"] = "done"
+        VIEWS["0"]["chat"] = "interactive"
+        VIEWS["1"].update(state="done", chat="read-only")
 
     async def respond(self, request, reader, writer):
         method = request["method"]
