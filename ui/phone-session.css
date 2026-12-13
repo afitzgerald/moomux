@@ -252,7 +252,7 @@
   border-radius: 24px 0 0 24px;
   border-right: 0;
 }
-.ios #detail:has(#chat:not([hidden])) > header #chat-find-open:not([hidden]) ~ #pane-changes {
+.ios #detail:has(#chat:not([hidden])):not(:has(.chat-find)) > header #chat-find-open:not([hidden]) ~ #pane-changes {
   border-left: 0;
   border-radius: 0;
 }

@@ -12,7 +12,7 @@ import { forgetChat } from "./chat-draft.js";
 import { readKey } from "./chat-read.js";
 import { helpUrl, issuesUrl } from "./brand.mjs";
 import "./chat-view.css";
-import "./iphone-terminal-type.css";
+import "./phone-session.css";
 import "./iphone-sheets.css";
 import "./mac-dialogs.css";
 import { mountRecentMessages } from "./screens/recent-messages-entry.js";

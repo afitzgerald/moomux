@@ -12,6 +12,7 @@ const { host, id, root } = props.chat;
 const { feed } = props;
 const messages = computed(() => props.question ? feed.list.slice(0, -1) : feed.list);
 const history = ref(null);
+const historyRevision = ref(0);
 const limited = ref(false);
 const recap = ref(null);
 const progress = readingProgress(host, id);
@@ -86,9 +87,13 @@ function setHistory(frame) {
   history.value = frame.more && frame.before ? { before: frame.before, busy: false, error: false } : null;
 }
 
-async function loadEarlier() {
+async function loadEarlier(keepPage) {
   const request = history.value;
   if (!request || request.busy) return;
+  const revision = historyRevision.value;
+  const finder = origin.value;
+  const wanted = () => live && historyRevision.value === revision &&
+    (!keepPage || (origin.value === finder && keepPage()));
   request.busy = true;
   request.error = false;
   let page;
@@ -96,21 +101,23 @@ async function loadEarlier() {
     page = await props.chat.action("ConversationHistory", { id, before: request.before });
     if (!page?.items?.length || (page.more && (!page.before || page.before === request.before))) throw new Error();
   } catch {
-    request.busy = false;
-    request.error = true;
+    if (wanted()) request.error = true;
     return;
+  } finally {
+    request.busy = false;
   }
   // Any stream reset replaces the request, even if a reconnect reuses its cursor.
-  if (!live || history.value !== request) return;
+  if (history.value !== request || !wanted()) return;
   const anchor = readingPosition();
   const bottom = scroll.value.scrollHeight - scroll.value.scrollTop;
   setHistory(page);
   feed.prepend(page);
   await nextTick();
-  if (!live) return;
+  if (!wanted()) return;
   // A split work log can lose its old first row when the call and result rejoin.
   if (!restore(anchor)) scroll.value.scrollTop = scroll.value.scrollHeight - bottom;
   onScroll();
+  return page;
 }
 
 function restore(anchor) {
@@ -168,6 +175,7 @@ async function apply(frame) {
   if (frame.reset) {
     if (transcript !== frame.transcript) origin.value = null;
     transcript = frame.transcript;
+    historyRevision.value++;
     setHistory(frame);
   }
   if (frame.reset || frame.recap) recap.value = frame.recap || null;
@@ -218,12 +226,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ChatFind v-if="origin" ref="find" :scroll="scroll" :history="history" :limited="limited" @earlier="loadEarlier" @close="closeFind" />
+  <ChatFind v-if="origin" ref="find" :scroll="scroll" :history="history" :limited="limited"
+    :history-revision="historyRevision" :load-earlier="loadEarlier" @close="closeFind" />
   <ChatRecap v-if="recap || since" :recap="recap" :id="id" :root="root" :since="since" :question="question"
     @first="firstNewReply" @read="markRead" />
   <div ref="scroll" class="chat-scroll" @scroll="onScroll">
     <div v-if="history && !find?.offerEarlier" class="chat-history">
-      <button type="button" :disabled="history.busy" @click="loadEarlier">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
+      <button type="button" :disabled="history.busy" @click="loadEarlier()">{{ history.busy ? "Loading…" : "Load earlier messages" }}</button>
       <p v-if="history.error" role="alert">Couldn’t load earlier messages. Try again.</p>
     </div>
     <p v-else-if="limited && !origin && chat.source.terminalInput" class="chat-history chat-cut">Only recent messages are available.</p>

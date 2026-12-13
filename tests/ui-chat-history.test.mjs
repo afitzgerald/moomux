@@ -96,14 +96,19 @@ for (const [platform, device] of [...desktops, ...phones]) {
         return { items: [{ id: "first", role: "assistant", kind: "text", text: "Test on Wednesday" }] };
       };
     });
-    await press(page, button(page, "Load earlier messages"));
+    assert.equal(await button(page, "Load earlier messages").count(), 0);
+    await press(page, button(page, "Search earlier"));
+    await count("1 of 5");
+    await expectVisible("Ship v2.0");
+    await press(page, button(page, "Next match"));
+    await press(page, button(page, "Next match"));
     await count("3 of 5");
     await expectVisible("ship v2.0");
     await input.fill("Wednesday");
     await count("No matches");
     assert.equal(await button(page, "Load earlier messages").count(), 0);
     assert.equal((await sent(page, "ConversationHistory")).length, 1);
-    await press(page, button(page, "Load earlier"));
+    await press(page, button(page, "Search earlier"));
     await count("1 of 1");
     await expectVisible("Wednesday");
     assert.equal(await bar.locator("small").count(), 0);
@@ -170,6 +175,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const bar = chat.locator(".chat-find");
     await bar.getByText("1 of 2").waitFor({ timeout: 2000 });
     assert.ok(await bar.getByText("Recent messages only").isVisible());
+    assert.equal(await button(page, "Search earlier").count(), 0);
     await input.press("Shift+Enter");
     await bar.getByText("2 of 2").waitFor({ timeout: 2000 });
     await page.evaluate(() => {
@@ -198,6 +204,124 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await chat.getByText("The conversation changed").waitFor({ timeout: 2000 });
     assert.ok(await find.isHidden() && await input.isHidden());
     assert.equal(await page.evaluate(() => CSS.highlights.has("chat-current")), false);
+    assert.ok(!(await calls(page)).includes("attach"));
+  });
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: Find searches earlier pages only on request`, async t => {
+    const page = await openSavedChat(t, device);
+    if (device.isMobile) await page.setViewportSize({ width: 320, height: 680 });
+    await push(page, { reset: true, transcript: "one", more: true, before: "p1", items: [
+      ...many(35), item("current", "text", { text: "Review 東京" }),
+    ] });
+    const draft = page.getByRole("textbox", { name: "Message" });
+    await draft.fill("Keep this draft");
+    await press(page, button(page, "Find in chat"));
+    const bar = page.locator(".chat-find");
+    const input = bar.getByRole("searchbox");
+    const earlier = button(page, "Search earlier");
+    await input.fill("Review 東京");
+    await bar.getByText("1 of 1", { exact: true }).waitFor();
+    assert.equal((await sent(page, "ConversationHistory")).length, 0);
+    assert.ok(await button(page, "Go to message").isEnabled());
+    await earlier.waitFor({ timeout: 2000 });
+    if (device.isMobile) {
+      assert.ok(await page.locator("#chat-find-open").isHidden());
+      const start = await page.locator("#pane-changes").evaluate(el => {
+        const s = getComputedStyle(el);
+        return [s.borderTopLeftRadius, s.borderBottomLeftRadius, s.borderLeftWidth];
+      });
+      assert.deepEqual(start, ["24px", "24px", "1px"], "The first visible header action needs both left corners");
+    }
+    assert.equal(await button(page, "Load earlier messages").count(), 0, "Show one history action during Find");
+    await page.evaluate(() => {
+      window.reply = a => {
+        if (a.method !== "ConversationHistory") return {};
+        const cursor = Number(a.args.before.slice(1));
+        if (window.failHistory) {
+          window.failHistory = false;
+          throw Error("Disconnected");
+        }
+        if (cursor === 1 || cursor === window.delayHistory) {
+          return new Promise(resolve => { window.finishHistory = resolve; });
+        }
+        return { more: true, before: `p${cursor + 1}`, items: [{
+          id: `old-${cursor}`, role: "assistant", kind: "text", text: cursor === 2 ? "Review **東京**" : `Page ${cursor}`,
+        }] };
+      };
+    });
+    await press(page, earlier);
+    await page.waitForFunction(() => window.finishHistory);
+    await push(page, { items: [item("live", "text", { text: "Review 東京 again" })] });
+    await page.evaluate(() => {
+      window.finishHistory({ more: true, before: "p2", items: [{ id: "old-1", role: "user", kind: "text", text: "First page" }] });
+      window.finishHistory = null;
+    });
+    await bar.getByText("1 of 3", { exact: true }).waitFor();
+    await page.waitForFunction(() => {
+      const match = CSS.highlights?.get("chat-current")?.values().next().value;
+      return match?.startContainer.parentElement.closest("[data-chat-id]")?.dataset.chatId === "old-2"
+        || document.querySelector(".chat-find-current")?.dataset.chatId === "old-2";
+    });
+    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args.before), ["p1", "p2"]);
+    assert.equal(await page.locator('[data-chat-id="live"]').count(), 1);
+    assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok(await input.evaluate(el => el === document.activeElement));
+    if (device.isMobile) {
+      await resizeVisualViewport(page, 332);
+      await page.locator("html.docked-keyboard").waitFor({ state: "attached" });
+      assert.ok(await page.locator(".chat-scroll").evaluate(el => el.clientHeight > 110));
+      assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await resizeVisualViewport(page);
+      await page.locator("html.docked-keyboard").waitFor({ state: "detached" });
+    }
+
+    // A changed query discards the outstanding result, and the next click
+    // can try the same cursor with a fresh three-page budget.
+    await input.fill("missing");
+    await page.evaluate(() => { window.delayHistory = 3; });
+    await press(page, earlier);
+    await page.waitForFunction(() => window.finishHistory);
+    await input.fill("different");
+    await page.evaluate(() => {
+      window.delayHistory = null;
+      window.finishHistory({ more: true, before: "p4", items: [{ id: "stale", role: "user", kind: "text", text: "different" }] });
+      window.finishHistory = null;
+    });
+    await earlier.waitFor();
+    assert.equal(await page.locator('[data-chat-id="stale"]').count(), 0);
+    await press(page, earlier);
+    await bar.getByText("No matches in 3 earlier pages", { exact: true }).waitFor();
+    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args.before), ["p1", "p2", "p3", "p3", "p4", "p5"]);
+    assert.ok(await earlier.isEnabled());
+
+    await input.fill("Review 東京");
+    await page.evaluate(() => { window.failHistory = true; });
+    await press(page, earlier);
+    await bar.getByText("Couldn’t load earlier messages", { exact: true }).waitFor({ timeout: 2500 });
+    assert.equal(await page.getByText(/Couldn’t load earlier messages/).count(), 1);
+    assert.ok(await button(page, "Go to message").isEnabled());
+    await page.evaluate(() => { window.delayHistory = 6; });
+    await press(page, earlier);
+    await page.waitForFunction(() => window.finishHistory);
+    await press(page, button(page, "Cancel"));
+    await page.evaluate(() => {
+      window.finishHistory({ more: false, items: [{ id: "closed", role: "user", kind: "text", text: "Different" }] });
+      window.finishHistory = null;
+    });
+    await afterResize(page);
+    assert.equal(await page.locator('[data-chat-id="closed"]').count(), 0);
+    assert.equal(await draft.inputValue(), "Keep this draft");
+
+    await press(page, button(page, "Find in chat"));
+    await input.fill("different");
+    await press(page, earlier);
+    await page.waitForFunction(() => window.finishHistory);
+    await push(page, { reset: true, transcript: "two", items: [item("new", "text", { text: "New conversation" })] });
+    await page.evaluate(() => window.finishHistory({ more: false, items: [{ id: "other", role: "user", kind: "text", text: "Different" }] }));
+    await bar.waitFor({ state: "hidden" });
+    assert.equal(await page.locator('[data-chat-id="other"]').count(), 0);
     assert.ok(!(await calls(page)).includes("attach"));
   });
 }
