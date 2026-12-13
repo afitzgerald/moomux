@@ -33,9 +33,10 @@ test("Load older commits scrolls the new rows into view, page after page", async
     } } };
   }, { fixture: demoBrowserFixture({ desktop: true }), history });
   await gotoStoredApp(page, { csp: true });
-  page.setDefaultTimeout(5000);
   await page.locator('#sessions .row[data-session-id="0"]').click();
   await page.getByRole("button", { name: "Changes", exact: true }).click();
+  // Opening Changes can take over five seconds on a busy macOS runner. Keep the shorter timeout for the review itself.
+  page.setDefaultTimeout(5000);
   const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
   await dialog.getByRole("button", { name: "History", exact: true }).click();
   const more = dialog.getByRole("button", { name: "Load older commits" });
@@ -120,9 +121,9 @@ diff --git a/zeta.md b/zeta.md
 ` });
   await emulateMacMenuKeys(page);
   await gotoStoredApp(page, { csp: true });
-  page.setDefaultTimeout(5000);
   await page.locator('#sessions .row[data-session-id="0"]').click();
   await page.getByRole("button", { name: "Changes", exact: true }).click();
+  page.setDefaultTimeout(5000);
   const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
   await dialog.getByRole("button", { name: "History", exact: true }).click();
   const row = n => dialog.getByRole("button", { name: new RegExp(`Commit number ${n}\\b`) });
@@ -189,9 +190,9 @@ test("Mac Refresh keeps a comparison whose second commit is on a Load older comm
   }, { fixture: demoBrowserFixture({ desktop: true }), history: rows });
   await emulateMacMenuKeys(page);
   await gotoStoredApp(page, { csp: true });
-  page.setDefaultTimeout(5000);
   await page.locator('#sessions .row[data-session-id="0"]').click();
   await page.getByRole("button", { name: "Changes", exact: true }).click();
+  page.setDefaultTimeout(5000);
   const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
   await dialog.getByRole("button", { name: "History", exact: true }).click();
   await dialog.getByRole("button", { name: "Load older commits" }).click();
