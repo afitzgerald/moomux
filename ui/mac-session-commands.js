@@ -56,6 +56,7 @@ export function installMacSessionCommands(getState, getActivePane, run, notice, 
       state.id = current?.id ?? null;
     }
     else if (document.activeElement.id === "search") state.actions.find = true;
+    else if (available.find === "chat" && document.activeElement.closest("#chat")) state.actions.find = "chat";
     if (webTerminal) Object.assign(state.actions, { "zoom-in": true, "zoom-out": true, "zoom-reset": true });
     return state;
   }

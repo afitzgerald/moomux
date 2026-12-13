@@ -23,6 +23,7 @@
     NSString *command = sender.representedObject;
     BOOL webFocused = [self ownsResponder];
     id value = webFocused ? self.state[@"actions"][command] : nil;
+    if ([command isEqual:@"find"]) sender.title = [value isEqual:@"chat"] ? @"Find in Chat…" : @"Find Session…";
     if ([command isEqual:@"select-sessions"]) sender.title = [value isEqual:@"finish"] ? @"Finish Selecting Sessions" : @"Select Sessions";
     if ([command isEqual:@"group"]) sender.title = [value isEqual:@"project"] ? @"Group by Project" : @"Group by Folder";
     if ([command isEqual:@"show-archived"]) sender.state = [value isEqual:@"on"] ? NSControlStateValueOn : NSControlStateValueOff;

@@ -238,7 +238,7 @@
   padding: 0 16px 9px;
 }
 .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#detail-computer, #detach) { display: none !important }
-.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#back, #pane-changes, #manage) {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#back, #chat-find-open, #pane-changes, #manage) {
   background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c));
   border: 1px solid light-dark(#ddd, #383838);
   background-clip: padding-box;
@@ -248,9 +248,16 @@
   min-width: 52px;
   border-radius: 24px;
 }
-.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header #pane-changes:has(~ #manage:not([hidden])) {
+.ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#chat-find-open, #pane-changes:has(~ #manage:not([hidden]))) {
   border-radius: 24px 0 0 24px;
   border-right: 0;
+}
+.ios #detail:has(#chat:not([hidden])) > header #chat-find-open:not([hidden]) ~ #pane-changes {
+  border-left: 0;
+  border-radius: 0;
+}
+@media (max-width: 349px) {
+  .ios #detail:has(#chat-find-open:not([hidden])) > header #selected-quip span { display: none }
 }
 .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header #pane-changes:not([hidden]) ~ #manage {
   border-radius: 0 24px 24px 0;

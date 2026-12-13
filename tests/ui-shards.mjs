@@ -7,6 +7,7 @@ const defaultSeconds = 10.6; // Median measured file; new tests are included imm
 const macosFiles = new Set([
   // These tests compile and run macOS bridges.
   "tests/ui-mac-inspector-links.test.mjs",
+  "tests/ui-mac-session-menu.test.mjs",
   "tests/ui-mac-waiting-menu.test.mjs",
   "tests/ui-mac-window-swipe.test.mjs",
   "tests/ui-reduce-transparency.test.mjs",

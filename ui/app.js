@@ -1,4 +1,4 @@
-import { markRaw, nextTick, watch as watchStore } from "vue";
+import { markRaw, nextTick, shallowRef, watch as watchStore } from "vue";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ImageAddon } from "@xterm/addon-image";
@@ -434,13 +434,17 @@ function sessionActions(session) {
   }
   return actions;
 }
+function chatFindCommand() {
+  if (document.activeElement.closest("main > aside") || !store.chat?.find.value || !$("chat").getClientRects().length) return;
+  return store.chat.find.value;
+}
 function sessionMenuState() {
   if (!store.online || store.switching) return null;
   // Select mode: these act on the marked sessions, like Swift's multi-selection.
   if (macBatch?.active) return { actions: { ...macBatch.shortcutActions(), ...macBatch.toggleActions(),
     ...(macBatch.hasFinished ? { "select-finished": true } : {}) } };
   const session = store.snapshot.sessions?.find(s => s.id === store.selected);
-  const actions = { find: true, ...sidebarSteps, ...(session && sessionActions(session)) };
+  const actions = { find: chatFindCommand() ? "chat" : true, ...sidebarSteps, ...(session && sessionActions(session)) };
   if (session) {
     actions.protect = session.protected ? "off" : "on";
     if (folds.config.projects) actions.collapse = true;
@@ -487,7 +491,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "report-issue": return $("report-issue").click();
     case "select-sessions": return macBatch.toggle();
     case "next": case "previous": return selectSession(value);
-    case "find": return toggleSearch();
+    case "find": return value === "chat" ? chatFindCommand()?.() : toggleSearch();
     case "edit": case "tags": return sessionEdit.open(id, command === "tags");
     case "up": case "down": return organization.move(id, command === "up" ? -1 : 1);
     case "pin": case "archive":
@@ -511,6 +515,7 @@ const workspaceActions = () => ({
   });
 const updateSessionCommands = macDesktop ? installMacSessionCommands(sessionMenuState,
   () => store.pane === panes.get(store.selected) && !store.switching ? store.pane : null, runSessionCommand, showAlert, workspaceActions) : null;
+if (macDesktop) watchStore(() => store.chat?.find.value, updateSessionCommands, { flush: "post" });
 // Windows and Ubuntu have no session menu, but the inspector's Tags and Edit buttons still act.
 if (desktop && !macDesktop) installInspectorCommands(sessionMenuState, runSessionCommand, showAlert);
 if (macDesktop) document.addEventListener("keydown", event => {
@@ -1126,6 +1131,7 @@ function openChat() {
   const source = chatSource(agent);
   store.chat = markRaw({
     instance: Symbol("chat"), invoke, Channel, host, id, root, agent, source, action: sessionAction,
+    find: shallowRef(null),
     onTerminal: source.readOnly ? undefined : () => showChat(false),
     openWaiting: openSessionChat,
     readImage: chatImageReader(root, path => invoke("session_action", { host, action: { method: "ReadFile", args: { id, path } } })),
@@ -1537,7 +1543,7 @@ async function launchParked(agent) {
 $("attach").onclick = () => store.showingPaneDetails ? $("back").click() :
   supportsParked && store.snapshot.views[store.selected]?.state === "parked" ? launchParked() : openPane();
 $("detach").onclick = () => detachPane();
-// Find and ⌘F toggle the find box like the sidebar's Find button: a second press hides it and clears the search.
+// A second press in the sidebar hides its find box and clears the search.
 function toggleSearch() {
   // A narrow window has no Find button and always shows the box, so there it only focuses.
   if (desktop && wideNow() && store.searchShown) {
@@ -1565,12 +1571,13 @@ if (desktop) {
     const findModifier = macDesktop ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (window.webkit?.messageHandlers?.moomuxSessionMenu ||
         event.key.toLowerCase() !== "f" || !findModifier || event.altKey || event.shiftKey ||
-        event.defaultPrevented || event.isComposing || (!sessionShortcutAllowed() && document.activeElement !== search) ||
-        document.querySelector("dialog[open]")) return;
+        event.defaultPrevented || event.isComposing || workspaceMenuOpen()) return;
+    const find = chatFindCommand();
+    if (!sessionShortcutAllowed() && document.activeElement !== search && !(find && document.activeElement.closest("#chat"))) return;
     if (!macDesktop && document.activeElement.closest("#terminal .xterm")) return;
     event.preventDefault();
     event.stopPropagation();
-    toggleSearch();
+    (find || toggleSearch)();
   }, { capture: true });
 }
 // Terminal text size: the Mac's View menu sends these commands; elsewhere Ctrl +, − and 0.

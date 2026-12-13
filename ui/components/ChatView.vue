@@ -24,6 +24,7 @@ function click(event) {
     return;
   }
   if (t.closest("a, button, input, textarea, select, summary, img, [tabindex], .chat-menu") || !getSelection().isCollapsed) return;
+  if (event.currentTarget.querySelector(".chat-find")) return;
   if (matchMedia("(pointer: coarse)").matches && !t.matches("#chat, .chat-scroll, .chat-list, .chat-sent, .chat-foot, .chat-compose")) return;
   session.value?.focus();
 }

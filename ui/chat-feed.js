@@ -17,7 +17,7 @@ import { chartFor } from "./chat-chart.js";
 //   agent     { kind, title, prompt, status, running, failed, html, start, tail, toolId }  a subagent and its report
 //   agents    { agents }                            subagents started together, in one block
 //   link      { prefix, label, url }                a link a call made
-//   cut       { text, terminal }                    a one-line note, optionally with Open in terminal
+//   cut       { text }                              a one-line note about omitted content
 // feed.sent holds the messages sent from here that the transcript hasn't brought back yet: user nodes, faded
 // while they wait (`pending`), marked once the send failed (`failed`).
 // An assistant node also has `text` (as Claude wrote it), `meta` ("Replied in 1m 12s · 10:01" or a time)
@@ -174,7 +174,6 @@ export function createFeed(root, host, id) {
   const make = fields => reactive({ key: ++serial, ...fields });
   const short = path => root && path?.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
   const card = (cls, summary, body) => make({ t: "card", cls, summary, tool: false, name: "", label: undefined, body: body || null, tail: [], open: false, toolId: null, group: null, box: null });
-  const cut = (text, terminal) => make({ t: "cut", text, terminal });
 
   // A question Claude waits on: each option and its preview. The menu above
   // the message box answers it.
@@ -470,7 +469,7 @@ export function createFeed(root, host, id) {
         break;
       }
       case "note":
-        if (item.summary === "image" && !item.text) { list.push(cut("Image not shown in chat", false)); return; }
+        if (item.summary === "image" && !item.text) { list.push(make({ t: "cut", text: "Image not shown in chat" })); return; }
         // A background task's update is an event in the run, not a message: one quiet line.
         row = card(item.summary === "task-notification" ? "chat-note chat-event" : "chat-note", String(noteTitle(item)), item.text);
         if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
@@ -546,7 +545,6 @@ export function createFeed(root, host, id) {
         activity.agents.clear();
         activity.pr = null;
         askedAt = null;
-        if (frame.more && !frame.before) list.push(cut("Earlier messages are in the terminal.", true));
       } else if (loaded) {
         for (const item of frame.items || []) loaded.push(item);
       }
