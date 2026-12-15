@@ -12,7 +12,8 @@ const desktops = [
   { name: "Ubuntu", ua: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)", controlsOverRail: false },
 ];
 
-async function open(t, ua, { collapsed = false, width = 1200, storage = {} } = {}) {
+// The Shelf is the default collapsed style; the Rail tests ask for the Rail.
+async function open(t, ua, { collapsed = false, width = 1200, storage = {}, latest } = {}) {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: ua, viewport: { width, height: 760 } });
@@ -22,6 +23,9 @@ async function open(t, ua, { collapsed = false, width = 1200, storage = {} } = {
     for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
   }, { collapsed, storage });
   await installDemoBrowser(page, { desktop: true });
+  // A newer release on GitHub, for the update notice.
+  if (latest) await page.route("https://api.github.com/repos/afitzgerald/moomux/releases/latest", route =>
+    route.fulfill({ json: { tag_name: latest }, headers: { "access-control-allow-origin": "*" } }));
   await page.goto(appUrl);
   return page;
 }
@@ -135,6 +139,141 @@ for (const { name, ua, controlsOverRail } of desktops) {
     assert.equal(await page.evaluate(() => localStorage.getItem("sidebarCollapsed")), "true");
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
+  });
+
+  test(`${name}: the sidebar's menu has Sessions and Settings`, async t => {
+    const page = await open(t, ua);
+    await page.locator("#sessions .row").first().waitFor();
+    const menu = page.getByRole("navigation", { name: "Sidebar" });
+    assert.deepEqual(await menu.getByRole("button").evaluateAll(list => list.map(b => b.textContent.trim())), ["Sessions", "Settings"]);
+    assert.equal(await menu.getByRole("button", { name: "Sessions" }).getAttribute("aria-current"), "page");
+    // The menu sits above the list, which keeps the rest of the sidebar.
+    const menuBox = await menu.boundingBox(), listBox = await page.locator("#sessions").boundingBox();
+    assert.ok(menuBox.height < 90 && listBox.y >= menuBox.y + menuBox.height, `${menuBox.height} ${listBox.y}`);
+    await menu.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("dialog", { name: "Settings", exact: true }).waitFor();
+  });
+
+  test(`${name}: the Rail keeps collapse, find, Sessions, Settings and a status button, and opens no shelf`, async t => {
+    const page = await open(t, ua, { collapsed: true, storage: { sidebarRail: "true" } });
+    await page.locator("#mac-toggle-sidebar[aria-expanded=false]").waitFor();
+    const aside = page.locator("main > aside");
+    assert.equal(Math.round((await aside.boundingBox()).width), 52);
+    for (const hidden of ["#sessions", "#status"]) assert.ok(await page.locator(hidden).isHidden(), hidden);
+    // Collapse and find stay in the rail, above Sessions and Settings.
+    assert.deepEqual(await page.locator("main > aside > header > .mac-sidebar-actions").getByRole("button").evaluateAll(list =>
+      list.map(b => b.getAttribute("aria-label"))), ["Find a session", "Toggle session sidebar"]);
+    const menu = page.getByRole("navigation", { name: "Sidebar" });
+    const ys = [];
+    for (const label of ["Toggle session sidebar", "Find a session", "Sessions", "Settings"]) {
+      const box = await page.getByRole("button", { name: label, exact: true }).boundingBox();
+      ys.push(box.y);
+      assert.ok(box.width <= 34 && box.x >= 0 && box.x + box.width <= 52, label);
+    }
+    assert.deepEqual(ys, [...ys].sort((a, b) => a - b), "top to bottom");
+    // The workspace sits beside the rail, not under it.
+    assert.ok((await page.locator("#detail").boundingBox()).x >= 52);
+
+    // Resting the pointer on the rail opens no shelf.
+    const box = await aside.boundingBox();
+    await page.mouse.move(box.x + 20, box.y + 300);
+    await page.waitForTimeout(400);
+    assert.equal(await aside.getAttribute("data-shelf"), null);
+
+    // The ? shows the status line in a popover.
+    const status = page.getByRole("button", { name: "Status" });
+    const statusBox = await status.boundingBox();
+    assert.ok(statusBox.y + statusBox.height > 700, "at the bottom");
+    await status.click();
+    const pop = page.locator("#sidebar-status-pop");
+    await pop.getByText(/sessions/).waitFor();
+    // It opens beside the rail, so it covers no rail button. The toggle event places it a moment after it opens.
+    await pop.evaluate(el => new Promise(done => { const check = () => el.getBoundingClientRect().left >= 52 ? done() : requestAnimationFrame(check); check(); }));
+
+    // Settings opens the sheet; Sessions opens the full list.
+    await page.keyboard.press("Escape");
+    await menu.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("dialog", { name: "Settings", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "Settings", exact: true }).waitFor({ state: "hidden" });
+    await menu.getByRole("button", { name: "Sessions" }).click();
+    await page.locator("#mac-toggle-sidebar[aria-expanded=true]").waitFor();
+    await page.locator("#sessions .row").first().waitFor();
+  });
+
+  test(`${name}: with Open the List on Hover, resting on the Rail shows the full list and keeps collapse in place`, async t => {
+    const page = await open(t, ua, { collapsed: true, storage: { sidebarRail: "true" } });
+    await page.locator("#mac-toggle-sidebar[aria-expanded=false]").waitFor();
+    // Settings shows the switch only for the Rail, and it is off by default.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
+    await sheet.getByRole("button", { name: "Appearance" }).click();
+    const hover = sheet.getByRole("checkbox", { name: "Open the List on Hover" });
+    assert.ok(!(await hover.isChecked()));
+    await hover.check();
+    assert.equal(await page.evaluate(() => localStorage.getItem("sidebarRailHover")), "true");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+
+    const aside = page.locator("main > aside");
+    const toggle = page.locator("#mac-toggle-sidebar");
+    const before = await toggle.boundingBox();
+    await page.mouse.move(26, 400);
+    await page.locator("main > aside[data-shelf]").waitFor();
+    assert.ok((await aside.boundingBox()).width >= 240);
+    await page.locator("#sessions .row").first().waitFor();
+    assert.ok(await page.locator("#sidebar-nav .sidebar-nav-label").first().evaluate(el => el.getBoundingClientRect().width > 20));
+    assert.ok(await page.locator("#status").isVisible());
+    // The button under the pointer stays where it was; the workspace does not move.
+    const after = await toggle.boundingBox();
+    assert.ok(Math.abs(after.x - before.x) <= 1 && after.y === before.y, `${JSON.stringify(before)} ${JSON.stringify(after)}`);
+    assert.ok((await page.locator("#detail").boundingBox()).x >= 52);
+    await page.mouse.move(900, 400);
+    await page.locator("main > aside:not([data-shelf])").waitFor();
+    assert.equal(Math.round((await aside.boundingBox()).width), 52);
+  });
+
+  test(`${name}: the Rail shows an update button under the ? only while an update exists`, async t => {
+    const plain = await open(t, ua, { collapsed: true, storage: { sidebarRail: "true" } });
+    await plain.locator("#sidebar-status-button").waitFor();
+    await plain.waitForTimeout(300);
+    assert.equal(await plain.locator("#sidebar-update-button").count(), 0);
+
+    const page = await open(t, ua, { collapsed: true, storage: { sidebarRail: "true" }, latest: "v99.0.0" });
+    const update = page.getByRole("button", { name: "Update available" });
+    await update.waitFor();
+    const [status, box] = [await page.locator("#sidebar-status-button").boundingBox(), await update.boundingBox()];
+    assert.ok(box.y >= status.y + status.height && Math.abs(box.x - status.x) <= 1, "under the ?");
+    assert.ok(box.x + box.width <= 52);
+    await update.click();
+    const pop = page.locator("#sidebar-update-pop");
+    await pop.getByText(/→ 99\.0\.0/).waitFor();
+    await pop.evaluate(el => new Promise(done => { const check = () => el.getBoundingClientRect().left >= 52 ? done() : requestAnimationFrame(check); check(); }));
+    assert.equal(await pop.locator("a").getAttribute("href"), "https://github.com/afitzgerald/moomux/releases/tag/" +
+      (ua === "Macintosh" ? "v99.0.0" : "desktop-v99.0.0"));
+    // The expanded sidebar keeps its own notice, so the button goes.
+    await page.keyboard.press("Escape");
+    await page.locator("#mac-toggle-sidebar").click();
+    await page.locator("#mac-app-update summary").waitFor();
+    assert.ok(await update.isHidden());
+  });
+
+  test(`${name}: Settings picks the Rail, and the sidebar toggle collapses to it`, async t => {
+    const page = await open(t, ua);
+    await page.locator("#sessions .row").first().waitFor();
+    await page.getByRole("button", { name: "Workspace options" }).click();
+    await page.locator("#settings").click();
+    const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
+    await sheet.getByRole("button", { name: "Appearance" }).click();
+    await sheet.getByRole("group", { name: "Sidebar", exact: true }).getByText("Rail", { exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem("sidebarCollapsed"), localStorage.getItem("sidebarRail")]), ["true", "true"]);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Status" }).waitFor();
+    await page.getByRole("button", { name: "Toggle session sidebar" }).click();
+    await page.locator("#sessions .row").first().waitFor();
+    await page.getByRole("button", { name: "Toggle session sidebar" }).click();
+    await page.getByRole("button", { name: "Status" }).waitFor();
   });
 
   test(`${name}: a narrow window keeps its own header and no rail`, async t => {

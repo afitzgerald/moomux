@@ -4,7 +4,7 @@ import { store } from "../store.js";
 import { appearanceSetting, setAppearance } from "../appearance.js";
 import { solidChrome, systemSolid } from "../chrome-pref.js";
 import { installSidebarResize } from "../mac-sidebar-resize.js";
-import { setSidebarStyle } from "../mac-toolbar.js";
+import { setSidebarRailHover, setSidebarStyle } from "../mac-toolbar.js";
 import { autofocusNewSession, mergeRightLinks, settingsHooks as hooks } from "../mac-settings.js";
 import { core, load, hiddenModelCount, saveTheme, saveVisibility, savePreference, syncCore } from "../mac-core-settings.js";
 import { quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
@@ -236,12 +236,15 @@ onMounted(() => {
       <fieldset aria-label="Sidebar">
         <div class="settings-row"><span id="settings-sidebar-label">Sidebar</span>
           <div id="sidebar-style" class="settings-segments" role="radiogroup" aria-labelledby="settings-sidebar-label">
-            <label><input type="radio" name="sidebar-style" :checked="store.sidebarStyle" @change="setSidebarStyle(true)"><span>Shelf</span></label>
+            <label><input type="radio" name="sidebar-style" :checked="store.sidebarStyle && !store.sidebarRail" @change="setSidebarStyle(true, false)"><span>Shelf</span></label>
+            <label><input type="radio" name="sidebar-style" :checked="store.sidebarStyle && store.sidebarRail" @change="setSidebarStyle(true, true)"><span>Rail</span></label>
             <label><input type="radio" name="sidebar-style" :checked="!store.sidebarStyle" @change="setSidebarStyle(false)"><span>Full List</span></label>
           </div>
         </div>
+        <label v-if="store.sidebarStyle && store.sidebarRail" class="settings-row"><input id="sidebar-rail-hover" type="checkbox" switch
+          :checked="store.sidebarRailHover" @change="setSidebarRailHover($event.target.checked)"> Open the List on Hover</label>
       </fieldset>
-      <p class="settings-caption">Shelf hides the sidebar until the pointer reaches the window edge, where the full list opens over the workspace. The toolbar’s sidebar button switches between the two.</p>
+      <p class="settings-caption">Shelf, the default, hides the sidebar until the pointer reaches the window edge, where the full list opens over the workspace. Rail keeps collapse, find, Sessions, Settings and the status as icons; Open the List on Hover shows the full list over the workspace while the pointer rests on them. The toolbar’s sidebar button collapses and expands the sidebar.</p>
     </div>
     <div class="settings-section" id="menu-bar-settings" :hidden="!macDesktop"><h3>Menu Bar</h3>
       <fieldset aria-label="Menu Bar">

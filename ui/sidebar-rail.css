@@ -45,6 +45,40 @@
   /* The search field shows only while searching (Find or ⌘F); a narrow window keeps it. */
   .mac-settings main > aside:not(.show-search) > .filters { display: none }
 
+  /* The sidebar's menu, Sessions and Settings, under the icon row: the current one tinted with the accent. */
+  /* style.css stretches and scrolls every nav; this one keeps its height. */
+  .mac-settings main > aside > #sidebar-nav {
+    display: flex; flex: none; flex-direction: column; gap: 1px; overflow: visible; padding: 2px 8px 8px;
+    border-bottom: 1px solid var(--mac-hairline);
+  }
+  .mac-settings #sidebar-nav > button {
+    appearance: none; display: flex; align-items: center; gap: 9px; height: 30px; min-height: 0; margin: 0; padding: 0 10px;
+    border: 0; border-radius: 8px; box-shadow: none; background: transparent; font: inherit; font-size: 13px; cursor: default;
+    color: light-dark(#3a3b3d, #d6d8d9);
+  }
+  .mac-settings #sidebar-nav > button:hover { background: var(--mac-hairline) }
+  .mac-settings #sidebar-nav > button[aria-current=page] {
+    color: CanvasText; font-weight: 600; background: color-mix(in srgb, var(--mac-accent) 16%, transparent);
+  }
+  .mac-settings #sidebar-nav > button[aria-current=page] > svg { color: var(--mac-accent) }
+  .mac-settings #sidebar-nav > button:focus-visible { outline: 2px solid var(--mac-accent); outline-offset: -2px }
+  .mac-settings #sidebar-nav svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
+  /* The ? button and its popover belong to the Rail. */
+  .mac-settings :is(#sidebar-status-button, #sidebar-update-button) { display: none }
+  /* The update notes, as the expanded sidebar words them. */
+  .mac-settings aside #sidebar-update-pop:popover-open { width: min(280px, calc(100vw - 16px)); font-size: 12px; line-height: 1.4 }
+  .mac-settings #sidebar-update-pop > .sidebar-update-line { margin: 0 }
+  .mac-settings #sidebar-update-pop > .sidebar-update-line + .sidebar-update-line { margin-block-start: 8px }
+  .mac-settings #sidebar-update-pop strong { display: block; margin-block-end: 2px }
+  /* Its popover is the usage popover's (mac-toolbar.css); the line inside is the footer's. */
+  .mac-settings #sidebar-status-pop { font-size: 12px; white-space: nowrap }
+  .mac-settings #sidebar-status-pop > .sidebar-status-line { display: flex; align-items: center; gap: 6px }
+  .mac-settings #sidebar-status-pop > .sidebar-status-line::before {
+    content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--session-needs-input, light-dark(#ff8d28, #ffb64b));
+  }
+  .mac-settings #sidebar-status-pop > .sidebar-status-line:has(> span)::before { background: var(--session-done, light-dark(#34c759, #57f880)) }
+
   /* Status footer: a connection dot, the computer and the session count. */
   /* :not(.phone-list) outranks mac-notes.css, which hides the line while connected. */
   .mac-settings main > aside:not(.phone-list) > footer,
@@ -78,10 +112,55 @@
   /* The shelf is the full sidebar, so it keeps its own edge: no extra hairline, the divider stays off. */
   .mac-settings main > aside[data-compact][data-shelf] { border-inline: 0 }
   main > aside[data-compact] > .sidebar-divider,
-  main > aside[data-compact]:not([data-shelf]) > :is(header, .filters, #list-state, #mac-batch, #sessions, #agent-usage, .release-notes, footer) { display: none }
+  main > aside[data-compact]:not([data-shelf]) > :is(header, #sidebar-nav, .filters, #list-state, #mac-batch, #sessions, #agent-usage, .release-notes, footer) { display: none }
   /* The shelf opens under the toolbar, so the toolbar never changes: its header is empty and stays out. */
   .mac-settings main > aside[data-compact][data-shelf] { margin-block-start: 52px }
   .mac-settings main > aside[data-compact][data-shelf] > header { display: none }
   /* The strip itself is clear: no fill, no edge. */
   .mac-settings main > aside[data-compact]:not([data-shelf]) { background: transparent; border-inline: 0; box-shadow: none }
+
+  /* The Rail: collapsed, the sidebar keeps a column of icons, Sessions and Settings on top and a ? for the status
+     at the bottom. The workspace sits beside it, not under it, and no shelf opens. */
+  .mac-settings.mac-sidebar-icons main { --rail-width: 52px }
+  .mac-settings.mac-sidebar-icons main > :is(#detail, #detail > header) { margin-inline: 0; padding-inline-start: 0; border-inline-start: 0 }
+  .mac-settings.mac-sidebar-icons.sidebar-right main > :is(#detail, #detail > header) { padding-inline-end: 0; border-inline-end: 0 }
+  .mac-settings.mac-sidebar-icons main > aside[data-compact] {
+    display: flex; flex-direction: column; background: var(--mac-sidebar);
+    border-inline-end: 1px solid color-mix(in srgb, CanvasText 6%, transparent);
+  }
+  .mac-settings.mac-sidebar-icons.sidebar-right main > aside[data-compact] { border-inline-end: 0; border-inline-start: 1px solid color-mix(in srgb, CanvasText 6%, transparent) }
+  /* The icon row stays in the Rail as a column: collapse first, then find. On the Mac it starts under the window controls. */
+  .mac-settings.mac-sidebar-icons main > aside[data-compact] > header:has(#mac-toggle-sidebar) {
+    display: flex; height: auto; min-height: 0; flex-direction: column; align-items: center; padding: 8px 0 4px;
+  }
+  .mac-desktop.mac-sidebar-icons main > aside[data-compact] > header:has(#mac-toggle-sidebar) { padding-top: 40px }
+  .mac-settings.mac-sidebar-icons main > aside > header > .mac-sidebar-actions {
+    flex-direction: column; gap: 4px; height: auto; min-height: 0; padding: 0;
+    background: transparent; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .mac-settings.mac-sidebar-icons .mac-sidebar-actions > #mac-toggle-sidebar { order: -1; flex: none }
+  .mac-settings.mac-sidebar-icons .mac-sidebar-actions > #mac-sidebar-find { flex: none }
+  .mac-settings.mac-sidebar-icons main > aside[data-compact]:not([data-shelf]) > #sidebar-nav { display: flex; align-items: center; gap: 4px; padding: 4px 0 8px; border: 0 }
+  .mac-settings.mac-sidebar-icons main > aside:not([data-shelf]) > #sidebar-nav > button { justify-content: center; width: 34px; height: 34px; padding: 0 }
+  .mac-settings.mac-sidebar-icons main > aside:not([data-shelf]) > #sidebar-nav svg { width: 19px; height: 19px }
+  /* The label stays the accessible name; the title is the tooltip. */
+  .mac-settings.mac-sidebar-icons main > aside:not([data-shelf]) > #sidebar-nav .sidebar-nav-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .mac-settings.mac-sidebar-icons main > aside[data-compact]:not([data-shelf]) > footer:has(> #sidebar-status-button) { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-block-start: auto; padding: 8px 0 12px; border-top: 0 }
+  .mac-settings.mac-sidebar-icons main > aside[data-compact]:not([data-shelf]) > footer > :not(#sidebar-status-button, #sidebar-status-pop, #sidebar-update-button, #sidebar-update-pop) { display: none }
+  /* The ? is a rail icon like Sessions and Settings. */
+  .mac-settings.mac-sidebar-icons main > aside:not([data-shelf]) :is(#sidebar-status-button, #sidebar-update-button) {
+    appearance: none; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; min-height: 0; margin: 0; padding: 0;
+    border: 0; border-radius: 8px; box-shadow: none; background: transparent; cursor: default; color: light-dark(#3a3b3d, #d6d8d9);
+  }
+  .mac-settings.mac-sidebar-icons main > aside:not([data-shelf]) > footer > #sidebar-update-button { color: var(--mac-accent) }
+  .mac-settings.mac-sidebar-icons main > aside:not([data-shelf]) :is(#sidebar-status-button, #sidebar-update-button):hover { background: var(--mac-hairline) }
+  .mac-settings.mac-sidebar-icons main > aside:not([data-shelf]) :is(#sidebar-status-button, #sidebar-update-button):focus-visible { outline: 2px solid var(--mac-accent); outline-offset: -2px }
+  /* With Open the List on Hover, the Rail opens the full list as a shelf from the window's top. The icon row turns into a
+     row with collapse where it was, so the button under the pointer stays put; the menu, list and status line read as usual. */
+  .mac-settings.mac-sidebar-icons main > aside[data-compact][data-shelf] { margin-block-start: 0 }
+  .mac-settings.mac-sidebar-icons main > aside[data-compact][data-shelf] > header:has(#mac-toggle-sidebar) { align-items: flex-start; padding-inline: 7.5px }
+  .mac-settings.mac-sidebar-icons main > aside[data-shelf] > header > .mac-sidebar-actions { flex-direction: row }
+  .mac-settings :is(#sidebar-status-button, #sidebar-update-button) > svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
 }

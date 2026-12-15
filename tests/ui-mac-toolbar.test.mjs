@@ -18,8 +18,11 @@ test("Mac unified toolbar leaves search and the first project at the Swift windo
   await page.locator("#mac-sidebar-find").click();
   
   assert.equal((await box("#search")).y, 60);
-  assert.equal((await box("#sessions")).y, 98);
-  assert.ok(top < 98);
+  // The sidebar's menu (Sessions, Settings) sits between the search field and the list.
+  const sidebarMenu = await box("#sidebar-nav");
+  assert.equal(sidebarMenu.y, 98);
+  assert.equal((await box("#sessions")).y, sidebarMenu.y + sidebarMenu.height);
+  assert.ok(top < sidebarMenu.y + sidebarMenu.height);
   await page.keyboard.press("Escape");
   await page.locator("#search").waitFor({ state: "hidden" });
   // The sidebar icon row (find, toggle) shares the workspace toolbar's 8pt line.

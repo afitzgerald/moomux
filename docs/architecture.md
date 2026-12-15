@@ -52,7 +52,7 @@ strip at the window edge; find and collapse move beside the workspace title. The
 workspace as a shelf (`data-shelf`) below the toolbar without moving anything. The pointer also opens it
 when it leaves the window across the edge or heads for the edge within the shelf's width. `ui/sidebar-rail.css` holds this app's
 selectors and `installSidebarShelf` in `ui/mac-toolbar.js` the wiring. Settings › Appearance ›
-Sidebar picks Shelf or Full List; it is kept in `localStorage` (`sidebarCollapsed`). The column width changes at once; nothing animates.
+Sidebar picks Shelf, Rail or Full List; it is kept in `localStorage` (`sidebarCollapsed`, `sidebarRail`). The Rail keeps a column of icons instead of the edge strip: collapse, find, the sidebar menu (Sessions, Settings), and a ? whose popover shows the status line, with an update button under it while a newer Moomux or core exists. It opens no shelf unless Open the List on Hover is on (`sidebarRailHover`); then a mouse on the rail opens the full list over the workspace, with collapse where it was. The column width changes at once; nothing animates.
 
 ## Phone sheets
 

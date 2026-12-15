@@ -16,10 +16,20 @@ new MutationObserver(() => { layout.selected = document.body.classList.contains(
 // Settings picks the style and it survives a relaunch; the toggle only shows or hides the list for now.
 // The column changes width at once: sliding it dragged the workspace title in from the window's edge.
 store.sidebarCollapsed = store.sidebarStyle;
-export function setSidebarStyle(next) {
+// Collapsed, the sidebar is either the Shelf (an edge strip) or the Rail (Sessions, Settings and a status button).
+export function setSidebarStyle(next, rail = store.sidebarRail) {
   store.sidebarStyle = next;
-  try { localStorage.setItem("sidebarCollapsed", String(next)); } catch { /* storage off */ }
+  store.sidebarRail = rail;
+  try {
+    localStorage.setItem("sidebarCollapsed", String(next));
+    localStorage.setItem("sidebarRail", String(rail));
+  } catch { /* storage off */ }
   setCollapsed(next);
+}
+// The Rail can open the full list as a shelf while a mouse rests on it.
+export function setSidebarRailHover(on) {
+  store.sidebarRailHover = on;
+  try { localStorage.setItem("sidebarRailHover", String(on)); } catch { /* storage off */ }
 }
 function setCollapsed(next) {
   if (store.sidebarCollapsed === next) return;
@@ -40,11 +50,13 @@ export function installSidebarShelf(aside) {
   const shelfWidth = () => parseFloat(getComputedStyle(aside.closest("main")).getPropertyValue("--sidebar-width")) || 300;
   const { sync } = bindCompactSidebar(aside, {
     compact: () => layout.wide && store.sidebarCollapsed,
+    // The Rail keeps its icons in view; it opens the shelf only when Settings asks for it.
+    enabled: () => !store.sidebarRail || store.sidebarRailHover,
     hold: menuOpen,
     // The edge strip is only a few points wide, so a fast pointer overshoots it, or heads for it from within the shelf's width.
     edge: { reach: shelfWidth, side: () => root.classList.contains("sidebar-right") ? "end" : "start" },
   });
-  watch(() => [layout.wide, store.sidebarCollapsed], sync, { flush: "sync" });
+  watch(() => [layout.wide, store.sidebarCollapsed, store.sidebarRail, store.sidebarRailHover], sync, { flush: "sync" });
 }
 
 // A running write outranks everything else, like Swift's ConnectionBadge. Returns the function that ends it.
@@ -55,8 +67,10 @@ export function busy(label) {
 }
 
 // Keeps a top-layer popover under its trigger, flipping above when there is no room below.
-export function anchorPopover(popover, trigger, gap) {
-  const place = () => positionPopover(popover, trigger, gap);
+// `beside` opens it next to the trigger instead of under it, bottoms aligned: the Rail's footer buttons stack, so a
+// popover under one would cover the next.
+export function anchorPopover(popover, trigger, gap, { beside = false } = {}) {
+  const place = () => (beside ? positionBeside : positionPopover)(popover, trigger, gap);
   const resize = new ResizeObserver(place);
   resize.observe(popover);
   resize.observe(trigger);
@@ -67,6 +81,22 @@ export function anchorPopover(popover, trigger, gap) {
     popover.removeEventListener("toggle", place);
     window.removeEventListener("resize", place);
   };
+}
+
+function positionBeside(popover, trigger, gap) {
+  if (!popover.matches(":popover-open")) return;
+  const edge = 8;
+  const anchor = trigger.getBoundingClientRect();
+  const width = popover.offsetWidth;
+  const height = popover.scrollHeight + popover.offsetHeight - popover.clientHeight;
+  // Towards the workspace: right of a sidebar on the left, left of one on the right.
+  const after = anchor.right + gap, before = anchor.left - gap - width;
+  const left = after + width + edge <= innerWidth || before < edge ? after : before;
+  const top = Math.max(edge, Math.min(anchor.bottom - height, innerHeight - height - edge));
+  popover.style.setProperty("--toolbar-popover-left", `${Math.max(edge, left)}px`);
+  popover.style.setProperty("--toolbar-popover-top", `${top}px`);
+  popover.style.setProperty("--toolbar-popover-bottom", "auto");
+  popover.style.setProperty("--toolbar-popover-height", `${innerHeight - top - edge}px`);
 }
 
 function positionPopover(popover, trigger, gap) {

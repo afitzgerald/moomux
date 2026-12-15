@@ -34,6 +34,8 @@ export const store = shallowReactive({
   appUpdate: null,                                 // { text, page } when a newer Mac app exists (app-update.js)
   aboutOpen: false,                                // asks the About sheet to open (AboutSheet.vue)
   sidebarStyle: (() => { try { return localStorage.getItem("sidebarCollapsed") === "true"; } catch { return false; } })(), // the Settings choice: the desktop sidebar is a rail of icons (mac-toolbar.js); kept across launches
+  sidebarRailHover: (() => { try { return localStorage.getItem("sidebarRailHover") === "true"; } catch { return false; } })(), // the Rail opens the full list over the workspace while a mouse rests on it; off unless Settings turns it on
+  sidebarRail: (() => { try { return localStorage.getItem("sidebarRail") === "true"; } catch { return false; } })(), // collapsed, a rail of icons (collapse, find, Sessions, Settings, status) when Settings picks it over the hover shelf; kept across launches
   sidebarCollapsed: false,                         // the sidebar as shown now: starts as sidebarStyle, and the toggle changes only this
   searchShown: false,                              // the desktop sidebar shows its find box, opened by Find or ⌘F (Sidebar.vue)
   openSettings: null,                              // app.js's openDesktopSettings, for the sidebar's Settings button

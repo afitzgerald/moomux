@@ -58,12 +58,12 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings #usage-line .quota-label { font-size: var(--chrome-font-caption); color: var(--muted) }
 .mac-settings #usage-line .quota-value { font-weight: 500 }
 .mac-settings #usage-line :is(.quota-warn, .quota-critical) .quota-value { font-weight: 600 }
-.mac-settings :is(#usage-detail, #mac-workspace-menu):popover-open {
+.mac-settings :is(#usage-detail, #mac-workspace-menu, #sidebar-status-pop, #sidebar-update-pop):popover-open {
   inset: var(--toolbar-popover-top, 52px) auto var(--toolbar-popover-bottom, auto) var(--toolbar-popover-left, 8px);
   margin: 0; overflow: auto;
   max-inline-size: calc(100vw - 16px); max-block-size: var(--toolbar-popover-height, calc(100dvh - 60px));
 }
-.mac-settings #usage-detail:popover-open {
+.mac-settings :is(#usage-detail, #sidebar-status-pop, #sidebar-update-pop):popover-open {
   box-sizing: border-box; width: max-content;
   padding: 8px 12px; border: 1px solid var(--popover-border); border-radius: var(--popover-radius);
   background: var(--popover-fill); color: var(--popover-fg); box-shadow: var(--popover-shadow);

@@ -64,11 +64,14 @@ function openBadge(event, badge) {
 const hidden = computed(() => layout.wide && store.sidebarCollapsed);
 // With the sidebar collapsed the icon row has no sidebar to sit in, so it sits beside the workspace title. The shelf opens
 // below that toolbar (sidebar-rail.css), so the row stays put when it does.
-const actionsTarget = computed(() => hidden.value ? "#detail > header" : "main > aside > header");
+// The Rail keeps the row, as a column at the top of its icons.
+const actionsTarget = computed(() => hidden.value && !store.sidebarRail ? "#detail > header" : "main > aside > header");
 // Only the Mac overlays its native window controls on the workspace.
 const workspaceHeader = computed(() => layout.wide || (!macDesktop && layout.selected) ? "#detail > header" : "main > aside > header");
 
 watch(hidden, collapsed => document.documentElement.classList.toggle("mac-sidebar-rail", collapsed), { immediate: true, flush: "sync" });
+// The Rail style: collapsed, the sidebar keeps a column of icons (sidebar-rail.css).
+watch(() => hidden.value && store.sidebarRail, icons => document.documentElement.classList.toggle("mac-sidebar-icons", icons), { immediate: true, flush: "sync" });
 onMounted(() => installSidebarShelf(document.querySelector("main > aside")));
 
 // Moving a node blurs it. Put focus back on the toolbar control that held it. This runs synchronously,
