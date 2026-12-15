@@ -3,10 +3,7 @@
   @cancel="onCancel" @close="onClose">
   <form id="create-form" ref="form" @submit.prevent="submit" @dragover="onDragover" @drop="onDrop">
     <h2 id="create-title">New session</h2>
-    <div v-if="f.phoneCreate" class="buttons">
-      <button type="button" data-close :disabled="uploading" @click="dismiss">Cancel</button>
-      <button id="submit-create" :disabled="submitDisabled" :aria-label="compact ? 'Create session' : null">{{ compact ? "Create" : "Create session" }}</button>
-    </div>
+    <CreateActions v-if="f.phoneCreate" compact :uploading="uploading" :disabled="submitDisabled" @cancel="dismiss" />
     <div class="create-body" ref="body">
       <p class="error" role="alert">{{ error }}</p>
       <div class="create-group create-project">
@@ -21,9 +18,9 @@
         <label><span class="prompt-caption">First prompt</span>
           <textarea name="Prompt" ref="prompt" v-model="fields.Prompt" rows="4" placeholder="What should the agent do?"
             :readonly="uploading" @input="saveDraft" @paste="onPaste"></textarea></label>
-        <p id="prompt-limit" role="alert" style="color: var(--danger, #c0392b)" :hidden="!tooLong">{{ tooLong ? `The prompt is ${fields.Prompt.length} characters; the limit is ${promptLimit}. Attach long text as a file.` : "" }}</p>
+        <p id="prompt-limit" role="alert" :hidden="!tooLong">{{ tooLong ? `The prompt is ${fields.Prompt.length} characters; the limit is ${promptLimit}. Attach long text as a file.` : "" }}</p>
         <div class="prompt-tools">
-          <div class="prompt-pickers">
+          <div class="prompt-pickers" :class="{ 'chrome-glass-button': compact }">
             <button type="button" id="prompt-attach" aria-label="Attach" title="Attach" :hidden="!useAttach" :disabled="uploading || paused" @click="picker.click()">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 15 8-8a2 2 0 1 0-3-3l-7 7a4 4 0 0 0 6 6L21 8"/></svg>
             </button>
@@ -92,16 +89,14 @@
         <label><span id="create-pr-label">{{ compact ? "PR" : "Pull request" }}</span><input name="PR" v-model="fields.PR"></label>
       </div>
     </div>
-    <div v-if="!f.phoneCreate" class="buttons">
-      <button type="button" data-close :disabled="uploading" @click="dismiss">Cancel</button>
-      <button id="submit-create" :disabled="submitDisabled" :aria-label="compact ? 'Create session' : null">{{ compact ? "Create" : "Create session" }}</button>
-    </div>
+    <CreateActions v-if="!f.phoneCreate" :compact="compact" :uploading="uploading" :disabled="submitDisabled" @cancel="dismiss" />
   </form>
 </dialog>
 </template>
 
 <script setup>
 import { computed, nextTick, reactive, ref, shallowRef, triggerRef, watch } from "vue";
+import CreateActions from "./CreateActions.vue";
 import { store } from "../store.js";
 import { agentLabel, agentMarkClass, levelLabel } from "../labels.js";
 import { attachmentPayload } from "../prepare-attachment.js";
