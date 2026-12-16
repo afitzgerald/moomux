@@ -2,13 +2,13 @@
   <nav id="sessions" aria-label="Sessions">
     <Wrap :tag="list.wrap && 'div'" :bind="{ class: ['phone-list-groups', { 'folder-first': list.folderFirst }] }">
       <template v-for="group in groups" :key="group.key">
-        <ListHeading tag="h2" :kind="group.kind" :name="group.name" project="" :folded="group.folded"
+        <ListHeading tag="h2" :kind="group.kind" :name="group.name" :folded="group.folded"
           :count="group.sessions.length" :emoji="group.kind === 'project' ? list.emoji[group.name] : ''" />
         <template v-if="!group.folded">
           <template v-for="block in group.blocks" :key="block.key">
             <Wrap :tag="block.subgroup && 'div'"
               :bind="{ class: ['session-folder', { 'in-folder': group.kind === 'folder' }], role: 'group', 'aria-label': block.subgroup }">
-              <ListHeading v-if="block.subgroup" tag="h3" :kind="group.subkind" :name="block.subgroup" :project="group.name"
+              <ListHeading v-if="block.subgroup" tag="h3" :kind="group.subkind" :name="block.subgroup" :parent-name="group.name"
                 :folded="block.folded" :count="group.subgroups[block.subgroup].count"
                 :emoji="list.folderFirst ? list.emoji[block.subgroup] : ''" />
               <template v-if="!block.folded">

@@ -174,6 +174,24 @@ test("Mac: MergeRight appears in the inspector and row menu only for an installe
   assert.ok(await page.locator("#inspector-mergeright").isHidden());
 });
 
+test("Mac: the Session menu and project heading share unsaved folds and visible neighbours", async t => {
+  const { page, row, callsOf, route } = await fixture(t);
+  await row("a").click();
+  await page.waitForFunction(() => menu?.actions.collapse && menu.actions.next === "b");
+  await page.evaluate(() => { held.SetProjectCollapsed = true; });
+  const project = page.locator('h2 .list-disclosure[aria-label="Demo"]');
+  await project.click();
+  await page.waitForFunction(() => typeof held.SetProjectCollapsed === "function" && menu.actions.next === "plain");
+  assert.equal(await route("collapse"), true);
+  assert.equal(await project.getAttribute("aria-expanded"), "true");
+  assert.equal(await page.evaluate(() => menu.actions.next), "b");
+  await page.evaluate(() => { held.SetProjectCollapsed(); delete held.SetProjectCollapsed; });
+  await page.waitForFunction(() => calls.filter(c => c[0] === "SetProjectCollapsed").length === 2);
+  assert.deepEqual(await callsOf("SetProjectCollapsed"), [
+    ["SetProjectCollapsed", "Demo", true], ["SetProjectCollapsed", "Demo", false],
+  ]);
+});
+
 test("Mac: Session menu offers Protect, Collapse Project and Select Merged or Closed", async t => {
   const { page, row, callsOf, route } = await fixture(t);
   await row("a").click();

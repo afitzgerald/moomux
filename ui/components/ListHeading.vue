@@ -1,11 +1,11 @@
 <template>
   <Wrap :tag="wrapped && 'div'" :bind="{ class: 'folder-action-header', 'data-kind': desktop ? kind : undefined, onContextmenu: openMenu }">
     <component :is="tag" :draggable="draggable ? String(desktop && list.online) : undefined" :data-drag-project="draggable ? name : undefined">
-      <button v-if="supportsLenses" class="list-disclosure" :data-fold-key="JSON.stringify([kind, project, name])" :aria-label="name"
+      <button v-if="supportsLenses" class="list-disclosure" :data-fold-key="JSON.stringify([kind, parentName, name])" :aria-label="name"
         :aria-expanded="String(!folded)" :data-count="folded ? count : undefined"
         :aria-description="folded ? `${count} ${count === 1 ? 'session' : 'sessions'} hidden` : undefined"
-        :disabled="!list.online || list.searching || (list.pending && kind !== 'subheader')"
-        @click="store.rowActions.toggle(kind, name, project, !folded)">
+        :disabled="!list.actionable || list.searching"
+        @click="store.rowActions.toggle(kind, name, parentName)">
         <!-- Flat children, no fragments: the heading's text node stays the button's last child. -->
         <span v-if="kind === 'folder'" class="folder-icon" aria-hidden="true"></span>
         <span v-if="kind === 'folder'"><span v-if="emoji" class="project-emoji" aria-hidden="true">{{ emoji }}</span>{{ name }}</span>
@@ -33,7 +33,7 @@ import Wrap from "./Wrap.js";
 
 // A project or folder header (h2), or the project/folder run header inside a group (h3).
 const props = defineProps({
-  tag: String, kind: String, name: String, project: String, folded: Boolean, count: Number, emoji: String,
+  tag: String, kind: String, name: String, parentName: { type: String, default: "" }, folded: Boolean, count: Number, emoji: String,
 });
 const supportsLenses = desktop || phoneClient;
 const list = computed(() => store.list);
@@ -42,6 +42,6 @@ const wrapped = computed(() => supportsLenses && props.kind !== "subheader");
 const draggable = computed(() => supportsLenses && props.kind === "project" && props.tag === "h2");
 function openMenu(event) {
   event.preventDefault();
-  api.open(props.kind, props.name, props.project);
+  api.open(props.kind, props.name, props.parentName);
 }
 </script>

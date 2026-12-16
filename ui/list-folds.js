@@ -6,12 +6,11 @@ export function listFolds(call, draw, notice, refresh) {
   const subheaders = new Set(Array.isArray(saved) ? saved : []);
   let config = {};
   let folders = new Map();
-  let pending = false;
-  // A project fold shows at once. Its write and the Config read behind it
-  // take a second over a relayed tailnet, so they go out in click order
-  // behind the redraw, and Config takes over once the last one settles.
-  const projectFolds = new Map();
-  let projectWrites = Promise.resolve();
+  // A folder can appear under several projects. All its headings share one
+  // choice, independent of a project with the same name.
+  const changes = { project: new Map(), folder: new Map() };
+  let writes = Promise.resolve();
+  let settled = writes;
 
   function watch(snapshot) {
     folders = new Map();
@@ -22,6 +21,28 @@ export function listFolds(call, draw, notice, refresh) {
         else if (row.hidden) folders.set(row.folder, true);
       }
     }
+    if (settled === writes) {
+      for (const [name, { on }] of changes.folder) {
+        if (folders.get(name) === on) changes.folder.delete(name);
+      }
+    }
+  }
+
+  // Config can start before a click or while its write is in flight. Only
+  // a read that started after the last save can retire the local choices.
+  function beginConfigRead() {
+    const after = settled;
+    return value => {
+      config = value;
+      if (after !== writes) return;
+      // Watch can trail Config. Keep masking stale rows until Watch catches
+      // up or a later Config shows another device changed the folder.
+      for (const [name, { on }] of changes.folder) {
+        if (folders.has(name) && folders.get(name) !== on && !!config.folders?.[name]?.collapsed === on) continue;
+        changes.folder.delete(name);
+      }
+      changes.project.clear();
+    };
   }
 
   function emptyFolders(sessions) {
@@ -31,15 +52,17 @@ export function listFolds(call, draw, notice, refresh) {
       .map(([name]) => name);
   }
 
-  const key = (folder, project) => `${folder}\0${project}`;
+  const subheaderKey = (folder, project) => `${folder}\0${project}`;
   function collapsed(kind, name, parent) {
-    if (kind === "subheader") return subheaders.has(key(parent, name));
+    if (kind === "subheader") return subheaders.has(subheaderKey(parent, name));
+    const change = changes[kind].get(name);
+    if (change) return change.on;
     if (kind === "folder") return folders.get(name) ?? !!config.folders?.[name]?.collapsed;
-    return projectFolds.get(name) ?? !!config.projects?.[name]?.collapsed;
+    return !!config.projects?.[name]?.collapsed;
   }
 
   function prepare(groups, folderFirst, enabled) {
-    return groups.map(([name, sessions, kind]) => {
+    return groups.map(({ name, sessions, kind }) => {
       const folded = enabled && collapsed(kind, name);
       const subkind = folderFirst ? "subheader" : "folder";
       const subgroups = Object.create(null);
@@ -52,40 +75,43 @@ export function listFolds(call, draw, notice, refresh) {
     });
   }
 
-  async function toggle(kind, name, parent, on) {
+  function toggle(kind, name, parent) {
+    const on = !collapsed(kind, name, parent);
     if (kind === "subheader") {
-      const id = key(parent, name);
+      const id = subheaderKey(parent, name);
       if (on) subheaders.add(id);
       else subheaders.delete(id);
       localStorage.setItem("folderProjectCollapsed", JSON.stringify([...subheaders]));
       draw();
       return;
     }
-    if (kind === "project") {
-      projectFolds.set(name, on);
-      draw();
-      const write = projectWrites = projectWrites
-        .then(() => call("SetProjectCollapsed", { project: name, on }))
-        .catch(error => notice(String(error)));
-      await write;
-      if (write !== projectWrites) return;
-      await refresh();
-      // A refused write leaves Config as it was, which reopens or refolds it.
-      if (write === projectWrites) { projectFolds.clear(); draw(); }
-      return;
-    }
-    if (pending) return;
-    pending = true;
+    const change = changes[kind].get(name) ?? {};
+    change.on = on;
+    changes[kind].set(name, change);
     draw();
-    try {
-      await call("SetFolderCollapsed", { name, on });
-      // Config owns project flags. A Watch tick racing the write may have
-      // started a pre-write read; follow it with a fresh one.
-      await refresh();
-    } catch (error) { notice(String(error)); }
-    finally { pending = false; draw(); }
+
+    // Save in click order, without holding up the list or the Session menu.
+    // A refusal only rolls back the latest click on this heading.
+    const write = writes = writes.then(async () => {
+      try {
+        if (kind === "folder") await call("SetFolderCollapsed", { name, on });
+        else await call("SetProjectCollapsed", { project: name, on });
+        change.saved = on;
+      } catch (error) {
+        if (change.write === write) {
+          if (change.saved === undefined) changes[kind].delete(name);
+          else change.on = change.saved;
+          draw();
+        }
+        notice(String(error));
+      }
+      if (write === writes) {
+        settled = write;
+        refresh();
+      }
+    });
+    change.write = write;
   }
 
-  return { watch, setConfig(value) { config = value; }, get config() { return config; }, emptyFolders, prepare, toggle,
-    get pending() { return pending; } };
+  return { watch, beginConfigRead, get config() { return config; }, emptyFolders, prepare, toggle };
 }

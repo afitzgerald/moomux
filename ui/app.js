@@ -268,7 +268,7 @@ const supportsLenses = desktop || phoneClient;
 const folderFirstAvailable = () => supportsLenses && !!store.snapshot.folder_rows?.length;
 const folderFirstOn = () => folderFirstAvailable() && store.folderFirst;
 let refreshListConfig;
-const folds = listFolds(sessionAction, draw, showAlert, () => refreshListConfig(true));
+const folds = listFolds(sessionAction, drawList, showAlert, () => refreshListConfig(true));
 let phoneBatch;
 const macBatch = desktop ? installSessionBatch({
   list: $("sessions"), state: () => ({online: store.online && !store.switching && !store.snapshot.err, snapshot: store.snapshot, folders: folds.config.folders, selected: store.selected}),
@@ -470,8 +470,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
     case "collapse": {
       const session = store.snapshot.sessions.find(s => s.id === id);
       if (!session) return;
-      return sessionAction("SetProjectCollapsed", { project: session.project,
-        on: !folds.config.projects?.[session.project]?.collapsed }).then(() => refreshListConfig(true));
+      return folds.toggle("project", session.project);
     }
     case "settings": return openDesktopSettings();
     case "new": return $("new").click();
@@ -892,13 +891,19 @@ function draw() {
   if (sessionEdit) sessionEdit.update();
   const emptyFolders = folderFirst && !query ? folds.emptyFolders(store.snapshot.sessions || []) : [];
   const orderedProjects = supportsLenses && !folderFirst ? projectGroupsInOrder(projects, folds.config) : projects;
-  const layout = sessionGroups(orderedProjects, supportsLenses && store.snapshot.rows, folderFirst && store.snapshot.folder_rows, emptyFolders, store.folderProjects);
-  const groups = folds.prepare(layout, folderFirst, supportsLenses && !query);
+  const groups = sessionGroups(orderedProjects, supportsLenses && store.snapshot.rows, folderFirst && store.snapshot.folder_rows, emptyFolders, store.folderProjects);
   updateListState({ online: store.online, failed: watchDisconnects > 0, sessionCount: store.snapshot.sessions?.length || 0,
     hasRows: projects.size > 0, query, archived: store.archived, noComputer });
+  drawList({ groups, folderFirst, searching: !!query });
+}
+
+// Folding changes visibility only. Reuse the row objects so Vue can skip
+// unchanged sessions, and leave the detail pane alone.
+function drawList({ groups: layout, folderFirst, searching } = store.list) {
+  const groups = folds.prepare(layout, folderFirst, supportsLenses && !searching);
   if (desktop) updateSidebarSteps(groups);
   // A drag started on an older list must not commit: Vue keeps row nodes across updates, so node identity no longer shows a change.
-  const signature = JSON.stringify([store.selected, groups, folderFirst, projectEmoji, store.online, folds.pending, !!query]);
+  const signature = JSON.stringify([store.selected, groups, folderFirst, projectEmoji, store.online, searching]);
   if (signature !== listSignature) {
     listSignature = signature;
     listRevision++;
@@ -915,7 +920,7 @@ function draw() {
   store.list = {
     revision: listRevision,
     groups, emoji: projectEmoji, folderFirst, wrap: phoneListToolbar && groups.length > 0,
-    online: store.online, actionable: store.online && !store.switching, searching: !!query, pending: folds.pending,
+    online: store.online, actionable: store.online && !store.switching, searching,
     lensDisabled, lensChecked: folderFirst, folderProjectsDisabled: phoneClient && !folderFirst,
   };
 }
@@ -952,18 +957,25 @@ async function watch() {
   let nextConfigRefresh = 0;
   let readingConfig;
   let watching = true;
-  refreshListConfig = async function refreshProjectConfig(force = false) {
+  refreshListConfig = async (force = false) => {
     if (!supportsLenses || (!force && (!store.snapshot.sessions?.length || Date.now() < nextConfigRefresh))) return;
     if (readingConfig) {
       if (!force) return;
-      await readingConfig.catch(() => {});
+      await readingConfig;
     }
     if (!watching) return;
-    readingConfig = sessionAction("Config");
+    // Saves that waited on the same stale read can share the next one.
+    return readingConfig ??= readListConfig().finally(() => {
+      readingConfig = undefined;
+      nextConfigRefresh = Date.now() + 30000;
+    });
+  };
+  async function readListConfig() {
+    const applyConfig = folds.beginConfigRead();
     try {
-      const config = await readingConfig;
+      const config = await sessionAction("Config");
       if (!watching || !config?.cfg) return;
-      folds.setConfig(config.cfg);
+      applyConfig(config.cfg);
       readThemes().then(themes => { if (watching) applyPalette(themes, config.cfg.theme); });
       const emoji = Object.assign(Object.create(null), config.project_emoji);
       for (const [project, options] of Object.entries(config.cfg.projects || {})) {
@@ -974,11 +986,7 @@ async function watch() {
       else updateWaitingMenuEmoji();
       draw();
     } catch { /* Older or unavailable cores can still show the plain headings. */ }
-    finally {
-      readingConfig = undefined;
-      nextConfigRefresh = Date.now() + 30000;
-    }
-  };
+  }
   let browserSessions;
   snapshots.onmessage = next => {
     // The setup panel greets an install that has never reached a core.
