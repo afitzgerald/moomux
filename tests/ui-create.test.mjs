@@ -152,6 +152,16 @@ for (const [platform, userAgent, desktop = false] of [
     colors.push(color);
     assert.doesNotMatch(await fill(sheet), /rgba\(|\//, "Workspace text cannot show through the form");
     assert.equal(await fill(sheet.locator(".create-body")), "rgba(0, 0, 0, 0)", "No second panel behind the fields");
+    if (desktop) {
+      const surface = await sheet.evaluate(el => {
+        const probe = el.appendChild(document.createElement("i"));
+        probe.style.background = "var(--mac-compact-surface)";
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+      });
+      assert.equal(await fill(sheet), surface, "New session matches the other compact dialogs");
+    }
     assert.notEqual(await fill(create), await fill(cancel), "Create is the primary action");
   }
   assert.notEqual(colors[0], colors[1], "The icon changes while the sheet is open");
