@@ -14,7 +14,7 @@ import { helpUrl, issuesUrl } from "./brand.mjs";
 import "./chat-view.css";
 import "./phone-session.css";
 import "./iphone-sheets.css";
-import "./mac-dialogs.css";
+import "./desktop-dialogs.css";
 import { mountRecentMessages } from "./screens/recent-messages-entry.js";
 import { installForms } from "./forms.js";
 import "./mac-settings.css";

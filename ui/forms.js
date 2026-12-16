@@ -5,9 +5,9 @@ import "./iphone-reader-parity.css";
 import { store } from "./store.js";
 import { installPromptSnippets } from "./snippets.js";
 import "./phone-changes.css";
-import "./prompt-attach.css";
-import "./iphone-create.css";
-import "./mac-create.css";
+import "./create-sheet.css";
+import "./phone-create.css";
+import "./desktop-create.css";
 
 const $ = id => document.getElementById(id);
 

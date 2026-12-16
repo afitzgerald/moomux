@@ -1,31 +1,8 @@
-#create-form .prompt-pickers:has(#prompt-snippets:not([hidden])) {
-  display: inline-flex; align-items: center;
-  color: CanvasText; background: light-dark(#eeeeef, #414146);
-  border-radius: 2em; min-height: 0;
-}
-.mac-settings #create-form .prompt-tools .prompt-pickers:has(#prompt-snippets:not([hidden])) {
-  min-height: 26px; border: 0;
-}
-#create-form #prompt-snippets {
-  anchor-name: --prompt-snippets;
-  width: 32px; min-height: 26px; padding: 3px;
-  border: 0; border-radius: 2em; color: inherit; background: transparent;
-}
-#create-form #prompt-snippets svg {
-  display: block; width: 15px; height: 15px; margin: auto;
-  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round;
-}
-.phone-create #create-form #prompt-snippets,
-.phone-create #create-form .prompt-pickers:has(#prompt-snippets:not([hidden])) #prompt-attach {
-  width: 44px; min-height: 51px;
-}
 #prompt-snippet-menu {
   position-anchor: --prompt-snippets; inset: auto; top: anchor(bottom); left: anchor(left);
   position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   box-sizing: border-box; margin: 4px 0; padding: 4px;
   width: min(240px, 86vw); max-height: min(50dvh, 340px); overflow: auto;
-  border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 4px 16px #0003;
-  background: Canvas; color: CanvasText;
 }
 #prompt-snippet-menu [data-reka-popper-content-wrapper] { display: contents }
 #prompt-snippet-menu [role=menuitem] {
@@ -33,7 +10,7 @@
   border: 0; border-radius: 6px; color: inherit; background: transparent;
   text-align: start; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-#prompt-snippet-menu [role=menuitem][data-highlighted] { background: color-mix(in srgb, CanvasText 10%, Canvas) }
+#prompt-snippet-menu [role=menuitem][data-highlighted] { background: var(--popover-selected) }
 #prompt-snippet-menu [role=menuitem][data-disabled] { color: GrayText }
 #prompt-snippet-menu [role=separator] { border-top: 1px solid var(--edge) }
 #prompt-snippet-menu .phone-row-menu-glyph { display: none }

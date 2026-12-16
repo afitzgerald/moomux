@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser, waitForRecentMessage } from "./ui-browser.mjs";
+import { appUrl, gotoStoredApp, launchBrowser, phoneUserAgents, waitForRecentMessage } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 import { agentLabel } from "../ui/labels.js";
 const modelLabel = id => id === "default" ? "Default" : id;
@@ -69,7 +69,7 @@ test("iPhone Create keeps actions visible and fields reachable at large text siz
   assert.ok(await sheet.isHidden());
 });
 
-async function iphone(t, desktop = false, userAgent = desktop ? "Macintosh" : "iPhone") {
+async function createPage(t, desktop = false, userAgent = desktop ? "Macintosh" : "iPhone") {
   const page = await browser.newPage({
     userAgent, viewport: { width: desktop ? 1000 : 393, height: 852 }, hasTouch: true,
   });
@@ -126,8 +126,50 @@ async function iphone(t, desktop = false, userAgent = desktop ? "Macintosh" : "i
   return page;
 }
 
+for (const [platform, userAgent, desktop = false] of [
+  ["Mac", "Macintosh", true], ["Windows", "Windows NT 10.0", true], ["Ubuntu", "X11; Ubuntu; Linux x86_64", true],
+  ...phoneUserAgents,
+]) test(`${platform}: New session follows the appearance and transparency settings`, async t => {
+  const page = await createPage(t, desktop, userAgent);
+  await page.evaluate(() => { window.fixtureConfig = { projects: { App: { agent: "codex" }, Tools: { prompt_agent: true } } }; });
+  await page.locator("#new").click();
+  const sheet = page.getByRole("dialog", { name: "New session" });
+  const project = sheet.getByLabel("Project", { exact: true });
+  await project.selectOption("App");
+  await sheet.getByLabel("First prompt").fill("Check the preview");
+  const mark = sheet.locator(".brand-codex:visible");
+  const create = sheet.getByRole("button", { name: "Create session" });
+  const cancel = sheet.getByRole("button", { name: "Cancel" });
+  const fill = element => element.evaluate(el => getComputedStyle(el).backgroundColor);
+  const blur = element => element.evaluate(el => getComputedStyle(el).backdropFilter);
+  assert.ok(await create.isEnabled());
+  const colors = [];
+  for (const colorScheme of ["dark", "light"]) {
+    await page.emulateMedia({ colorScheme });
+    // The agent mark is an SVG mask painted with the element's background.
+    const color = await fill(mark);
+    assert.equal(color, await sheet.evaluate(el => getComputedStyle(el).color), "The agent uses the sheet foreground");
+    colors.push(color);
+    assert.doesNotMatch(await fill(sheet), /rgba\(|\//, "Workspace text cannot show through the form");
+    assert.equal(await fill(sheet.locator(".create-body")), "rgba(0, 0, 0, 0)", "No second panel behind the fields");
+    assert.notEqual(await fill(create), await fill(cancel), "Create is the primary action");
+  }
+  assert.notEqual(colors[0], colors[1], "The icon changes while the sheet is open");
+  const solid = await sheet.evaluate(el => getComputedStyle(el).getPropertyValue("--chrome-nofilter").trim() === "none");
+  const controls = [cancel, create, sheet.locator(".prompt-pickers")];
+  for (const control of controls) {
+    if (solid) assert.equal(await blur(control), "none");
+    else assert.match(await blur(control), /blur/);
+  }
+  await page.evaluate(() => { document.documentElement.dataset.transparency = "reduce"; });
+  for (const control of controls) assert.equal(await blur(control), "none");
+  await project.selectOption("Tools");
+  assert.ok(await create.isDisabled());
+  assert.equal(await fill(create), await fill(cancel), "An unavailable action loses its accent");
+});
+
 test("iPhone Create follows the visible viewport when the keyboard pans it", async t => {
-  const page = await iphone(t);
+  const page = await createPage(t);
   await page.getByRole("button", { name: "New session", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "New session" });
   const create = sheet.getByRole("button", { name: "Create session" });
@@ -148,7 +190,7 @@ test("iPhone Create follows the visible viewport when the keyboard pans it", asy
 });
 
 test("Mac Create uses grouped body-size fields and keeps actions reachable in a short window", async t => {
-  const page = await iphone(t, true);
+  const page = await createPage(t, true);
   await page.locator("#new").click();
   const sheet = page.getByRole("dialog", { name: "New session" });
   const project = sheet.getByLabel("Project", { exact: true });
@@ -168,7 +210,8 @@ test("Mac Create uses grouped body-size fields and keeps actions reachable in a 
   assert.equal(outer.width, 460);
   assert.ok(Math.abs(outer.height - 532) <= 1);
   assert.deepEqual([inset.x - outer.x, inset.y - outer.y, inset.width], [20, 20, 420]);
-  assert.deepEqual([firstGroup.x - inset.x, firstGroup.y - inset.y, firstGroup.width], [20, 20, 380]);
+  assert.deepEqual([firstGroup.x, firstGroup.y, firstGroup.width], [inset.x, inset.y, inset.width]);
+  assert.deepEqual([footer.x, footer.width], [firstGroup.x, firstGroup.width]);
   assert.equal(footer.y - inset.y - inset.height, 12);
   const label = await name.locator("..").boundingBox();
   const input = await name.boundingBox();
@@ -194,7 +237,7 @@ test("Mac Create uses grouped body-size fields and keeps actions reachable in a 
 });
 
 test("Mac Create stays in place when delayed OpenCode choices replace the loading row", async t => {
-  const page = await iphone(t, true);
+  const page = await createPage(t, true);
   await page.evaluate(() => {
     window.fixtureConfig = { projects: { Repo: { base_branch: "main" } }, last_agent: "opencode" };
     window.holdDiscovery = true;
@@ -220,7 +263,7 @@ for (const [platform, otherPane, autofocus, lateSnapshot] of [
   ["Windows", true, true, true], ["Linux", true, true, true],
 ]) test(`${platform}: slow Create (other pane ${otherPane}, autofocus ${autofocus})`, async t => {
   const desktop = platform !== "iPhone";
-  const page = await iphone(t, desktop, platform === "Mac" ? "Macintosh" : platform);
+  const page = await createPage(t, desktop, platform === "Mac" ? "Macintosh" : platform);
   const old = { id: "old", name: "In progress", project: "App" };
   const created = { id: "new", name: "New work", project: "App" };
   const publish = sessions => page.evaluate(sessions => window.publish({
@@ -315,7 +358,7 @@ for (const [platform, otherPane, autofocus, lateSnapshot] of [
 for (const [platform, behavior] of [
   ["iPhone", "open"], ["iPhone", "disabled"], ["iPhone", "navigated"], ["Android", "open"],
 ]) test(`${platform}: Create from terminal Actions (${behavior})`, async t => {
-  const page = await iphone(t, false, platform);
+  const page = await createPage(t, false, platform);
   const old = { id: "old", name: "In progress", project: "Tools" };
   const fresh = { id: "new", name: "New work", project: "Tools" };
   const other = { id: "other", name: "Other work", project: "Tools" };
@@ -388,7 +431,7 @@ for (const [platform, behavior] of [
 });
 
 test("Mac New Session submits the current core default or the draft's explicit choice", async t => {
-  const page = await iphone(t, true);
+  const page = await createPage(t, true);
   const sheet = page.locator("#create-sheet");
   const picker = sheet.locator('[name="Agent"]');
   const submit = sheet.getByRole("button", { name: "Create session" });
@@ -447,7 +490,7 @@ test("Mac New Session submits the current core default or the draft's explicit c
 });
 
 test("iPhone: cancelling New preserves the prompt through reload without creating a session", async t => {
-  const page = await iphone(t);
+  const page = await createPage(t);
   const open = page.getByRole("button", { name: "New session" });
   const prompt = page.getByRole("textbox", { name: "First prompt", exact: true });
   const draft = "Check the iPhone workflow\nand report back.";
@@ -466,7 +509,7 @@ test("iPhone: cancelling New preserves the prompt through reload without creatin
 });
 
 test("OpenCode discovery belongs to its project; older cores create with native defaults", async t => {
-  const page = await iphone(t);
+  const page = await createPage(t);
   await page.evaluate(() => {
     window.fixtureConfig = { projects: { Alpha: {}, Beta: {} }, last_agent: "opencode",
       excluded_models: { codex: ["fixture-model", "default"] } };
@@ -495,7 +538,7 @@ test("OpenCode discovery belongs to its project; older cores create with native 
 });
 
 for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: project and agent choices, resume and successful create warning`, async t => {
-  const page = await iphone(t, desktop);
+  const page = await createPage(t, desktop);
   const sheet = page.locator("#create-sheet");
   const field = name => sheet.locator(name === "Agent" ? 'select[name="Agent"]' : `[name="${name}"]:visible`);
   const agentTrigger = sheet.getByRole("button", { name: "Agent and model" });
@@ -604,7 +647,7 @@ for (const desktop of [false, true]) test(`${desktop ? "Mac" : "iPhone"}: projec
 });
 
 test("new-branch base follows the project until edited; resuming a plain project sends only its branch", async t => {
-  const page = await iphone(t);
+  const page = await createPage(t);
   const open = page.getByRole("button", { name: "New session" });
   const sheet = page.locator("#create-sheet");
   const project = sheet.getByRole("combobox", { name: "Project", exact: true });
@@ -642,7 +685,7 @@ test("new-branch base follows the project until edited; resuming a plain project
 });
 
 test("iPhone: failed Create restores all fields and a deliberate retry submits once", async t => {
-  const page = await iphone(t);
+  const page = await createPage(t);
   const open = page.getByRole("button", { name: "New session" });
   const sheet = page.locator("#create-sheet");
   const field = name => sheet.locator(`[name="${name}"]`);
@@ -690,7 +733,7 @@ test("iPhone: failed Create restores all fields and a deliberate retry submits o
 });
 
 test("iPhone opens a new session that is still parked when Create replies", async t => {
-  const page = await iphone(t);
+  const page = await createPage(t);
   const created = { id: "new", name: "New work", project: "App" };
   const publish = state => page.evaluate(([s, state]) => window.publish({ sessions: [s], views: { new: { state } } }), [created, state]);
   await page.getByRole("button", { name: "New session" }).tap();

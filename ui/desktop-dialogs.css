@@ -1,4 +1,4 @@
-/* Compact Mac sheets share the same chrome, controls and action sizes. */
+/* Compact desktop sheets share the same chrome, controls and action sizes. */
 .mac-settings {
   --mac-compact-surface: light-dark(#fff, #222324);
   --mac-compact-group: light-dark(#f6f6f6, #292a2b);
@@ -25,7 +25,7 @@
   background: var(--mac-compact-field); color: inherit;
 }
 .mac-settings .mac-compact-dialog:not(:where(#create-sheet, .snippet-editor)) button,
-.mac-settings .mac-compact-dialog :where(#create-form > .buttons, .snippet-editor footer) button {
+.mac-settings .mac-compact-dialog :where(.snippet-editor footer) button {
   min-width: 64px; min-height: 25px; padding: 2px 12px; font: inherit;
   border: 1px solid var(--mac-hairline); border-radius: 6px;
   color: CanvasText; background: light-dark(#ededed, #323436);
