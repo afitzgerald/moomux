@@ -52,7 +52,7 @@ export const store = shallowReactive({
   archived: false,                                 // Archived Only
   folderProjects: localStorage.getItem("showFolderProjects") === "true", // Projects in Folders
   list: { groups: [], emoji: {}, folderFirst: false, wrap: false, online: false, actionable: false, searching: false,
-    pending: false, lensDisabled: true, lensChecked: false, folderProjectsDisabled: false }, // what the session list shows, rebuilt by app.js draw() (SessionList.vue)
+    lensDisabled: true, lensChecked: false, folderProjectsDisabled: false }, // what the session list shows, rebuilt by app.js draw() (SessionList.vue)
   rowActions: null,                                // { click, dblclick, details, toggle, openTag } for list rows and headings, set by app.js
   listRendered: null,                              // app.js hook run after SessionList updates, for DOM-based row helpers
   computerTitle: "",                               // the phone list's title: the active computer's name (app.js)

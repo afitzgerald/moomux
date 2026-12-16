@@ -1,7 +1,7 @@
 <template>
   <Wrap :tag="grouped && 'div'" :bind="{ class: 'session-with-details' }">
     <component :is="linked ? 'div' : 'button'" :class="['row', { 'in-folder': inFolder }]" :tabindex="linked ? -1 : undefined"
-      :draggable="supportsLenses && list.online ? 'true' : undefined" :data-session-id="supportsLenses && list.online ? row.id : undefined"
+      :draggable="supportsLenses && online ? 'true' : undefined" :data-session-id="supportsLenses && online ? row.id : undefined"
       v-bind="rowAria" @click="store.rowActions.click($event, row.id)" @dblclick="desktop && store.rowActions.dblclick($event, row.id)"
       @keydown="linked && rowKey($event)">
       <span v-if="supportsLenses" :class="['agent-state', `state-${row.state}`]" aria-hidden="true" :title="row.stateHelp">
@@ -34,9 +34,9 @@ import Wrap from "./Wrap.js";
 
 const props = defineProps({ row: Object, inFolder: Boolean });
 const supportsLenses = desktop || phoneClient;
-const list = computed(() => store.list);
+const online = computed(() => store.list.online);
 // A phone row sits in a group with its Details, actions and reorder buttons.
-const grouped = computed(() => phoneClient && list.value.online);
+const grouped = computed(() => phoneClient && online.value);
 const clickable = badge => !!badge.url && !!store.rowActions.openTag;
 // A linked Mac row has separate, keyboard-operable controls for its name and links.
 // Its background still selects and drags as before.
@@ -47,8 +47,8 @@ const rowAria = computed(() => {
     "aria-current": String(id === store.selected),
     "aria-label": `${name}: ${state}${pinned ? ", pinned" : ""}`,
     "aria-description": badges.length ? badges.map(badge => badge.label || badge.title).join(", ") : undefined,
-    "aria-haspopup": desktop && list.value.online ? "menu" : undefined,
-    "aria-keyshortcuts": (desktop || phoneClient) && list.value.online ? "Shift+F10 ContextMenu" : undefined,
+    "aria-haspopup": desktop && online.value ? "menu" : undefined,
+    "aria-keyshortcuts": supportsLenses && online.value ? "Shift+F10 ContextMenu" : undefined,
   };
 });
 function rowKey(event) {
