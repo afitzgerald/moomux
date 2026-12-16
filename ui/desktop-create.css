@@ -1,6 +1,8 @@
 .mac-settings #create-sheet {
   --mac-dialog-inset: 20px;
   width: 460px;
+  /* The same surface as every other compact dialog. Their groups are tuned to it. */
+  background: var(--mac-compact-surface);
 }
 .mac-settings #create-form {
   grid-template-rows: minmax(0, 1fr) auto; gap: 12px;
