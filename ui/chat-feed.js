@@ -1,7 +1,7 @@
 import { markRaw, reactive } from "vue";
 import { renderSafeMarkdown } from "./markdown.js";
 import { chatImagePaths } from "./chat-images.js";
-import { deliveries } from "./chat-delivery.js";
+import { deliveries, PASTE, savedPrompt } from "./chat-delivery.js";
 import { chartFor } from "./chat-chart.js";
 
 // The conversation feed: turns the core's chat items into the nodes ChatView draws.
@@ -52,7 +52,7 @@ export const toolName = tool => {
 
 // A user's message as parts. Pasted text drops its tags; a long paste folds.
 export function userParts(text) {
-  const parts = text.trim().split(/<pasted_content[^>]*>\n?([\s\S]*?)\n?<\/pasted_content[^>]*>/);
+  const parts = text.trim().split(PASTE);
   const folds = i => i % 2 === 1 && i < parts.length && parts[i].split("\n").length > 8; // odd parts are pastes
   const out = [];
   parts.forEach((part, i) => {
@@ -309,26 +309,19 @@ export function createFeed(root, host, id) {
     return words.trim() ? expanded.trim() : null;
   }
 
-  // Attaching an image inserts one separator after its path. Claude can
-  // omit that separator when it records the message.
-  function matchesAttachment(prompt, text) {
-    if (prompt !== text + " ") return false;
-    const last = chatImagePaths(text).at(-1);
-    return !!last && last.index + last.text.length === text.length;
-  }
-
   function echoedText(item) {
     const text = item.text || "";
     waitingForReply = undefined;
     if (!replayed?.has(item)) {
-      const match = sent.find(w => w.pending && w.prompt === text)
-        || sent.find(w => w.pending && (w.imageEcho === text || matchesAttachment(w.prompt, text)));
-      if (match) {
+      const saved = savedPrompt(text);
+      const match = sent.find(w => w.pending && savedPrompt(w.prompt) === saved);
+      const image = !match && sent.find(w => w.pending && w.imageEcho === saved);
+      if (match || image) {
         matchedId = item.id;
-        waitingForReply = match;
-        delivery.forget(match.receipt);
-        sent.splice(sent.indexOf(match), 1);
-        if (match.prompt !== text) echoedImages.set(item.id, { text, expanded: match.prompt });
+        waitingForReply = match || image;
+        delivery.forget(waitingForReply.receipt);
+        sent.splice(sent.indexOf(waitingForReply), 1);
+        if (image) echoedImages.set(item.id, { text, expanded: image.prompt });
       }
     }
     return recordedText(item);
