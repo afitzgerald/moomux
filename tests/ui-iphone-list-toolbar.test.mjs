@@ -56,7 +56,8 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
     page.locator('#sessions [data-session-id="2"]').boundingBox(),
   ]);
   assert.equal(firstBand.y + firstBand.height, row.y);
-  assert.equal(last.y + last.height, nextBand.y);
+  // The next band's 2px transparent step overlaps the row, so its painted top meets the row.
+  assert.equal(last.y + last.height, nextBand.y + 2);
   // The band must not be a positioned layer: WebKit draws that over the scroll indicator.
   assert.deepEqual(await bands.first().evaluate(el => {
     const style = getComputedStyle(el);
@@ -158,6 +159,13 @@ for (const [label, userAgent] of phoneUserAgents) {
     assert.equal(await paintAt(band.x + 1, band.y + band.height - 1),
       await page.locator(".phone-list").evaluate(el => getComputedStyle(el).backgroundColor));
     assert.equal(await paintAt(row.x + row.width / 2, row.y + row.height / 2), "rgb(255, 255, 255)");
+    // An open band under a folded one keeps the same 2px step of page between them, not flush.
+    const open = page.locator('#sessions .phone-list-groups > .folder-action-header:has([aria-expanded="true"])');
+    const painted = locator => locator.evaluate(el => {
+      const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+      return { top: box.top + parseFloat(style.borderTopWidth), bottom: box.bottom - parseFloat(style.borderBottomWidth) };
+    });
+    assert.equal(Math.round((await painted(open)).top - (await painted(folded)).bottom), 2);
   });
 }
 
