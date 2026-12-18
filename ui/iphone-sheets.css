@@ -252,15 +252,18 @@ html.ios body:not(.selected):has(.phone-list) { background: var(--phone-base-bac
   /* SessionViews.swift's band: a tab on its group, tertiary on the secondary
      card, with rounded top corners while its sessions sit under it. Folders,
      inside a project or at the top level, get the same band as projects. */
+  /* Open or folded, its top steps in 2px, so it does not fuse with a folded
+     band above it. The negative margin keeps its height. */
   .phone-list-groups .folder-action-header {
     background-color: light-dark(#e5e5ea, #2c2c2e);
     border-radius: 12px 12px 0 0;
+    border-top: 2px solid transparent; margin-top: -2px;
+    background-clip: padding-box;
   }
   /* Collapsed, nothing sits under it: it closes all four corners and steps in
-     2px, so neighbouring projects do not fuse. The negative margin keeps its height. */
+     at the bottom too. */
   .phone-list-groups .folder-action-header:has([aria-expanded=false]) {
-    border-block: 2px solid transparent; margin-block: -2px; border-radius: 12px;
-    background-clip: padding-box;
+    border-bottom: 2px solid transparent; margin-bottom: -2px; border-radius: 12px;
   }
   .ios #sessions .phone-list-groups h2 { margin-block: 0; color: inherit }
   .ios #sessions .phone-list-groups h3 { margin: 0 7px 0 21px; color: inherit; font-weight: 600 }
