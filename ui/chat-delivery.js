@@ -1,6 +1,13 @@
 import { reactive } from "vue";
 import { deliveryKey } from "./chat-draft.js";
 
+export const PASTE = /<pasted_content[^>]*>\n?([\s\S]*?)\n?<\/pasted_content[^>]*>/g;
+
+// A message as Claude Code saves it: without edge whitespace, a multi-line one wrapped as a paste.
+export function savedPrompt(text) {
+  return text.replace(PASTE, "$1").trim();
+}
+
 // A webview can restart between submitting a message and seeing its echo.
 // Save a marker before the request, never the prompt or a retry payload.
 // Without Web Crypto, leave confirmation to the reader.
@@ -34,7 +41,7 @@ export function deliveries(host, id) {
     try {
       const original = JSON.stringify({ after });
       localStorage.setItem(key, original);
-      fingerprint(key, prompt).then(hash => {
+      fingerprint(key, savedPrompt(prompt)).then(hash => {
         if (hash && localStorage.getItem(key) === original) localStorage.setItem(key, JSON.stringify({ after, hash }));
       }).catch(() => {}); // The warning still works without a fingerprint.
       return key;
@@ -61,7 +68,7 @@ export function deliveries(host, id) {
       const candidates = pending.filter(marker => marker.hash &&
         (!frame.reset || (boundary.get(marker) >= 0 && index > boundary.get(marker))));
       if (!candidates.length) return;
-      Promise.all(candidates.map(marker => fingerprint(marker.key, item.text))).then(hashes => {
+      Promise.all(candidates.map(marker => fingerprint(marker.key, savedPrompt(item.text || "")))).then(hashes => {
         const matches = candidates.filter((marker, i) => marker.hash === hashes[i]);
         // One echo cannot settle multiple identical submissions.
         if (matches.length !== 1) return;

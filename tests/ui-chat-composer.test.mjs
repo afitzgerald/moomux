@@ -201,7 +201,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
         return {};
       };
     });
-    const first = "Check the first build";
+    const first = "Check the first build ";
     await field.fill(first);
     await press(page, button(page, "Send"));
     await page.getByText("Connection lost. Check before sending again.", { exact: true }).waitFor();
@@ -230,9 +230,10 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.ok(await warning.isVisible());
     await push(page, start);
     // The host eventually confirms the first message. Only the second is editable.
-    await push(page, { items: [item("first", "text", { role: "user", text: first })] });
+    // Claude Code saves it without the trailing space.
+    await push(page, { items: [item("first", "text", { role: "user", text: first.trim() })] });
     await warning.waitFor({ state: "hidden", timeout: 2200 });
-    assert.equal(await page.getByText(first, { exact: true }).count(), 1);
+    assert.equal(await page.getByText(first.trim(), { exact: true }).count(), 1);
     assert.equal(await field.inputValue(), "Keep the second draft");
     assert.deepEqual(await sent(page, "SendPrompt"), []);
     assert.ok(!(await calls(page)).includes("attach"));
@@ -286,24 +287,43 @@ test("delivery after a lost connection stays uncertain until the transcript catc
 });
 
 for (const [platform, device] of [...desktops, ...phones]) {
-  test(platform + ": delivery accepts an omitted space after an attached image only", async t => {
+  test(platform + ": delivery accepts a message saved without its trailing space", async t => {
     const page = await openSavedChat(t, device);
     await push(page, { reset: true, transcript: "photos", items: [] });
     const field = page.getByRole("textbox", { name: "Message" });
     const photo = "Review this\n/tmp/moomux-uploads/screen-marked.png";
     const echo = (id, text) => push(page, { items: [item(id, "text", { role: "user", text })] });
-    for (const prompt of ["Review this ", photo + " "]) {
+    for (const prompt of ["tldr ", photo + " "]) {
       await field.fill(prompt);
       await press(page, button(page, "Send"));
     }
-    await echo("other", "Review this");
     await echo("wrong", photo.replace("-marked", ""));
     const pending = page.locator(".chat-sent .pending");
     assert.equal(await pending.count(), 2);
-    await echo("correct", photo);
+    await echo("tldr", "tldr");
     assert.equal(await pending.count(), 1);
-    assert.equal(await pending.innerText(), "Review this");
+    assert.equal(await pending.innerText(), photo);
+    await echo("photo", photo);
+    assert.equal(await pending.count(), 0);
     assert.equal((await sent(page, "SendPrompt")).length, 2);
+  });
+}
+
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(platform + ": delivery accepts a multi-line message recorded as a paste", async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "paste", items: [] });
+    const field = page.getByRole("textbox", { name: "Message" });
+    const prompt = "1 - done \n2 - next\n\nsee https://example.com/a";
+    await field.fill(prompt);
+    await press(page, button(page, "Send"));
+    const pending = page.locator(".chat-sent .pending");
+    await push(page, { items: [item("other", "text", { role: "user", text: '<pasted_content id="b">\n1 - done\n</pasted_content id="b">' })] });
+    assert.equal(await pending.count(), 1);
+    await push(page, { items: [item("echo", "text", { role: "user", text: `\n\n<pasted_content id="a">\n${prompt}\n</pasted_content id="a">\n` })] });
+    assert.equal(await pending.count(), 0);
+    assert.equal(await page.locator(".chat-receipt").count(), 0);
+    assert.equal((await sent(page, "SendPrompt")).length, 1);
   });
 }
 
