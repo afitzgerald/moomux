@@ -2283,7 +2283,7 @@ const { phoneChanges, openFile, showTerminalFile, askDelete, askKill } = install
     connection: () => store.online && !store.switching ? watchDisconnects : null,
     changesOpened: pushChangesHistory, changesClosed: removeChangesHistory,
   },
-  call: sessionAction,
+  call: sessionAction, invoke,
   hideSurface: hidden => store.pane?.hide?.(hidden),
   selection() {
     const session = (store.snapshot.sessions || []).find(s => s.id === store.selected);

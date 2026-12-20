@@ -231,3 +231,23 @@ export async function touchscreen(page) {
     active.clear();
   }, [type, touchPoints, timestamp]) };
 }
+
+// Voice input: a fake microphone and recorder stand in for getUserMedia and
+// MediaRecorder; each recording is the bytes "clip".
+export const fakeMic = (page, refuse) => page.evaluate(refuse => {
+  window.mic = { opened: 0, closed: 0, recording: false };
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { async getUserMedia() {
+    if (refuse) throw new DOMException("Permission denied", refuse);
+    window.mic.opened++;
+    return { getTracks: () => [{ stop: () => window.mic.closed++ }] };
+  } } });
+  window.MediaRecorder = class {
+    mimeType = "audio/webm";
+    start() { window.mic.recording = true; }
+    stop() {
+      window.mic.recording = false;
+      this.ondataavailable?.({ data: new Blob(["clip"], { type: this.mimeType }) });
+      this.onstop?.();
+    }
+  };
+}, refuse);

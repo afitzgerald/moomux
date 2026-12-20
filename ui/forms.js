@@ -16,7 +16,7 @@ const $ = id => document.getElementById(id);
 // The Changes sheet is DiffSheet.vue; it publishes open/back/connectionChanged/openInline as store.forms.diffSheet.
 export function installForms({ call, host, selection, reviewInChat, canCreate, hideSurface, notice, alert, inspectFiles, prepareSessionCreated, phoneGit,
   organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, phoneTag, onManageRefresh,
-  sessionById = reviewTarget, onDeleting, onDeleted, openInteractiveHtml }) {
+  sessionById = reviewTarget, onDeleting, onDeleted, openInteractiveHtml, invoke }) {
   const f = store.forms;
   function show(dialog) {
     hideSurface(true);
@@ -24,7 +24,7 @@ export function installForms({ call, host, selection, reviewInChat, canCreate, h
   }
   Object.assign(f, { call, host, selection, reviewInChat, canCreate, hideSurface, notice, alert, inspectFiles, prepareSessionCreated, phoneGit,
     organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, phoneTag, sessionById, onDeleting, onDeleted, show,
-    showChanges, openFile, phoneCreate: !!document.querySelector(".phone-list") });
+    showChanges, openFile, invoke, phoneCreate: !!document.querySelector(".phone-list") });
   if (f.phoneCreate || desktop) installPromptSnippets($("create-form"), () => f.createAgent());
   onManageRefresh(() => f.refreshManage());
   const fileSheet = $("file-sheet");
