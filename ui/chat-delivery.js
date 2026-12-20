@@ -4,9 +4,16 @@ import { deliveryKey } from "./chat-draft.js";
 export const PASTE = /<pasted_content[^>]*>\n?([\s\S]*?)\n?<\/pasted_content[^>]*>/g;
 
 // A message as Claude Code saves it: without edge whitespace, a multi-line one wrapped as a paste.
+// A `!` command loses the spaces after its `!`: the transcript keeps them or not.
 export function savedPrompt(text) {
-  return text.replace(PASTE, "$1").trim();
+  const saved = text.replace(PASTE, "$1").trim();
+  return saved.startsWith("!") ? "!" + saved.slice(1).trimStart() : saved;
 }
+
+// The text inside <name>…</name>. The core caps long notes, which can cut the closing tag.
+export const tagText = (text, name) => new RegExp(`<${name}>([\\s\\S]*?)(?:</${name}>|$)`).exec(text || "")?.[1] ?? "";
+// The message that ran a `!` command the transcript recorded, such as "!git status"; null for any other item.
+export const shellPrompt = item => item.kind === "note" && item.summary === "bash-input" ? savedPrompt("!" + tagText(item.text, "bash-input")) : null;
 
 // A webview can restart between submitting a message and seeing its echo.
 // Save a marker before the request, never the prompt or a retry payload.
@@ -64,11 +71,12 @@ export function deliveries(host, id) {
     const boundary = new Map(pending.map(marker => [marker,
       frame.reset ? frame.items.findLastIndex(item => marker.after && item.id === marker.after) : -1]));
     frame.items.forEach((item, index) => {
-      if (item.kind !== "text" || item.role !== "user") return;
+      const text = item.kind === "text" && item.role === "user" ? item.text || "" : shellPrompt(item);
+      if (text === null) return;
       const candidates = pending.filter(marker => marker.hash &&
         (!frame.reset || (boundary.get(marker) >= 0 && index > boundary.get(marker))));
       if (!candidates.length) return;
-      Promise.all(candidates.map(marker => fingerprint(marker.key, savedPrompt(item.text || "")))).then(hashes => {
+      Promise.all(candidates.map(marker => fingerprint(marker.key, savedPrompt(text)))).then(hashes => {
         const matches = candidates.filter((marker, i) => marker.hash === hashes[i]);
         // One echo cannot settle multiple identical submissions.
         if (matches.length !== 1) return;

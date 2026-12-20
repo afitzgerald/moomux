@@ -98,6 +98,26 @@
   font-weight: 600; color: light-dark(#a1261a, #ff9b91) }
 #chat .chat-msg.user::before { content: "You"; position: absolute; right: 0; bottom: calc(100% + 4px); font-size: 12px; line-height: 16px;
   font-weight: 600; color: var(--muted); white-space: nowrap }
+/* A `!` command you ran: a small terminal on your side, the command after a prompt, then its output. */
+#chat .chat-shell { position: relative; align-self: flex-end; width: min(640px, 100%); margin-top: 20px; border-radius: 10px;
+  background: #1d2025; color: #e3e6eb; box-shadow: 0 0 0 1px light-dark(transparent, #33373e) }
+#chat .chat-shell::before { content: "You ran"; position: absolute; right: 0; bottom: calc(100% + 4px); font-size: 12px; line-height: 16px;
+  font-weight: 600; color: var(--muted); white-space: nowrap }
+#chat .chat-shell.pending { opacity: .75 }
+#chat .chat-shell.failed { margin-bottom: 20px; box-shadow: 0 0 0 1px #e5534b }
+#chat .chat-shell.failed::after { content: "Not sent"; position: absolute; right: 0; top: calc(100% + 4px); font-size: 12px; line-height: 16px;
+  font-weight: 600; color: light-dark(#a1261a, #ff9b91) }
+#chat .chat-shell > .chat-cut { margin: 0; padding: 0 14px 10px; color: #9aa1ad }
+#chat .chat-shell .chat-open-terminal { color: #9cc3ff }
+#chat .chat-shell pre { margin: 0; padding: 10px 14px; max-height: 24em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 12.5px/1.5 ui-monospace, Menlo, monospace }
+#chat .chat-shell pre > span { display: block }
+#chat .chat-shell-cmd { color: #fff; font-weight: 600 }
+#chat .chat-shell-cmd::before { content: "$ "; color: #7ee2a8 }
+#chat .chat-shell-err { color: #ff8f86 }
+#chat .chat-shell-wait { color: #9aa1ad }
+#chat .chat-shell-more { display: block; width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-top: 1px solid #33373e;
+  border-radius: 0 0 10px 10px; background: transparent; color: #9cc3ff; font: 600 12px system-ui, sans-serif; text-align: left; cursor: pointer }
 /* The app mutes every p; Assistant text reads in full. */
 #chat .chat-msg p { color: inherit }
 #chat .chat-msg.assistant > :first-child { margin-top: 0 }
@@ -311,6 +331,12 @@
 /* The box draws the border and the focus ring. */
 #chat .chat-compose textarea { padding: 8px 4px; border: 0; border-radius: 0; background: transparent; outline: none }
 #chat .chat-compose { font-size: 15px }
+/* A `!` draft: the box looks like the terminal block it will make, until the `!` is gone. */
+#chat .chat-compose.shell { background: #1d2025; border-color: #3a3f47; color: #e3e6eb }
+#chat .chat-compose.shell:focus-within { border-color: #7ee2a8 }
+#chat .chat-compose.shell textarea { color: #e3e6eb; caret-color: #7ee2a8; font-family: ui-monospace, Menlo, monospace }
+#chat .chat-compose.shell :is(.chat-attach, .chat-mic) { color: #c9ced6 }
+#chat .chat-compose.shell :is(.chat-attach, .chat-mic):hover { background: #2a2e35 }
 /* Attached images, above the message box. Dimmed until uploaded. */
 #chat .chat-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px }
 #chat .chat-thumbs:empty { display: none }

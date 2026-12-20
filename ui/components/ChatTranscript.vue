@@ -216,7 +216,7 @@ async function closeFind(match) {
     target?.focus({ preventScroll: true });
   }
 }
-watch(() => messages.value.some(node => node.t === "user" || node.t === "assistant"), available => {
+watch(() => messages.value.some(node => ["user", "assistant", "shell"].includes(node.t)), available => {
   props.chat.find.value = available ? openFind : null;
 }, { immediate: true });
 

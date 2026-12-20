@@ -825,3 +825,44 @@ test("an empty input box is no suggestion, and Tab then leaves the box", async t
   await page.keyboard.press("Tab");
   assert.equal(await box.inputValue(), "");
 });
+
+// A message that starts with `!` runs as a shell command, as in Claude's terminal.
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: a ! message runs as a shell command and its transcript copy settles it`, async t => {
+    const page = await openApp(t, { device });
+    await openChat(page);
+    await page.evaluate(() => { window.reply = a => a.method === "SendPrompt" ? new Promise(r => { window.sent = r; }) : {}; });
+    const chat = page.locator("#chat");
+    const box = page.getByRole("textbox", { name: "Message" });
+    const form = chat.locator(".chat-compose");
+    const look = () => form.evaluate(f => [f.classList.contains("shell"), getComputedStyle(f).backgroundColor, getComputedStyle(f.querySelector("textarea")).fontFamily]);
+    const normal = await look();
+    await box.fill("! git status");
+    assert.match(await chat.locator(".chat-shell-hint").textContent(), /Shell command/);
+    const shell = await look();
+    assert.equal(shell[0], true, "the box turns into a terminal");
+    assert.notEqual(shell[1], normal[1]);
+    assert.match(shell[2], /monospace/);
+    await box.fill(" git status");
+    assert.deepEqual(await look(), normal, "deleting the ! brings the normal box back");
+    assert.equal(await chat.locator(".chat-shell-hint").count(), 0);
+    await box.fill("! git status");
+    await press(page, button(page, "Send"));
+    const mine = chat.locator(".chat-sent .chat-shell.pending");
+    await mine.waitFor();
+    assert.equal(await mine.locator(".chat-shell-cmd").textContent(), "git status");
+    assert.equal(await chat.locator(".chat-msg.user").count(), 0, "a command is not a chat bubble");
+    await page.evaluate(() => window.sent({}));
+    assert.deepEqual(await sent(page, "SendPrompt"), [{ method: "SendPrompt", args: { id: "7", prompt: "! git status" } }]);
+    await push(page, { reset: true, more: false, items: [{ ...item("u:0", "text", { text: "older" }), role: "user" }] });
+    assert.equal(await mine.count(), 1, "history doesn't take its place");
+    // Claude Code keeps the space after the "!".
+    await push(page, { reset: false, more: false, items: [{ ...item("b:0", "note", { summary: "bash-input", text: "<bash-input> git status</bash-input>" }), role: "user" }] });
+    assert.equal(await chat.locator(".chat-sent .chat-shell").count(), 0, "the transcript's copy takes its place");
+    const block = chat.locator(".chat-list .chat-shell");
+    assert.match(await block.textContent(), /Running…/);
+    await push(page, { reset: false, more: false, items: [{ ...item("b:1", "note", { summary: "bash-stdout", text: "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>" }), role: "user" }] });
+    assert.equal(await block.locator(".chat-shell-out").textContent(), "clean");
+    assert.doesNotMatch(await block.textContent(), /Running…/);
+  });
+}

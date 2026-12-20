@@ -853,3 +853,39 @@ for (const [platform, device] of [...desktops, ...phones]) {
     [{ method: "ReadFile", args: { id: "7", path } }]);
   });
 }
+
+// A `!` command run in Claude's shell mode, then what it printed: one small terminal on your side.
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: a ! command and its output show as one terminal block`, async t => {
+    const page = await openSavedChat(t, device);
+    const note = (id, summary, text, extra) => ({ ...item(id, "note", { summary, text, ...extra }), role: "user" });
+    const long = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n");
+    await push(page, { reset: true, more: false, items: [
+      note("b:0", "bash-input", "<bash-input> git status</bash-input>"),
+      note("b:1", "bash-stdout", "<bash-stdout>\x1b[32mM\x1b[0m a.ts\n</bash-stdout><bash-stderr>warning: CRLF</bash-stderr>"),
+      note("c:0", "bash-input", "<bash-input>seq 20</bash-input>"),
+      note("c:1", "bash-stdout", `<bash-stdout>${long}</bash-stdout><bash-stderr></bash-stderr>`),
+      // A page can start after the command, and the core caps long output.
+      note("d:0", "bash-stdout", "<bash-stdout>partial", { cut: true }),
+    ] });
+    const blocks = page.locator("#chat .chat-shell");
+    assert.equal(await blocks.count(), 3);
+    assert.equal(await page.locator("#chat .chat-card").count(), 0, "no raw bash-input or bash-stdout cards");
+    const [first, second, third] = [blocks.nth(0), blocks.nth(1), blocks.nth(2)];
+    assert.equal(await first.locator(".chat-shell-cmd").textContent(), "git status");
+    assert.equal(await first.locator(".chat-shell-out").textContent(), "M a.ts", "color codes are stripped");
+    assert.equal(await first.locator(".chat-shell-err").textContent(), "warning: CRLF");
+    assert.notEqual(await first.locator(".chat-shell-err").evaluate(e => getComputedStyle(e).color),
+      await first.locator(".chat-shell-out").evaluate(e => getComputedStyle(e).color), "errors stand out");
+    assert.equal((await second.locator(".chat-shell-out").textContent()).split("\n").length, 12, "long output folds");
+    await press(page, second.getByRole("button", { name: "Show all · 8 more lines" }));
+    assert.equal((await second.locator(".chat-shell-out").textContent()).split("\n").length, 20);
+    assert.equal(await second.getByRole("button").count(), 0);
+    assert.equal(await third.locator(".chat-shell-cmd").count(), 0, "output without its command still shows");
+    assert.equal(await third.locator(".chat-shell-out").textContent(), "partial");
+    assert.match(await third.textContent(), /Shortened/);
+    await press(page, button(page, "Find in chat"));
+    await page.getByRole("searchbox", { name: "Find in chat" }).fill("warning: CRLF");
+    await page.locator(".chat-find .find-count").getByText("1 of 1").waitFor();
+  });
+}

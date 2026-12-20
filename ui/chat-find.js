@@ -4,7 +4,8 @@ export function findMessages(list, query) {
   if (!query) return [];
   const pattern = new RegExp(query.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "giu");
   const matches = [];
-  for (const message of list.querySelectorAll(":scope > .chat-msg")) {
+  // A `!` command you ran is yours, like a message: its command and output are searched too.
+  for (const message of list.querySelectorAll(":scope > :is(.chat-msg, .chat-shell)")) {
     let text = "", spans = [], occurrence = 0;
     function flush() {
       let i = 0;
