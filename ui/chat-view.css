@@ -331,6 +331,12 @@
 /* The box draws the border and the focus ring. */
 #chat .chat-compose textarea { padding: 8px 4px; border: 0; border-radius: 0; background: transparent; outline: none }
 #chat .chat-compose { font-size: 15px }
+/* A `!` draft: the box looks like the terminal block it will make, until the `!` is gone. */
+#chat .chat-compose.shell { background: #1d2025; border-color: #3a3f47; color: #e3e6eb }
+#chat .chat-compose.shell:focus-within { border-color: #7ee2a8 }
+#chat .chat-compose.shell textarea { color: #e3e6eb; caret-color: #7ee2a8; font-family: ui-monospace, Menlo, monospace }
+#chat .chat-compose.shell :is(.chat-attach, .chat-mic) { color: #c9ced6 }
+#chat .chat-compose.shell :is(.chat-attach, .chat-mic):hover { background: #2a2e35 }
 /* Attached images, above the message box. Dimmed until uploaded. */
 #chat .chat-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px }
 #chat .chat-thumbs:empty { display: none }
