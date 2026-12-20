@@ -15,17 +15,22 @@
 #create-form .prompt-pickers:not(.chrome-glass-button) { display: contents }
 #create-form .prompt-pickers { padding: 0; gap: 0 }
 #create-form .prompt-pickers svg { display: none }
-#create-form :is(#prompt-attach, #prompt-snippets) {
+#create-form :is(#prompt-attach, #prompt-snippets, #prompt-mic) {
   width: 32px; min-height: 26px; padding: 3px;
   color: inherit; background: transparent; border: 0; border-radius: var(--control-group-radius);
 }
-.phone-create #create-form :is(#prompt-attach, #prompt-snippets) {
+.phone-create #create-form :is(#prompt-attach, #prompt-snippets, #prompt-mic) {
   width: var(--chrome-hit-target); min-height: var(--chrome-hit-target);
 }
-#create-form #prompt-attach svg {
+#create-form :is(#prompt-attach, #prompt-mic) svg {
   display: block; width: 18px; height: 18px; margin: auto; fill: none;
   stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
 }
+#create-form #prompt-mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+#create-form #prompt-mic svg { stroke-linejoin: round }
+#create-form #prompt-mic.recording { background: #c0392b; color: #fff }
+#create-form #prompt-mic-hint { margin: 0; color: var(--muted); font-size: 12px }
+.phone-create #create-form #prompt-mic-hint { padding-block-end: .84em }
 #create-form #prompt-snippets { anchor-name: --prompt-snippets }
 #create-form #prompt-snippets svg {
   display: block; width: 15px; height: 15px; margin: auto;

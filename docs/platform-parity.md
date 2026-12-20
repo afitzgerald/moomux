@@ -163,7 +163,7 @@ platform branch, and add the platform to the test's user-agent loop.
 |---|---|---|---|
 | Notifications | When a session needs input, while running | The same rule, from a 15-minute background poll | Real-time delivery needs a push server and a certificate, out of scope by decision |
 | App updates | Update notice | Android: update notice (#54). iPhone: TestFlight | iPhone apps update through TestFlight, never the App Store |
-| Haptic tap on the chat's mic | None | A tap as it starts and stops listening: iPhone through `haptic.rs`, Android through `MainActivity` | The Mac has no haptics for a click |
+| Haptic tap on the mic (Chat and New session) | None | A tap as it starts and stops listening: iPhone through `haptic.rs`, Android through `MainActivity` | The Mac has no haptics for a click |
 | System Reduce Transparency | Solid chrome while it is on, whatever the Transparency level | iPhone: the same, through the shared `reduce_transparency.m`. Android: none | Android has no Reduce Transparency setting |
 | Terminal Screen Reader Mode | Follows VoiceOver until an explicit terminal setting is saved | iPhone: same. Android: manual, as on Windows and Ubuntu | VoiceOver state comes from AppKit and UIKit. The manual setting uses the shared xterm.js accessibility mode. |
 | Tap the status bar to scroll to the top | None | iPhone: scrolls the pane under the screen centre. Android: none | A UIKit gesture. The Mac has no status bar, and Android has no system equivalent |

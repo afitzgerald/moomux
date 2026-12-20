@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { appUrl, gotoStoredApp, launchBrowser, phoneUserAgents, waitForRecentMessage } from "./ui-browser.mjs";
+import { appUrl, fakeMic, gotoStoredApp, launchBrowser, phoneUserAgents, touchscreen, waitForRecentMessage } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
 import { agentLabel } from "../ui/labels.js";
 const modelLabel = id => id === "default" ? "Default" : id;
@@ -111,6 +111,9 @@ async function createPage(t, desktop = false, userAgent = desktop ? "Macintosh" 
             return { opencode: { models: ["provider/6.2", "provider/6.10"], default_model: "provider/6.2",
               agents: [{id:"build", name:"Build"}, {id:"plan",name:"Plan",model:"provider/6.10"}],
               variants: {"provider/6.10":["medium","high"]} } };
+          case "Transcribe":
+            (window.transcribes ??= []).push(args.action.args);
+            return window.transcribeReply ?? { text: "check the logs" };
           case "CreateSession":
             window.creates.push(args.action.args.req);
             return new Promise((resolve, reject) => {
@@ -761,4 +764,60 @@ test("iPhone opens a new session that is still parked when Create replies", asyn
   assert.equal(await page.locator("#title").textContent(), "New work");
   assert.ok(await page.locator("#terminal").isVisible());
   if (process.env.CREATE_FOCUS_EVIDENCE) await page.screenshot({ path: `${process.env.CREATE_FOCUS_EVIDENCE}/iphone-parked-create.png` });
+});
+
+// The chat's mic, in the first prompt: the words go in at the cursor and stay in the draft, and nothing is created.
+for (const [platform, userAgent, desktop = false] of [
+  ["Mac", "Macintosh", true], ["Windows", "Windows NT 10.0", true], ["Ubuntu", "X11; Ubuntu; Linux x86_64", true],
+  ...phoneUserAgents,
+]) test(`${platform}: the mic puts spoken words in the first prompt`, async t => {
+  const page = await createPage(t, desktop, userAgent);
+  await page.locator("#new").click();
+  const sheet = page.getByRole("dialog", { name: "New session" });
+  await sheet.getByLabel("Project", { exact: true }).selectOption("App");
+  await fakeMic(page);
+  const prompt = sheet.getByLabel("First prompt");
+  await prompt.fill("hey  please");
+  await prompt.evaluate(el => el.setSelectionRange(4, 4));
+  const submit = sheet.getByRole("button", { name: "Create session" });
+  let release;
+  if (desktop) {
+    await sheet.getByRole("button", { name: "Click to talk" }).click();
+    release = () => sheet.getByRole("button", { name: "Click to stop" }).click();
+  } else {
+    const b = await sheet.getByRole("button", { name: "Hold to talk" }).boundingBox();
+    const touch = await touchscreen(page);
+    await touch.send("touchStart", [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }]);
+    release = () => touch.send("touchEnd");
+  }
+  await page.waitForFunction(() => window.mic.recording);
+  assert.ok(await sheet.locator("#prompt-mic").evaluate(b => b.classList.contains("recording")));
+  assert.ok(await sheet.locator("#prompt-mic-hint").isVisible());
+  assert.ok(await submit.isDisabled(), "no Create while the mic is on");
+  await page.waitForTimeout(400);
+  await release();
+  await page.waitForFunction(() => document.querySelector("#create-form textarea").value !== "hey  please");
+  assert.equal(await prompt.inputValue(), "hey check the logs please");
+  assert.deepEqual(await page.evaluate(() => window.transcribes), [{ data: Buffer.from("clip").toString("base64") }]);
+  assert.equal(await page.evaluate(() => window.mic.closed), 1, "the microphone is off once stopped");
+  assert.equal(await page.evaluate(() => localStorage.getItem("prompt:fixture.example")), "hey check the logs please");
+  assert.ok(await submit.isEnabled());
+  assert.deepEqual(await page.evaluate(() => window.creates), []);
+  if (!desktop) return;
+  // Esc drops a clip and keeps the sheet open; the next Esc closes it.
+  await sheet.getByRole("button", { name: "Click to talk" }).click();
+  await page.waitForFunction(() => window.mic.recording);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !window.mic.recording);
+  assert.ok(await sheet.isVisible());
+  assert.equal(await page.evaluate(() => window.transcribes.length), 1);
+  // A core with no voice input says how to set it up, with the README link.
+  await page.evaluate(() => { window.transcribeReply = { code: "voice_setup", err: "Transcribe: whisper-cli is not installed" }; });
+  await sheet.getByRole("button", { name: "Click to talk" }).click();
+  await page.waitForFunction(() => window.mic.recording);
+  await sheet.getByRole("button", { name: "Click to stop" }).click();
+  await sheet.getByRole("link", { name: "Voice input in the moomux README" }).waitFor();
+  assert.match(await sheet.locator(".error").textContent(), /^Whisper-cli is not installed\. Set it up/);
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
 });

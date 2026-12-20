@@ -5,7 +5,7 @@
     <h2 id="create-title">New session</h2>
     <CreateActions v-if="f.phoneCreate" compact :uploading="uploading" :disabled="submitDisabled" @cancel="dismiss" />
     <div class="create-body" ref="body">
-      <p class="error" role="alert">{{ error }}</p>
+      <p class="error" role="alert"><template v-if="setup">{{ setup }}. Set it up on that computer (Mac, Windows or Linux) as <a href="https://github.com/erickgnclvs/moomux#voice-input">Voice input in the moomux README</a> says.</template><template v-else>{{ error }}</template></p>
       <div class="create-group create-project">
         <label><span id="create-project-label">Project</span>
           <select name="Project" v-model="fields.Project" aria-labelledby="create-project-label" required @change="projectChanged(); f.phoneCreate && saveDraft()">
@@ -16,7 +16,7 @@
       <small id="create-project-help" :hidden="!f.phoneCreate || !!fields.Project">Choose the project to start the session in.</small>
       <div class="create-group">
         <label><span class="prompt-caption">First prompt</span>
-          <textarea name="Prompt" ref="prompt" v-model="fields.Prompt" rows="4" placeholder="What should the agent do?"
+          <textarea name="Prompt" ref="prompt" v-model="fields.Prompt" rows="4" :placeholder="micStatus || 'What should the agent do?'"
             :readonly="uploading" @input="saveDraft" @paste="onPaste"></textarea></label>
         <p id="prompt-limit" role="alert" :hidden="!tooLong">{{ tooLong ? `The prompt is ${fields.Prompt.length} characters; the limit is ${promptLimit}. Attach long text as a file.` : "" }}</p>
         <div class="prompt-tools">
@@ -26,6 +26,9 @@
             </button>
             <button type="button" id="prompt-snippets" popovertarget="prompt-snippet-menu" aria-label="Snippets" aria-haspopup="menu" title="Snippets" hidden>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 2-10 12h7l-1 8 10-13h-7z"/></svg>
+            </button>
+            <button type="button" id="prompt-mic" :class="{ recording }" :aria-label="micLabel" :title="micLabel" :disabled="micBusy" v-on="micEvents">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
             </button>
             <label :hidden="useAttach">
               <span>Attach files</span>
@@ -69,6 +72,7 @@
         <small id="opencode-note" role="status" :hidden="agent !== 'opencode' || nativeEntries.length > 0">{{ openCodeNote }}</small>
         <label id="permission" :hidden="!required"><input type="checkbox" switch name="Dangerous" v-model="fields.Dangerous"> Skip permissions for this session</label>
         <!-- The sheet is modal and covers the app notice, so it shows its own. -->
+        <p id="prompt-mic-hint" :hidden="!recording">{{ micHint }}</p>
         <p id="upload-progress" role="status" :hidden="!uploading">{{ uploading ? `Uploading ${remaining[0]?.name ?? "files"}…` : "" }}</p>
         <div id="upload-recovery" :hidden="!paused">
           <p id="upload-error" role="alert">{{ uploadError }}</p>
@@ -100,6 +104,7 @@ import CreateActions from "./CreateActions.vue";
 import { store } from "../store.js";
 import { agentLabel, agentMarkClass, levelLabel } from "../labels.js";
 import { attachmentPayload } from "../prepare-attachment.js";
+import { useVoiceInput } from "../voice-input.js";
 
 const f = store.forms;
 const promptLimit = 4000;
@@ -109,6 +114,9 @@ const blank = () => ({ Project: "", Prompt: "", Name: "", Branch: "", BaseBranch
 const dialog = ref(), form = ref(), body = ref(), prompt = ref(), picker = ref(), trigger = ref(), menu = ref();
 const fields = reactive(blank());
 const error = ref("");
+// The core says what is missing for voice input; the line that tells how to set it up has a link.
+const setup = ref("");
+const say = message => { setup.value = ""; error.value = message; };
 // Every client outlines the Base branch field and focuses it when the core blames it.
 const baseInput = ref();
 const blamed = computed(() => error.value.includes("fix the base branch field"));
@@ -306,8 +314,14 @@ const useAttach = computed(() => f.inspectFiles || f.desktop);
 const tooLong = computed(() => fields.Prompt.length > promptLimit);
 const namePlaceholder = computed(() => !compact.value ? "From branch or prompt" : fields.Branch ? "from the branch"
   : fields.Prompt.trim() ? "from the prompt" : "assigned");
+// The mic (voice-input.js): the words go into the prompt at the cursor, and the draft keeps them.
+const { recording, busy: micBusy, status: micStatus, label: micLabel, hint: micHint, events: micEvents, cancel: cancelMic } = useVoiceInput({
+  action: (method, args) => f.call(method, args), invoke: (command, args) => f.invoke(command, args), box: () => prompt.value, text: () => fields.Prompt,
+  write: value => { fields.Prompt = value; saveDraft(); }, live: () => !!dialog.value?.open, say,
+  setup: note => { error.value = ""; setup.value = note; },
+});
 const submitDisabled = computed(() => (version.value, !f.canCreate?.()) || uploading.value || paused.value ||
-  !fields.Project || !choice.value || tooLong.value);
+  !fields.Project || !choice.value || tooLong.value || recording.value || micBusy.value);
 
 function saveDraft() {
   localStorage.setItem(draftKey(), fields.Prompt);
@@ -326,7 +340,7 @@ async function uploadRemaining() {
   const el = prompt.value;
   let cursor = el.selectionStart;
   uploading.value = true;
-  error.value = "";
+  say("");
   try {
     while (batch.length) {
       const payload = await attachmentPayload(batch[0], f.inspectFiles || f.macDesktop);
@@ -344,7 +358,7 @@ async function uploadRemaining() {
   } catch (e) {
     if (remaining.value === batch) {
       if (batch.length) uploadError.value = String(e);
-      else error.value = String(e);
+      else say(String(e));
     }
   } finally {
     if (remaining.value === batch) uploading.value = false;
@@ -373,6 +387,7 @@ function onPaste(event) {
 }
 
 function onClose() {
+  cancelMic();
   if (!document.querySelector("dialog[open]")) f.hideSurface(false);
   clearUploads();
 }
@@ -388,7 +403,7 @@ function onCancel(event) {
 }
 
 async function submit() {
-  if (!dialog.value.open || pending || uploading.value || remaining.value.length || !f.canCreate() || !fields.Project || !choice.value || tooLong.value) return;
+  if (!dialog.value.open || pending || submitDisabled.value || remaining.value.length) return;
   const req = request();
   const sessionCreated = f.prepareSessionCreated(createFromPane);
   pending = true;
@@ -404,7 +419,7 @@ async function submit() {
     if (result.session.id) sessionCreated(result.session.id, result.hint);
     f.notice(result.hint || `Created ${result.session.name}`);
   } catch (e) {
-    error.value = String(e);
+    say(String(e));
     f.show(dialog.value);
     body.value.scrollTop = 0;
   } finally { pending = false; }
@@ -439,7 +454,7 @@ async function openCreate(fromPane) {
     seededBase = "";
     nativeAgent.value = "";
     projectChanged();
-    error.value = "";
+    say("");
     createFromPane = Boolean(fromPane);
     if (fromPane) manage.close();
     await nextTick();

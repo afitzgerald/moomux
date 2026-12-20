@@ -8,6 +8,6 @@
 	<false/>
 	<!-- The chat's hold-to-talk mic. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Moomux uses the microphone while you hold the mic button, to turn what you say into text in the chat’s message box.</string>
+	<string>Moomux uses the microphone while you hold the mic button, to turn what you say into text in a chat message or a new session’s prompt.</string>
 </dict>
 </plist>

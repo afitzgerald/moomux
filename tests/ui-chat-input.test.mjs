@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { touchscreen } from "./ui-browser.mjs";
+import { fakeMic, touchscreen } from "./ui-browser.mjs";
 import {
   mac, desktops, phones, openApp, press, button, push, calls, resizeVisualViewport, openChat,
   openSavedChat, item, sent, screenAsk, leaveChatAndComeBack,
@@ -240,25 +240,6 @@ test("iPhone: the chat's message box gets no form strip above the keyboard; othe
   assert.equal(await strip("#other-field"), true, "a field outside the chat");
 });
 
-// Voice input: a fake microphone and recorder stand in for getUserMedia and
-// MediaRecorder; each recording is the bytes "clip".
-const fakeMic = (page, refuse) => page.evaluate(refuse => {
-  window.mic = { opened: 0, closed: 0, recording: false };
-  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { async getUserMedia() {
-    if (refuse) throw new DOMException("Permission denied", refuse);
-    window.mic.opened++;
-    return { getTracks: () => [{ stop: () => window.mic.closed++ }] };
-  } } });
-  window.MediaRecorder = class {
-    mimeType = "audio/webm";
-    start() { window.mic.recording = true; }
-    stop() {
-      window.mic.recording = false;
-      this.ondataavailable?.({ data: new Blob(["clip"], { type: this.mimeType }) });
-      this.onstop?.();
-    }
-  };
-}, refuse);
 
 // Start the mic: a computer clicks it, a phone holds it with a finger. The
 // returned function stops it: a second click, or letting go.
