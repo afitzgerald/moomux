@@ -1,7 +1,7 @@
 import { markRaw, reactive } from "vue";
 import { renderSafeMarkdown } from "./markdown.js";
 import { chatImagePaths } from "./chat-images.js";
-import { deliveries, PASTE, savedPrompt } from "./chat-delivery.js";
+import { deliveries, PASTE, savedPrompt, shellPrompt, tagText } from "./chat-delivery.js";
 import { chartFor } from "./chat-chart.js";
 
 // The conversation feed: turns the core's chat items into the nodes ChatView draws.
@@ -19,6 +19,7 @@ import { chartFor } from "./chat-chart.js";
 //   agents    { agents }                            subagents started together, in one block
 //   link      { prefix, label, url }                a link a call made
 //   cut       { text }                              a one-line note about omitted content
+//   shell     { cmd, out, err, running, tail }      a `!` command and what it printed, drawn as a small terminal
 // feed.sent holds the messages sent from here that the transcript hasn't brought back yet: user nodes, faded
 // while they wait (`pending`), marked once the send failed (`failed`).
 // An assistant node also has `text` (as Claude wrote it), `meta` ("Replied in 1m 12s · 10:01" or a time)
@@ -309,11 +310,11 @@ export function createFeed(root, host, id) {
     return words.trim() ? expanded.trim() : null;
   }
 
-  function echoedText(item) {
+  // `saved` is the message as sent: a `!` command's comes from its note.
+  function echoedText(item, saved = savedPrompt(item.text || "")) {
     const text = item.text || "";
     waitingForReply = undefined;
     if (!replayed?.has(item)) {
-      const saved = savedPrompt(text);
       const match = sent.find(w => w.pending && savedPrompt(w.prompt) === saved);
       const image = !match && sent.find(w => w.pending && w.imageEcho === saved);
       if (match || image) {
@@ -476,6 +477,25 @@ export function createFeed(root, host, id) {
       }
       case "note":
         if (item.summary === "image" && !item.text) { list.push(make({ t: "cut", text: "Image not shown in chat" })); return; }
+        // A `!` command run in Claude's shell mode, then what it printed: one small terminal.
+        if (item.summary === "bash-input") {
+          if (!older) echoedText(item, shellPrompt(item));
+          row = make({ t: "shell", cmd: tagText(item.text, "bash-input").trim(), out: "", err: "", running: true, tail: [],
+            matched: !!item.id && matchedId === item.id });
+          const at = Date.parse(item.ts);
+          askedAt = Number.isNaN(at) ? null : at;
+          break;
+        }
+        if (item.summary === "bash-stdout") {
+          const out = plain(tagText(item.text, "bash-stdout")).replace(/\n+$/, "");
+          const err = plain(tagText(item.text, "bash-stderr")).replace(/\n+$/, "");
+          const last = list.at(-1);
+          // Output whose command is on an earlier page still shows, without the command.
+          if (last?.t !== "shell" || !last.running) { row = make({ t: "shell", cmd: null, out, err, running: false, tail: [] }); break; }
+          Object.assign(last, { out, err, running: false });
+          if (item.cut) last.tail.push({ k: "cut" });
+          return;
+        }
         // A background task's update is an event in the run, not a message: one quiet line.
         row = card(item.summary === "task-notification" ? "chat-note chat-event" : "chat-note", String(noteTitle(item)), item.text);
         if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
@@ -525,7 +545,10 @@ export function createFeed(root, host, id) {
     send(prompt) {
       // A message that didn't send makes way for the next try.
       for (const w of sent.filter(w => w.failed)) sent.splice(sent.indexOf(w), 1);
-      const mine = make({ t: "user", parts: userParts(prompt), tail: [], prompt, imageEcho: imageEcho(prompt), pending: true, failed: false });
+      const command = savedPrompt(prompt).startsWith("!") ? savedPrompt(prompt).slice(1) : null;
+      const mine = command === null
+        ? make({ t: "user", parts: userParts(prompt), tail: [], prompt, imageEcho: imageEcho(prompt), pending: true, failed: false })
+        : make({ t: "shell", cmd: command, out: "", err: "", running: false, tail: [], prompt, imageEcho: null, pending: true, failed: false });
       mine.receipt = delivery.begin(prompt, latestId);
       sent.push(mine);
       return mine;

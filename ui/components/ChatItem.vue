@@ -15,6 +15,11 @@ const props = defineProps({ node: Object, chat: Object });
 const { onTerminal } = props.chat;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const summary = computed(() => props.node.t === "steps" ? stepsSummary(props.node) : null);
+// A `!` command's output folds after 12 lines until the reader asks for all of it.
+const shellOut = computed(() => {
+  const lines = (props.node.out || "").split("\n");
+  return props.node.all || lines.length <= 12 ? { text: props.node.out, hidden: 0 } : { text: lines.slice(0, 12).join("\n"), hidden: lines.length - 12 };
+});
 </script>
 
 <template>
@@ -67,6 +72,11 @@ const summary = computed(() => props.node.t === "steps" ? stepsSummary(props.nod
     <summary><strong>Work log</strong><span class="chat-steps-count">{{ summary.tools ? `${plural(summary.steps, "step")} · ${plural(summary.tools, "tool call")}` : "Thinking" }}</span><span v-if="summary.failed" class="chat-failed">{{ summary.failed }} failed</span></summary>
     <div v-for="st in node.steps" :key="st.key" class="chat-step"><ChatItem v-for="m in st.said" :key="m.key" :node="m" :chat="chat" /><div class="chat-calls"><ChatItem v-for="c in st.cards" :key="c.key" :node="c" :chat="chat" /></div></div>
   </details>
+  <div v-else-if="node.t === 'shell'" :data-chat-id="node.itemId" :class="['chat-shell', { pending: node.pending || node.running, failed: node.failed }]">
+    <pre><span v-if="node.cmd !== null" class="chat-shell-cmd">{{ node.cmd }}</span><span v-if="node.out" class="chat-shell-out">{{ shellOut.text }}</span><span v-if="node.err" class="chat-shell-err">{{ node.err }}</span><span v-if="node.running" class="chat-shell-wait">Running…</span></pre>
+    <button v-if="shellOut.hidden" type="button" class="chat-shell-more" @click="node.all = true">Show all · {{ shellOut.hidden }} more lines</button>
+    <ChatTail :tail="node.tail" :on-terminal="onTerminal" />
+  </div>
   <p v-else-if="node.t === 'link'" class="chat-link">{{ node.prefix }}<a :href="node.url">{{ node.label }}</a></p>
   <p v-else-if="node.t === 'cut'" class="chat-cut">{{ node.text }}</p>
 </template>
