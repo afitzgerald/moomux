@@ -44,11 +44,14 @@ const keys = [["Escape", "Escape", "Esc"], ["Tab", "Tab", "Tab"], ["ArrowLeft", 
 const labels = { ArrowPad: "Arrow Pad", Snippets: "Snippets", Paste: "Paste", Attach: "Attach" };
 const bar = useTemplateRef("bar"), menu = useTemplateRef("menu"), pad = useTemplateRef("pad");
 
-const row = computed(() => ["Ctrl", "Escape", "Tab", "ArrowPad", "Snippets", "Paste", "Attach", "Alt"]
+const row = computed(() => ["Ctrl", "Escape", "Tab", "Shift", "ArrowPad", "Snippets", "Paste", "Attach", "Alt"]
   .filter(name => name !== "Snippets" || props.ui.snippets).map(name => {
-    if (name === "Ctrl" || name === "Alt") {
+    if (name === "Ctrl" || name === "Alt" || name === "Shift") {
       const state = props.ui.mods[name];
-      return { name, text: name, attrs: { "aria-pressed": String(!!state && state !== "inactive"), "data-state": state, title: state && `${name}: ${state}` } };
+      return { name, text: name, path: name === "Shift" ? keybarPath(name) : null, attrs: {
+        "aria-label": name, "aria-pressed": String(!!state && state !== "inactive"), "data-state": state,
+        title: name === "Shift" ? "Shift for arrow keys. Double-tap to lock." : state && `${name}: ${state}`,
+      } };
     }
     if (name === "Escape" || name === "Tab") return { name, text: name === "Escape" ? "Esc" : name, attrs: { "aria-label": `Send ${name}` } };
     const open = name === "ArrowPad" ? props.ui.padOpen : name === "Snippets" ? props.ui.menu.open : null;

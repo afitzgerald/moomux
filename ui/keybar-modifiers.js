@@ -4,9 +4,9 @@ const special = { Escape: "\x1b", Enter: "\r", Tab: "\t", Backspace: "\x7f" };
 // Replace clipboard controls that could change the meaning of a terminal paste.
 const pasteControls = /[\x00\x03-\x05\x08\x0f\x11-\x13\x15-\x17\x1a-\x1c\x7f]/g;
 
-// The Ctrl, Alt and Paste buttons are TerminalKeys.vue's; `ui.mods` carries the modifiers' states to them.
+// `ui.mods` carries the modifier states to TerminalKeys.vue.
 export function installKeybarModifiers(terminal, capturePane, options, ui) {
-  const modifiers = new Map([["Ctrl", { state: "inactive", lastTap: 0 }], ["Alt", { state: "inactive", lastTap: 0 }]]);
+  const modifiers = new Map(["Ctrl", "Alt", "Shift"].map(name => [name, { state: "inactive", lastTap: 0 }]));
   let activePaste = 0;
   function set(name, mod, state) {
     mod.state = state;
@@ -16,14 +16,19 @@ export function installKeybarModifiers(terminal, capturePane, options, ui) {
     for (const [name, mod] of modifiers) set(name, mod, "inactive");
     activePaste++;
   }
-  function send(key) {
+  function send(key, event) {
+    const arrow = Object.hasOwn(arrows, key);
     const ctrl = modifiers.get("Ctrl").state !== "inactive";
     const alt = modifiers.get("Alt").state !== "inactive";
-    if (!ctrl && !alt) return false;
+    const shift = arrow && modifiers.get("Shift").state !== "inactive";
+    if (!ctrl && !alt && !shift) return false;
     let bytes;
-    if (Object.hasOwn(arrows, key)) {
-      bytes = `\x1b[1;${1 + (ctrl ? 4 : 0) + (alt ? 2 : 0)}${arrows[key]}`;
+    if (arrow) {
+      const parameter = 1 + (ctrl || event?.ctrlKey ? 4 : 0)
+        + (alt || event?.altKey ? 2 : 0) + (shift || event?.shiftKey ? 1 : 0);
+      bytes = `\x1b[1;${parameter}${arrows[key]}`;
     } else {
+      if (event?.ctrlKey || event?.altKey) return false;
       if (!Object.hasOwn(special, key) && [...key].length !== 1) return false;
       bytes = special[key] ?? key;
       if (ctrl) {
@@ -37,14 +42,16 @@ export function installKeybarModifiers(terminal, capturePane, options, ui) {
       }
       if (alt) bytes = "\x1b" + bytes;
     }
-    for (const [name, mod] of modifiers) if (mod.state === "armed") set(name, mod, "inactive");
+    for (const [name, mod] of modifiers) {
+      if (mod.state === "armed" && (name !== "Shift" || arrow)) set(name, mod, "inactive");
+    }
     terminal.input(bytes, true);
     return true;
   }
   const element = terminal.element;
   element.addEventListener("keydown", event => {
-    if (event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (!send(event.key)) return;
+    if (event.isComposing || event.keyCode === 229 || event.metaKey) return;
+    if (!send(event.key, event)) return;
     event.preventDefault();
     event.stopPropagation();
   }, { ...options, capture: true });

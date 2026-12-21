@@ -18,7 +18,7 @@ final class RotationCore {
     private var unexpected = false
     var receivedFinalMarker: Bool { queue.sync { unexpected || received.count == expected.count } }
     private var expected: Data {
-        Data(("k\u{1b}\t\u{1b}[D\u{1b}[B\u{1b}[A\u{1b}[C\u{7f}\u{1b}[1;5A\u{1b}[1;3C"+word+"xk").utf8)
+        Data(("k\u{1b}\t\u{1b}[D\u{1b}[B\u{1b}[A\u{1b}[C\u{7f}\u{1b}[1;5A\u{1b}[1;2D\u{1b}[1;3C"+word+"xk").utf8)
     }
     init() throws {
         let p = NWParameters.tcp

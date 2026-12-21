@@ -6,7 +6,7 @@ final class Rotation: XCTestCase {
     var defects: [String] = []
     var fixtureSelected = false
     var bar: XCUIElement { app.otherElements["Terminal keys"] }
-    let keys = ["Ctrl", "Send Escape", "Send Tab", "Arrow Pad", "Snippets", "Paste", "Attach", "Alt", "Hide Keyboard"]
+    let keys = ["Ctrl", "Send Escape", "Send Tab", "Shift", "Arrow Pad", "Snippets", "Paste", "Attach", "Alt", "Hide Keyboard"]
 
     func scrollBar(toEnd: Bool) {
         let leading = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
@@ -38,7 +38,7 @@ final class Rotation: XCTestCase {
         capture(phase)
         var misses: [String] = []
         for label in keys {
-            let controls = ["Ctrl","Alt"].contains(label) ? bar.switches : bar.buttons
+            let controls = ["Ctrl", "Shift", "Alt"].contains(label) ? bar.switches : bar.buttons
             let key = controls.matching(NSPredicate(format: "label == %@", label)).firstMatch
             guard key.exists else { misses.append("missing: \(label)"); continue }
             if label == "Attach" || label == "Alt" {
@@ -192,6 +192,7 @@ final class Rotation: XCTestCase {
             main.buttons[label].tap()
         }
         bar.switches["Ctrl"].tap(); main.buttons["Up Arrow"].tap()
+        bar.switches["Shift"].tap(); main.buttons["Left Arrow"].tap()
         if !bar.switches["Alt"].isHittable { scrollBar(toEnd: true) }
         bar.switches["Alt"].tap(); main.buttons["Right Arrow"].tap()
         arrowPad.tap()

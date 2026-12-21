@@ -79,7 +79,7 @@
   scrollbar-width: none;
 }
 .ios .keybar-modifiers::-webkit-scrollbar { display: none }
-.ios .keybar-modifiers [data-key=ArrowPad],
+.ios .keybar-modifiers [data-key=Shift],
 .ios .keybar-modifiers [data-key=Alt] { margin-inline-start: 10px }
 .ios .terminal-keybar [data-key=Ctrl] { padding-inline: 7px }
 .ios .terminal-keybar button {
