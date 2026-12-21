@@ -1,4 +1,4 @@
-"""Verify a sticky modifier opens the xterm.js software keyboard on iPhone.
+"""Verify sticky modifiers and Shift+Left with the software keyboard on iPhone.
 
     python3 tests/iphone_sticky_keyboard.py --udid <simulator-udid>
 
@@ -51,7 +51,13 @@ def main():
         simctl("io", phone.udid, "screenshot", f"--display={args.display}", str(scratch / "sticky-keyboard.png"))
         phone.axe("tap", "--label", "c", "--element-type", "Button")
         core.input("\x03")
-    print("PASS: sticky Ctrl reopened the software keyboard and sent Ctrl+C")
+        phone.tap("Shift")
+        phone.tap("Arrow Pad")
+        phone.wait_for("Left Arrow")
+        simctl("io", phone.udid, "screenshot", f"--display={args.display}", str(scratch / "shift-arrow.png"))
+        phone.tap("Left Arrow")
+        core.input("\x03\x1b[1;2D")
+    print("PASS: sticky Ctrl reopened the software keyboard; Ctrl+C and Shift+Left reached the core")
 
 
 if __name__ == "__main__":

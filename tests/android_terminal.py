@@ -208,6 +208,10 @@ def sticky_keyboard(emulator, core, scratch):
     (scratch / "sticky-keyboard.png").write_bytes(emulator.run("exec-out", "screencap", "-p"))
     emulator.run("shell", "input", "keyevent", "KEYCODE_C")
     core.input("\x03")
+    emulator.tap("Shift")
+    emulator.tap("Arrow Pad")
+    emulator.tap("Left Arrow")
+    core.input("\x03\x1b[1;2D")
 
 
 def entry_keyboard(emulator, core, scratch):
@@ -255,7 +259,8 @@ def main():
             return
         if args.sticky_keyboard:
             sticky_keyboard(emulator, core, scratch)
-            print(f"PASS: Sticky Ctrl reopened the keyboard and sent Ctrl+C; see {scratch}/sticky-keyboard.png")
+            print(f"PASS: Sticky Ctrl reopened the keyboard; Ctrl+C and Shift+Left reached the core. "
+                  f"See {scratch}/sticky-keyboard.png")
             return
         if args.entry_keyboard:
             entry_keyboard(emulator, core, scratch)
