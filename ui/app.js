@@ -1340,9 +1340,12 @@ function openPane({ justLaunched = false, launchedAgent } = {}) {
     lineHeight: nativePhone ? 1.23 : phoneClient ? 1.38 : 1,
     screenReaderMode: terminalReader.checked,
     allowProposedApi: true, // terminal.unicode, for the Unicode 11 widths below.
-    // Answer size queries (CSI 14t/16t/18t): tmux needs the cell size in pixels
+    // Answer pixel size queries (CSI 14t/16t): tmux needs the cell size in pixels
     // before it will send a Sixel image to this client. Read-only reports.
-    windowOptions: { getWinSizePixels: true, getCellSizePixels: true, getWinSizeChars: true },
+    // Leave the character size (CSI 18t) unanswered: tmux has it from the PTY, and an answer
+    // that arrives after a newer resize makes it draw for the old height, garbling every scroll.
+    // The image addon's enableSizeReports would turn that answer back on.
+    windowOptions: { getWinSizePixels: true, getCellSizePixels: true },
     theme: { background: "#1a1b26", foreground: "#c0cbf4", green: "#b4bd68", cursor: "#c0cbf4" },
     minimumContrastRatio: 1,
     drawBoldTextInBrightColors: false,
@@ -1365,7 +1368,7 @@ function openPane({ justLaunched = false, launchedAgent } = {}) {
   }
   // Inline images (Sixel and iTerm2 IIP). Inside tmux they need `allow-passthrough on`.
   // Each retained pane keeps its own images; 16 MB each (default 128) keeps phones within memory.
-  terminal.loadAddon(new ImageAddon({ storageLimit: 16 }));
+  terminal.loadAddon(new ImageAddon({ storageLimit: 16, enableSizeReports: false }));
   // Emoji and symbol widths as tmux counts them, so the cursor stays in the right cell.
   terminal.loadAddon(new Unicode11Addon());
   terminal.unicode.activeVersion = "11";
