@@ -30,6 +30,8 @@ density changes, since a stale cache draws garbled letters. Its addons use Unico
 tmux, copy OSC 52 text to the system clipboard (never reporting the clipboard
 back), and show inline Sixel and iTerm2 images (inside tmux these need
 `set -g allow-passthrough on`; iTerm2 images must carry `size=`, as `imgcat` sends it).
+The terminal answers tmux's pixel size query, which images need, but not its character size
+query: a late answer would undo a newer resize and garble scrolling.
 
 ## Attach behaviour
 
