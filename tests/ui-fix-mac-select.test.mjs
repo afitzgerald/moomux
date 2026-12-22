@@ -128,7 +128,7 @@ test("Mac: a command-click selection ends with Done in the bar and after a delet
   await row("c").click({ modifiers: ["Meta"] });
   await bar.getByText("2 selected").waitFor();
   await bar.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.locator("dialog[open]").getByRole("button", { name: "Delete 2 Sessions", exact: true }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "Delete Selected", exact: true }).click();
   await bar.waitFor({ state: "hidden" });
   assert.deepEqual((await callsOf("DeleteSession")).map(c => c[1]), ["b", "c"]);
   await row("a").click();

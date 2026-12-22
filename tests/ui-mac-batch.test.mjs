@@ -113,7 +113,7 @@ for (const platform of Object.keys(userAgents)) test(`${platform}: confirms and 
   for (const id of ["one", "two", "pane"]) await activate(row(id));
   await activate(action(phone ? "Delete (2)" : "Delete"));
 
-  await dialog.getByRole("heading", {name:"Delete 2 sessions?"}).waitFor();
+  await dialog.getByRole("heading", {name:"Delete sessions?"}).waitFor();
   await dialog.getByText("“pane” is protected and stays.").waitFor();
   await dialog.getByText("⚠︎ 2 changed files").waitFor();
   assert.equal(await dialog.getByRole("listitem").count(), 2);
@@ -122,8 +122,9 @@ for (const platform of Object.keys(userAgents)) test(`${platform}: confirms and 
   await page.evaluate(() => {
     window.pendingTwoCheck = new Promise(resolve => { window.finishTwoCheck = resolve; });
   });
-  await activate(dialog.getByRole("button", {name:"Delete 2 Sessions", exact:true}));
-  assert.ok(await dialog.getByRole("button", {name:"Delete 2 Sessions", exact:true}).isDisabled());
+  const accept = dialog.getByRole("button", {name:"Delete Selected", exact:true});
+  await activate(accept);
+  assert.ok(await accept.isDisabled());
   assert.ok(await dialog.getByRole("button", {name:"Cancel", exact:true}).isDisabled());
   assert.deepEqual(await trace("DeleteSession"), []);
   await page.evaluate(() => window.finishTwoCheck());
@@ -133,6 +134,55 @@ for (const platform of Object.keys(userAgents)) test(`${platform}: confirms and 
   // A finished delete ends Select mode: the next tap opens a row instead of marking it.
   await page.getByRole("region", {name:"Selected session actions"}).waitFor({state:"hidden"});
   assert.equal(await row("pane").getAttribute("aria-pressed"), null);
+});
+
+for (const platform of Object.keys(userAgents)) test(`${platform}: uncheck sessions in the delete review without rechecking the rest`, async t => {
+  const theme = process.env.MOOMUX_BATCH_THEME || "light";
+  const {page, row, action, dialog, closed, trace, phone} = await fixture(t, platform, theme);
+  const activate = locator => platform === "Android" ? locator.tap() : locator.click();
+  await activate(row("one"));
+  await activate(row("two"));
+  await page.evaluate(() => { window.deferCheck = "one"; });
+  await activate(action(phone ? "Delete (2)" : "Delete"));
+  const one = dialog.getByRole("checkbox", {name:"Example · one"});
+  const two = dialog.getByRole("checkbox", {name:"Example · two"});
+  const accept = dialog.getByRole("button", {name:"Delete Selected"});
+  await dialog.getByText("2 sessions selected for deletion").waitFor();
+  assert.ok(await one.isChecked());
+  assert.ok(await two.isChecked());
+  assert.ok(await accept.isDisabled());
+  await activate(two);
+  await activate(one);
+  await dialog.getByText("0 sessions selected for deletion").waitFor();
+  assert.ok(await accept.isDisabled());
+  await activate(two);
+  await dialog.getByText("1 session selected for deletion", {exact:true}).waitFor();
+  await page.waitForFunction(() => window.finishCheck);
+  await page.evaluate(() => { window.deferCheck = ""; finishCheck(); });
+  const clean = dialog.getByText("No selected sessions have uncommitted or unpushed work.");
+  await clean.waitFor();
+  await dialog.getByText("⚠︎ 2 changed files, 3 unpushed commits").waitFor();
+
+  await activate(one);
+  await dialog.getByText("⚠︎ 1 selected session may lose work.").waitFor();
+  if (platform === "Mac") {
+    await one.focus();
+    await one.press("Space");
+  } else await activate(one);
+  await clean.waitFor();
+  assert.deepEqual((await trace("WorktreeStatus")).map(call => call[1]), ["one", "two"]);
+  assert.deepEqual(await trace("DeleteSession"), []);
+  if (platform === "Mac") await capture(page, `${process.env.MOOMUX_TEST_ENGINE}-${theme}`);
+
+  await page.evaluate(() => { window.deferCheck = "two"; });
+  await activate(accept);
+  assert.ok(await one.isDisabled());
+  assert.ok(await two.isDisabled());
+  await page.waitForFunction(() => trace.filter(([method, id]) => method === "WorktreeStatus" && id === "two").length === 2);
+  await page.evaluate(() => finishCheck());
+  await closed();
+  assert.deepEqual((await trace("DeleteSession")).map(call => call[1]), ["two"]);
+  assert.ok(await row("one").isVisible());
 });
 
 test("iPhone: reorder handles retain marked rows and submit the full project order", async t => {
@@ -191,7 +241,7 @@ for (const theme of ["light","dark"]) test(`iPhone ${theme}: selection replaces 
   await warning.waitFor();
   await dialog.getByText(/“two” is protected and stays/).waitFor();
   await dialog.getByText(/2 changed files/).waitFor();
-  const summary = dialog.getByText(/1 of them has work that goes with it/);
+  const summary = dialog.getByText("⚠︎ 1 selected session may lose work.");
   await summary.waitFor();
   const cancel = dialog.getByRole("button", {name:"Cancel"});
   const [sheet, list, risk, footer, button] = await Promise.all(
@@ -213,7 +263,7 @@ for (const theme of ["light","dark"]) test(`iPhone ${theme}: selection replaces 
   assert.ok(await action("Delete (0)").isDisabled());
   await row("one").click();
   await action("Delete (1)").click();
-  await dialog.getByRole("button", {name:"Delete Session",exact:true}).click();
+  await dialog.getByRole("button", {name:"Delete Selected",exact:true}).click();
   await page.getByRole("searchbox").waitFor();
   assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one"]);
   assert.deepEqual(await trace("attach"), []);
@@ -263,24 +313,23 @@ test("Mac: batch delete reviews every target and refuses replacement IDs and pro
   assert.deepEqual((await trace("KillTmux")).map(r => r[1]), ["one","two"]);
   assert.equal(await shell.evaluate(d => d.open), false);
   const cancel = () => dialog.getByRole("button", {name:"Cancel"}).click();
-  const deleteButton = count => dialog.getByRole("button", {name:count === 1 ? "Delete Session" : `Delete ${count} Sessions`, exact:true});
+  const accept = dialog.getByRole("button", {name:"Delete Selected", exact:true});
   await markBoth();
   await page.evaluate(() => {
     window.unknown = "two";
     window.pendingTwoCheck = new Promise(resolve => { window.finishTwoCheck = resolve; });
   });
   await action("Delete").click();
-  await dialog.getByRole("heading", {name:"Delete 2 sessions?"}).waitFor();
+  await dialog.getByRole("heading", {name:"Delete sessions?"}).waitFor();
   const items = dialog.getByRole("listitem");
   await items.nth(0).getByText("⚠︎ 2 changed files").waitFor();
   await items.nth(1).getByText("Checking…", {exact:true}).waitFor();
   await items.nth(1).getByText("Example · two").waitFor();
   await dialog.getByText("Checking for changed files and unpushed commits in 2 worktrees…").waitFor();
-  const accept = deleteButton(2);
   assert.ok(await accept.isDisabled());
   await page.evaluate(() => window.finishTwoCheck());
   await items.nth(1).getByText("⚠︎ couldn't check").waitFor();
-  const summary = dialog.getByText("⚠︎ 2 of them have work that goes with it.");
+  const summary = dialog.getByText("⚠︎ 2 selected sessions may lose work.");
   await summary.waitFor();
   assert.ok(await accept.isEnabled());
   const [sheet, list, footer, button] = await Promise.all(
@@ -309,7 +358,7 @@ test("Mac: batch delete reviews every target and refuses replacement IDs and pro
   await cancel();
   assert.deepEqual(await trace("DeleteSession"), []);
   await action("Delete").click();
-  await deleteButton(1).click();
+  await accept.click();
   await closed();
   assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one"]);
   assert.equal(await row("pane").getAttribute("aria-current"), "true");
@@ -323,7 +372,7 @@ test("Mac: a worktree the review could not check does not abort the batch when t
   await action("Delete").click();
   await dialog.getByRole("listitem").nth(1).getByText("⚠︎ couldn't check").waitFor();
   await page.evaluate(() => { window.unknown = ""; });
-  await dialog.getByRole("button", {name:"Delete 2 Sessions", exact:true}).click();
+  await dialog.getByRole("button", {name:"Delete Selected", exact:true}).click();
   await closed();
   assert.deepEqual((await trace("DeleteSession")).map(r => r[1]), ["one","two"]);
 });
@@ -335,7 +384,7 @@ test("Mac: complete scrollable review, modal lockdown, and one dispatch per targ
   await page.evaluate(() => { window.unknown = "two"; window.deferCheck = "one"; });
   await action("Delete").click();
   const list = dialog.getByRole("list", {name: "Items to review"});
-  const accept = dialog.getByRole("button", {name: "Delete 12 Sessions"});
+  const accept = dialog.getByRole("button", {name: "Delete Selected"});
   const cancel = dialog.getByRole("button", {name: "Cancel"});
   await list.getByText("Example · session-12", {exact: true}).waitFor();
   assert.equal(await list.getByRole("listitem").count(), 12);
@@ -346,7 +395,7 @@ test("Mac: complete scrollable review, modal lockdown, and one dispatch per targ
   await page.evaluate(() => { window.deferCheck = ""; finishCheck(); });
   await dialog.getByText("2 changed files, 3 unpushed commits").waitFor();
   await dialog.getByText("⚠︎ couldn't check").waitFor();
-  await dialog.getByText("⚠︎ 2 of them have work that goes with it.").waitFor();
+  await dialog.getByText("⚠︎ 2 selected sessions may lose work.").waitFor();
   await capture(page, "mac");
   await page.keyboard.press("Escape");
   await closed();
@@ -376,7 +425,7 @@ test("Android: Back cancels the review and stays locked during pending Delete", 
   await markBoth();
   await page.evaluate(() => { window.unknown = "two"; });
   await action("Delete (2)").tap();
-  const accept = dialog.getByRole("button", {name: "Delete 2 Sessions"});
+  const accept = dialog.getByRole("button", {name: "Delete Selected"});
   const back = () => page.evaluate(() => window.moomuxAndroidBack());
   await dialog.getByText("⚠︎ couldn't check").waitFor();
   await capture(page, "android");

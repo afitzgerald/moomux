@@ -16,3 +16,11 @@
 /* File's folder picker, shown under the confirmation message. */
 .batch-folder { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .batch-folder select { min-width: 0; max-width: 70%; }
+
+.batch-delete-options { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.batch-delete-options legend { padding: 0; font-weight: 600; }
+.batch-delete-options .pilot-confirm-items { margin-top: 6px; }
+.batch-delete-options label { display: flex; align-items: baseline; gap: 0.55em; cursor: pointer; }
+.batch-delete-options input { flex: none; inline-size: 1em; block-size: 1em; margin: 0; }
+.batch-delete-options .pilot-confirm-detail { margin-inline-start: 1.55em; }
+.pilot-confirm-mobile .batch-delete-options label { min-block-size: 32px; align-items: center; }
