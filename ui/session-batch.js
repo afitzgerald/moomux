@@ -1,6 +1,6 @@
 import { nextTick } from "vue";
 import { store } from "./store.js";
-import "./mac-batch.css";
+import "./session-batch.css";
 import { copyText } from "./clipboard.js";
 import { confirmInDialog } from "./pilot-confirmation.js";
 
@@ -93,8 +93,11 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     view.finishedDisabled = busy || !finishedSessions(availableNow).length;
     view.finishedTitle = "Select unprotected sessions with merged or closed pull requests, including archived sessions.";
     if (review && !busy && reviewing()) {
-      try { review.sessions.forEach(s => check(review, s)); }
-      catch (e) { invalidate(review, e.message); }
+      if (review.kind === "Delete") review.refreshDelete?.();
+      else {
+        try { review.sessions.forEach(s => check(review, s)); }
+        catch (e) { invalidate(review, e.message); }
+      }
     }
   }
 
@@ -186,6 +189,7 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
   }
   async function execute(plan) {
     if (busy || plan.invalid) return;
+    if (!plan.sessions.length) throw Error("Select at least one session.");
     busy = true;
     refresh();
     let completed = 0;
@@ -240,30 +244,74 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
       refresh();
     }
   }
-  async function prepareDelete(plan, update) {
-    const items = plan.sessions.map(s => ({label: `${s.project} · ${s.name}`, detail: "Checking…"}));
-    const publish = changes => update({items: [...items], ...changes});
-    plan.update = update;
-    const worktrees = `${plan.sessions.length} ${plan.sessions.length === 1 ? "worktree" : "worktrees"}`;
-    publish({status: `Checking for changed files and unpushed commits in ${worktrees}…`, error: plan.invalid || ""});
-    try {
-      for (const [index, session] of plan.sessions.entries()) {
-        check(plan, session);
-        const hazard = await inspect(session);
-        if (review !== plan || !deleteShell.open) return;
-        plan.hazards.set(session.id, hazard);
-        items[index] = {...items[index], detail: hazard === cleanWorktree ? "" : `⚠︎ ${hazard}`,
-          warning: hazard !== cleanWorktree};
-        publish();
+  async function prepareDelete(plan, content, update) {
+    const count = document.createElement("legend");
+    count.setAttribute("aria-live", "polite");
+    const list = document.createElement("ul");
+    list.className = "pilot-confirm-items";
+    list.setAttribute("role", "list");
+    list.setAttribute("aria-label", "Items to review");
+    content.append(count, list);
+
+    const items = plan.sessions.map((session, index) => {
+      const row = document.createElement("li");
+      const label = document.createElement("label");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = true;
+      const name = document.createElement("span");
+      name.textContent = `${session.project} · ${session.name}`;
+      const detail = document.createElement("span");
+      detail.className = "pilot-confirm-detail";
+      detail.id = `batch-delete-detail-${index}`;
+      detail.textContent = "Checking…";
+      checkbox.setAttribute("aria-describedby", detail.id);
+      label.append(checkbox, name);
+      row.append(label, detail);
+      list.append(row);
+      return {session, row, checkbox, detail};
+    });
+
+    function publish() {
+      const selected = plan.sessions;
+      const countText = `${selected.length} ${selected.length === 1 ? "session" : "sessions"} selected for deletion`;
+      if (count.textContent !== countText) count.textContent = countText;
+      let error = plan.invalid || "";
+      if (!error) {
+        try { selected.forEach(session => check(plan, session)); }
+        catch (e) { error = e.message; }
       }
-      plan.sessions.forEach(s => check(plan, s));
-      const risky = items.filter(item => item.warning).length;
-      publish({disabled: !!plan.invalid, status: risky === 0 ? "Nothing uncommitted or unpushed."
-        : `⚠︎ ${risky} of them ${risky === 1 ? "has" : "have"} work that goes with it.`});
-    } catch (e) {
-      invalidate(plan, e.message);
-      publish({items: items.map(item => item.detail === "Checking…"
-        ? {...item, detail: "Not checked", warning: true} : item), status: "Review the selection and try again."});
+      const hazards = selected.map(session => plan.hazards.get(session.id));
+      const checking = hazards.includes(undefined);
+      const risky = hazards.filter(hazard => hazard && hazard !== cleanWorktree).length;
+      let status = "";
+      if (checking) {
+        const worktrees = selected.length === 1 ? "1 worktree" : `${selected.length} worktrees`;
+        status = `Checking for changed files and unpushed commits in ${worktrees}…`;
+      } else if (selected.length) {
+        status = risky === 0 ? "No selected sessions have uncommitted or unpushed work."
+          : `⚠︎ ${risky} selected ${risky === 1 ? "session" : "sessions"} may lose work.`;
+      }
+      update({error, status, disabled: !!error || checking || !selected.length});
+    }
+    for (const {checkbox} of items) checkbox.addEventListener("change", () => {
+      plan.sessions = items.filter(item => item.checkbox.checked).map(item => item.session);
+      publish();
+    });
+    plan.refreshDelete = publish;
+    publish();
+
+    for (const {session, row, detail} of items) {
+      let hazard = unchecked;
+      try {
+        check(plan, session);
+        hazard = await inspect(session);
+      } catch { /* An unavailable session cannot be inspected. */ }
+      if (review !== plan || !deleteShell.open) return;
+      plan.hazards.set(session.id, hazard);
+      detail.textContent = hazard === cleanWorktree ? "" : `⚠︎ ${hazard}`;
+      row.toggleAttribute("data-warning", hazard !== cleanWorktree);
+      publish();
     }
   }
 
@@ -283,12 +331,11 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
     // Kill tmux asks first everywhere, as owner-decided for parity; the worktree stays.
     if (flag) return execute(plan);
     review = plan;
-    const countLabel = `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
     const deleting = kind === "Delete", filing = kind === "File";
     const skipped = deleting ? targets().filter(s => s.protected).map(s => s.name) : [];
-    const prompt = deleting ? `Delete ${countLabel}?`
+    const prompt = deleting ? "Delete sessions?"
       : `${filing ? "File" : "Kill tmux for"} ${sessions.length} selected ${sessions.length === 1 ? "session" : "sessions"}?`;
-    let description = deleting ? "Kills their tmux, removes their worktrees, and deletes the branches moomux made."
+    let description = deleting ? "Kills their tmux, removes their worktrees, and deletes the branches moomux made. Uncheck any sessions you want to keep."
       : filing ? "Choose a destination." : "Their tmux sessions end. The worktrees and branches stay. Attach starts them again.";
     if (skipped.length) description += skipped.length === 1 ? `\n\n“${skipped[0]}” is protected and stays.`
       : `\n\n${skipped.length} protected sessions stay.`;
@@ -303,16 +350,21 @@ export function installSessionBatch({ list, state, call, notice, alert, hidePane
       content.append("Folder ", folder);
     }
     const trigger = document.activeElement;
-    if (deleting) plan.hazards = new Map();
+    if (deleting) {
+      plan.hazards = new Map();
+      content = document.createElement("fieldset");
+      content.className = "batch-delete-options";
+    }
     deleteShell.setAttribute("aria-label", prompt);
     hidePane(true);
     deleteShell.showModal();
     try {
       await confirmInDialog(deleteShell, {title: prompt, description, trigger, content,
-        confirmLabel: deleting ? sessions.length === 1 ? "Delete Session" : `Delete ${sessions.length} Sessions` : filing ? "File" : "Kill tmux",
+        confirmLabel: deleting ? "Delete Selected" : filing ? "File" : "Kill tmux",
         destructive: !filing, presentation: phone ? "mobile" : "desktop",
-        review: update => deleting ? prepareDelete(plan, update) : listReview(plan, update),
+        review: update => deleting ? prepareDelete(plan, content, update) : listReview(plan, update),
         onConfirm: () => {
+          if (deleting) content.disabled = true;
           if (filing) plan.folder = folder.value;
           return execute(plan);
         }});
