@@ -107,7 +107,8 @@ nav h2 { margin: 14px 7px 5px; font-size: 12px; color: var(--muted) }
 .session-folder { margin-inline-start: 8px; padding-inline-start: 8px; border-inline-start: 1px solid var(--edge) }
 .session-folder h3 { margin: 10px 7px 2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere }
 .row { width: 100%; border: 0; border-radius: 5px; padding: 7px; text-align: start; background: transparent; color: inherit; display: flex; align-items: center; gap: 7px }
-.row:hover { background: color-mix(in srgb, CanvasText 7%, transparent) }
+/* Touch engines keep :hover on the last row touched, even after a scroll. */
+@media (hover: hover) { .row:hover { background: color-mix(in srgb, CanvasText 7%, transparent) } }
 .row[aria-current=true] { background: color-mix(in srgb, Highlight 23%, transparent) }
 .session-with-details { display: flex; align-items: stretch }
 .ios .row { min-height: 44px; min-width: 0 }
