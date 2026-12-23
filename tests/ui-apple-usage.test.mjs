@@ -80,7 +80,7 @@ for (const mac of [true, false]) {
     assert.equal(await summary.locator(".quota-warn").innerText(), "5h 82%");
     assert.ok(!(await summary.innerText()).includes("Fable"));
     await page.clock.fastForward("02:26:00");
-    if (mac) assert.doesNotMatch(await detail.locator(".quota-block").first().innerText(), /Resets in/);
+    if (mac) assert.equal(await detail.locator(".quota-block").first().innerText(), "5-hour\nAwaiting update");
     else assert.equal(await summary.locator(".quota-ok").innerText(), "53%");
     assert.equal(await summary.locator(".quota-warn").count(), 0);
     const windows = structuredClone(frame.usage.windows);
@@ -175,9 +175,9 @@ for (const mac of [true, false]) {
       assert.match(await settings.innerText(), /Connect to fixture.example/);
       await settings.getByRole("button", { name: "Done" }).click();
     }
-    assert.match(await summary.innerText(), mac ? /5h 18%/ : /47%/);
+    assert.match(await summary.innerText(), mac ? /5h Awaiting update.*Week 47%/s : /47%/);
     await page.reload();
-    assert.match(await summary.innerText(), mac ? /5h 18%/ : /47%|5h 18%/);
+    assert.match(await summary.innerText(), mac ? /Week 47%/ : /47%|5h 18%/);
   });
 }
 
@@ -187,6 +187,94 @@ for (const [name, ua, desktop] of [
   ["Ubuntu", "X11; Ubuntu; Linux x86_64", true],
   ...phoneUserAgents,
 ]) {
+  test(`${name}: a quota window awaits an update after reset`, async t => {
+    const page = await browser.newPage({ userAgent: ua, viewport: { width: desktop ? 1500 : 393, height: 850 } });
+    t.after(() => page.close());
+    const at = new Date("2026-09-30T21:48:00Z");
+    const session = { ...frame.usage.windows[0], percent: 100, resets_at: "2026-09-30T21:50:00Z" };
+    const weekly = frame.usage.windows[1];
+    const scoped = { ...frame.usage.windows[2], percent: 31, resets_at: "2026-09-30T21:50:15Z" };
+    const initial = { ...frame, usage: { status: "ok", windows: [session, weekly, scoped] } };
+    await page.clock.install({ time: new Date(+at - 60000) });
+    await page.clock.pauseAt(at);
+    await page.addInitScript(({ desktop, initial }) => {
+      window.moomuxDesktop = desktop;
+      window.moomuxNativeMacMenus = false;
+      localStorage.setItem("host", "fixture.example");
+      window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+        if (cmd === "watch") {
+          window.publishQuota = usage => args.snapshots.onmessage({ ...initial, usage });
+          window.publishQuota(initial.usage);
+          return new Promise(() => {});
+        }
+        if (cmd === "session_action" && args.action.method === "Config") return { cfg: { projects: { Demo: {} } } };
+        return [];
+      } } };
+    }, { desktop, initial });
+    await gotoStoredApp(page);
+    const summary = page.locator("#agent-usage summary");
+    const usage = page.locator("#usage-detail");
+    const fiveHour = usage.locator(".quota-block").filter({ hasText: "5-hour" });
+    const capture = async screen => {
+      if (!process.env.QUOTA_RESET_CAPTURE || !["Mac", "iPhone"].includes(name)) return;
+      for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme });
+        const browserName = engine === "chromium" ? "ch" : "wk";
+        await page.screenshot({ path: `${process.env.QUOTA_RESET_CAPTURE}/${browserName}-${screen}-${colorScheme[0]}.png` });
+      }
+    };
+    assert.match(await summary.innerText(), /5h 100%/);
+    await summary.click();
+    await usage.waitFor({ state: "visible" });
+    assert.match(await fiveHour.innerText(), /100% used.*Resets in 2m/s);
+    await page.clock.fastForward("01:00");
+    assert.match(await fiveHour.innerText(), /100% used.*Resets in 1m/s);
+    await page.clock.fastForward(59999);
+    assert.match(await summary.innerText(), /5h 100%/);
+    await page.clock.runFor(1);
+    assert.equal(await fiveHour.innerText(), "5-hour\nAwaiting update");
+    assert.match(await summary.innerText(), /5h Awaiting update/);
+    assert.match(await summary.innerText(), /53%/);
+    if (desktop) {
+      const waiting = summary.locator(".quota-awaiting-update");
+      assert.equal(await waiting.evaluate(el => getComputedStyle(el, "::after").content), "none");
+    }
+    assert.doesNotMatch(await summary.getAttribute("aria-description"), /100%/);
+    assert.match(await summary.getAttribute("aria-description"), /5h Awaiting update/);
+    assert.match(await usage.innerText(), /Weekly\n53% used/);
+    assert.equal(await fiveHour.locator(".quota-pace-track").count(), 0);
+    if (!desktop) {
+      await page.setViewportSize({ width: 320, height: 850 });
+      const toolbar = await summary.boundingBox();
+      const computer = await page.locator(".phone-list #computer").boundingBox();
+      assert.ok(toolbar.x >= computer.x + computer.width - 1);
+      assert.ok(toolbar.x + toolbar.width <= 320);
+      await page.setViewportSize({ width: 393, height: 850 });
+    }
+    await capture(desktop ? "quota" : "sheet");
+    if (!desktop && process.env.QUOTA_RESET_CAPTURE && name === "iPhone") {
+      await page.getByRole("button", { name: "Done", exact: true }).click();
+      await capture("bar");
+      await summary.click();
+    }
+    await page.clock.fastForward(15000);
+    assert.match(await usage.innerText(), /Fable\nAwaiting update/);
+    assert.match(await usage.innerText(), /Weekly\n53% used/);
+    if (!desktop) {
+      await page.locator("#phone-free-quota").check();
+      assert.equal(await fiveHour.innerText(), "5-hour\nAwaiting update");
+      assert.match(await usage.innerText(), /Weekly\n47% free/);
+      await page.locator("#phone-free-quota").uncheck();
+    }
+
+    const fresh = { ...session, percent: 0, resets_at: "2026-10-01T02:50:00Z" };
+    await page.evaluate(windows => window.publishQuota({ status: "ok", windows }), [fresh, weekly, scoped]);
+    assert.match(await fiveHour.innerText(), /0% used.*Resets in 5h 0m/s);
+    assert.doesNotMatch(await summary.innerText(), /Awaiting update/);
+    assert.match(await summary.getAttribute("aria-description"), /5h 0%/);
+    assert.match(await usage.innerText(), /Fable\nAwaiting update/);
+  });
+
   test(`${name} shows pacing 30 minutes after a weekly-only Codex reset`, async t => {
     const page = await browser.newPage({ userAgent: ua, viewport: { width: desktop ? 1500 : 393, height: 850 } });
     t.after(() => page.close());
@@ -336,6 +424,7 @@ for (const [name, ua, desktop] of [
 test("Mac hides the usage pill with the least used quota first, and only when room runs short", async t => {
   const page = await browser.newPage({ userAgent: "Macintosh", viewport: { width: 1900, height: 600 } });
   t.after(() => page.close());
+  await page.clock.setFixedTime(new Date("2026-09-30T19:24:00Z"));
   await page.addInitScript(({ frame }) => {
     window.moomuxDesktop = true;
     localStorage.setItem("host", "fixture.example");
