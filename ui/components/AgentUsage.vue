@@ -10,8 +10,11 @@
               <span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>
               <span v-if="a.signedOut || !a.inline.length">{{ a.signedOut ? "Signed out" : "Tokens" }}</span>
               <template v-if="!a.signedOut">
-                <span v-for="w in a.inline" :key="w.label" :class="`quota-window quota-${a.old ? 'old' : w.level}`"
-                  :style="{ '--quota': `${Math.max(0, Math.min(100, w.percent))}%` }"><span class="quota-label">{{ w.label }}</span> <span class="quota-value">{{ w.percent }}%</span></span>
+                <span v-for="w in a.inline" :key="w.label" class="quota-window"
+                  :class="w.awaitingUpdate ? 'quota-awaiting-update' : `quota-${a.old ? 'old' : w.level}`"
+                  :style="w.awaitingUpdate ? null : { '--quota': `${Math.max(0, Math.min(100, w.percent))}%` }">
+                  <span class="quota-label">{{ w.label }}</span> <span class="quota-value">{{ w.awaitingUpdate ? awaitingUpdateText : `${w.percent}%` }}</span>
+                </span>
               </template>
               <small v-if="a.old && !a.signedOut">Last known</small>
             </span>
@@ -23,7 +26,8 @@
                 <small v-if="a.old" title="Last known">◷</small>
                 <small v-else-if="a.inline.some(w => !w.headline)" class="quota-warn">!</small>
               </template>
-              <span v-else-if="!a.resetSummary" :title="a.tokens ? 'Tokens' : 'Last known'">{{ a.tokens ? "#" : "!" }}</span>
+              <span v-else-if="!a.resetSummary && !awaitingHeadlines(a)" :title="a.tokens ? 'Tokens' : 'Last known'">{{ a.tokens ? "#" : "!" }}</span>
+              <span v-if="!a.signedOut && awaitingHeadlines(a)" class="quota-awaiting-update">{{ headline(a) ? "· " : "" }}{{ awaitingHeadlines(a) }} {{ awaitingUpdateText }}</span>
               <small v-if="a.resetSummary" :class="headline(a) ? 'wide-reset' : ''">{{ a.resetSummary }}</small>
             </span>
           </template>
@@ -100,12 +104,12 @@ import QuotaUsageRow from "./QuotaUsageRow.vue";
 import { computed, nextTick, onMounted, onUnmounted, reactive, useTemplateRef, watch, watchEffect } from "vue";
 import { desktop } from "../platform.js";
 import { store } from "../store.js";
-import { agents, now, quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
+import { agents, awaitingUpdateText, now, quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
 import { anchorPopover, layout } from "../mac-toolbar.js";
 
 const mac = desktop;
 // The toolbar hides the pill with the least used quota first (rank 0 is the most used).
-const used = a => Math.max(0, ...a.rows.map(w => store.freeQuota ? 100 - w.percent : w.percent));
+const used = a => Math.max(0, ...a.rows.filter(w => !w.awaitingUpdate).map(w => store.freeQuota ? 100 - w.percent : w.percent));
 const rank = a => agents.value.filter(b => used(b) > used(a) || used(b) === used(a) && agents.value.indexOf(b) < agents.value.indexOf(a)).length;
 const root = useTemplateRef("root");
 const summary = useTemplateRef("summary");
@@ -146,10 +150,12 @@ const description = computed(() => agents.value.map(a =>
   `${a.agent} (${store.freeQuota ? "free" : "used"}): ${[a.description, mac && a.tokenSummary].filter(Boolean).join("; ")}`).join(". "));
 
 function headline(a) {
-  const session = a.rows.find(w => w.headline && w.kind === "session");
+  const current = a.inline.filter(w => w.headline && !w.awaitingUpdate);
+  const session = current.find(w => w.kind === "session");
   return session && session.level !== "ok" ? session :
-    a.rows.find(w => w.headline && w.kind === "weekly_all") ?? session ?? a.rows.find(w => w.headline);
+    current.find(w => w.kind === "weekly_all") ?? session ?? current[0];
 }
+const awaitingHeadlines = a => a.inline.filter(w => w.headline && w.awaitingUpdate).map(w => w.label || "Quota").join(", ");
 // Scoped weekly rows nest under the weekly row.
 const blocks = a => a.rows.filter(w => !(w.kind === "weekly_scoped" && a.rows.some(row => row.kind === "weekly_all")));
 const resetText = w => w.reset.replace(/^r/, "R");
@@ -157,11 +163,14 @@ function toggleTokens(agent) {
   if (expanded.has(agent)) expanded.delete(agent); else expanded.add(agent);
 }
 
-// The reset countdowns change every minute.
-let timer;
-watchEffect(() => {
-  clearTimeout(timer);
-  if (agents.value.length) timer = setTimeout(() => { now.value = Date.now(); }, 60000 - Date.now() % 60000);
+// Update at minute boundaries and at resets that fall between them.
+watchEffect(onCleanup => {
+  if (!agents.value.length) return;
+  const at = Date.now();
+  const resets = agents.value.flatMap(a => a.rows.filter(w => w.reset).map(w => w.resetAt - at));
+  const delay = Math.min(60000 - at % 60000, ...resets);
+  const timer = setTimeout(() => { now.value = Date.now(); }, Math.max(0, delay));
+  onCleanup(() => clearTimeout(timer));
 });
 watch(() => agents.value.length, count => {
   if (count) return;

@@ -3,6 +3,7 @@
 #usage-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; vertical-align: middle }
 #usage-line strong { font-size: .85em }
 .quota-window { font-size: .85em; border-bottom: 3px solid transparent; border-image: linear-gradient(to right, currentColor var(--quota), var(--edge) var(--quota)) 1 }
+.quota-window.quota-awaiting-update { border-image: none }
 .quota-warn { color: var(--session-warn, light-dark(#a46000, #ffb64b)) }
 .quota-critical { color: var(--session-danger, light-dark(#bd3535, #ff8585)); font-weight: 650 }
 .quota-old { color: var(--muted) }

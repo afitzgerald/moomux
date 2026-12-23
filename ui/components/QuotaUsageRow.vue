@@ -1,7 +1,8 @@
 <template>
   <div class="quota-row">
     <span>{{ name }}</span>
-    <span :class="`quota-${window.level}`">{{ window.percent }}% {{ store.freeQuota ? "free" : "used" }}</span>
+    <span v-if="window.awaitingUpdate">{{ awaitingUpdateText }}</span>
+    <span v-else :class="`quota-${window.level}`">{{ window.percent }}% {{ store.freeQuota ? "free" : "used" }}</span>
   </div>
   <template v-if="window.pace">
     <div class="quota-pace-track" :class="`quota-${window.level}`" :style="track" aria-hidden="true">
@@ -14,6 +15,7 @@
 <script setup>
 import { computed } from "vue";
 import { store } from "../store.js";
+import { awaitingUpdateText } from "../usage.js";
 
 const props = defineProps({ window: { type: Object, required: true } });
 const name = computed(() => props.window.kind === "weekly_all" ? "Weekly" :

@@ -47,11 +47,11 @@ html.mac-settings { overscroll-behavior: none }
 .mac-settings #usage-line .quota-window:is(.quota-warn, .quota-critical) {
   --meter-fill: color-mix(in srgb, currentColor 90%, transparent);
 }
-.mac-settings #usage-line .quota-window::after {
+.mac-settings #usage-line .quota-window:not(.quota-awaiting-update)::after {
   content: ""; display: block; height: 3px; margin-top: 3px; border-radius: 999px;
   background: color-mix(in srgb, CanvasText 12%, transparent);
 }
-.mac-settings #usage-line .quota-window::before {
+.mac-settings #usage-line .quota-window:not(.quota-awaiting-update)::before {
   content: ""; position: absolute; inset: auto auto 0 0; width: var(--quota); height: 3px;
   border-radius: 999px; background: var(--meter-fill);
 }

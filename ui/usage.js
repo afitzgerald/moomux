@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { store } from "./store.js";
 
 export const quotaWarningOptions = [["pace", "Pace exceeded"], ["threshold", "Fixed thresholds"]];
+export const awaitingUpdateText = "Awaiting update";
 
 export const install = "brew install afitzgerald/agent-usage/agent-usage && brew services start agent-usage";
 const setupAdvice = new Map([
@@ -82,20 +83,21 @@ function reading(block, agent, free, now, warning) {
   const rows = [];
   const resets = new Map();
   for (const w of windows) {
-    const end = Date.parse(w.resets_at);
-    const reset = end > now ? `resets in ${duration(Math.ceil((end - now) / 60000))}` : "";
-    const percent = free ? Math.max(0, 100 - (w.percent ?? 0)) : (w.percent ?? 0);
+    const resetAt = Date.parse(w.resets_at);
+    const awaitingUpdate = resetAt <= now;
+    const reset = resetAt > now ? `resets in ${duration(Math.ceil((resetAt - now) / 60000))}` : "";
+    const percent = awaitingUpdate ? null : free ? Math.max(0, 100 - (w.percent ?? 0)) : (w.percent ?? 0);
     const label = w.name ?? w.kind ?? "";
-    const text = `${label} ${percent}%`;
-    const current = block.status === "ok" && !(end <= now);
-    const pace = current ? quotaPace(w, end, now) : undefined;
+    const text = `${label} ${awaitingUpdate ? awaitingUpdateText : `${percent}%`}`;
+    const current = block.status === "ok" && !awaitingUpdate;
+    const pace = current ? quotaPace(w, resetAt, now) : undefined;
     let level = "ok";
     if (current) {
       if (warning === "threshold") level = ["warn", "critical"].includes(w.level) ? w.level : "ok";
       else if (w.percent >= 100) level = "critical";
       else if (pace?.exceeded) level = "warn";
     }
-    rows.push({ ...w, label, level, percent, reset, pace });
+    rows.push({ ...w, label, level, percent, resetAt, reset, pace, awaitingUpdate });
     if (!resets.has(reset)) resets.set(reset, []);
     resets.get(reset).push(text);
   }
@@ -112,7 +114,7 @@ function reading(block, agent, free, now, warning) {
     resetSummary: block.status === "ok" && inventory?.count > 0 ? inventory.summary : "" };
 }
 
-// Minute tick for the reset countdowns; AgentUsage.vue schedules it while any agent shows.
+// AgentUsage.vue updates the clock for countdowns and window resets.
 export const now = ref(Date.now());
 export const readings = computed(() => {
   const { freeQuota, quotaWarning } = store, at = now.value;

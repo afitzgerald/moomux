@@ -74,6 +74,8 @@ button:disabled { cursor: default }
 .phone-trailing summary { display: grid; place-items: center; min-width: 44px; min-height: 44px }
 .phone-trailing summary::-webkit-details-marker { display: none }
 .phone-trailing #usage-line { flex-wrap: nowrap; gap: 8px; font-size: 12px; padding-inline: 5px }
+.phone-trailing #usage-line:has(.quota-awaiting-update) { max-inline-size: 58vw }
+.phone-trailing .quota-awaiting-update { white-space: normal }
 .phone-trailing #usage-line .agent-brand { width: 12px; height: 12px }
 .phone-list > header > strong { display: none }
 .phone-list > header > button:not(.chrome-glass-button) {
