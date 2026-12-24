@@ -25,6 +25,14 @@ export function ticketNumber(tag) {
   return /^(?:[A-Za-z][A-Za-z0-9]*-|#)?(\d+)$/.exec(candidate)?.[1] ?? null;
 }
 
+// The list shows the ticket number in its own badge, so a name that starts with the same
+// ticket ("eng-42-login-page") shows as "login-page". Only the displayed text changes.
+export function rowName({ name, ticket }) {
+  const prefix = ticket && /^((?:[a-z][a-z0-9]*-)?(\d+))[-_\s]+(?=[^-_\s])/i.exec(name);
+  return prefix && prefix[2] === ticketNumber(ticket) && ticket.toLowerCase().includes(prefix[1].toLowerCase())
+    ? name.slice(prefix[0].length) : name;
+}
+
 // Monochrome outlines/fills correspond to SessionBadges' SF Symbols.
 export const symbols = {
   lock: "M4 7V5a4 4 0 0 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7z M5.5 7h5V5a2.5 2.5 0 0 0-5 0z",
