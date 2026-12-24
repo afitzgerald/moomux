@@ -99,7 +99,14 @@ def run_a():
         app = App("a")
         try:
             app.page.connect(computer)
-            return check_a(app.page, computer, shot)
+            def external(url):
+                title = run("xdotool", "getwindowfocus", "getwindowname")
+                print(f"A: browser window title: {title!r}", flush=True)
+                subprocess.run(["xdotool", "key", "ctrl+shift+o"], check=True)
+                return "Ctrl+Shift+O opens in Default Browser" in title and bool(
+                    within("the browser URL at xdg-open", lambda: url in opened(app.opened)))
+
+            return check_a(app.page, computer, shot, external)
         finally:
             app.close()
     finally:

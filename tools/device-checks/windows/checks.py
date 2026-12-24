@@ -53,8 +53,8 @@ if "--remote" in sys.argv:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from devcheck import (OPENER, PROXY_VARIABLES, Page, app_binary, check_a, check_e, check_f,  # noqa: E402
-                      check_g, check_h, check_j, free_port, out_dir, report, save_requests, start_waiting_core,
-                      wait)
+                      check_g, check_h, check_j, free_port, opened, out_dir, report, save_requests, start_waiting_core,
+                      wait, within)
 
 OUT = out_dir("windows")
 HERE = Path(__file__).resolve().parent
@@ -388,12 +388,20 @@ def check_d(page, core_log, results):
 
 
 def run_a():
+    log = OUT / "a-opened.log"
+    log.unlink(missing_ok=True)
+    for line in ps_file("handler.ps1", Path(sys.executable).with_name("pythonw.exe"), OPENER, log).splitlines():
+        print(f"A: {line}", flush=True)
     core, _, _, computer = start_waiting_core(OUT, "a-core")
     try:
         app = App("a", attach=True)
         try:
             app.page.connect(computer)
-            return check_a(app.page, computer, shot)
+            def external(url):
+                press("ctrl+shift+o")
+                return bool(within("the browser URL at the opener", lambda: url in opened(log)))
+
+            return check_a(app.page, computer, shot, external)
         finally:
             app.close()
     finally:
@@ -426,7 +434,7 @@ def page_click(x, y, ratio, ctrl=False):
     time.sleep(0.5)
 
 
-VK = {"ctrl": 0x11, "shift": 0x10, "equal": 0xBB, "comma": 0xBC, "r": 0x52, "v": 0x56, "0": 0x30, "pagedown": 0x22}
+VK = {"ctrl": 0x11, "shift": 0x10, "equal": 0xBB, "comma": 0xBC, "o": 0x4F, "r": 0x52, "v": 0x56, "0": 0x30, "pagedown": 0x22}
 
 
 def press(keys):

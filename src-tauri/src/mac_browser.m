@@ -9,6 +9,8 @@
 @property(nonatomic, strong) WKWebView *page;
 @property(nonatomic, strong) NSTextField *address;
 @property(nonatomic, strong) NSTextField *message;
+@property(nonatomic, strong) NSButton *external;
+@property(nonatomic, strong) NSURL *externalURL;
 @property(nonatomic, copy) NSString *lastKey;
 @property(nonatomic, copy) NSString *hostname;
 @property(nonatomic, strong) WKNavigation *loading;
@@ -41,7 +43,13 @@ static NSMutableDictionary<NSString *, MoomuxMacBrowser *> *openBrowsers;
                                                                accessibilityDescription:@"Reload"]
                                           target:self action:@selector(reloadPage)];
     reload.bezelStyle = NSBezelStyleTexturedRounded;
-    NSStackView *bar = [NSStackView stackViewWithViews:@[self.address, reload]];
+    self.external = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"arrow.up.right.square"
+                                                    accessibilityDescription:@"Open in Default Browser"]
+                                           target:self action:@selector(openExternally)];
+    self.external.bezelStyle = NSBezelStyleTexturedRounded;
+    self.external.toolTip = @"Open in Default Browser";
+    self.external.enabled = NO;
+    NSStackView *bar = [NSStackView stackViewWithViews:@[self.address, reload, self.external]];
     bar.edgeInsets = NSEdgeInsetsMake(8, 12, 8, 12);
     self.message = [NSTextField wrappingLabelWithString:
         [NSString stringWithFormat:@"Open a dev server. Addresses resolve on %@.", hostname]];
@@ -69,16 +77,24 @@ static NSMutableDictionary<NSString *, MoomuxMacBrowser *> *openBrowsers;
     BOOL schemed = [text rangeOfString:@"^[A-Za-z][A-Za-z0-9+.-]*://" options:NSRegularExpressionSearch].location != NSNotFound;
     NSURL *url = [NSURL URLWithString:schemed ? text : [@"http://" stringByAppendingString:text]];
     if (!MoomuxWebURL(url)) {
+        self.externalURL = nil;
+        self.external.enabled = NO;
         self.message.stringValue = @"Enter an HTTP or HTTPS address.";
         self.message.hidden = NO;
         return;
     }
+    self.externalURL = url;
+    self.external.enabled = YES;
     self.message.hidden = YES;
     self.loading = [self.page loadRequest:[NSURLRequest requestWithURL:url]];
 }
 - (void)reloadPage {
     if (!self.page.URL || !self.message.hidden) { [self loadAddress]; return; }
     self.loading = [self.page reload];
+}
+- (void)openExternally {
+    NSURL *url = self.externalURL;
+    if (MoomuxWebURL(url)) [NSWorkspace.sharedWorkspace openURL:url];
 }
 - (void)open:(NSString *)url {
     if (url.length) {
@@ -96,6 +112,10 @@ static NSMutableDictionary<NSString *, MoomuxMacBrowser *> *openBrowsers;
 - (void)webView:(WKWebView *)page decidePolicyForNavigationAction:(WKNavigationAction *)action
  decisionHandler:(void (^)(WKNavigationActionPolicy))decision {
     BOOL allowed = MoomuxWebURL(action.request.URL);
+    if (allowed && (!action.targetFrame || action.targetFrame.isMainFrame)) {
+        self.externalURL = action.request.URL;
+        self.external.enabled = YES;
+    }
     if (allowed && !action.targetFrame) {
         decision(WKNavigationActionPolicyCancel);
         self.loading = [page loadRequest:action.request];
@@ -108,7 +128,10 @@ static NSMutableDictionary<NSString *, MoomuxMacBrowser *> *openBrowsers;
     self.message.hidden = YES;
 }
 - (void)rememberURL:(WKWebView *)page {
-    if (!self.lastKey || !MoomuxWebURL(page.URL)) return;
+    if (!MoomuxWebURL(page.URL)) return;
+    self.externalURL = page.URL;
+    self.external.enabled = YES;
+    if (!self.lastKey) return;
     [NSUserDefaults.standardUserDefaults setObject:page.URL.absoluteString forKey:self.lastKey];
     if (self.window.firstResponder != self.address.currentEditor) self.address.stringValue = page.URL.absoluteString;
 }
@@ -117,7 +140,7 @@ static NSMutableDictionary<NSString *, MoomuxMacBrowser *> *openBrowsers;
 }
 - (void)observeValueForKeyPath:(NSString *)key ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     if ([key isEqual:@"title"]) self.window.title = self.page.title.length ? self.page.title : @"Browser";
-    else if ([key isEqual:@"URL"] && !self.page.loading) [self rememberURL:self.page];
+    else if ([key isEqual:@"URL"] && !self.page.loading && self.message.hidden) [self rememberURL:self.page];
 }
 - (void)dealloc {
     [_page removeObserver:self forKeyPath:@"title"];

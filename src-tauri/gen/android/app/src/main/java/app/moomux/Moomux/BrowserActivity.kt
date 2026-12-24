@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.KeyEvent
@@ -66,6 +67,8 @@ class BrowserActivity : Activity() {
 
   private lateinit var page: WebView
   private lateinit var address: EditText
+  private lateinit var external: Button
+  private var externalUrl: String? = null
   private lateinit var lastKey: String
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,12 +102,30 @@ class BrowserActivity : Activity() {
         } else false
       }
     }
-    val reload = Button(this).apply { text = "Reload"; setOnClickListener { page.reload() } }
+    val reload = Button(this).apply {
+      text = "↻"
+      textSize = 22f
+      contentDescription = "Reload"
+      setOnClickListener { page.reload() }
+    }
+    external = Button(this).apply {
+      text = "↗"
+      textSize = 22f
+      contentDescription = "Open in Default Browser"
+      isEnabled = false
+      setOnClickListener {
+        val url = externalUrl?.takeIf(::webUrl) ?: return@setOnClickListener
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)) }
+          .onFailure { Toast.makeText(this@BrowserActivity, "Could not open the browser.", Toast.LENGTH_LONG).show() }
+      }
+    }
     val close = Button(this).apply { text = "Done"; setOnClickListener { finish() } }
     val bar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
+      val iconWidth = (48 * resources.displayMetrics.density).toInt()
       addView(address, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-      addView(reload)
+      addView(reload, LinearLayout.LayoutParams(iconWidth, LinearLayout.LayoutParams.WRAP_CONTENT))
+      addView(external, LinearLayout.LayoutParams(iconWidth, LinearLayout.LayoutParams.WRAP_CONTENT))
       addView(close)
     }
     page = WebView(this).apply {
@@ -119,6 +140,8 @@ class BrowserActivity : Activity() {
       webViewClient = object : WebViewClient() {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
           if (!address.hasFocus()) address.setText(url)
+          externalUrl = url
+          external.isEnabled = webUrl(url)
           saved.edit().putString(lastKey, url).apply()
         }
       }
@@ -165,9 +188,18 @@ class BrowserActivity : Activity() {
     val url = text.trim().let { if ("://" in it) it else "http://$it" }
     val scheme = runCatching { URI(url).scheme }.getOrNull()
     if (scheme != "http" && scheme != "https") return
+    externalUrl = url
+    external.isEnabled = webUrl(url)
     address.clearFocus()
     page.loadUrl(url)
   }
+
+  private fun webUrl(url: String): Boolean = runCatching {
+    val parsed = URI(url)
+    (parsed.scheme.equals("http", true) || parsed.scheme.equals("https", true)) &&
+      parsed.host != null && parsed.userInfo == null &&
+      url.none { it.isWhitespace() || it == '\\' }
+  }.getOrDefault(false)
 
   override fun onBackPressed() {
     if (::page.isInitialized && page.canGoBack()) page.goBack() else super.onBackPressed()
