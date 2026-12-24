@@ -42,13 +42,6 @@ test("iPhone list: bottom search and leading filter disclosure respect the safe 
   const groups = page.locator("#sessions .phone-list-groups");
   assert.equal(await groups.count(), 1);
   assert.equal(await groups.evaluate(el => getComputedStyle(el).borderTopLeftRadius), "26px"); // --grouped-radius
-  // The selected highlight spans the row's More button too: it is on the row's wrapper.
-  assert.deepEqual(await page.locator('#sessions [data-session-id="1"]').evaluate(row => {
-    row.setAttribute("aria-current", "true");
-    const colors = [getComputedStyle(row.parentElement).backgroundColor, getComputedStyle(row).backgroundColor];
-    row.removeAttribute("aria-current");
-    return colors.map(color => color === "rgba(0, 0, 0, 0)");
-  }), [false, true]);
   const bands = groups.locator(":scope > .folder-action-header");
   assert.equal(await bands.count(), 2);
   const [firstBand, nextBand, last] = await Promise.all([
@@ -226,3 +219,34 @@ test("iPhone list follows the visible area while the keyboard is up for search",
   const search = await page.getByRole("searchbox").boundingBox();
   assert.ok(search.y + search.height <= 836 && search.y > 336, `search at ${search.y}`);
 });
+
+for (const [platform, userAgent] of phoneUserAgents) {
+  test(`${platform} list: no row stays highlighted after a touch or after leaving a session`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ userAgent, isMobile: true, hasTouch: true, viewport: { width: 393, height: 852 } });
+    await installDemoBrowser(page);
+    await gotoStoredApp(page);
+    const row = id => page.locator(`#sessions .row[data-session-id="${id}"]`);
+    const colors = id => row(id).evaluate(el => [el.parentElement, el].map(node => getComputedStyle(node).backgroundColor));
+    await row(1).waitFor();
+    assert.ok(await page.evaluate(() => matchMedia("(hover: none)").matches));
+    const plain = await colors(1);
+    assert.deepEqual(await colors(0), plain);
+
+    // Touch engines keep :hover on the last element touched, as after a scroll.
+    await row(0).hover();
+    assert.ok(await row(0).evaluate(el => el.matches(":hover")));
+    assert.deepEqual(await colors(0), plain, "the last touched row is not highlighted");
+
+    await row(1).tap();
+    await page.locator("#back").tap();
+    await row(1).waitFor();
+    assert.equal(await row(1).getAttribute("aria-current"), "true");
+    assert.deepEqual(await colors(1), plain, "the session just left is not highlighted");
+
+    // Beside an open session (landscape, tablet), the highlight still marks it.
+    await page.setViewportSize({ width: 852, height: 393 });
+    assert.notDeepEqual(await colors(1), await colors(0));
+  });
+}

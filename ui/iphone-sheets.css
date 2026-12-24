@@ -233,13 +233,11 @@ html.ios body:not(.selected):has(.phone-list) { background: var(--phone-base-bac
     border-radius: var(--grouped-radius);
   }
   .ios #sessions .phone-list-groups > :not(.folder-action-header) { background-color: var(--grouped-cell) }
-  /* The selected highlight spans the whole row, under its More button too. */
-  .ios #sessions .phone-list-groups .session-with-details:has(> .row[aria-current=true]) {
-    background: color-mix(in srgb, Highlight 23%, var(--grouped-cell));
-  }
-  .ios #sessions .phone-list-groups .session-with-details > .row[aria-current=true] { background: transparent }
-  /* The group card rounds its own corners; a row must not, or the selected
-     highlight rounds under the project header. The :is() matches the
+  /* The list and a session never show together at this width, so there is no
+     open session to mark: the last one opened looks like any other row. */
+  .ios #sessions .row[aria-current=true] { background: transparent }
+  /* The group card rounds its own corners; a row must not, or its
+     surface rounds under the project header. The :is() matches the
      specificity of the first-row rule in session-state.css. */
   .ios #sessions .phone-list-groups :is(.session-with-details, :not(.session-with-details) + .session-with-details) {
     border-radius: 0;
