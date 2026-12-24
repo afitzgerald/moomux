@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { androidUserAgent, appUrl, launchBrowser } from "./ui-browser.mjs";
 import { demoBrowserFixture } from "./ui-demo-browser.mjs";
 
 let browser;
@@ -81,3 +81,55 @@ for (const mac of [true, false]) {
     assert.equal(await page.evaluate(() => links.at(-1)), "attach:0");
   });
 }
+
+const profiles = [
+  ["Mac", { userAgent: "Macintosh", viewport: { width: 1040, height: 820 } }],
+  ["Windows", { userAgent: "Windows NT 10.0", viewport: { width: 1040, height: 820 } }],
+  ["Ubuntu", { userAgent: "X11; Linux x86_64", viewport: { width: 1040, height: 820 } }],
+  ["iPhone", { userAgent: "iPhone", viewport: { width: 393, height: 820 } }],
+  ["Android", { userAgent: androidUserAgent, viewport: { width: 412, height: 820 } }],
+];
+for (const [profile, options] of profiles) test(`${profile}: a session row shows its ticket number once`, async t => {
+  const desktop = !["iPhone", "Android"].includes(profile);
+  const fixture = demoBrowserFixture({ desktop });
+  const page = await browser.newPage(options);
+  t.after(() => page.close());
+  await page.addInitScript(({ fixture, desktop }) => {
+    localStorage.setItem("host", "fixture.example");
+    window.moomuxDesktop = desktop;
+    window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+      if (cmd === "watch") {
+        window.retag = (name, ticket) => {
+          Object.assign(fixture.sessions[0], { name, ticket });
+          args.snapshots.onmessage(structuredClone(fixture));
+        };
+        args.snapshots.onmessage(fixture);
+        return new Promise(() => {});
+      }
+      if (cmd === "take_pairing_links") return [];
+      if (cmd === "session_action") return fixture.git[args.action.args?.id]?.[args.action.method] || {};
+    } } };
+  }, { fixture, desktop });
+  await page.goto(appUrl);
+  const name = page.locator('.row[data-session-id="0"] .name');
+  await name.waitFor();
+  const linear = "https://linear.app/demo/issue/ENG-10378";
+  for (const [full, ticket, shown] of [
+    ["eng-10378-partner-users", linear, "partner-users"],
+    ["ENG-10378 partner users", `${linear}/partner-users`, "partner users"],
+    ["10378-partner-users", linear, "partner-users"],
+    // A different ticket, a different key, no ticket or nothing left: keep the whole name.
+    ["eng-10331-role-owner", "https://linear.app/demo/issue/ENG-10250", "eng-10331-role-owner"],
+    ["fix-10378-partner", linear, "fix-10378-partner"],
+    ["eng-10378-partner-users", "", "eng-10378-partner-users"],
+    ["eng-10378", linear, "eng-10378"],
+  ]) {
+    await page.evaluate(args => window.retag(...args), [full, ticket]);
+    assert.equal(await name.textContent(), shown);
+  }
+  // Search still finds the session by the number in its full name.
+  await page.evaluate(args => window.retag(...args), ["eng-10378-partner-users", linear]);
+  await page.locator("#search").evaluate(el => { el.value = "10378"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.waitForFunction(() => document.querySelectorAll(".row").length === 1);
+  assert.equal(await name.textContent(), "partner-users");
+});

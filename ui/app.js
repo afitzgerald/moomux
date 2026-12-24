@@ -45,7 +45,7 @@ import "./mac-notes.css";
 import { updateUsage } from "./usage.js";
 import { installReleaseNotes } from "./release-notes.js";
 import { applyPalette, knownState, stateLabel } from "./session-state.js";
-import { sessionBadges } from "./session-badges.js";
+import { rowName, sessionBadges } from "./session-badges.js";
 import { installOrganization } from "./file-reorder.js";
 import { installProjectDrag, orderedProjectNames, projectGroupsInOrder } from "./mac-project-drag.js";
 import "./mac-inspector.css";
@@ -859,7 +859,7 @@ function rowView(s, query) {
   }
   if (supportsLenses && s.archived && query) badges.push({kind:"archived", text:"▤", title:"Archived"});
   return {
-    id: s.id, name: s.name, state: supportsLenses ? knownState(view?.state) : view?.state || "unknown",
+    id: s.id, name: rowName(s), state: supportsLenses ? knownState(view?.state) : view?.state || "unknown",
     stateHelp: stateLabel(view), showDetails: phoneClient && canAttach(view),
     pinned: Boolean(s.pinned), subgroup: s.folder || "", badges,
   };
