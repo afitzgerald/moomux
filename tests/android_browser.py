@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 
 from browser_fixture import PROXY_PORT, Proxy, Site, serve, wait
@@ -65,6 +66,10 @@ class Emulator:
         pending = {item.text for group in tree.iter("set") if group.get("name") == "pending" for item in group}
         return values, pending
 
+    def ui(self):
+        self.run("shell", "uiautomator", "dump", "/sdcard/window.xml")
+        return ET.fromstring(self.run("shell", "cat", "/sdcard/window.xml"))
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -75,6 +80,17 @@ def main():
         parser.error("Use a disposable emulator serial")
     SCRATCH.mkdir(parents=True, exist_ok=True)
     emulator = Emulator(args.adb, args.serial)
+    def back_to_main():
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            top = emulator.top()
+            if ".MainActivity" in top:
+                return
+            if ".CaptureActivity" in top or "PdfViewerActivity" in top:
+                emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
+            time.sleep(0.3)
+        raise AssertionError(f"Expected the app back in front; got {emulator.top()!r}")
+
     site = serve(0, Site)
     proxy = serve(PROXY_PORT, Proxy)
     page = f"http://localhost:{site.server_address[1]}/"
@@ -82,6 +98,7 @@ def main():
     emulator.run("shell", "pm", "clear", PACKAGE)
     # Otherwise the permission prompt covers the app.
     emulator.run("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+    emulator.run("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
     emulator.run("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     pid = wait("the app process", lambda: emulator.run("shell", "pidof", PACKAGE).strip())
     socket = f"webview_devtools_remote_{pid}"
@@ -101,6 +118,15 @@ def main():
         wait("the page's report", lambda: len(Site.reports) > before)
         Path(SCRATCH / f"{len(Site.reports)}-{session}.png").write_bytes(
             subprocess.check_output([*emulator.command, "exec-out", "screencap", "-p"]))
+        if set_cookie == "A":
+            button = next(node for node in emulator.ui().iter("node")
+                          if node.get("content-desc") == "Open in Default Browser")
+            assert button.get("enabled") == "true", "The external opener is disabled on a loaded page"
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", button.get("bounds")))
+            emulator.run("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            wait("the system browser in front", emulator.top, lambda top: "com.android.chrome" in top)
+            emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
+            wait("the in-app browser back in front", emulator.top, lambda top: ".BrowserActivity" in top)
         emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
         wait("the app back in front", emulator.top, lambda top: ".MainActivity" in top)
         return Site.reports[-1]
@@ -123,6 +149,7 @@ def main():
             except (subprocess.CalledProcessError, AssertionError):
                 return False
         wait("the page's preview bridge", ready, timeout=30)
+        back_to_main()
 
         # web_url.rs refuses what the iPhone refuses, before any app opens.
         for url in ["https://user@example.test/", "javascript:alert(1)", "https://example.test/a b"]:
@@ -136,7 +163,7 @@ def main():
             assert names == ["report_fdp.exe.pdf"], names
         finally:
             emulator.run("shell", "input", "keyevent", "KEYCODE_BACK")
-            wait("the app back in front", emulator.top, lambda top: ".MainActivity" in top)
+            back_to_main()
         live("A", "B")
         assert browse("A", set_cookie="A") == "A"
         assert browse("B") == "none", "Session B saw session A's cookie"

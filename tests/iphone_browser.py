@@ -96,10 +96,32 @@ def main():
             phone.axe("key-combo", "--modifiers", "227", "--key", "4")  # Cmd-A: replace any remembered URL
             phone.axe("type", url + "\n")
         wait(f"session {sid}'s page report", lambda: len(Site.reports) > before)
+        report = Site.reports[-1]
+        if url and "?set=A" in url:
+            def native_tree():
+                try:
+                    return json.loads(phone.axe("describe-ui", "--minimal-keys"))
+                except subprocess.CalledProcessError:
+                    return []
+
+            def labeled(node, text):
+                if isinstance(node, list):
+                    return any(labeled(child, text) for child in node)
+                return node.get("AXLabel") == text or any(labeled(child, text) for child in node.get("children", []))
+
+            wait("the external opener", native_tree, lambda tree: labeled(tree, "Open in Default Browser"))
+            external_before = len(Site.reports)
+            phone.axe("tap", "--label", "Open in Default Browser")
+            wait("Safari in front", native_tree, lambda tree: tree and tree[0].get("AXLabel") == "Safari")
+            wait("Safari's request for the current URL", lambda: len(Site.reports) > external_before)
+            subprocess.run(["xcrun", "simctl", "launch", args.udid, BUNDLE], check=True,
+                           capture_output=True)
+            wait("the in-app browser back in front", native_tree,
+                 lambda tree: labeled(tree, "Open in Default Browser"))
         shot(f"session{sid}")
         phone.axe("tap", "--label", "Done")
         phone.tap("‹ Sessions")
-        return Site.reports[-1]
+        return report
 
     try:
         with fixture(COMPUTER, "core", SCRATCH) as core:

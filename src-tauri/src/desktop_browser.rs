@@ -7,11 +7,23 @@ use crate::tcp_address;
 use std::{
     collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
-use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::menu::{Menu, MenuItem, Submenu};
+use tauri::{webview::PageLoadEvent, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 const LABEL: &str = "browser-";
+const OPEN_EXTERNAL: &str = "browser-open-external";
+const EXTERNAL_HINT: &str = "Ctrl+Shift+O opens in Default Browser";
+
+fn browser_menu(app: &tauri::AppHandle) -> Result<Menu<tauri::Wry>, String> {
+    let menu = Menu::new(app).map_err(|e| e.to_string())?;
+    let browser = Submenu::new(app, "Browser", true).map_err(|e| e.to_string())?;
+    browser.append(&MenuItem::with_id(app, OPEN_EXTERNAL, "Open in Default Browser", true, Some("Ctrl+Shift+O"))
+        .map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    menu.append(&browser).map_err(|e| e.to_string())?;
+    Ok(menu)
+}
 
 fn hex(text: &str) -> String {
     text.bytes().map(|b| format!("{b:02x}")).collect()
@@ -87,13 +99,42 @@ pub async fn mac_browser(
     let authority = if hostname.contains(':') { format!("[{hostname}]:45877") } else { format!("{hostname}:45877") };
     let start = start_page(&hostname);
     let (allowed, link) = (start.clone(), app.clone());
+    let current_page = Arc::new(Mutex::new(url.clone()));
+    let menu_page = current_page.clone();
+    let navigation_page = current_page.clone();
+    let loaded_page = current_page.clone();
     let target = label.clone();
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url.unwrap_or_else(|| start.clone())))
-        .title("Browser")
+        .title(format!("Browser · {EXTERNAL_HINT}"))
+        .menu(browser_menu(app)?)
+        .on_menu_event(move |_, event| {
+            if event.id().as_ref() != OPEN_EXTERNAL { return; }
+            if let Some(url) = menu_page.lock().unwrap().as_ref() {
+                let _ = crate::open_url::launch(url.as_str());
+            }
+        })
         .inner_size(1100.0, 760.0)
         .data_directory(data_dir(&dir.join(hex(&session))))
         .proxy_url(Url::parse(&format!("http://{authority}")).map_err(|e| e.to_string())?)
-        .on_navigation(move |url| is_web(url) || *url == allowed)
+        .on_page_load(move |window, payload| {
+            match payload.event() {
+                PageLoadEvent::Started if is_web(payload.url()) => {
+                    *loaded_page.lock().unwrap() = Some(payload.url().clone());
+                }
+                PageLoadEvent::Finished => {
+                    let _ = window.set_title(&format!("Browser · {EXTERNAL_HINT}"));
+                }
+                _ => {}
+            }
+        })
+        .on_navigation(move |url| {
+            if is_web(url) {
+                *navigation_page.lock().unwrap() = Some(url.clone());
+                true
+            } else {
+                *url == allowed
+            }
+        })
         // A target=_blank link loads in this window, as on the Mac.
         .on_new_window(move |url, _| {
             if let (true, Some(w)) = (is_web(&url), link.get_webview_window(&target)) {

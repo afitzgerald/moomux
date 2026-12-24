@@ -255,7 +255,7 @@ def save_requests(core_log):
     return [line for line in core_log.read_text().splitlines() if '"SaveFile"' in line]
 
 
-def check_a(page, computer, shot):
+def check_a(page, computer, shot, open_external):
     """Check A: the session browser goes through the computer's proxy, keeps each session's
     cookies apart and drops ended sessions. A demo core stands in for the remote computer, and
     this process stands in for its dev-server proxy on 127.0.0.1:45877. Returns the results."""
@@ -288,6 +288,7 @@ def check_a(page, computer, shot):
         first, via_proxy = browse("0", set_cookie="A")
         time.sleep(1)
         shot("a-browser")
+        results["A0 current URL reaches the default browser"] = open_external(page_url)
         # Only the first visit must open a proxy connection: later ones may reuse it.
         results["A1 proxy"] = via_proxy
         results["A2 session 0 sets A"] = first == "A"
@@ -299,6 +300,12 @@ def check_a(page, computer, shot):
         results["A5 new session 0 sees none after sweep"] = browse("0")[0] == "none"
         shot("a-after-sweep")
         results["A6 session 1 still none"] = browse("1")[0] == "none"
+        instance = page.select("1")
+        failed = "http://localhost:1/unavailable"
+        page.js(f"return window.__TAURI_INTERNALS__.invoke('mac_browser', "
+                f"{json.dumps({'instance': instance, 'url': failed})})")
+        time.sleep(1)
+        results["A7 failed URL reaches the default browser"] = open_external(failed)
     except AssertionError as error:
         print(f"A: {error}", flush=True)
         results["A error"] = repr(error)
