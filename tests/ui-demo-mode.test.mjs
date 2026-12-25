@@ -164,7 +164,7 @@ for (const { name, options, touch = false, bridge } of chooserPlatforms.filter(p
 
     await press(chat.getByRole("button", { name: "Load earlier messages" }), touch);
     await chat.getByText("Can we display every checkout total with two decimal places?").waitFor();
-    await press(chat.getByText("Work log", { exact: true }).first(), touch);
+    await press(chat.locator(".chat-steps > summary").first(), touch);
     await press(chat.getByRole("button", { name: "Review lines" }), touch);
     await chat.getByRole("button", { name: /Added line 1/ }).waitFor();
 

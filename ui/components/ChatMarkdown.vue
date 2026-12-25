@@ -1,5 +1,6 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, useTemplateRef } from "vue";
+import { highlightFile } from "@afitzgerald/hunkwork-web";
 import { mountMarkdownDiagrams } from "../markdown.js";
 import { chatImageLinks as vImageLinks } from "../chat-images.js";
 import { copyText } from "../clipboard.js";
@@ -18,12 +19,22 @@ const markup = computed(() => {
   return `${props.html}<p class="chat-cut">${hint}</p>`;
 });
 
-// A Copy button on each code block. It copies the fence's text as written,
+// Hunkwork picks the language from a file name, so a fence's name becomes an extension.
+const extensions = { typescript: "ts", javascript: "js", python: "py", ruby: "rb", rust: "rs", golang: "go", kotlin: "kt",
+  csharp: "cs", "c#": "cs", "c++": "cpp", shell: "sh", console: "sh", "objective-c": "m" };
+// A Copy button on each code block, with the fence's language and its colors. It copies the fence's text as written,
 // without the newline before the closing fence.
 function copyButtons() {
   for (const pre of el.value.querySelectorAll("pre:not([data-mermaid-fence])")) {
     const box = document.createElement("div");
     box.className = "chat-code";
+    const { lang } = pre.dataset;
+    if (lang) {
+      box.dataset.lang = lang;
+      const code = pre.firstElementChild, text = code.textContent;
+      // highlightFile escapes the text. A very long block stays plain.
+      if (text.length < 50000) code.innerHTML = highlightFile(text, lang === "dockerfile" ? lang : `code.${extensions[lang] || lang}`);
+    }
     const b = document.createElement("button");
     b.className = "chat-copy";
     b.type = "button";
@@ -60,6 +71,27 @@ function enrichReply() {
       dl.append(node("dt", "", b.textContent.replace(/:$/, "")), dd);
     });
     ul.replaceWith(dl);
+  }
+  // Bullets that start with a state ("[x]", "[ ]", "✓", "●", "○", "✗") get an icon for it. They report; they don't toggle.
+  for (const li of el.value.querySelectorAll("li")) {
+    const first = (li.firstChild?.nodeName === "P" ? li.firstChild : li).firstChild;
+    const mark = first?.nodeType === Node.TEXT_NODE && /^(\[[ x]\]|[✓✔✅☑●○☐✗✘❌])\uFE0F?\s+/i.exec(first.data);
+    if (!mark) continue;
+    first.data = first.data.slice(mark[0].length);
+    const [state, label] = /[✗✘❌]/.test(mark[1]) ? ["failed", "Failed"] : mark[1] === "●" ? ["now", "In progress"]
+      : /[○☐ ]/.test(mark[1]) ? ["todo", "To do"] : ["done", "Done"];
+    const box = node("span", `chat-check ${state}`);
+    box.role = "img";
+    box.ariaLabel = label;
+    li.classList.add("chat-task");
+    li.prepend(box);
+  }
+  // A table wider than the chat scrolls on its own.
+  for (const table of el.value.querySelectorAll("table")) {
+    const box = node("div", "chat-table");
+    table.replaceWith(box);
+    box.append(table);
+    if (box.scrollWidth > box.clientWidth) box.tabIndex = 0;
   }
   for (const a of el.value.querySelectorAll("a[href]")) {
     const pr = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)\/?$/.exec(a.getAttribute("href"));

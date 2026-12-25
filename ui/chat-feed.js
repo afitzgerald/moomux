@@ -14,7 +14,7 @@ import { chartFor } from "./chat-chart.js";
 //   card      { cls, summary | (tool, name, label), body, tail, toolId }  a closed <details>
 //   ask       { plan, questions | html, tail, toolId }   a question or plan Claude waits on
 //   change    { call, diff, chart, patches, cut }   a call that changed files, with its diff
-//   steps     { steps: [{ key, said, cards }] }     the work log: each step is what Claude said, then the calls it made
+//   steps     { cards }                             the work between two things the agent said: its calls and thinking
 //   agent     { kind, title, prompt, status, running, failed, html, start, tail, toolId }  a subagent and its report
 //   agents    { agents }                            subagents started together, in one block
 //   link      { prefix, label, url }                a link a call made
@@ -23,7 +23,7 @@ import { chartFor } from "./chat-chart.js";
 // feed.sent holds the messages sent from here that the transcript hasn't brought back yet: user nodes, faded
 // while they wait (`pending`), marked once the send failed (`failed`).
 // An assistant node also has `text` (as Claude wrote it), `meta` ("Replied in 1m 12s · 10:01" or a time)
-// and `narration` (moved into the work log, so not a reply). feed.activity says what Claude runs now:
+// and `narration` (more work followed, so it isn't the reply). feed.activity says what Claude runs now:
 // `call` (the latest call's label), `agents` (toolId -> title of each subagent still running) and
 // `pr` (the pull request link a `gh pr` command printed, see prFrom).
 // A card, ask or user node has a `tail`: what follows its input, in order. An entry is
@@ -93,12 +93,28 @@ function editDiff(item) {
   return lines;
 }
 
-// The work log's counts: its steps, the tool calls in them, and the calls that failed.
+// What a run of work did, in words: "Edited 2 files · ran 1 command", and the calls that failed.
+const WORK = [["edit", /^((multi|notebook)?edit|write)$/i], ["run", /^(bash|powershell)$/i], ["read", /^(notebook)?read$/i],
+  ["search", /^(grep|glob|ls|toolsearch|web ?search)$/i], ["fetch", /^web ?fetch$/i]];
 export function stepsSummary(group) {
-  const cards = group.steps.flatMap(st => st.cards).flatMap(c => c.t === "agents" ? c.agents : [c]).map(c => c.t === "change" ? c.call : c)
+  const cards = group.cards.flatMap(c => c.t === "agents" ? c.agents : [c]).map(c => c.t === "change" ? c.call : c)
     .filter(c => c.cls === "chat-tool" || c.cls === "chat-tool chat-server" || c.t === "agent");
   const failed = cards.reduce((sum, c) => sum + (c.t === "agent" ? Number(c.failed) : c.tail.filter(e => e.k === "result" && e.error).length), 0);
-  return { steps: group.steps.length, tools: cards.length, failed };
+  const files = new Set(), reads = new Set(), count = { run: 0, search: 0, fetch: 0, agent: 0, other: 0 };
+  for (const c of cards) {
+    const kind = c.t === "agent" ? "agent" : WORK.find(([, names]) => names.test(c.name))?.[0] || "other";
+    // A patch names the files a call changed, a command's too. An edit without one goes by its label.
+    const changed = (c.box?.patches || []).flatMap(patch => patch.files.map(file => file.path));
+    for (const path of changed) files.add(path);
+    if (kind === "read") reads.add(c.label);
+    else if (kind !== "edit") count[kind]++;
+    else if (!changed.length && !c.tail.some(e => e.k === "result" && e.error)) files.add(c.label);
+  }
+  const did = [files.size && `edited ${plural(files.size, "file")}`, count.run && `ran ${plural(count.run, "command")}`,
+    reads.size && `read ${plural(reads.size, "file")}`, count.search && (count.search === 1 ? "searched once" : `searched ${count.search} times`),
+    count.fetch && `opened ${plural(count.fetch, "page")}`, count.agent && `started ${plural(count.agent, "agent")}`,
+    count.other && `used ${plural(count.other, "other tool")}`].filter(Boolean).join(" · ") || group.cards.findLast(c => c.cls === "chat-event")?.summary || "thought it through";
+  return { did: did[0].toUpperCase() + did.slice(1), failed };
 }
 
 // A tool the API runs for Claude (web search, web fetch) has no tool name of its own in the transcript.
@@ -232,13 +248,13 @@ export function createFeed(root, host, id) {
   // an already placed call for its box.
   function change(call, place) {
     if (call.box) return call.box;
-    const box = make({ t: "change", call, diff: null, chart: null, patches: [], cut: false, group: call.group, step: call.step });
+    const box = make({ t: "change", call, diff: null, chart: null, patches: [], cut: false, group: call.group });
     if (place) {
-      const home = call.step ? call.step.cards : list;
+      const home = call.group ? call.group.cards : list;
       home[home.indexOf(call)] = box;
     }
     call.box = box;
-    call.group = call.step = null;
+    call.group = null;
     return box;
   }
 
@@ -264,18 +280,14 @@ export function createFeed(root, host, id) {
     return { files, more: item.more_files };
   }
 
-  // A call joins the log the list ends with. Claude's text since then was
-  // narrating the work, not replying, so it moves in as the next step.
-  function stepCalls() {
-    let n = list.length;
-    while (n && list[n - 1].t === "assistant") n--;
-    const said = list.splice(n);
-    // Narration is not a reply: it loses the reply's time, Copy and Quote.
-    for (const m of said) m.narration = true;
-    let group = list[list.length - 1];
-    if (group?.t !== "steps") list.push(group = make({ t: "steps", steps: [] }));
-    if (said.length || !group.steps.length) group.steps.push({ key: ++serial, said, cards: [] });
-    return [group, group.steps[group.steps.length - 1]];
+  // A call joins the work the list ends with. What the agent said before more work
+  // stays in the conversation, but it isn't the reply: it loses the time, Copy and Quote.
+  function work(narrates) {
+    let group = list.at(-1);
+    if (group?.t === "steps") return group;
+    if (narrates) for (let i = list.length; i-- && list[i].t === "assistant";) list[i].narration = true;
+    list.push(group = make({ t: "steps", cards: [] }));
+    return list.at(-1);
   }
 
   // On reconnect, only messages after our last known item can confirm a send.
@@ -339,7 +351,7 @@ export function createFeed(root, host, id) {
   function replyMeta(ts) {
     const at = Date.parse(ts);
     if (Number.isNaN(at)) return "";
-    const clock = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const clock = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     const took = askedAt !== null && at >= askedAt && at - askedAt < 86400000 ? at - askedAt : null;
     return took === null ? clock : `Replied in ${duration(took)} · ${clock}`;
   }
@@ -496,8 +508,8 @@ export function createFeed(root, host, id) {
           if (item.cut) last.tail.push({ k: "cut" });
           return;
         }
-        // A background task's update is an event in the run, not a message: one quiet line.
-        row = card(item.summary === "task-notification" ? "chat-note chat-event" : "chat-note", String(noteTitle(item)), item.text);
+        // A background task's update is part of the work, not a message.
+        row = card(item.summary === "task-notification" ? "chat-event" : "chat-note", String(noteTitle(item)), item.text);
         if (item.summary === "task-notification" && !/<status>running<\/status>/.test(item.text || ""))
           shells.delete(/<task-id>(\w+)<\/task-id>/.exec(item.text || "")?.[1]);
         break;
@@ -511,24 +523,24 @@ export function createFeed(root, host, id) {
     if ((item.cut || item.images) && row.t !== "assistant") {
       if (row.t === "change") row.cut = true; else row.tail.push({ k: "cut" });
     }
-    // Calls, with any diff below them, and thinking fold into the work log. A chart stays out: Claude drew it to be seen.
+    // Calls, with any diff below them, and thinking fold into one line of work. A chart stays out: Claude drew it to be seen.
     // So do the API's own tools and anything the chat can't draw: they are part of the work.
     const fold = ["thinking", "tool_call", "tool_result", "unknown"].includes(item.kind)
-      && (row.t === "card" || row.t === "agent" || (row.t === "change" && !row.chart));
+      && (row.t === "card" || row.t === "agent" || (row.t === "change" && !row.chart)) || row.cls === "chat-event";
     // Keep the transcript ID for scroll restoration. The Vue key is local to this render.
     if (!fold) { row.itemId = item.id; list.push(row); return; }
-    const [group, step] = stepCalls();
+    // An update can arrive after the reply. The reply stays one.
+    const group = work(row.cls !== "chat-event");
     group.itemId ??= item.id;
     row.group = group;
-    row.step = step;
     // Subagents started together share one block.
     if (row.t === "agent") {
-      let block = step.cards[step.cards.length - 1];
-      if (block?.t !== "agents") step.cards.push(block = make({ t: "agents", agents: [] }));
+      let block = group.cards.at(-1);
+      if (block?.t !== "agents") group.cards.push(block = make({ t: "agents", agents: [] }));
       block.agents.push(row);
       return;
     }
-    step.cards.push(row);
+    group.cards.push(row);
   }
 
   return {
@@ -582,7 +594,9 @@ export function createFeed(root, host, id) {
       } else if (loaded) {
         for (const item of frame.items || []) loaded.push(item);
       }
+      const before = frame.reset ? null : new Set(list);
       for (const item of frame.items || []) render(item, frame.older);
+      if (before) for (const node of list) if (!before.has(node) && node.t !== "user") node.fresh = true;
     },
   };
 }

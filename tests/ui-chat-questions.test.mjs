@@ -344,13 +344,22 @@ for (const [platform, device] of [...desktops, ...phones]) {
       const fills = await page.locator("#chat").evaluate(chat => {
         // Canvas resolves both rgb() and color-mix() without depending on CSS serialization.
         const ctx = document.createElement("canvas").getContext("2d");
-        return [".chat-msg.user", ".chat-menu", ".chat-menu-answer button", ".chat-send"].map(selector => {
+        const fill = selector => {
           ctx.clearRect(0, 0, 1, 1);
           ctx.fillStyle = getComputedStyle(chat.querySelector(selector)).backgroundColor;
           ctx.fillRect(0, 0, 1, 1);
           return [...ctx.getImageData(0, 0, 1, 1).data];
-        });
+        };
+        // The open question disables Send, which turns it gray. Enable it to read its own color.
+        const send = chat.querySelector(".chat-send");
+        const off = fill(".chat-send");
+        send.disabled = false;
+        const fills = [".chat-msg.user", ".chat-menu", ".chat-menu-answer button", ".chat-send"].map(fill);
+        send.disabled = true;
+        return [...fills, off];
       });
+      const [r, g, b] = fills.pop();
+      assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 8, colorScheme + " disabled Send is gray");
       for (const [r, g, b, alpha] of fills) {
         assert.equal(alpha, 255, colorScheme + " background is missing");
         assert.ok(Math.max(r, g, b) - Math.min(r, g, b) >= 8, colorScheme + " accent is missing");
