@@ -24,7 +24,7 @@ test("chat renders each kind of message, with tool output as text", async t => {
   ] });
   const chat = page.locator("#chat");
   await chat.locator("strong", { hasText: "bold" }).waitFor({ state: "attached" });
-  assert.equal(await chat.locator(".chat-steps .chat-step > .chat-msg.assistant strong").textContent(), "bold", "text before a call narrates it, in the work log");
+  assert.equal(await chat.locator(".chat-list > .chat-msg[data-narration] strong").textContent(), "bold", "text before a call stays in the conversation");
   assert.equal(await chat.getByText("fix it").count(), 1);
   const thinking = chat.locator(".chat-thinking");
   assert.equal(await thinking.evaluate(d => d.open), false);
@@ -33,7 +33,7 @@ test("chat renders each kind of message, with tool output as text", async t => {
   assert.match(await call.textContent(), /<img src=x onerror/);
   assert.equal(await chat.locator("img").count(), 0);
   assert.equal(await page.evaluate(() => window.pwned), undefined);
-  assert.equal(await chat.locator("details.chat-event", { hasText: "Background task update" }).count(), 1);
+  assert.equal(await chat.locator(".chat-steps details.chat-event", { hasText: "Background task update" }).count(), 1);
   // A tool the API ran is a call in the work log, not a raw block in the conversation.
   assert.equal(await chat.locator("details", { hasText: "server_tool_use" }).count(), 0);
   assert.equal(await chat.locator(".chat-steps .chat-server", { hasText: "Server tool" }).count(), 1);
@@ -105,7 +105,7 @@ test("a result's patch shows as a numbered diff below its closed call", async t 
   assert.deepEqual(await edited.locator(".chat-diff > *").evaluateAll(s => s.map(x => x.textContent)), ["9 -b", "9 +B"]);
 });
 
-test("the calls and Claude's text between a message and the reply fold into one work log", async t => {
+test("the agent's words stay in the conversation, with one line of work between them", async t => {
   const page = await openSavedChat(t);
   await push(page, { reset: true, more: false, items: [
     { ...item("u:0", "text", { text: "go" }), role: "user" },
@@ -119,25 +119,28 @@ test("the calls and Claude's text between a message and the reply fold into one 
     item("a:6", "tool_call", { tool: "Bash", summary: "git status", tool_id: "f4" }),
   ] });
   const groups = page.locator("#chat .chat-steps");
-  const summary = group => group.locator(":scope > summary > :not(strong)").allTextContents();
-  const steps = group => group.locator(":scope > .chat-step").evaluateAll(s => s.map(step =>
-    [step.querySelector(":scope > .chat-msg")?.textContent ?? null, [...step.querySelectorAll(".chat-calls > .chat-card > summary")].map(x => x.textContent)]));
-  await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 1);
-  assert.equal(await groups.evaluate(d => d.open), false);
-  assert.deepEqual(await summary(groups), ["2 steps · 4 tool calls"]);
-  assert.deepEqual(await steps(groups), [[null, ["Bash ls", "Thinking", "Bash pwd", "Read a.ts"]], ["done", ["Thinking", "Bash git status"]]],
-    "text followed by more work narrates the step after it");
-  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
+  const summary = group => group.locator(".chat-steps-did").allTextContents();
+  const calls = group => group.evaluateAll(g => g.map(x => [...x.querySelectorAll(".chat-calls > .chat-card > summary")].map(s => s.textContent)));
+  const rows = () => page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className));
+  await page.waitForFunction(() => document.querySelectorAll("#chat .chat-steps").length === 2);
+  assert.deepEqual(await groups.evaluateAll(g => g.map(d => d.open)), [false, false]);
+  assert.deepEqual(await summary(groups), ["Ran 2 commands · read 1 file", "Ran 1 command"]);
+  assert.deepEqual(await calls(groups), [["Bash ls", "Thinking", "Bash pwd", "Read a.ts"], ["Thinking", "Bash git status"]]);
+  assert.deepEqual(await rows(), ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-steps"]);
+  assert.equal(await page.locator("#chat .chat-actions").count(), 0, "words before more work are not the reply: no time, Copy or Quote");
   await push(page, { reset: false, more: false, items: [item("a:7", "text", { text: "all **set**" })] });
-  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)),
-    ["chat-msg user", "chat-steps", "chat-msg assistant"], "the reply shows below the log");
+  assert.deepEqual(await rows(), ["chat-msg user", "chat-steps", "chat-msg assistant", "chat-steps", "chat-msg assistant"]);
+  assert.equal(await page.locator("#chat .chat-actions").count(), 1, "the reply can be copied");
+  // An update from the background after the reply leaves it the reply.
+  await push(page, { reset: false, more: false, items: [{ ...item("n:0", "note", { summary: "task-notification", text: "<summary>Build finished</summary>" }), role: "user" }] });
+  assert.equal(await page.locator("#chat .chat-actions").count(), 1);
+  assert.deepEqual((await summary(groups)).at(-1), "Build finished");
   await push(page, { reset: false, more: false, items: [item("a:8", "tool_call", { tool: "Grep", summary: "x", tool_id: "f5" })] });
-  assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"], "more work pulls the text in as the next step");
+  assert.deepEqual(await summary(groups), ["Ran 2 commands · read 1 file", "Ran 1 command", "Searched once"], "more work joins the update's line");
   await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "f4", text: "M a.ts",
     patch: [{ file: "/w/a.ts", hunks: [{ old_start: 1, new_start: 1, lines: ["-a", "+b"] }] }] }), role: "user" }] });
   assert.equal(await page.locator('#chat .chat-steps .chat-calls > .chat-change > [data-tool-id="f4"]').count(), 1, "a call that changed files stays in the log, with its diff");
-  assert.deepEqual(await page.locator("#chat .chat-list > :not(.chat-actions)").evaluateAll(r => r.map(e => e.className)), ["chat-msg user", "chat-steps"]);
-  assert.deepEqual(await summary(groups), ["3 steps · 5 tool calls"]);
+  assert.deepEqual(await summary(groups), ["Ran 2 commands · read 1 file", "Edited 1 file · ran 1 command", "Searched once"], "a command's patch counts the file it changed");
 });
 
 // Another session's message starts a turn the user didn't type: the core sends it as a
@@ -223,7 +226,7 @@ test("calls show as plain text: Bash by its description, output without color co
   assert.equal(await bash.locator("pre").first().textContent(), "ls\npwd");
   assert.equal(await bash.locator(".chat-result").textContent(), "red ok");
   assert.equal(await page.locator('[data-tool-id="c2"] pre').first().textContent(), "file_path: /w/a.ts\nlimit: 5");
-  assert.deepEqual(await page.locator("#chat .chat-steps > summary > *").allTextContents(), ["Work log", "1 step · 2 tool calls", "1 failed"]);
+  assert.deepEqual(await page.locator("#chat .chat-steps > summary > *").allTextContents(), ["Ran 1 command · read 1 file", "1 failed"]);
   assert.equal(await bash.locator("summary").evaluate(s => getComputedStyle(s, "::after").content), '" · failed"', "the failed chip says so");
 });
 
@@ -245,7 +248,8 @@ test("notes show plain labels, and an image shows as one line", async t => {
     { ...item("n:2", "note", { summary: "image", images: 1 }), role: "user" },
   ] });
   assert.deepEqual(await page.locator("#chat .chat-note > summary").allTextContents(),
-    ["Conversation compacted", 'Background command "build" completed (exit code 0)']);
+    ["Conversation compacted"]);
+  assert.deepEqual(await page.locator("#chat .chat-steps-did").allTextContents(), ['Background command "build" completed (exit code 0)']);
   assert.equal(await page.locator("#chat .chat-list > :last-child").textContent(), "Image not shown in chat");
 });
 
@@ -349,8 +353,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const chat = page.locator("#chat");
     const reply = chat.locator(".chat-list > .chat-msg.assistant");
     await reply.waitFor();
-    assert.equal(await chat.locator(".chat-msg.user").evaluate(m => getComputedStyle(m, "::before").content), '"You"');
-    assert.deepEqual(await chat.locator(".chat-steps > summary > *").allTextContents(), ["Work log", "1 step · 1 tool call", "1 failed"]);
+    assert.equal(await chat.locator(".chat-msg.user").evaluate(m => getComputedStyle(m, "::before").content), '"You: "', "screen readers hear whose it is");
+    assert.deepEqual(await chat.locator(".chat-steps > summary > *").allTextContents(), ["Ran 1 command", "1 failed"]);
     assert.equal(await reply.evaluate(m => getComputedStyle(m).fontSize), "16px");
     assert.deepEqual(await reply.locator("dl > *").allTextContents(), ["Linear", "attached", "CI", "green"]);
     assert.equal(await reply.locator("ul").count(), 0);
@@ -401,6 +405,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
         { old_start: 18, new_start: 16, lines: [" return limit"] },
       ] }] }), role: "user" },
     ] });
+    assert.equal(await page.locator(".chat-steps-did").textContent(), "Edited 1 file", "the call and its patch name one file");
     await press(page, page.locator(".chat-steps > summary"));
     const edit = button(page, "Review lines");
     assert.equal(await edit.count(), 1);
@@ -667,7 +672,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     const report = first.locator(".chat-agent-report");
     assert.equal(await report.locator("h2").textContent(), "Findings", "the report is Markdown");
     assert.equal(await report.locator(".chat-code button").textContent(), "Copy");
-    assert.equal(await page.locator("#chat .chat-steps .chat-steps-count").textContent(), "1 step · 2 tool calls");
+    assert.equal(await page.locator("#chat .chat-steps .chat-steps-did").textContent(), "Started 2 agents");
 
     await push(page, { reset: false, more: false, items: [{ ...item("r:1", "tool_result", { tool_id: "g2", error: true,
       ts: "2026-12-04T10:00:31Z", text: "Agent hit an error" }), role: "user" }] });
@@ -804,7 +809,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await links.count(), 5);
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".chat-image-preview:not([hidden]) img")].filter(img => img.naturalWidth > 0).length === 4);
-    const aligned = await chat.locator(".chat-image-preview:not([hidden])").evaluateAll(previews => previews.map(preview => {
+    // Several in one message sit side by side, so the edge is the row's.
+    const aligned = await chat.locator(".chat-image-preview:not([hidden]):first-child").evaluateAll(previews => previews.map(preview => {
       const message = preview.closest(".chat-msg");
       const bubble = message.getBoundingClientRect();
       const image = preview.getBoundingClientRect();
@@ -812,7 +818,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
         ? Math.abs(bubble.right - parseFloat(getComputedStyle(message).paddingRight) - image.right) < 1
         : Math.abs(bubble.left - image.left) < 1;
     }));
-    assert.deepEqual(aligned, [true, true, true, true], "user thumbnails align right and assistant thumbnails align left");
+    assert.deepEqual(aligned, [true, true, true], "user thumbnails align right and assistant thumbnails align left");
     assert.equal(await chat.getByRole("link", { name: "Web image" }).getAttribute("href"), "https://example.test/cat.png");
     assert.equal(await chat.getByRole("img", { name: "Remote screenshot" }).count(), 0);
     await press(page, chat.getByRole("link", { name: "Inline screenshot" }));
@@ -887,5 +893,57 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, button(page, "Find in chat"));
     await page.getByRole("searchbox", { name: "Find in chat" }).fill("warning: CRLF");
     await page.locator(".chat-find .find-count").getByText("1 of 1").waitFor();
+  });
+}
+
+// What a reply looks like: a labelled, colored code block, checkboxes, and a table that scrolls on its own.
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: a reply's code, tasks and wide table keep inside the chat`, async t => {
+    const page = await openSavedChat(t, device);
+    const code = 'const a = "<b>";\n';
+    await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: ["```ts", code + "```", "", "- [x] Keep `it`", "- [ ] Test", "- ✓ Built", "- ● Testing", "- ○ Ship", "- ✗ Broke", "- [link](https://example.com)", "",
+      `|${" A long heading |".repeat(12)}`, `|${"---|".repeat(12)}`, `|${" some words here |".repeat(12)}`].join("\n") })] });
+    const reply = page.locator("#chat .chat-list > .chat-msg.assistant");
+    const box = reply.locator(".chat-code");
+    assert.equal(await box.getAttribute("data-lang"), "ts");
+    assert.equal(await box.locator("code").textContent(), code, "coloring keeps the text, and markup in it stays text");
+    assert.equal(await box.locator("b").count(), 0);
+    assert.equal(await box.locator(".syntax-keyword").textContent(), "const");
+    assert.deepEqual(await reply.getByRole("img").evaluateAll(i => i.map(x => x.ariaLabel)), ["Done", "To do", "Done", "In progress", "To do", "Failed"]);
+    assert.deepEqual(await reply.locator("li").allTextContents(), ["Keep it", "Test", "Built", "Testing", "Ship", "Broke", "link"]);
+    const table = reply.locator(".chat-table");
+    assert.ok(await table.evaluate(x => x.scrollWidth > x.clientWidth && x.tabIndex === 0), "the table scrolls, by keyboard too");
+    assert.ok(await page.locator("#chat .chat-scroll").evaluate(x => x.scrollWidth <= x.clientWidth), "the chat doesn't scroll sideways");
+  });
+
+  test(`${platform}: a long message of yours folds, opens, and opens for Find`, async t => {
+    const page = await openSavedChat(t, device);
+    const text = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+    await push(page, { reset: true, more: false, items: [{ ...item("u:0", "text", { text }), role: "user" }, { ...item("u:1", "text", { text: "short" }), role: "user" }] });
+    const bubble = page.locator("#chat .chat-msg.user").first();
+    const height = () => bubble.evaluate(b => b.offsetHeight);
+    const folded = await height();
+    assert.ok(folded < 300, `folded: ${folded}`);
+    assert.equal(await button(page, "Show all").count(), 1, "a short message has no button");
+    await press(page, button(page, "Show all"));
+    assert.ok(await height() > 700);
+    await press(page, button(page, "Show less"));
+    assert.equal(await height(), folded);
+    if (device.isMobile) await press(page, button(page, "Find in chat"));
+    else await page.keyboard.press(platform === "Mac" ? "Meta+f" : "Control+f");
+    await page.getByRole("searchbox", { name: "Find in chat" }).fill("line 29");
+    await page.waitForFunction(() => document.querySelector("#chat .chat-more")?.ariaExpanded === "true" || document.querySelector("#chat .chat-msg.user").offsetHeight > 700);
+  });
+
+  test(`${platform}: Find reaches what the agent said between its work`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, more: false, items: [
+      item("a:0", "text", { text: "I'll check the **hash** first." }),
+      item("a:1", "tool_call", { tool: "Bash", summary: "ls", tool_id: "f1" }),
+      item("a:2", "text", { text: "Done." }),
+    ] });
+    await press(page, button(page, "Find in chat"));
+    await page.getByRole("searchbox", { name: "Find in chat" }).fill("hash first");
+    await page.locator(".chat-find .find-count").getByText("1 of 1").waitFor({ timeout: 3000 });
   });
 }

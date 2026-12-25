@@ -745,8 +745,8 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     const reply = page.locator("#chat .chat-list > .chat-msg.assistant").last();
     const actions = reply.locator("xpath=following-sibling::*[1][contains(@class, 'chat-actions')]");
     assert.match(await actions.locator(".chat-meta").textContent(), /^Replied in 1m 12s · /);
-    // Narration folded into the work log is not a reply: no time, no Copy, no Quote.
-    assert.equal(await page.locator("#chat .chat-steps .chat-actions").count(), 0);
+    // What it said before more work is not the reply: no time, no Copy, no Quote.
+    assert.equal(await page.locator("#chat .chat-actions").count(), 1);
     const copy = actions.getByRole("button", { name: "Copy" });
     if (device === mac) {
       assert.equal(await copy.evaluate(b => getComputedStyle(b).opacity), "0", "faint until hover");

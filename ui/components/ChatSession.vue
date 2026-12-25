@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, provide, useTemplateRef } from "vue";
 import { createFeed } from "../chat-feed.js";
+import ChatCow from "./ChatCow.vue";
 import ChatWaiting from "./ChatWaiting.vue";
 import ChatFoot from "./ChatFoot.vue";
 import ChatTranscript from "./ChatTranscript.vue";
@@ -12,6 +13,8 @@ const transcript = useTemplateRef("transcript");
 const foot = useTemplateRef("foot");
 const { notice, status, readOnlyHint, connecting, connect, reloadHistory, question, thread, composerKey, composer,
   choices, selected, select } = chat.source.useConversation(chat, feed, transcript);
+// A new Claude chat, once its first read says it is empty. Codex explains an empty chat in its notice.
+const starting = computed(() => chat.source.terminalInput && !!status.value && !feed.list.length && !feed.sent.length);
 const standalone = computed(() => notice.value && (!composer.value || notice.value.unavailable));
 // Draft actions and delivery tracking follow the open conversation, even when
 // the host changes its reply capability between two reads of the same thread.
@@ -51,7 +54,12 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft });
 <template>
   <ChatWaiting :chat="chat" />
   <ChatTranscript v-if="!standalone" ref="transcript" :chat="chat" :feed="feed" :question="!!question"
-    @history-changed="reloadHistory" />
+    @history-changed="reloadHistory">
+    <div v-if="starting && !notice" class="chat-empty">
+      <ChatCow />
+      <p role="status"><strong>Ready when you are</strong>{{ status }}</p>
+    </div>
+  </ChatTranscript>
   <ChatNotice v-if="notice" :class="{ standalone }" :notice="notice" :busy="connecting" @retry="connect">
     <div v-if="options.length" class="chat-choices">
       <button v-for="choice in options" :key="choice.thread" type="button" :disabled="connecting" @click="select(choice)">
@@ -61,7 +69,7 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft });
       </button>
     </div>
   </ChatNotice>
-  <p v-else-if="composer" class="chat-status" role="status">{{ status }}</p>
+  <p v-else-if="composer && !starting" class="chat-status" role="status">{{ status }}</p>
   <ChatFoot v-if="composer && !standalone" ref="foot" :key="composerKey" :thread="thread" :chat="chat"
     :composer="composer" :offline="!!notice || composer.offline" />
   <div v-if="!composer && (!notice || (selected && notice.retry && !notice.action))" class="chat-controls">
@@ -90,7 +98,7 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft });
 .chat-choices small { grid-column: 1; font-size: 13px; color: var(--muted); font-weight: 400 }
 .chat-choices svg { grid-area: 1 / 2 / 3; color: var(--muted) }
 .chat-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px;
-  width: min(100% - 32px, 820px); margin: 0 auto; border-top: 1px solid var(--edge); font-size: 13px; color: var(--muted) }
+  width: min(100% - 32px, var(--chat-column)); margin: 0 auto; border-top: 1px solid var(--edge); font-size: 13px; color: var(--muted) }
 .chat-controls [role="status"] { flex: 1 1 250px; min-width: 0; padding-block: 8px; line-height: 1.4; overflow-wrap: anywhere }
 .chat-read-title { display: flex; align-items: baseline; gap: 6px }
 .chat-read-title strong { flex: none; max-width: 100%; font-weight: 600; color: CanvasText }

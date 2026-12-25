@@ -200,6 +200,8 @@ function openFind() {
 async function closeFind(match) {
   const start = origin.value;
   origin.value = null;
+  // Find shows folded messages whole. Keep the one the reader chose open.
+  match?.message.querySelector(".chat-more[aria-expanded=false]")?.click();
   await nextTick();
   if (!live) return;
   if (match) revealMatch(scroll.value, match);
@@ -316,6 +318,7 @@ onBeforeUnmount(() => {
         <ChatItem :node="node" :chat="chat" />
       </template>
     </div>
+    <slot v-if="!messages.length && !feed.sent.length" />
     <p v-if="messages.at(-1)?.matched" role="status" class="chat-recorded">In chat</p>
     <div class="chat-sent">
       <div v-if="feed.delivery.missing.length" class="chat-receipt chat-unconfirmed">

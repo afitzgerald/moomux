@@ -49,7 +49,7 @@ export function useClaudeConversation(chat, feed, transcript) {
     }
     connecting.value = false;
     notice.value = null;
-    status.value = frame.reset && !frame.items?.length ? "No messages yet. Start with a question below." : "";
+    status.value = frame.reset && !frame.items?.length ? "Ask a question or describe a task to start." : "";
     // A result can reach us before the pane stops echoing the old choices.
     const pending = question.value && feed.list.at(-1);
     if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;

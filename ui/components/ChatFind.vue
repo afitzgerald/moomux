@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.chat-find { flex: none; container-type: inline-size; width: min(100% - 32px, 820px); margin-inline: auto; border-bottom: 1px solid var(--edge) }
+.chat-find { flex: none; container-type: inline-size; width: min(100% - 32px, var(--chat-column)); margin-inline: auto; border-bottom: 1px solid var(--edge) }
 .find-row { display: grid; align-items: center; gap: 0 4px; padding-block: 6px;
   grid-template-columns: minmax(0, 1fr) auto 44px 44px auto auto; grid-template-areas: "query count prev next go cancel" }
 .find-row.with-earlier { grid-template-columns: minmax(0, 1fr) auto 44px 44px auto auto auto;

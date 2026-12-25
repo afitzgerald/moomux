@@ -43,6 +43,9 @@ function appendTokens(root, tokens, options) {
       else {
         const pre = document.createElement("pre");
         if (token.type === "fence" && token.info.trim().toLowerCase() === "mermaid") pre.dataset.mermaidFence = "";
+        // The fence's language, for its label and colors in chat.
+        const lang = token.type === "fence" && /^[\w+#.-]{1,20}(?=\s|$)/.exec(token.info.trim())?.[0].toLowerCase();
+        if (lang) pre.dataset.lang = lang;
         pre.append(code);
         parent.append(pre);
       }

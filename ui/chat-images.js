@@ -51,8 +51,16 @@ export function chatImageReader(root, read) {
 function mount(root, chat) {
   if (!chat?.readImage) return;
   const loads = new Map();
-  const previews = document.createDocumentFragment();
-  function imageLink(path) {
+  // Thumbnails sit below the paragraph, list or table that names them.
+  const galleries = new Map();
+  function gallery(at) {
+    let block = at;
+    while (block !== root && block.parentNode !== root) block = block.parentNode;
+    if (block === root || block.nodeType !== Node.ELEMENT_NODE || root.matches("span")) block = root;
+    if (!galleries.has(block)) galleries.set(block, Object.assign(document.createElement("div"), { className: "chat-gallery" }));
+    return galleries.get(block);
+  }
+  function imageLink(path, at) {
     const link = document.createElement("a");
     link.className = "chat-image-link";
     link.href = "#file-sheet";
@@ -60,7 +68,7 @@ function mount(root, chat) {
     thumbnail.className = "chat-image-preview";
     thumbnail.href = link.href;
     thumbnail.hidden = true;
-    previews.append(thumbnail);
+    gallery(at).append(thumbnail);
     const load = () => chat.readImage(path);
     let currentLoad;
     loads.set(link, async () => {
@@ -90,7 +98,7 @@ function mount(root, chat) {
 
   for (const marker of root.querySelectorAll("[data-chat-image-path]")) {
     if (marker.closest("a, pre, button")) continue;
-    const link = imageLink(marker.dataset.chatImagePath);
+    const link = imageLink(marker.dataset.chatImagePath, marker);
     link.append(...marker.childNodes);
     marker.replaceWith(link);
   }
@@ -107,7 +115,7 @@ function mount(root, chat) {
     for (const { index, text, path } of paths) {
       content.append(node.data.slice(end, index));
       end = index + text.length;
-      const link = imageLink(path);
+      const link = imageLink(path, node);
       link.textContent = text;
       content.append(link);
     }
@@ -115,7 +123,10 @@ function mount(root, chat) {
     node.replaceWith(content);
   }
   if (!loads.size) return;
-  root.append(previews);
+  for (const [block, thumbnails] of galleries) {
+    if (block === root) root.append(thumbnails);
+    else block.after(thumbnails);
+  }
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;

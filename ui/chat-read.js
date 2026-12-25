@@ -11,7 +11,7 @@ export function readingProgress(host, id) {
     const fresh = new Set(ids.slice(seen + 1));
     const files = new Set();
     for (const id of fresh) for (const path of edits.get(id) || []) files.add(path);
-    const replies = list.filter(node => node.t === "assistant" && fresh.has(node.itemId));
+    const replies = list.filter(node => node.t === "assistant" && !node.narration && fresh.has(node.itemId));
     if (!replies.length && !files.size && ![...asks].some(id => fresh.has(id))) return null;
     return { first: replies[0]?.itemId, count: replies.length, files: [...files] };
   }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { agentsSummary, stepsSummary } from "../chat-feed.js";
 import { chatImageLinks as vImageLinks } from "../chat-images.js";
 import ChatMarkdown from "./ChatMarkdown.vue";
@@ -13,8 +13,14 @@ import DomNode from "./DomNode.vue";
 // cards with this component again.
 const props = defineProps({ node: Object, chat: Object });
 const { onTerminal } = props.chat;
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const summary = computed(() => props.node.t === "steps" ? stepsSummary(props.node) : null);
+// A long message of yours folds, so a pasted brief leaves room for the reply.
+const long = computed(() => {
+  if (props.node.t !== "user") return false;
+  const text = props.node.parts.filter(p => !p.fold).map(p => p.text).join("\n");
+  return text.length > 900 || text.split("\n").length > 12;
+});
+const whole = ref(false);
 // A `!` command's output folds after 12 lines until the reader asks for all of it.
 const shellOut = computed(() => {
   const lines = (props.node.out || "").split("\n");
@@ -23,9 +29,9 @@ const shellOut = computed(() => {
 </script>
 
 <template>
-  <div v-if="node.t === 'user'" :data-chat-id="node.itemId" :class="['chat-msg user', { pending: node.pending, failed: node.failed }]"><template v-for="(p, i) in node.parts" :key="i"><details v-if="p.fold" class="chat-paste"><summary>{{ p.summary }}</summary>{{ p.text }}</details><span v-else v-image-links="chat" v-text="p.text"></span></template><ChatTail :tail="node.tail" :on-terminal="onTerminal" /></div>
+  <div v-if="node.t === 'user'" :data-chat-id="node.itemId" :class="['chat-msg user', { pending: node.pending, failed: node.failed }]"><div :class="{ 'chat-fold': long && !whole }"><template v-for="(p, i) in node.parts" :key="i"><details v-if="p.fold" class="chat-paste"><summary>{{ p.summary }}</summary>{{ p.text }}</details><span v-else v-image-links="chat" v-text="p.text"></span></template></div><button v-if="long" type="button" class="chat-more" :aria-expanded="whole" @click="whole = !whole">{{ whole ? "Show less" : "Show all" }}</button><ChatTail :tail="node.tail" :on-terminal="onTerminal" /></div>
   <template v-else-if="node.t === 'assistant'">
-    <ChatMarkdown :chat="chat" :html="node.html" :cut="node.cut" :data-chat-id="node.itemId" diagrams enrich :on-terminal="onTerminal" />
+    <ChatMarkdown :chat="chat" :data-fresh="node.fresh" :data-narration="node.narration || null" :html="node.html" :cut="node.cut" :data-chat-id="node.itemId" diagrams enrich :on-terminal="onTerminal" />
     <ChatReplyActions v-if="!node.narration" :text="node.text" :meta="node.meta" />
   </template>
   <div v-else-if="node.t === 'agents'" class="chat-agents">
@@ -68,9 +74,9 @@ const shellOut = computed(() => {
     </div>
     <ChatTail v-if="node.cut" :tail="[{ k: 'cut' }]" :on-terminal="onTerminal" />
   </div>
-  <details v-else-if="node.t === 'steps'" :data-chat-id="node.itemId" class="chat-steps">
-    <summary><strong>Work log</strong><span class="chat-steps-count">{{ summary.tools ? `${plural(summary.steps, "step")} · ${plural(summary.tools, "tool call")}` : "Thinking" }}</span><span v-if="summary.failed" class="chat-failed">{{ summary.failed }} failed</span></summary>
-    <div v-for="st in node.steps" :key="st.key" class="chat-step"><ChatItem v-for="m in st.said" :key="m.key" :node="m" :chat="chat" /><div class="chat-calls"><ChatItem v-for="c in st.cards" :key="c.key" :node="c" :chat="chat" /></div></div>
+  <details v-else-if="node.t === 'steps'" :data-chat-id="node.itemId" :data-fresh="node.fresh" class="chat-steps">
+    <summary><span class="chat-steps-did">{{ summary.did }}</span><span v-if="summary.failed" class="chat-failed">{{ summary.failed }} failed</span></summary>
+    <div class="chat-calls"><ChatItem v-for="c in node.cards" :key="c.key" :node="c" :chat="chat" /></div>
   </details>
   <div v-else-if="node.t === 'shell'" :data-chat-id="node.itemId" :class="['chat-shell', { pending: node.pending || node.running, failed: node.failed }]">
     <pre><span v-if="node.cmd !== null" class="chat-shell-cmd">{{ node.cmd }}</span><span v-if="node.out" class="chat-shell-out">{{ shellOut.text }}</span><span v-if="node.err" class="chat-shell-err">{{ node.err }}</span><span v-if="node.running" class="chat-shell-wait">Running…</span></pre>
