@@ -7,7 +7,9 @@ const conversation = {
   useConversation: useClaudeConversation, terminalInput: true,
   historyPage: page => page?.more && !page.before ? null : page,
 };
-const snapshots = { useConversation: useCodexMessages, terminalInput: false, historyPage: codexHistoryPage };
+// A later snapshot can leave out steps that an earlier one had, so only a message marks a place in this chat.
+const snapshots = { useConversation: useCodexMessages, terminalInput: false, historyPage: codexHistoryPage,
+  historyArgs: { work: true }, stepsLeave: true };
 
 export function chatSource(agent) {
   // A session can start a different agent later. The conversation endpoint

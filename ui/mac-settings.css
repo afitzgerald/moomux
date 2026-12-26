@@ -15,7 +15,7 @@
 @supports (color: AccentColor) {
   .mac-settings { --mac-accent: AccentColor }
 }
-.mac-settings main { background: light-dark(#fff, #1e1f20) }
+.mac-settings main { --pane: light-dark(#fff, #1e1f20); background: var(--pane) }
 .mac-settings main > aside {
   background: var(--mac-sidebar);
   border-color: color-mix(in srgb, CanvasText 6%, transparent);

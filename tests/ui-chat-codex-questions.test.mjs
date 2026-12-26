@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { engine } from "./ui-browser.mjs";
-import { afterResize, button, calls, desktops, openApp, openCodex, phones, press, resizeVisualViewport, sent, setPageVisible } from "./ui-chat-fixtures.mjs";
+import { afterResize, button, calls, desktops, openApp, openCodex, phones, press, resizeVisualViewport, sent, setPageVisible, stopReady } from "./ui-chat-fixtures.mjs";
 
 const question = {
   header: "Album",
@@ -133,11 +133,11 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await opener.waitFor({ timeout: 2000 });
     await draft.fill("Keep the originals.");
     assert.ok(await send.isDisabled());
-    assert.ok(await stop.isEnabled());
+    await stopReady(page);
     assert.deepEqual(await sent(page, "OpenChatQuestion"), []);
     assert.ok(await choices.isHidden());
     const check = (await sent(page, "CodexMessages")).at(-1).args;
-    assert.deepEqual(check, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"] });
+    assert.deepEqual(check, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"], work: true });
 
     await capture(page, platform, "waiting");
     await press(page, opener);
@@ -148,7 +148,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.ok((await trips.boundingBox()).height >= 44);
     assert.equal(await draft.inputValue(), "Keep the originals.");
     assert.ok(await draft.isVisible());
-    assert.ok(await stop.isEnabled());
+    await stopReady(page);
+    assert.equal(await stop.count(), 1);
     await capture(page, platform, "choices");
 
     // Find keeps the choices and gives Escape first priority.
@@ -188,7 +189,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.deepEqual((await sent(page, "AnswerChatQuestion")).map(a => a.args), [
       { id: "7", thread: "pin", token: "option-one" },
     ]);
-    assert.ok(await stop.isEnabled());
+    await stopReady(page);
     assert.ok(await send.isDisabled());
     assert.equal(await draft.inputValue(), "Keep the originals.");
     // Another question on the same turn can have the same offer token.

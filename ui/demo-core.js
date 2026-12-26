@@ -159,7 +159,7 @@ export function demoBridge(core) {
       }
       case "SaveFile": {
         const name = args.name.replace(/[^\w.-]+/g, "-");
-        const path = `${session.worktree_path}/uploads/${++sequence}-${name}`;
+        const path = `/tmp/moomux-images/${++sequence}-${name}`;
         if (uploads.size >= 8) uploads.delete(uploads.keys().next().value);
         uploads.set(path, { id, data: args.data });
         return { path };
@@ -189,8 +189,8 @@ export function demoBridge(core) {
         return { ok: true };
       }
       case "CodexMessages":
-        if (session.agent === "codex") return { thread: id, more: false,
-          items: conversation(id).filter(item => item.kind === "text") };
+        if (session.agent === "codex") return { thread: id, more: false, items: conversation(id).map(item =>
+          item.tool ? { ...item, tool: { Bash: "shell", Edit: "apply_patch" }[item.tool] } : item) };
         break;
       case "Transcribe": return { text: "Please review the checkout total." };
     }

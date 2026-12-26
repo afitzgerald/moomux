@@ -1,6 +1,30 @@
 import { terminalImageUrl } from "./terminal-file.js";
 
 const imagePath = /(?<![^\s(`"'\[<{])(?:("(?:\/(?!\/)|[a-z]:[\\/]|\.[\\/])[^"\r\n]+\.(?:png|jpe?g|gif|webp)"|'(?:\/(?!\/)|[a-z]:[\\/]|\.[\\/])[^'\r\n]+\.(?:png|jpe?g|gif|webp)')|((?:\/(?!\/)|[a-z]:[\\/]|\.[\\/])[^\s`"'<>]+\.(?:png|jpe?g|gif|webp)))(?=$|[\s`"'<>\])},.!?;:])/gi;
+// A file you attached. The core saves it here, with a number before its name.
+// One with a space or the like is in quotes, with an apostrophe as '\'' (mac-terminal-drop.js).
+const attachedPath = /'(\/(?:[^'\r\n]|'\\'')*\/moomux-images\/(?:[^'\/\r\n]|'\\'')+)'|"(\/[^"\r\n]*\/moomux-images\/[^"\/\r\n]+)"|(\/[^\s`"'<>]*\/moomux-images\/[^\s`"'<>/]+)/g;
+// The files you attached, where `text` names them. One with words on both sides is part of what they say (`inside`).
+function attachments(text) {
+  const all = Array.from(text.matchAll(attachedPath), ({ 0: { length }, 1: single, 2: double, 3: plain, index }) => {
+    const path = single?.replaceAll("'\\''", "'") || double || plain;
+    return { index, end: index + length, path, name: path.slice(path.lastIndexOf("/") + 1).replace(/^\d+-(?=.)/, ""),
+      image: /\.(?:png|jpe?g|gif|webp)$/i.test(path), inside: true };
+  });
+  let at = 0;
+  for (const file of all) {
+    if (text.slice(at, file.index).trim()) break;
+    file.inside = false;
+    at = file.end;
+  }
+  at = text.length;
+  for (const file of all.toReversed()) {
+    if (text.slice(file.end, at).trim()) break;
+    file.inside = false;
+    at = file.index;
+  }
+  return all;
+}
 const absolutePath = /^(?:\/(?!\/)|[a-z]:[\\/])/i;
 
 export function chatImagePaths(text) {
@@ -53,14 +77,24 @@ function mount(root, chat) {
   const loads = new Map();
   // Thumbnails sit below the paragraph, list or table that names them.
   const galleries = new Map();
+  // Your own message is a span. What you attached shows below its words: a picture once it is there, and the rest by
+  // name. The path is on hover.
+  const mine = root.matches("span");
+  let chips;
+  const named = (el, name, path) => Object.assign(el, { textContent: name, title: path });
+  function chip(el, name, path) {
+    chips ||= Object.assign(document.createElement("ul"), { className: "chat-attached", role: "list" });
+    chips.append(document.createElement("li"));
+    chips.lastChild.append(named(el, name, path));
+  }
   function gallery(at) {
     let block = at;
     while (block !== root && block.parentNode !== root) block = block.parentNode;
-    if (block === root || block.nodeType !== Node.ELEMENT_NODE || root.matches("span")) block = root;
+    if (block === root || block.nodeType !== Node.ELEMENT_NODE || mine) block = root;
     if (!galleries.has(block)) galleries.set(block, Object.assign(document.createElement("div"), { className: "chat-gallery" }));
     return galleries.get(block);
   }
-  function imageLink(path, at) {
+  function imageLink(path, at, title) {
     const link = document.createElement("a");
     link.className = "chat-image-link";
     link.href = "#file-sheet";
@@ -76,8 +110,13 @@ function mount(root, chat) {
         const { src, name } = await (currentLoad ||= load());
         if (!link.isConnected) return;
         const image = new Image();
-        image.alt = name;
-        image.addEventListener("load", () => { thumbnail.hidden = false; }, { once: true });
+        image.alt = title || name;
+        if (title) thumbnail.title = title;
+        image.addEventListener("load", () => {
+          thumbnail.hidden = false;
+          // The picture says it all now.
+          if (chips?.contains(link)) link.parentElement.hidden = true;
+        }, { once: true });
         image.src = src;
         thumbnail.append(image);
       } catch { currentLoad = undefined; }
@@ -108,20 +147,31 @@ function mount(root, chat) {
   while (walker.nextNode()) nodes.push(walker.currentNode);
   for (const node of nodes) {
     if (node.parentElement.closest("a, pre, button")) continue;
-    const paths = chatImagePaths(node.data);
-    if (!paths.length) continue;
+    const { data } = node, files = mine ? attachments(data) : [];
+    const paths = chatImagePaths(data).filter(p => files.every(f => p.index + p.text.length <= f.index || p.index >= f.end));
+    if (!paths.length && !files.length) continue;
     const content = document.createDocumentFragment();
-    let end = 0;
-    for (const { index, text, path } of paths) {
-      content.append(node.data.slice(end, index));
-      end = index + text.length;
-      const link = imageLink(path, node);
-      link.textContent = text;
-      content.append(link);
+    let words = "", end = 0;
+    for (const { index, text, path, name, image, inside, end: stop = index + text.length } of [...paths, ...files].sort((a, b) => a.index - b.index)) {
+      words += data.slice(end, index);
+      end = stop;
+      const el = name && !image ? document.createElement("span") : imageLink(path, node, name);
+      // What is listed below leaves no gap in the words.
+      if (name && !inside) {
+        chip(el, name, path);
+        words = words.trimEnd();
+        end += /^\s*/.exec(data.slice(end))[0].length;
+        continue;
+      }
+      content.append(words, name ? named(el, name, path) : Object.assign(el, { textContent: text }));
+      words = "";
     }
-    content.append(node.data.slice(end));
+    content.append(words + data.slice(end));
     node.replaceWith(content);
   }
+  // With no words of yours above them, files sit at your side of the chat.
+  if (mine) root.toggleAttribute("data-wordless", !root.textContent.trim());
+  if (chips) root.append(chips);
   if (!loads.size) return;
   for (const [block, thumbnails] of galleries) {
     if (block === root) root.append(thumbnails);
@@ -147,8 +197,8 @@ function unmount(el) {
 
 export const chatImageLinks = {
   mounted(el, { value }) { disposers.set(el, mount(el, value)); },
-  updated(el, { value }, vnode, previous) {
-    if (vnode.props?.innerHTML === previous.props?.innerHTML &&
+  updated(el, { value, oldValue }, vnode, previous) {
+    if (value === oldValue && vnode.props?.innerHTML === previous.props?.innerHTML &&
         vnode.props?.textContent === previous.props?.textContent) return;
     unmount(el);
     disposers.set(el, mount(el, value));

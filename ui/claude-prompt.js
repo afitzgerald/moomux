@@ -3,9 +3,8 @@ import { store } from "./store.js";
 
 // Claude can put the interrupted message back in its own input box. Read it
 // only after Stop or a refused send. Never send keys or retry a submission.
-export function usePendingPrompt({ id, action }, getThread, append) {
+export function usePendingPrompt({ id, action }, getThread, append, setAside) {
   const preview = shallowRef(null);
-  const saved = ref("");
   const busy = ref(false);
   const notice = ref("");
   const supported = () => getThread() && store.snapshot.views?.[id]?.chat === "interactive";
@@ -53,32 +52,25 @@ export function usePendingPrompt({ id, action }, getThread, append) {
     notice.value = "";
     try {
       await action("PendingPrompt", { id, transcript: getThread(), token: input.token });
-      if (!live) return;
       preview.value = null;
       if (input.stash_only) return;
-      if (add) append(input.text);
-      else saved.value = input.text;
+      // It has left Claude's box by now, so it is kept even if you have left the chat.
+      if (add && live) append(input.text);
+      else setAside(input);
     } catch {
       // A changed input needs a new decision. A lost reply is not permission
       // to clear twice. Keep the preview available if the input went away.
-      if (!input.stash_only) saved.value = input.text;
       preview.value = null;
       if (await check() && preview.value) {
         notice.value = preview.value.token === input.token
           ? "Couldn’t set this message aside. Try again."
           : "The message changed. Review it again.";
-        if (saved.value === input.text) saved.value = "";
-      }
+      } else if (!input.stash_only) setAside(input);
     } finally {
       busy.value = false;
     }
   }
 
-  function restore() {
-    append(saved.value);
-    saved.value = "";
-  }
-
-  return { preview, busy, saved, notice, supported, check, recover, restore,
+  return { preview, busy, notice, supported, check, recover,
     blocked: computed(() => !!preview.value || busy.value) };
 }

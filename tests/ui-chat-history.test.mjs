@@ -49,7 +49,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
       await afterResize(page);
 
       const scroll = page.locator("#chat .chat-scroll");
-      const jump = button(page, "Scroll to latest");
+      const jump = page.getByRole("button", { name: "Scroll to latest" });
       if (reading) {
         await page.getByText("message 15", { exact: true }).evaluate(el => el.scrollIntoView({ block: "center" }));
         await jump.waitFor();
@@ -107,7 +107,9 @@ for (const [platform, device] of [...desktops, ...phones]) {
       await press(page, button(page, action));
       await afterResize(page);
     }
-    await push(page, { reset: true, transcript: "one", items: many(5) });
+    // Two paragraphs each, so a short view has room to scroll on both sides of a middle message.
+    const two = n => many(n).map(message => ({ ...message, text: `${message.text}\n\nSecond paragraph.` }));
+    await push(page, { reset: true, transcript: "one", items: two(5) });
     await page.getByText("message 4", { exact: true }).waitFor();
     await resize(small);
     await find("message 0");
@@ -141,7 +143,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await middle.evaluate(el => el.scrollIntoView({ block: "center" }));
     await afterResize(page);
     const before = await position();
-    const replay = { reset: true, transcript: "one", items: many(6).slice(1) };
+    const replay = { reset: true, transcript: "one", items: two(6).slice(1) };
     await resize(device.viewport);
     await push(page, replay);
     await page.getByText("message 5", { exact: true }).waitFor();
@@ -226,15 +228,16 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const field = page.getByRole("textbox", { name: "Message" });
     const draft = device.isMobile ? "Keep the preview private."
       : "Keep the preview private until I have checked every photo.";
-    const oneLine = await field.evaluate(el => el.clientHeight);
+    const row = await field.evaluate(el => el.form.offsetHeight);
     const pinned = () => page.locator("#chat .chat-scroll").evaluate(el =>
       el.scrollHeight > el.clientHeight && el.scrollHeight - el.clientHeight - el.scrollTop < 2);
     const waitForFit = async wrapped => {
-      await page.waitForFunction(({ oneLine, wrapped }) => {
+      // Words that don't fit beside the buttons get a row of their own, where they can fit on one line again.
+      await page.waitForFunction(({ row, wrapped }) => {
         const field = document.getElementById("chat-message");
-        return field.scrollHeight <= field.clientHeight + 1 &&
-          (wrapped ? field.clientHeight > oneLine : field.clientHeight === oneLine);
-      }, { oneLine, wrapped }, { timeout: 5000 });
+        return field.scrollHeight <= field.clientHeight + 1 && field.form.hasAttribute("data-tall") === wrapped &&
+          (wrapped ? field.form.offsetHeight > row : field.form.offsetHeight === row);
+      }, { row, wrapped }, { timeout: 5000 });
       await afterResize(page);
     };
     await field.fill(draft);
@@ -373,7 +376,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, button(page, "Cancel"));
     await afterResize(page);
     assert.ok(Math.abs((await last.boundingBox()).y - end) < 2, "return to the old end of the chat");
-    assert.ok(await button(page, "Scroll to latest").isVisible());
+    assert.ok(await button(page, "New reply, scroll to latest").isVisible());
     assert.ok(!(await calls(page)).includes("attach"));
     if (!device.isMobile) {
       await button(page, "Find a session").click();
@@ -557,25 +560,55 @@ for (const [platform, device] of [...desktops, ...phones]) {
   });
 }
 
-test("Find in chat restores a scrolled code block without custom highlights", async t => {
-  const page = await openSavedChat(t);
-  const code = Array.from({ length: 100 }, (_, i) => `list(${i})[0]`).join("\n");
-  await push(page, { reset: true, items: [item("code", "text", { text: "```\n" + code + "\n```" })] });
-  const block = page.locator(".chat-code pre");
-  await block.evaluate(el => {
-    Object.defineProperty(CSS, "highlights", { value: undefined });
-    el.scrollTop = 120;
+for (const [platform, device] of [...desktops, ...phones]) for (const highlights of [true, false]) {
+  test(`${platform}: Find reaches far into code and a table, then puts them back${highlights ? "" : ", without custom highlights"}`, async t => {
+    const page = await openSavedChat(t, device);
+    // Phones wrap code until the reader turns it off.
+    const code = Array.from({ length: 60 }, (_, i) => i === 49 ? "start(" + "'padding', ".repeat(40) + "needle)" : `list(${i})[0]`).join("\n");
+    const row = Array.from({ length: 14 }, (_, i) => i === 13 ? "last cell" : "some words here");
+    const table = [row.map((_, i) => `Heading ${i}`), row.map(() => "---"), row].map(r => `| ${r.join(" | ")} |`).join("\n");
+    await push(page, { reset: true, items: [item("code", "text", { text: "```\n" + code + "\n```\n\n" + table })] });
+    if (!highlights) await page.evaluate(() => Object.defineProperty(CSS, "highlights", { value: undefined }));
+    if (device.isMobile) await press(page, button(page, "Wrap lines"));
+    const block = page.locator(".chat-code pre"), cells = page.locator(".chat-table");
+    await block.evaluate(el => { el.scrollLeft = 120; });
+    const height = () => page.locator(".chat-code").evaluate(el => el.offsetHeight);
+    const folded = await height();
+    // Clear of the fades at the edges, and inside the chat.
+    const inside = (selector, text) => page.waitForFunction(([selector, text]) => {
+      const walk = document.createTreeWalker(document.querySelector(selector), NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const at = walk.currentNode.data.indexOf(text);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(walk.currentNode, at);
+        range.setEnd(walk.currentNode, at + text.length);
+        const match = range.getBoundingClientRect(), box = document.querySelector(selector).getBoundingClientRect(), chat = document.querySelector(".chat-scroll").getBoundingClientRect();
+        return match.left >= box.left + 16 && match.right <= box.right - 16 && match.top >= chat.top && match.bottom <= chat.bottom;
+      }
+    }, [selector, text], { timeout: 3000 });
+    await press(page, button(page, "Find in chat"));
+    const input = page.getByRole("searchbox", { name: "Find in chat" });
+    await input.fill("needle");
+    await inside(".chat-code pre", "needle");
+    if (!highlights) assert.equal(await page.locator(".chat-find-current").count(), 1);
+    await input.fill("last cell");
+    await inside(".chat-table", "last cell");
+    await input.press("Escape");
+    assert.deepEqual(await Promise.all([block, cells].map(b => b.evaluate(el => el.scrollLeft))), [120, 0]);
+    assert.equal(await height(), folded, "folded again");
+    assert.equal(await page.locator(".chat-find-match, .chat-find-current").count(), 0);
+    assert.equal((await block.textContent()).trim(), code);
+
+    // Going to the match keeps the block open.
+    await press(page, button(page, "Find in chat"));
+    await input.fill("needle");
+    await inside(".chat-code pre", "needle");
+    await press(page, button(page, "Go to message"));
+    await button(page, "Show less").waitFor();
+    await inside(".chat-code pre", "needle");
   });
-  await button(page, "Find in chat").click();
-  const input = page.getByRole("searchbox", { name: "Find in chat" });
-  await input.fill("list(95)[0]");
-  await page.locator(".chat-find-current").waitFor({ timeout: 2000 });
-  await page.waitForFunction(() => document.querySelector(".chat-code pre").scrollTop > 1000, null, { timeout: 2000 });
-  await input.press("Escape");
-  assert.equal(await block.evaluate(el => el.scrollTop), 120);
-  assert.equal(await page.locator(".chat-find-match, .chat-find-current").count(), 0);
-  assert.equal((await block.textContent()).trim(), code);
-});
+}
 
 async function returnToChat(page, frame) {
   await press(page, button(page, "Terminal"));
@@ -783,14 +816,13 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await chat.getByText("Waiting for approval", { exact: true }).count(), 0);
     assert.ok(await send.isEnabled());
     await checkReadingPosition("after the approval wait ends");
-    const jump = button(page, "Scroll to latest");
+    const jump = page.getByRole("button", { name: "Scroll to latest" });
     await press(page, jump);
     await jump.waitFor({ state: "hidden" });
     await update(103, { reply_busy: true, waiting_for: "input", reply_token: "" });
     await chat.getByText("Waiting for input", { exact: true }).waitFor();
     await afterResize(page);
-    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 100, "following again releases the extra rows");
-    assert.equal(await chosen.count(), 0);
+    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 103, "a page that moves on takes nothing off the screen");
     const question = { id: "7", thread: "pin", token: "question-album" };
     assert.deepEqual((await sent(page, "OpenChatQuestion")).map(a => a.args), [question, question]);
     assert.deepEqual((await sent(page, "AnswerChatQuestion")).map(a => a.args), [
@@ -843,10 +875,11 @@ for (const [platform, device] of [...desktops, ...phones]) {
       window.reply = a => {
         if (a.method === "CodexMessages") return window.thread;
         if (a.method !== "ConversationHistory") return {};
-        if (a.args.before === "cursor-105") return { reset: false, more: true, before: "cursor-90", items: [
+        if (a.args.before === "cursor-100") return { reset: false, more: true, before: "cursor-90", items: [
           { id: "90", role: "assistant", kind: "text", text: "Read this earlier reply." },
           { id: "91", role: "tool", kind: "tool_result", text: "Unexpected tool result" },
-          { id: "92", role: "assistant", kind: "tool_call", tool: "ExitPlanMode", text: "Unexpected approval" },
+          { id: "92", role: "assistant", kind: "tool_call", tool: "ExitPlanMode", tool_id: "p", text: JSON.stringify({ plan: "Unexpected approval" }) },
+          { id: "93", role: "user", kind: "tool_result", tool_id: "p", text: "Unexpected tool result" },
         ] };
         return new Promise(resolve => { window.resolveHistory = resolve; });
       };
@@ -855,16 +888,15 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await chat.getByText("Recent reply 199", { exact: true }).waitFor();
     const load = button(page, "Load earlier messages");
     assert.equal(await load.count(), 1);
-    // Once the newest window rolls, Chat is still bounded until the reader loads history.
+    // The newest window rolls on. What is on screen stays, and so does the place where history starts.
     await page.evaluate(items => Object.assign(window.thread, { items, before: "cursor-105" }), messages(105));
     await setPageVisible(page, true);
     await chat.getByText("Recent reply 204", { exact: true }).waitFor();
-    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 100);
-    assert.equal(await chat.getByText("Recent reply 100", { exact: true }).count(), 0);
+    assert.equal(await chat.locator(".chat-list > .chat-msg").count(), 105);
     const scroll = chat.locator(".chat-scroll");
     await afterResize(page);
     await scroll.evaluate(el => el.scrollTop = 0);
-    const boundary = chat.getByText("Recent reply 105", { exact: true });
+    const boundary = chat.getByText("Recent reply 100", { exact: true });
     const top = async () => (await boundary.boundingBox()).y;
     const beforeLoad = await top();
     await press(page, load);
@@ -892,9 +924,9 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.ok(Math.abs(await top() - beforeFind) < 2);
     assert.equal(await draft.inputValue(), "Keep the draft");
     assert.deepEqual(await chat.locator(".chat-list > [data-chat-id]").evaluateAll(rows => rows.map(row => row.dataset.chatId)),
-      ["80", "90", ...Array.from({ length: 105 }, (_, i) => String(105 + i))]);
+      ["80", "90", ...Array.from({ length: 110 }, (_, i) => String(100 + i))]);
     assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args), [
-      { id: "7", before: "cursor-105" }, { id: "7", before: "cursor-90" },
+      { id: "7", before: "cursor-100", work: true }, { id: "7", before: "cursor-90", work: true },
     ]);
     await page.evaluate(() => { window.resolveHistory = null; });
     await press(page, load);
@@ -976,8 +1008,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, button(page, "Cancel"));
     assert.equal(await load.count(), 0);
     assert.equal(await chat.getByRole("textbox", { name: "Message" }).count(), 0);
-    assert.equal(await button(page, "Quote").count(), 0);
-    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args), [{ id: "7", before: "paged-saved" }]);
+    assert.equal(await button(page, "Quote in your message").count(), 0);
+    assert.deepEqual((await sent(page, "ConversationHistory")).map(a => a.args), [{ id: "7", before: "paged-saved", work: true }]);
     await page.evaluate(() => {
       window.thread.before = "pending-saved";
       const reply = window.reply;

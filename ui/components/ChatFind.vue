@@ -20,7 +20,7 @@ const count = computed(() => {
   if (!matches.value.length) return query.value.trim() ? "No matches" : "";
   return `${(index.value + 1).toLocaleString()} of ${matches.value.length.toLocaleString()}`;
 });
-const codePositions = new Map();
+const boxPositions = new Map();
 let list, observer;
 
 function focus() {
@@ -28,7 +28,7 @@ function focus() {
   input.value.select();
 }
 function reveal() {
-  if (current.value) revealMatch(props.scroll, current.value, codePositions);
+  if (current.value) revealMatch(props.scroll, current.value, boxPositions);
 }
 defineExpose({ focus, reveal, offerEarlier });
 
@@ -124,10 +124,14 @@ watch(query, () => {
   search();
 }, { flush: "sync" });
 watch(() => props.historyRevision, cancelEarlierSearch);
+// The styles ask for this mark. WebKit can miss that `:has(.chat-find)` no longer matches, and then the phone's button to
+// open Find stayed hidden.
+const mark = on => { for (const id of ["detail", "chat"]) document.getElementById(id)?.toggleAttribute("data-finding", on); };
 onMounted(() => {
+  mark(true);
   list = props.scroll.querySelector(".chat-list");
   observer = new MutationObserver(() => search(current.value));
-  observer.observe(list, { subtree: true, childList: true, characterData: true, attributeFilter: ["open", "hidden"] });
+  observer.observe(list, { subtree: true, childList: true, characterData: true, attributeFilter: ["open", "hidden", "data-draft"] });
   document.addEventListener("keydown", escape, true);
   focus();
 });
@@ -136,7 +140,8 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", escape, true);
   observer.disconnect();
   clear();
-  for (const [pre, top] of codePositions) pre.scrollTop = top;
+  for (const [box, [left, top]] of boxPositions) box.scrollTo(left, top);
+  mark(false);
 });
 </script>
 

@@ -419,7 +419,8 @@ impl Endpoint {
     }
 
     /// Opens the session's chat stream. The core answers one line first, so
-    /// an older core's `unknown method` arrives here as an error.
+    /// an older core's `unknown method` arrives here as an error. `draft` asks
+    /// for the reply while it is written (core v0.6.167); an older core ignores it.
     pub async fn conversation(&self, id: &str) -> io::Result<Conversation> {
         #[derive(Deserialize)]
         struct Ack {}
@@ -427,7 +428,7 @@ impl Endpoint {
             let mut socket = self.connect().await?;
             request(
                 &mut socket,
-                json!({"method":"Conversation","args":{"id":id}}),
+                json!({"method":"Conversation","args":{"id":id,"draft":true}}),
             )
             .await?;
             let mut lines = BufReader::new(socket).lines();

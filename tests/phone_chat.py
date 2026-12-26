@@ -127,7 +127,7 @@ def exercise(phone, core, scratch):
             phone.wait_for("No matches")
         assert calls(core.log.read_text().splitlines(), "ConversationHistory") == history
         phone.tap("Search earlier")
-        history.append({"id": "1", "before": "uploads-recent"})
+        history.append({"id": "1", "before": "uploads-recent", "work": True})
         core.expect("one earlier Codex page", lambda lines: calls(lines, "ConversationHistory") == history)
         phone.wait_for("Archive checksum")
         if not isinstance(phone, Phone):
@@ -207,7 +207,7 @@ def exercise(phone, core, scratch):
         assert calls(lines, "OpenChatQuestion") == opened
         assert calls(lines, "AnswerChatQuestion") == answered
         assert calls(lines, "StopChatTurn") == stop_args
-        assert all(args["id"] == "1" and args["check_reply"] and args["check_actions"] == ["stop", "question", "steer"]
+        assert all(args["id"] == "1" and args["check_reply"] and args["work"] is True and args["check_actions"] == ["stop", "question", "steer"]
                    for args in calls(lines, "CodexMessages"))
         assert len(calls(lines, "SendText")) == 1
         assert calls(lines, "SendKeys") == [{"id": "0", "keys": ["Down", "Down"]}]

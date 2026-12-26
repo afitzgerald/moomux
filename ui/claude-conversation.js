@@ -49,7 +49,7 @@ export function useClaudeConversation(chat, feed, transcript) {
     }
     connecting.value = false;
     notice.value = null;
-    status.value = frame.reset && !frame.items?.length ? "Ask a question or describe a task to start." : "";
+    status.value = frame.reset && !frame.items?.length && !frame.draft ? "Ask a question or describe a task to start." : "";
     // A result can reach us before the pane stops echoing the old choices.
     const pending = question.value && feed.list.at(-1);
     if (pending && frame.items?.some(item => item.kind === "tool_result" && item.tool_id === pending.toolId)) menu.value = null;
@@ -76,6 +76,9 @@ export function useClaudeConversation(chat, feed, transcript) {
       if (!live || frames !== active) return;
       active = null;
       connecting.value = false;
+      // Nobody knows how that reply goes on. The next connection brings it again, and the reader's place in it.
+      transcript.value?.keepPlace();
+      feed.draft.value = null;
       const text = String(error);
       status.value = "";
       const oldCore = text.includes(OLD_CORE);
