@@ -4,23 +4,35 @@ Run these commands from the repository root on your Mac:
 
 | Command | Result |
 | --- | --- |
-| `./desktop` | Build the next version from the working tree. Write the notarized Mac ZIP and DMG, four Windows and Ubuntu installers, and the Android APK together under `.build/packages/`, and export the signed TestFlight builds there without uploading them. |
-| `./desktop publish` | Build everything from a temporary checkout of `origin/main`, then publish the Mac release, update Homebrew, publish the matching Windows and Ubuntu release and the Android release, and upload the iPhone and Mac apps to TestFlight, all at one version and build number. |
+| `./desktop` | Build the next version from the working tree. Write the notarized Mac ZIP and DMG, four Windows and Ubuntu installers, and the Android APK together under `.build/packages/`, and export the signed TestFlight builds locally without uploading them. |
+| `./desktop publish` | Build the selected packages from a temporary checkout of `origin/main`, upload to TestFlight, publish the Mac release and Homebrew cask, then publish the installers and APK at the same version and build number. |
 | `./desktop publish-windows` | Publish the two Windows installers for the version already live on Homebrew. |
 | `./desktop publish-ubuntu` | Publish the two Ubuntu packages for the version already live on Homebrew. |
 | `./desktop publish-android` | Publish the Android APK for the version already live on Homebrew. |
-| `./desktop clean` | Delete build output to free disk space: the Rust, Xcode and Gradle build folders, and everything under `.build/` except screenshots, `.build/apk` and package folders from the last 7 days. The next build compiles from scratch. |
+| `./desktop clean` | Delete build output to free disk space: the Rust, Xcode and Gradle build folders, and everything under `.build/` except screenshots, `.build/apk` and package folders from the last 7 days. The shared publish cache is kept. |
 
 The three single-kind commands also complete a release whose Mac publication succeeded
 before a later upload failed. Windows and Ubuntu share one release: the first one
-published creates it, and the other is added to it. Republishing a kind replaces its files.
+published creates it, and the other is added to it. Republishing replaces only missing or changed files.
+
+If a step fails after the Mac release goes live, the script prints the remaining commands
+in order. After the Mac release and cask succeed, you can reuse the original package
+directory printed by `./desktop publish`. For example, run `./desktop publish-ubuntu "$package_dir"`.
+The same option works for Windows and Android. Use only your own trusted output directory.
+The script checks `release.json` against the repository, live version, tagged commit, build
+number and published Mac ZIP digest. It checks each selected file's SHA-256 before upload.
+Missing or changed packages stop the retry. GitHub keeps files that already have the
+right SHA-256. An interrupted draft can finish if its tag, commit and title match and
+it contains only files selected for this upload. Review other drafts on GitHub.
+Omit the directory to rebuild from the tag.
+A rebuild uses the published Mac build number and notes, including on the native Actions
+runners. The tag itself only contains placeholder notes.
 
 Run `./desktop --help` for a reminder. The wrapper selects the sole Developer ID
 Application identity in your keychain. If you have several, set `MAC_SIGN_IDENTITY`.
 It notarizes with the App Store Connect key from `.envrc` (see `.envrc.example`), or with the
 `moomux-notary` keychain profile when no key is set, and publishes with your GitHub CLI login.
-It starts and stops Colima when the Ubuntu packages need it. Run it through direnv, for
-example `direnv exec . ./desktop`, when your shell does not load `.envrc` by itself.
+If you use direnv, `direnv exec . ./desktop` loads those variables for a local build.
 
 `SKIP_INSTALLERS=1`, `SKIP_ANDROID=1` or `SKIP_TESTFLIGHT=1` leaves that part out. The
 quickest local check of the Mac package is:
@@ -40,14 +52,69 @@ the previous version's `mac-v` tag. What's New shows them, then one section for 
 version. The `desktop-v` and `android-v` releases use GitHub's default generated notes. They
 follow the `mac-v` release on the same commit, so they list no changes.
 
+## Build on a fresh Mac
+
+Use an Apple Silicon Mac with Xcode, the iOS SDK, Rust and the `aarch64-apple-ios`
+target, Node.js and npm, Git, GitHub CLI, Python 3, Ruby, jq, ripgrep and rsync.
+Bash 3.2 works. Install the [installer toolchains](#publish-the-windows-and-ubuntu-installers)
+and [Android tools](#publish-the-android-apk) for the platforms you select.
+Run `gh auth login` and set the signing variables from `.envrc.example` in your shell.
+`./desktop` resolves relative key paths from the repository root before switching
+checkouts. It does not load `.envrc` itself.
+A stock Cargo installation works with an empty cache. No agent tools are required.
+Install the Tauri CLI with `cargo install tauri-cli --version '=2.12.1' --locked`.
+The native release workflow builds the UI once from the Mac tag, then sends it and
+the release notes to all four installer runners. Each runner installs the prebuilt
+CLI with npm in its temporary directory. To use a standalone CLI locally, set `TAURI_CLI` to
+its command name or path. Android uses `cargo tauri`.
+
+For an offline test with no Apple account, signing keys, Rust toolchain or Docker engine,
+run `python3 tests/test_release.py`. It uses a local Git repository and substitutes test
+commands for the build and publishing tools. It needs Bash, Git, Python 3, Ruby, jq,
+ripgrep and rsync.
+
+## Build order, logs and caches
+
+`./desktop` builds the UI once after preparing the version and notes. Windows and
+Ubuntu start in separate source trees while the Mac app builds. Each installer pair
+builds one architecture at a time. Developer ID and TestFlight sign separate copies of
+the same Mac app. Mac notarization can run while Android and the Apple archives build.
+The two TestFlight exports start together after all selected packages and archives pass.
+GitHub publication waits for both exports to succeed. If either fails, the other finishes
+and records its result. A local `./desktop build` always exports to
+disk, even if `EXPORT_DESTINATION` is set to `upload`.
+
+The terminal shows each stage's elapsed time and log path. Redirecting the command
+to a file also records live tool output from all stages. Look in `.build/packages/<package>/logs/`
+for build details. Each row of `logs/stages.tsv` gives a stage, seconds from the start of the
+release script, duration in seconds, and exit code. Overlapping durations do not add up
+to the total time. The TestFlight line gives the separate archive and export directory.
+Use `RELEASE_SERIAL=1 ./desktop build` to run one job at a time on a smaller machine.
+Set `CARGO_BUILD_JOBS` to limit each Cargo invocation. By default the two concurrent
+host builds each use half the logical CPUs.
+
+Linked worktrees share a publish cache under `~/Library/Caches/moomux/release-<id>/target`.
+The ID comes from the common Git directory. `XDG_CACHE_HOME` changes the cache root and
+`CARGO_TARGET_DIR` overrides the target path. Windows has its own `windows/` subdirectory.
+A lock prevents two `./desktop` runs on the same clone from racing. New releases
+reuse compiled dependencies and build the selected source revision.
+
+Docker Desktop or another working Buildx engine is sufficient. `DOCKER_HOST`,
+`DOCKER_CONTEXT` and `BUILDX_BUILDER` work as usual. If Docker is unavailable in the
+default context and Colima is installed, `./desktop` tries the default Colima VM.
+On that context, unless a host or builder was supplied, it creates or reuses
+`moomux-release-<id>`. It stops this builder on exit and keeps its cache.
+It only stops a VM it started when no containers are running. To reclaim the
+builder's disk space, find its name with `docker buildx ls` and use
+`docker buildx rm <builder-name>` while idle. The next Ubuntu build will be cold.
+
 ## Version numbers
 
 The version in `src-tauri/tauri.conf.json` is a floor. Each release ships the highest
 `mac-vX.Y.Z` tag on `origin` with its patch component incremented, or the configured version
 when that is higher. The first release, 0.7.0, shipped the configured version because no
 `mac-v` tag existed. It took over from the Swift app, whose last release was v0.0.210. Patch
-releases followed up to 0.7.5. The configured version is now 0.8.0, which is newer than every
-tag, so the next release ships 0.8.0 as written. Bump the configured version for a minor or
+releases followed up to 0.7.5. Bump the configured version above every published tag for a minor or
 major step. `MAC_VERSION=X.Y.Z` picks a version instead. Every
 package, the cask, and the GitHub releases use that version. The release stamps it into
 `tauri.conf.json` (and the iPhone `Info.plist`) for the build and puts the files back on exit.
@@ -62,8 +129,10 @@ it. It becomes each app's `CFBundleVersion`.
 from the repository root. The manual Release workflow uses the same installer names, versions,
 and publishing commands.
 
-1. **Checks the tree.** On a laptop it must be a clean `origin/main`.
-2. **Checks dependency age.** Nothing under 72 hours old ships (`tools/dependency_age.sh`).
+1. **Checks the tree.** Publishing from a laptop requires a clean `origin/main`.
+   The `./desktop publish` commands create that checkout automatically.
+2. **Checks dependency age.** `tools/dependency_age.sh` checks changed dependencies and
+   each distinct action pin once. The default minimum age is 72 hours.
 3. **Picks the version and the build number.**
 4. **Writes the release notes** (`tools/release_notes.sh`). GitHub generates notes for the new
    tag, grouped by `.github/release.yml`. The script converts them, with the last nine
@@ -84,7 +153,7 @@ and publishing commands.
      exported with `TestFlightExportOptions.plist`. Export re-signs the app with the team's
      distribution certificate, embeds the Mac App Store profile, wraps it in a package signed
      with the Mac installer certificate, and uploads it to TestFlight.
-   - iPhone (`ios`): `npm run build`, then `xcodebuild archive` with
+   - iPhone (`ios`): `xcodebuild archive` with
      `CURRENT_PROJECT_VERSION=<N>` and `MARKETING_VERSION=<version>`, then the same export.
      The project's Rust build phase (`src-tauri/gen/apple/build-rust.sh`) builds the app crate
      as a static library and embeds `dist/`, but does not build `dist/`. It replaces Tauri's
@@ -92,8 +161,8 @@ and publishing commands.
    - Windows and Ubuntu (`windows-ubuntu`, or `windows` or `ubuntu` alone): builds the
      installers locally and publishes them with GitHub-generated notes.
    - Android (`android`): builds the signed 64-bit ARM APK and publishes it on its own release.
-6. **Creates the GitHub release** after every selected build succeeds. A failed run leaves no
-   release behind, so the next run's generated notes still cover the same pull requests.
+6. **Publishes to GitHub** after every selected build and export succeeds. If a later publication
+   fails, use the cask retry or the single-platform commands for that version.
 
 `ui/preview-notes.json` is tracked as a placeholder, so local builds have notes to bundle. A
 release swaps the real notes in for the builds and restores the placeholder on exit.
@@ -105,7 +174,7 @@ From a laptop, on a clean `origin/main`:
 ```sh
 git switch --detach origin/main
 tools/release.sh                    # iOS and Mac to TestFlight, and the release
-RELEASE=0 tools/release.sh ios      # one platform, no release
+RELEASE=0 tools/release.sh ios      # upload this build to TestFlight only
 tools/release.sh zip                # the direct-download Mac app
 ```
 
@@ -132,7 +201,9 @@ APPLE_DEVELOPMENT_TEAM=$(tools/apple-team.sh) cargo tauri ios build --target aar
 its own version and build number into that `Info.plist` for the archive, restores it on exit,
 and fails when the archive does not carry them.
 
-To check the signing without publishing a build, set `EXPORT_DESTINATION=export`. The signed
+On the Apple-only commands, `RELEASE=0` skips GitHub publication. The TestFlight
+destination still defaults to upload. To check signing locally, also set
+`EXPORT_DESTINATION=export`. The signed
 package or ipa then lands in a folder instead of going to App Store Connect:
 
 ```sh
@@ -171,20 +242,17 @@ build.
 
 ## Publish the Windows and Ubuntu installers
 
-Run the release from your Mac. Install the Tauri CLI and the Windows cross-build
-toolchain once:
+Install the Windows cross-build tools on your Mac.
 
 ```sh
 brew install llvm lld cmake makensis osslsigncode
-cargo install tauri-cli --version '^2' --locked
 cargo install cargo-xwin --version '=0.24.1' --locked
 rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
 ```
 
 Start a local Docker engine with Buildx support for `linux/amd64` and `linux/arm64`.
-On Apple Silicon, turn on Rosetta for the amd64 build (Colima: `rosetta: true` with
-`vmType: vz` in `~/.colima/default/colima.yaml`). Under QEMU the build is slow and crashes:
-esbuild segfaults (exit 139) or rustc is killed while compiling `gtk`.
+On Apple Silicon, use Rosetta for the amd64 build when available. The UI runs on
+the host. Only the Linux packaging tools and Rust compiler need emulation.
 The first build downloads the Ubuntu toolchains. Later releases reuse Docker and Cargo caches.
 
 ```sh
@@ -247,65 +315,53 @@ Then run `python3 tests/mac_smoke.py --remote CORE_IP:45876`.
 
 ### Windows test signing
 
-Local releases look for the test identity and Tauri signing config in
-`~/.local/share/moomux/windows-test-signing/`. Keep `key.pem`, `cert.pem`, `sign` and
-`tauri.json` together outside the checkout. `MOOMUX_WINDOWS_SIGN_CONFIG` names another
-`tauri.json`. Windows builds fail if signing is unavailable.
+Keep `key.pem` and `cert.pem` outside the checkout. Set `MOOMUX_WINDOWS_SIGN_DIR`
+to the directory that contains them. The default is `~/.local/share/moomux/windows-test-signing/`.
+`tools/sign-windows.sh` uses `osslsigncode` from `PATH` and verifies the signed copy before
+replacing the executable or installer. An existing `tauri.json` in the directory overrides
+the bundled helper. Set `MOOMUX_WINDOWS_SIGN_CONFIG` to a separate Tauri config file or
+inline JSON to supply your own signing command. Only the local certificate setup adds
+`Moomux-Windows.cer` to the local build's release assets.
 
-Create the folder and a self-signed code-signing certificate once:
-
-```sh
-dir=~/.local/share/moomux/windows-test-signing
-mkdir -p "$dir" && chmod 700 "$dir" && cd "$dir"
-openssl req -x509 -newkey rsa:3072 -nodes -days 730 -subj "/CN=Moomux" \
-  -addext "extendedKeyUsage=codeSigning" -addext "keyUsage=critical,digitalSignature" \
-  -keyout key.pem -out cert.pem
-chmod 600 key.pem cert.pem
-```
-
-`sign` signs one file. It signs into a temporary file, verifies the signature against
-`cert.pem`, then moves the result over the input. Save it in the same folder and run
-`chmod 700 sign`:
-
-```bash
-#!/bin/bash
-set -euo pipefail
-sign_dir=$(dirname "$0")
-binary=$1
-scratch=$(mktemp -d "$(dirname "$binary")/.authenticode.XXXXXX")
-trap 'rm -f "$scratch/signed.exe"; rmdir "$scratch"' EXIT
-/opt/homebrew/bin/osslsigncode sign -certs "$sign_dir/cert.pem" -key "$sign_dir/key.pem" \
-    -h sha256 -n "Moomux" -in "$binary" -out "$scratch/signed.exe"
-/opt/homebrew/bin/osslsigncode verify -CAfile "$sign_dir/cert.pem" -in "$scratch/signed.exe"
-mv -f "$scratch/signed.exe" "$binary"
-```
-
-`tauri.json` points Tauri at the helper as `bundle > windows > signCommand`. Tauri replaces
-`%1` with the file to sign. The path must be absolute:
+To create a new test identity, run this once. It stops if the signing directory already exists.
+Reuse the existing identity when moving an established release setup.
 
 ```sh
-printf '{"bundle": {"windows": {"signCommand": {"cmd": "%s/sign", "args": ["%%1"]}}}}\n' \
-  "$PWD" > tauri.json
+(
+  set -e
+  umask 077
+  mkdir -p "$HOME/.local/share/moomux"
+  cd "$HOME/.local/share/moomux"
+  mkdir windows-test-signing
+  cd windows-test-signing
+  openssl req -x509 -newkey rsa:3072 -nodes -days 730 -subj "/CN=Moomux" \
+    -addext "extendedKeyUsage=codeSigning" -addext "keyUsage=critical,digitalSignature" \
+    -keyout key.pem -out cert.pem
+)
 ```
 
-On GitHub, set the `WINDOWS_TEST_SIGNING` Actions secret to a JSON object with `pfx` (the
-base64-encoded, password-protected PKCS#12 containing the same certificate and private key)
-and `password`. The Windows runners use it to sign and verify both the installer and the
-installed executable. Build it from the same files:
+For the manual Windows workflow, set `WINDOWS_TEST_SIGNING` in the target repository.
+Its JSON has two fields, `pfx` (the base64-encoded PKCS#12) and `password`.
+The following command replaces the Actions secret using the same test identity.
+Run it from the repository root when setting up or rotating that identity.
 
 ```sh
-password=$(openssl rand -base64 24)
-openssl pkcs12 -export -name Moomux -inkey key.pem -in cert.pem \
-  -out moomux.pfx -passout "pass:$password"
-jq -n --arg pfx "$(base64 -i moomux.pfx)" --arg password "$password" \
-  '{pfx: $pfx, password: $password}' | gh secret set WINDOWS_TEST_SIGNING --repo afitzgerald/moomux
-rm moomux.pfx
+(
+  set -euo pipefail
+  identity="${MOOMUX_WINDOWS_SIGN_DIR:-$HOME/.local/share/moomux/windows-test-signing}"
+  PFX_PASSWORD=$(openssl rand -base64 24)
+  export PFX_PASSWORD
+  payload=$(openssl pkcs12 -export -name Moomux -inkey "$identity/key.pem" \
+    -in "$identity/cert.pem" -passout env:PFX_PASSWORD | base64 | tr -d '\r\n' |
+    jq -Rs '{pfx: ., password: env.PFX_PASSWORD}')
+  printf '%s' "$payload" | gh secret set WINDOWS_TEST_SIGNING
+)
 ```
 
-The certificate expires after 730 days. Repeat these steps before then, update the secret, and
-install the new `Moomux-Windows.cer` on each test machine.
+The test certificate above expires after 730 days. When rotating the identity,
+update the secret and install the new certificate on each test machine.
 
-The Windows release assets include `Moomux-Windows.cer`. On each Windows test
+When using `Moomux-Windows.cer`, on each Windows test
 machine, open the certificate and select **Install Certificate**, then
 **Current User**. Choose **Place all certificates in the following store**
 and select **Trusted Root Certification Authorities**. The test identity
@@ -334,7 +390,8 @@ repository, and back up the file and its password together. Losing either means 
 must uninstall and reinstall.
 
 ```sh
-keytool=("/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool")
+mkdir -p "$HOME/.private_keys"
+keytool=("${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}/bin/keytool")
 "${keytool[@]}" -genkeypair -storetype PKCS12 -keystore ~/.private_keys/moomux-android.p12 \
   -alias moomux -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Moomux"
 security add-generic-password -a "$USER" -s moomux-android-keystore -w   # prompts for it

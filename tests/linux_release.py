@@ -27,12 +27,15 @@ def check_display(binary, run, remote):
     socket = Path(os.environ["MOOMUX_SOCKET"])
     trace = run / "core.log"
     image = run / "sessions.png"
-    live_image = run / "terminal.png"
+    terminal_image = run / "terminal.png"
     words = "amber cedar delta iris maple oak peach plum river ruby sage tulip".split()
     marker = " ".join(random.sample(words, 4))
 
     def capture(image, *options):
-        subprocess.run(["import", "-window", "root", image], check=True, timeout=10)
+        # At the default terminal font size Tesseract can read "m" as "n".
+        # Keep the session list at screen resolution for xdotool coordinates.
+        resize = ["-filter", "Lanczos", "-resize", "200%"] if image == terminal_image else []
+        subprocess.run(["import", "-window", "root", *resize, image], check=True, timeout=10)
         return subprocess.check_output(
             ["tesseract", image, "stdout", "-l", "eng", "--psm", "11", *options],
             text=True, timeout=10)
@@ -107,7 +110,7 @@ def check_display(binary, run, remote):
         return bytes.fromhex("".join(chunks)) == (marker + "\r").encode("ascii")
 
     def echo_visible():
-        text = capture(live_image)
+        text = capture(terminal_image)
         (run / "terminal-ocr.txt").write_text(text)
         return marker in " ".join(text.casefold().split())
 
@@ -130,7 +133,7 @@ def check_display(binary, run, remote):
         if remote is None:
             wait("live-only attach for session 0", attached, *processes)
         else:
-            wait("selected terminal", lambda: "terminal renderers" in capture(live_image).casefold(), app)
+            wait("selected terminal", lambda: "terminal renderers" in capture(terminal_image).casefold(), app)
         subprocess.run(["xdotool", "type", "--clearmodifiers", "--delay", "40", marker],
                        check=True, timeout=10)
         subprocess.run(["xdotool", "key", "Return"], check=True, timeout=10)
@@ -139,7 +142,7 @@ def check_display(binary, run, remote):
         wait(f"terminal echo of {marker!r} on screen", echo_visible, *processes)
     print(f"PASS: Watch opened on {remote or 'the private socket'}, fixture row 0 attached and echoed {marker!r}.")
     print(f"./{image.relative_to(ROOT)}")
-    print(f"./{live_image.relative_to(ROOT)}")
+    print(f"./{terminal_image.relative_to(ROOT)}")
 
 
 def smoke(binary, remote):
@@ -152,9 +155,11 @@ def smoke(binary, remote):
     # Use a short private directory: Unix socket paths have a 108-byte limit.
     with tempfile.TemporaryDirectory(prefix="mmx-", dir="/tmp") as directory:
         home = Path(directory)
+        # Let WebKitGTK select its renderer. Forcing DMA-BUF off can leave
+        # Xvfb displaying an earlier frame even after the core echoes Return.
         env = dict(PATH=os.environ["PATH"], HOME=directory, GDK_BACKEND="x11",
                    MOOMUX_SOCKET=str(home / "core.sock"), LIBGL_ALWAYS_SOFTWARE="1",
-                   WEBKIT_DISABLE_DMABUF_RENDERER="1", PYTHONDONTWRITEBYTECODE="1")
+                   PYTHONDONTWRITEBYTECODE="1")
         for key, folder in (("TMPDIR", "tmp"), ("XDG_RUNTIME_DIR", "runtime"),
                             ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"),
                             ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state")):

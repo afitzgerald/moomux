@@ -41,8 +41,13 @@ jobs:
           xcodebuild -version
           rustc --version
 
-      - name: Install the Tauri CLI
-        run: cargo install tauri-cli --version '^2' --locked
+      - name: Install the prebuilt Tauri CLI
+        if: inputs.platform != 'ios'
+        shell: bash
+        run: |
+          source tools/desktop-installers.sh
+          install_tauri_cli "$RUNNER_TEMP/tauri"
+          echo "TAURI_CLI=$TAURI_CLI" >> "$GITHUB_ENV"
 
       - name: Add the iPhone Rust target
         if: inputs.platform == 'both' || inputs.platform == 'ios'
@@ -104,10 +109,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEVELOPMENT_TEAM: ${{ vars.DEVELOPMENT_TEAM }}
           RELEASE: ${{ inputs.release && github.ref == 'refs/heads/main' && '1' || '0' }}
-          XC_AUTH: >-
-            -authenticationKeyPath ${{ runner.temp }}/asc.p8
-            -authenticationKeyID ${{ secrets.ASC_KEY_ID }}
-            -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/asc.p8
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           PLATFORM: ${{ inputs.platform }}
@@ -142,16 +144,42 @@ jobs:
 
       - name: Assign one version to all four installers
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          build=$(( ($(date +%s) - 1750000000) / 60 ))
           source tools/desktop-installers.sh
           version=$(homebrew_release_version)
           commit=$(mac_release_commit "$version")
+          mkdir -p release-info
+          tools/release_notes.sh "mac-v$version" release-info "$version" --published
+          build=$(<release-info/build-number)
           {
             echo "commit=$commit"
             echo "build=$build"
             echo "version=$version"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Build the UI once from the published Mac commit
+        env:
+          APP_COMMIT: ${{ steps.version.outputs.commit }}
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+          XC_BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          set -euo pipefail
+          source tools/desktop-installers.sh
+          mkdir app-source installer-ui
+          git archive "$APP_COMMIT" | tar -x -C app-source
+          cp release-info/preview-notes.json app-source/ui/preview-notes.json
+          cd app-source
+          build_release_ui "$PACKAGE_VERSION"
+          rsync -aR dist ui/preview-notes.json ../installer-ui/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-ui
+          path: installer-ui/
+          if-no-files-found: error
+          overwrite: true
 
   desktop-build:
     needs: desktop-version
@@ -177,6 +205,7 @@ jobs:
     timeout-minutes: 90
     env:
       PACKAGE_VERSION: ${{ needs.desktop-version.outputs.version }}
+      XC_BUILD: ${{ needs.desktop-version.outputs.build }}
       RUST_TARGET: ${{ matrix.target }}
       ASSET: ${{ format('Moomux-{0}-{1}', needs.desktop-version.outputs.version, matrix.asset_suffix) }}
     steps:
@@ -186,6 +215,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.desktop-version.outputs.commit }}
+          path: app-source
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-ui
           path: app-source
 
       - name: Install Ubuntu build dependencies
@@ -225,11 +259,13 @@ jobs:
         shell: bash
         run: |
           rustup target add "$RUST_TARGET"
-          cargo install tauri-cli --version '^2' --locked
           source tools/desktop-installers.sh
+          install_tauri_cli "$RUNNER_TEMP/tauri"
           output="$PWD/dist"
           cd app-source
-          npm ci
+          test -s dist/index.html
+          test -s ui/preview-notes.json
+          stamp_version "$PACKAGE_VERSION"
           build_desktop_installer "$RUST_TARGET" "$PACKAGE_VERSION" "$output"
 
       - name: Check Ubuntu package and install it

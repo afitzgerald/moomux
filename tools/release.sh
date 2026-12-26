@@ -22,9 +22,8 @@
 # windows, ubuntu and android each build and publish one kind, at the Homebrew version.
 #
 # ios, macos and both need DEVELOPMENT_TEAM (your Apple team ID). On a Mac it defaults to the
-# team of the Apple Development certificate in the login keychain. XC_AUTH carries an App Store
-# Connect key on a runner, and a laptop builds it from ASC_KEY_PATH, ASC_KEY_ID and
-# ASC_ISSUER_ID. Left empty, xcodebuild signs and uploads as the Apple ID in Xcode > Settings >
+# team of the Apple Development certificate in the login keychain. Set ASC_KEY_PATH, ASC_KEY_ID and ASC_ISSUER_ID
+# for App Store Connect. Otherwise xcodebuild signs and uploads as the Apple ID in Xcode > Settings >
 # Accounts. EXPORT_DESTINATION=export writes the signed package or ipa into a folder instead
 # of uploading it, to check the signing without publishing a build.
 # RELEASE=0 skips the notes and the GitHub release. It also works with no origin remote: the
@@ -34,10 +33,13 @@ set -euo pipefail
 tools_dir=$(cd "$(dirname "$0")" && pwd)
 # Packages land in .build/packages. dist/ is the bundled UI.
 output_root=${PACKAGES_DIR:-$(dirname "$tools_dir")/.build/packages}
+if [[ $output_root != /* ]]; then output_root=$PWD/$output_root; fi
 cd "${2:-$tools_dir/..}"
 repo_dir=$PWD
+export PATH="$PATH:/usr/libexec"
 
 platform=${1:-both}
+reuse_dir=${3:-}
 case $platform in both|macos|ios|zip|desktop|windows-ubuntu|windows|ubuntu|android) ;; *) echo "usage: $0 [both|macos|ios|zip|desktop|windows-ubuntu|windows|ubuntu|android]" >&2; exit 2 ;; esac
 # Builds that follow the Homebrew version from its mac-vX.Y.Z commit, and the installers each builds.
 case $platform in
@@ -51,7 +53,7 @@ with_testflight=false
 if [[ $platform = both || $platform = macos || $platform = ios ]]; then with_testflight=true; fi
 if [[ $platform = desktop && ${SKIP_TESTFLIGHT:-0} != 1 ]]; then with_testflight=true; fi
 # A desktop dry run must not upload: it checks the TestFlight signing into a folder instead.
-if [[ $platform = desktop && $RELEASE != 1 ]]; then EXPORT_DESTINATION=${EXPORT_DESTINATION:-export}; fi
+if [[ $platform = desktop && $RELEASE != 1 ]]; then EXPORT_DESTINATION="export"; fi
 EXPORT_DESTINATION=${EXPORT_DESTINATION:-upload}
 
 has_origin=false
@@ -85,12 +87,19 @@ elif [[ "$platform" != zip && $follows_mac = false ]]; then
     # A runner passes DEVELOPMENT_TEAM. A Mac can take it from its Apple Development certificate.
     DEVELOPMENT_TEAM=$("$tools_dir/apple-team.sh")
 fi
-# A laptop can sign and upload with an App Store Connect key instead of the Apple ID session in
-# Xcode, which Apple expires from time to time. See .envrc.example. An XC_AUTH passed in wins.
-if [[ $follows_mac = false ]] && [ -z "${XC_AUTH:-}" ] && [ -n "${ASC_KEY_PATH:-}" ]; then
+# Keep paths with spaces intact when using a local App Store Connect key.
+asc_auth=()
+if [[ -n ${XC_AUTH:-} ]]; then
+    read -r -a asc_auth <<< "$XC_AUTH"
+elif [[ $follows_mac = false && $platform != zip && -n ${ASC_KEY_PATH:-} ]]; then
+    if [[ ! -f $ASC_KEY_PATH || ! -s $ASC_KEY_PATH || ! -r $ASC_KEY_PATH ]]; then
+        echo 'ASC_KEY_PATH must point to a readable, nonempty App Store Connect private key.' >&2
+        exit 1
+    fi
     : "${ASC_KEY_ID:?ASC_KEY_PATH is set but ASC_KEY_ID is not}"
     : "${ASC_ISSUER_ID:?ASC_KEY_PATH is set but ASC_ISSUER_ID is not}"
-    XC_AUTH="-authenticationKeyPath $ASC_KEY_PATH -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+    asc_auth=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID"
+        -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 fi
 
 # Nothing under 72 hours old ships. The check compares against origin/main and dates actions
@@ -104,30 +113,78 @@ fi
 # One number for every build and the tag. Minutes since an arbitrary epoch: monotonic, needs no
 # stored state, stays well inside the field, and is above the Swift app's last iPhone build.
 export XC_BUILD=${XC_BUILD:-$(( ($(date +%s) - 1750000000) / 60 ))}
-if [[ $has_origin = true ]]; then
+if [[ $RELEASE = 1 ]]; then
     GITHUB_REPOSITORY=${GITHUB_REPOSITORY:-$(gh repo view "$(git remote get-url origin)" --json nameWithOwner -q .nameWithOwner)}
     export GITHUB_REPOSITORY
 fi
 # shellcheck source=tools/desktop-installers.sh
 source "$tools_dir/desktop-installers.sh"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$repo_dir/target}"
+if [[ $CARGO_TARGET_DIR != /* ]]; then export CARGO_TARGET_DIR="$repo_dir/$CARGO_TARGET_DIR"; fi
+with_installers=false
+if [[ $platform = desktop && ${SKIP_INSTALLERS:-0} != 1 ]]; then with_installers=true; fi
+if [[ -z $reuse_dir && ( $with_installers = true || $installers = windows || $installers = both ) ]]; then
+    check_windows_signing
+fi
 with_android=false
 if [[ $platform = android || ( $platform = desktop && ${SKIP_ANDROID:-0} != 1 ) ]]; then
     with_android=true
     # shellcheck source=tools/android.sh
     source "$tools_dir/android.sh"
     # Before the Mac build, so a missing keystore fails in seconds, not after notarization.
-    android_env
+    if [[ -z $reuse_dir ]]; then android_env; fi
 fi
-with_installers=false
-if [[ $platform = desktop && ${SKIP_INSTALLERS:-0} != 1 ]]; then with_installers=true; fi
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$repo_dir/target}"
+
+# A saved package is eligible only for the existing, live Mac release.
+if [[ -n $reuse_dir ]]; then
+    if [[ $RELEASE != 1 || $follows_mac != true || $installers = both ]]; then exit 2; fi
+    version=$(homebrew_release_version)
+    commit=$(mac_release_commit "$version")
+    build=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/mac-v$version" |
+        python3 "$tools_dir/release-assets.py" verify "$reuse_dir" "$version" "$commit" "$platform")
+    echo "Verified $platform $version (build $build) from $reuse_dir"
+    if [[ $platform = android ]]; then
+        publish_android_apk "$build" "$version" "$reuse_dir" "$commit"
+    else
+        publish_desktop_installers "$build" "$version" "$reuse_dir" "$commit" "$installers"
+    fi
+    exit 0
+fi
+
+installer_sources=
+source_dir=
+ios_info=src-tauri/gen/apple/moomux-tauri_iOS/Info.plist
+saved=
+resume_from=
+cleanup_release() {
+    cancel_jobs
+    if [[ -n $resume_from ]]; then
+        echo "The Mac release is live. To finish without rebuilding, run these in order from the repository root." >&2
+        if [[ $resume_from = cask ]]; then printf '  tools/publish-cask.sh %q\n' "$mac_version" >&2; fi
+        if [[ $with_installers = true && $resume_from != android ]]; then
+            printf '  ./desktop publish-windows %q\n  ./desktop publish-ubuntu %q\n' "$desktop_dir" "$desktop_dir" >&2
+        fi
+        if [[ $with_android = true ]]; then printf '  ./desktop publish-android %q\n' "$desktop_dir" >&2; fi
+    fi
+    if [[ -n $installer_sources ]]; then rm -rf "$installer_sources"; fi
+    if [[ -n $source_dir && $source_dir != "$repo_dir" ]]; then rm -rf "$source_dir"; fi
+    if [[ -n $saved ]]; then
+        cp "$saved/tauri.conf.json" "$repo_dir/src-tauri/tauri.conf.json"
+        cp "$saved/preview-notes.json" "$repo_dir/ui/preview-notes.json"
+        cp "$saved/Info.plist" "$repo_dir/$ios_info"
+        rm -rf "$saved"
+    fi
+}
+trap cleanup_release EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 if [[ $follows_mac = true ]]; then
     if [[ $has_origin = true ]]; then
         version=$(homebrew_release_version)
         commit=$(mac_release_commit "$version")
         source_dir=$(mktemp -d)
-        trap 'rm -rf "$source_dir"' EXIT
         git archive "$commit" | tar -x -C "$source_dir"
     else
         # No GitHub repository yet: build the working tree at its configured version.
@@ -138,23 +195,30 @@ if [[ $follows_mac = true ]]; then
     mkdir -p "$output_root"
     dir=$(mktemp -d "$output_root/Moomux-$version.XXXXXX")
     cd "$source_dir"
-    [[ -d node_modules ]] || npm ci
+    init_release_logs "$dir"
+    if [[ $RELEASE = 1 ]]; then
+        "$tools_dir/release_notes.sh" "mac-v$version" "$dir" "$version" --published
+        XC_BUILD=$(<"$dir/build-number")
+        cp "$dir/preview-notes.json" "ui/preview-notes.json"
+    fi
+    run_job ui build_release_ui "$version"
     if [ "$platform" = android ]; then
-        build_android_apk "$version" "$dir"
+        run_job android build_android_apk "$version" "$dir"
         echo "Android $version APK: $dir"
         if [ "$RELEASE" = 1 ]; then
             publish_android_apk "$XC_BUILD" "$version" "$dir" "$commit"
         fi
         exit 0
     fi
-    build_desktop_installers "$version" "$dir" "$installers"
+    start_installers "$version" "$dir" "$installers"
+    wait_for_jobs
     echo "$platform $version installers: $dir"
     if [ "$RELEASE" = 1 ]; then
         publish_desktop_installers "$XC_BUILD" "$version" "$dir" "$commit" "$installers"
     fi
     exit 0
 fi
-dir=${RUNNER_TEMP:-$(mktemp -d)}
+
 # Every build type ships one version: the newest mac-v tag's, one patch up, but never below the
 # version in tauri.conf.json, which is a floor (bump it there for a minor or major step). With
 # no tags yet, that is the configured version itself. MAC_VERSION rebuilds a released version
@@ -182,6 +246,13 @@ else:
 older = [v for v in tagged if v < version]
 previous = "mac-v%d.%d.%d" % max(older) if older else ""
 print("%d.%d.%d" % version, previous)')
+if [[ $platform = desktop && $RELEASE = 1 ]] &&
+    cut -f2 <<<"$remote_tags" | grep -Fx "refs/tags/mac-v$mac_version" >/dev/null; then
+    echo "mac-v$mac_version already exists. Use a single-platform command to complete that release." >&2
+    exit 1
+fi
+# Xcode needs a new archive path on every run, including on self-hosted runners.
+dir=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/moomux-release.XXXXXX")
 tag="build-$XC_BUILD"
 title="Moomux $mac_version (build $XC_BUILD)"
 echo "Building $title"
@@ -189,26 +260,16 @@ if [[ $platform = desktop ]]; then
     tag="mac-v$mac_version"
     mkdir -p "$output_root"
     desktop_dir=$(mktemp -d "$output_root/Moomux-$mac_version.XXXXXX")
+    init_release_logs "$desktop_dir"
+else
+    init_release_logs "$dir"
 fi
-[[ -d node_modules ]] || npm ci
 
-# Every app reads its version from src-tauri/tauri.conf.json, the UI included (What's New and
-# the update notice), so the build stamps the release version there. ui/preview-notes.json is
-# tracked as a placeholder so every build has notes to bundle. A release swaps the real notes
-# in. The iPhone archive takes its version and build number from the iPhone Info.plist, which
-# `cargo tauri ios build` rewrites with literal values, so the iPhone build stamps that too.
-# All three files are put back on exit.
-ios_info=src-tauri/gen/apple/moomux-tauri_iOS/Info.plist
-saved=$(mktemp -d)
-cp src-tauri/tauri.conf.json ui/preview-notes.json "$ios_info" "$saved/"
-restore() {
-    cp "$saved/tauri.conf.json" "$repo_dir/src-tauri/tauri.conf.json"
-    cp "$saved/preview-notes.json" "$repo_dir/ui/preview-notes.json"
-    cp "$saved/Info.plist" "$repo_dir/$ios_info"
-    rm -rf "$saved"
-}
-trap restore EXIT
-stamp_version "$mac_version"
+# The UI reads the release version from tauri.conf.json. The iPhone project
+# can contain literal versions in Info.plist, so archive_ios stamps that too.
+originals=$(mktemp -d)
+cp src-tauri/tauri.conf.json ui/preview-notes.json "$ios_info" "$originals/"
+saved=$originals
 if [ "$RELEASE" = 1 ]; then
     "$tools_dir/release_notes.sh" "$tag" "$dir" "$mac_version" "$previous_tag"
     cp "$dir/preview-notes.json" ui/preview-notes.json
@@ -224,38 +285,38 @@ fi
 # and the destination, so no team ID lives in the repository.
 export_options() {
     cp src-tauri/gen/apple/TestFlightExportOptions.plist "$1"
-    /usr/libexec/PlistBuddy -c "Add :teamID string $DEVELOPMENT_TEAM" "$1"
-    /usr/libexec/PlistBuddy -c "Set :destination $EXPORT_DESTINATION" "$1"
+    PlistBuddy -c "Add :teamID string $DEVELOPMENT_TEAM" "$1"
+    PlistBuddy -c "Set :destination $EXPORT_DESTINATION" "$1"
 }
 
-# Builds Moomux.app once, stamps it with this build's number, and checks its version. Leaves
-# it unsigned and prints its path. Each package signs its own copy.
+# Build once. Developer ID and TestFlight sign separate copies of this app.
+built=$CARGO_TARGET_DIR/release/bundle/macos/Moomux.app
 mac_app() {
-    cargo tauri build --bundles app --no-sign >&2
-    local app="$CARGO_TARGET_DIR/release/bundle/macos/Moomux.app"
-    local info="$app/Contents/Info.plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $XC_BUILD" "$info"
-    if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info")" != "$mac_version" ]; then
+    tauri_build --bundles app --no-sign \
+        --config "{\"version\":\"$mac_version\",\"build\":{\"beforeBuildCommand\":null}}" -- --locked
+    local info="$built/Contents/Info.plist"
+    PlistBuddy -c "Set :CFBundleVersion $XC_BUILD" "$info"
+    if [[ $(PlistBuddy -c 'Print :CFBundleShortVersionString' "$info") != "$mac_version" ]]; then
         echo "Moomux.app is not version $mac_version" >&2
         exit 1
     fi
-    echo "$app"
 }
 
 # Packs the notarized, stapled app $1 into the direct-download DMG $2, with an Applications
 # link and the app's icon as the volume icon, then signs, notarizes and staples the DMG. The app
 # inside is the same one the ZIP carries: no rebuild and no re-signing.
-mac_dmg() {
+mac_dmg() (
     local app=$1 dmg=$2 stage=$dir/dmg-stage mount=$dir/dmg-mount icon check=$dir/dmg-check
     mkdir -p "$stage" "$mount" "$check"
     ditto "$app" "$stage/Moomux.app"
     ln -s /Applications "$stage/Applications"
-    icon=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$app/Contents/Info.plist")
+    icon=$(PlistBuddy -c "Print :CFBundleIconFile" "$app/Contents/Info.plist")
     icon=$app/Contents/Resources/${icon%.icns}.icns
     cp "$icon" "$stage/.VolumeIcon.icns"
     # The custom-icon flag must be on the volume's root, so set it on the mounted image.
     hdiutil create -volname Moomux -srcfolder "$stage" -format UDRW -ov "$dir/dmg-rw.dmg"
     hdiutil attach -readwrite -nobrowse -noautoopen -mountpoint "$mount" "$dir/dmg-rw.dmg"
+    trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
     if command -v SetFile >/dev/null; then
         SetFile -a C "$mount"
     else
@@ -263,6 +324,7 @@ mac_dmg() {
         xattr -wx com.apple.FinderInfo 0000000000000000040000000000000000000000000000000000000000000000 "$mount"
     fi
     hdiutil detach "$mount"
+    trap - EXIT
     hdiutil convert "$dir/dmg-rw.dmg" -format UDZO -o "$dmg"
     codesign --force --sign "$MAC_SIGN_IDENTITY" --timestamp "$dmg"
     codesign --verify --strict "$dmg"
@@ -279,16 +341,10 @@ mac_dmg() {
         $.NSWorkspace.sharedWorkspace.setIconForFileOptions(
             $.NSImage.alloc.initWithContentsOfFile(argv[0]), argv[1], 0) }' "$icon" "$dmg" \
         >/dev/null 2>&1 || true
-}
+)
 
-assets=()
-built=
-if [[ $platform = zip || $platform = desktop || ( $with_testflight = true && $platform != ios ) ]]; then
-    built=$(mac_app)
-fi
-
-if [[ $platform = zip || $platform = desktop ]]; then
-    app=$dir/zip/Moomux.app
+package_mac() {
+    local app=$dir/zip/Moomux.app
     mkdir -p "$dir/zip"
     ditto "$built" "$app"
     identity=${MAC_SIGN_IDENTITY:--}
@@ -303,7 +359,7 @@ if [[ $platform = zip || $platform = desktop ]]; then
     ditto -c -k --keepParent "$app" "$dir/Moomux-$XC_BUILD.zip"
     if [[ $platform = desktop ]]; then
         codesign --verify --strict -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app"
-        executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
+        executable=$(PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
         lipo -verify_arch arm64 "$app/Contents/MacOS/$executable"
         if [ -n "${ASC_KEY_PATH:-}" ]; then
             notary=(--key "$ASC_KEY_PATH" --key-id "${ASC_KEY_ID:?}" --issuer "${ASC_ISSUER_ID:?}")
@@ -314,37 +370,21 @@ if [[ $platform = zip || $platform = desktop ]]; then
         xcrun stapler staple "$app"
         xcrun stapler validate "$app"
         spctl --assess --type execute --verbose "$app"
-        ditto -c -k --keepParent "$app" "$dir/Moomux-$mac_version-arm64.zip"
-        assets+=("$dir/Moomux-$mac_version-arm64.zip")
-        mac_dmg "$app" "$dir/Moomux-$mac_version-arm64.dmg"
-        assets+=("$dir/Moomux-$mac_version-arm64.dmg")
-    else
-        assets+=("$dir/Moomux-$XC_BUILD.zip")
+        ditto -c -k --keepParent "$app" "$desktop_dir/Moomux-$mac_version-arm64.zip"
+        mac_dmg "$app" "$desktop_dir/Moomux-$mac_version-arm64.dmg"
     fi
-fi
+}
 
-if [ "$platform" = desktop ]; then
-    cp "${assets[@]}" "$desktop_dir/"
-    if [[ $with_installers = true ]]; then build_desktop_installers "$mac_version" "$desktop_dir"; fi
-    if [[ $with_android = true ]]; then build_android_apk "$mac_version" "$desktop_dir"; fi
-    echo "Desktop packages: $desktop_dir"
-fi
-
-if [[ $with_testflight = true && $platform != ios ]]; then
-    # Xcode archives the Mac app from an Xcode target. This one is built by Tauri, so assemble
-    # the archive by hand: the app, and the Info.plist that describes it.
-    archive=$dir/moomux-mac.xcarchive
+archive_mac() {
+    local archive=$dir/moomux-mac.xcarchive app plist info pb
     app=$archive/Products/Applications/Moomux.app
     mkdir -p "$archive/Products/Applications"
     ditto "$built" "$app"
-    # The App Store build is sandboxed, so it is signed with the sandbox entitlements. The
-    # signature here is ad hoc and only carries those entitlements into the archive. Export
-    # re-signs the app with the team's distribution certificate and wraps it in a signed
-    # package, using the same cloud signing as the iPhone build.
+    # Export re-signs this sandboxed copy with the team's distribution certificate.
     codesign --force --deep --sign - --entitlements src-tauri/macos-appstore.entitlements "$app"
     plist=$archive/Info.plist
     info=$app/Contents/Info.plist
-    pb=/usr/libexec/PlistBuddy
+    pb=PlistBuddy
     "$pb" -c "Add :Name string Moomux" "$plist" >/dev/null
     "$pb" -c "Add :SchemeName string moomux" "$plist"
     "$pb" -c "Add :ArchiveVersion integer 2" "$plist"
@@ -354,55 +394,91 @@ if [[ $with_testflight = true && $platform != ios ]]; then
     "$pb" -c "Add :ApplicationProperties:CFBundleShortVersionString string $("$pb" -c 'Print :CFBundleShortVersionString' "$info")" "$plist"
     "$pb" -c "Add :ApplicationProperties:CFBundleVersion string $XC_BUILD" "$plist"
     "$pb" -c "Add :ApplicationProperties:Team string $DEVELOPMENT_TEAM" "$plist"
-    options=$dir/ExportOptions-mac.plist
-    export_options "$options"
-    # XC_AUTH is several words on purpose.
-    # shellcheck disable=SC2086
-    xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
-        -exportPath "$dir/export-mac" ${XC_AUTH:-} -allowProvisioningUpdates
-    echo "Mac build $XC_BUILD: $EXPORT_DESTINATION done ($dir/export-mac)"
-fi
+    export_options "$dir/ExportOptions-mac.plist"
+}
 
-if [[ $with_testflight = true && $platform != macos ]]; then
-    # The Xcode project's Rust build phase (build-rust.sh) embeds dist/ but does not build it.
-    npm run build
-    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $mac_version" \
+archive_ios() {
+    local archive=$dir/moomux.xcarchive
+    export_options "$dir/ExportOptions-ios.plist"
+    PlistBuddy -c "Set :CFBundleShortVersionString $mac_version" \
         -c "Set :CFBundleVersion $XC_BUILD" "$ios_info"
-    archive=$dir/moomux.xcarchive
-    options=$dir/ExportOptions-ios.plist
-    export_options "$options"
-    # shellcheck disable=SC2086
-    xcodebuild -project src-tauri/gen/apple/moomux-tauri.xcodeproj -scheme moomux-tauri_iOS \
+    # The project calls this configuration "release". Xcode silently defaults
+    # to debug if the case does not match.
+    run_with_slot build-slot xcodebuild -project src-tauri/gen/apple/moomux-tauri.xcodeproj -scheme moomux-tauri_iOS \
         -destination 'generic/platform=iOS' -configuration release -archivePath "$archive" \
-        DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" CURRENT_PROJECT_VERSION="$XC_BUILD" MARKETING_VERSION="$mac_version" ${XC_AUTH:-} \
+        CARGO_TARGET_DIR="$CARGO_TARGET_DIR" XC_BUILD="$XC_BUILD" \
+        DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" CURRENT_PROJECT_VERSION="$XC_BUILD" MARKETING_VERSION="$mac_version" ${asc_auth[@]+"${asc_auth[@]}"} \
         -allowProvisioningUpdates archive
-    # Catch a version mismatch here rather than at App Store Connect.
-    properties=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties' "$archive/Info.plist")
-    if [[ $properties != *"CFBundleShortVersionString = $mac_version"* || $properties != *"CFBundleVersion = $XC_BUILD"* ]]; then
-        echo "The iPhone archive is not $mac_version ($XC_BUILD). Check $ios_info." >&2
+    local info=$archive/Info.plist
+    if [[ $(PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$info") != "$mac_version" ||
+          $(PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$info") != "$XC_BUILD" ]]; then
+        echo "Expected iPhone archive $mac_version ($XC_BUILD). Check $info." >&2
         exit 1
     fi
-    # shellcheck disable=SC2086
-    xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
-        -exportPath "$dir/export-ios" ${XC_AUTH:-} -allowProvisioningUpdates
-    echo "iOS build $XC_BUILD: $EXPORT_DESTINATION done ($dir/export-ios)"
+}
+
+export_archive() {
+    local kind=$1 archive=$2
+    xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$dir/ExportOptions-$kind.plist" \
+        -exportPath "$dir/export-$kind" ${asc_auth[@]+"${asc_auth[@]}"} -allowProvisioningUpdates
+    echo "$kind build $XC_BUILD: $EXPORT_DESTINATION done ($dir/export-$kind)"
+}
+
+run_job ui build_release_ui "$mac_version"
+if [[ $with_installers = true ]]; then
+    # Two host Cargo invocations can run together. Respect an explicit job budget.
+    if [[ ${RELEASE_SERIAL:-0} != 1 && -z ${CARGO_BUILD_JOBS:-} ]]; then
+        CARGO_BUILD_JOBS=$(python3 -c 'import os; print(max(1, (os.cpu_count() or 1) // 2))')
+        export CARGO_BUILD_JOBS
+    fi
+    start_installers "$mac_version" "$desktop_dir"
+fi
+assets=()
+if [[ $platform != ios ]]; then run_job mac mac_app; fi
+if [[ $platform = desktop ]]; then
+    start_job notarize package_mac
+    assets=("$desktop_dir/Moomux-$mac_version-arm64.zip" "$desktop_dir/Moomux-$mac_version-arm64.dmg")
+    if [[ $with_android = true ]]; then run_job android build_android_apk "$mac_version" "$desktop_dir"; fi
+elif [[ $platform = zip ]]; then
+    run_job zip package_mac
+    assets=("$dir/Moomux-$XC_BUILD.zip")
+fi
+if [[ $with_testflight = true ]]; then
+    echo "TestFlight archives and export options: $dir"
+    if [[ $platform != ios ]]; then run_job archive-mac archive_mac; fi
+    if [[ $platform != macos ]]; then run_job archive-ios archive_ios; fi
+fi
+# No upload until every selected package and archive has passed its checks.
+wait_for_jobs
+if [[ $platform = desktop ]]; then
+    if [[ $RELEASE = 1 ]]; then
+        python3 "$tools_dir/release-assets.py" record "$desktop_dir" "$mac_version" \
+            "$(git rev-parse HEAD)" "$XC_BUILD" "$with_installers" "$with_android"
+    fi
+    echo "Desktop packages: $desktop_dir"
+fi
+if [[ $with_testflight = true ]]; then
+    if [[ $platform != ios ]]; then start_job export-mac export_archive mac "$dir/moomux-mac.xcarchive"; fi
+    if [[ $platform != macos ]]; then start_job export-ios export_archive ios "$dir/moomux.xcarchive"; fi
+    wait_for_exports
 fi
 
-# After the builds, so a failed run leaves no release behind and the next one's generated
-# notes still cover its pull requests. Only the mac-v release is marked latest, because the
-# Mac app's update notice reads GitHub's latest release.
 if [ "$RELEASE" = 1 ]; then
     latest=(--latest=false)
     if [[ $platform = desktop ]]; then latest=(--latest); fi
     gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
         --title "$title" --notes-file "$dir/notes.md" "${latest[@]}" ${assets[@]+"${assets[@]}"}
     if [[ $platform = desktop ]]; then
+        resume_from=cask
         "$tools_dir/publish-cask.sh" "$mac_version"
+        resume_from=installers
         if [[ $with_installers = true ]]; then
             publish_desktop_installers "$XC_BUILD" "$mac_version" "$desktop_dir" "$(git rev-parse HEAD)"
         fi
+        resume_from=android
         if [[ $with_android = true ]]; then
             publish_android_apk "$XC_BUILD" "$mac_version" "$desktop_dir" "$(git rev-parse HEAD)"
         fi
+        resume_from=
     fi
 fi

@@ -7,12 +7,12 @@ android_toolchain() {
     if [[ -z ${JAVA_HOME:-} && -d $studio_jdk ]]; then
         export JAVA_HOME=$studio_jdk
     fi
-    export ANDROID_HOME=${ANDROID_HOME:-$HOME/Library/Android/sdk}
+    export ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}
     if [[ -z ${NDK_HOME:-} ]]; then
         NDK_HOME=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -1 || true)
         export NDK_HOME
     fi
-    if [[ ! -d $ANDROID_HOME || -z $NDK_HOME ]]; then
+    if [[ ! -d $ANDROID_HOME || ! -d $NDK_HOME ]]; then
         echo "Install the Android SDK and NDK, or set ANDROID_HOME and NDK_HOME." >&2
         return 1
     fi
@@ -56,18 +56,17 @@ build_android_apk() (
     rm -rf "$outputs"
     config=$(mktemp -d)
     trap 'rm -f "$config/version.json"; rmdir "$config"' EXIT
-    printf '{"version":"%s"}\n' "$version" > "$config/version.json"
+    printf '{"version":"%s","build":{"beforeBuildCommand":null}}\n' "$version" > "$config/version.json"
     # tauri's build script writes the Kotlin glue (TauriActivity and friends) into this project,
     # and a fresh checkout such as ./desktop publish's has none. That script does not declare
     # where it writes, so once it has run for another checkout in a shared target folder,
     # Cargo does not run it again; a caching rustc wrapper (such as kache) replays it from
-    # elsewhere too. Without the glue Gradle fails, so build without the wrapper and clean
-    # tauri when the glue is missing.
-    export RUSTC_WRAPPER="" CARGO_BUILD_RUSTC_WRAPPER=""
+    # elsewhere too. Rerun the missing generator, keeping the compiler cache on.
     if ! compgen -G "src-tauri/gen/android/app/src/main/java/*/*/*/generated/TauriActivity.kt" >/dev/null; then
         cargo clean --manifest-path src-tauri/Cargo.toml --release --target aarch64-linux-android -p tauri
+        export KACHE_BUILD_SCRIPT_CACHE=0
     fi
-    cargo tauri android build --apk --target aarch64 --config "$config/version.json"
+    run_with_slot gradle-slot cargo tauri android build --apk --target aarch64 --config "$config/version.json"
     mkdir -p "$out"
     name="Moomux-${version}-android-arm64"
     if [[ -n ${ANDROID_KEYSTORE_PATH:-} ]]; then

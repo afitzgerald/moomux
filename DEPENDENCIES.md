@@ -62,7 +62,8 @@ If the age check fails, pin the crate back with `cargo update -p <crate> --preci
 
 ### Tooling pinned outside the lock files
 
-- `tools/ubuntu.Dockerfile`: `rust:1.99-bookworm` and `@tauri-apps/cli@2.12.1`. Move the CLI with the `tauri` crate.
+- `tools/ubuntu.Dockerfile`: `rust:1.99-bookworm`.
+- `tools/ubuntu.Dockerfile` and `tools/desktop-installers.sh`: `@tauri-apps/cli@2.12.1`. Update both pins and the [local install command](docs/releasing.md#build-on-a-fresh-mac) with the `tauri` crate.
 - `.github/workflows/audit.yml`: `cargo-audit` 0.23.0.
 - `Cargo.toml` `[patch.crates-io]`: `tao` from a pinned upstream commit (see below).
 
@@ -70,7 +71,7 @@ If the age check fails, pin the crate back with `cargo update -p <crate> --preci
 
 | What | Waiting for | Why |
 | --- | --- | --- |
-| Tauri 2.13 | A stable `tauri-plugin-wdio-webdriver` 2.0 | Every 1.5.x release of the WebDriver plugin pins pre-2.13 Tauri (`tauri-utils` ~2.10 and GTK 0.18). Only the pre-release `2.0.0-next.1` supports 2.13. The upgrade then also needs `gtk` 0.19 on Linux, removing the `tao` patch, and `@tauri-apps/cli` 2.13 in the Dockerfile |
+| Tauri 2.13 | A stable `tauri-plugin-wdio-webdriver` 2.0 | Every 1.5.x release of the WebDriver plugin pins pre-2.13 Tauri (`tauri-utils` ~2.10 and GTK 0.18). Only the pre-release `2.0.0-next.1` supports 2.13. The upgrade then also needs `gtk` 0.19 on Linux, removing the `tao` patch, and `@tauri-apps/cli` 2.13 for Docker and the native release runners |
 | The `tao` git patch | The same plugin release | `Cargo.toml` takes `tao` from upstream PR tauri-apps/tao#1376, before its GTK 0.19 rebase. Remove it with the Tauri 2.13 upgrade |
 | `glib` 0.18 (unsound, RUSTSEC-2024-0429) | Tauri 2.13 | It comes with GTK 0.18, so it moves with the Tauri upgrade. Linux only |
 | `chrono`, `proc-macro-error`, `zbus_names`, `zvariant` (unmaintained) | Upstream | They are transitive. There is no known vulnerability, so `cargo audit` warns and passes |
