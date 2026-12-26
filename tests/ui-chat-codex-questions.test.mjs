@@ -84,7 +84,9 @@ for (const [platform, device] of phones) {
     const back = chat.getByRole("button", { name: "Back" });
     const family = panel.getByRole("button", { name: "Family" });
     await family.waitFor();
-    await draft.fill("Keep the originals.");
+    // Too long for one row in any font: the choices still keep their room.
+    const words = "Keep the originals, and add the new photos.";
+    await draft.fill(words);
     const visible = 304;
     await resizeVisualViewport(page, visible);
     await afterResize(page);
@@ -107,7 +109,7 @@ for (const [platform, device] of phones) {
     await press(page, family);
     await panel.waitFor({ state: "hidden" });
     assert.deepEqual((await sent(page, "AnswerChatQuestion")).map(a => a.args.token), ["option-two"]);
-    assert.equal(await draft.inputValue(), "Keep the originals.");
+    assert.equal(await draft.inputValue(), words);
     await noTerminalInput(page);
   });
 }

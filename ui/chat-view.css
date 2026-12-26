@@ -220,6 +220,8 @@
 #chat .chat-row > .chat-row-tool { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #chat .chat-row > .chat-row-tool:has(+ .chat-row-target) { flex: none; max-width: 55% }
 #chat .chat-row > :is(.chat-row-lines, .chat-row-failed) { margin-left: auto; padding-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: light-dark(#1f7a4d, #57c48c) }
+/* A narrow row needs that space for the file's name. */
+@media (max-width: 480px) { #chat .chat-row > .chat-row-lines { padding-left: 0 } }
 #chat .chat-row-lines > :last-child:not(:first-child), #chat .chat-row > .chat-row-failed, #chat .chat-row.failed > svg { color: light-dark(#a1261a, #ff9b91) }
 @media (hover: hover) { #chat .chat-row:hover { background: color-mix(in srgb, CanvasText 5%, transparent) } }
 #chat .chat-row:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: -2px }
@@ -626,6 +628,10 @@
 .short-view.docked-keyboard #chat .chat-file { height: 44px }
 .short-view.docked-keyboard #chat .chat-file-picture { width: 44px; height: 44px }
 .short-view.docked-keyboard #chat .chat-pr { display: none }
+/* Nor for a second row under the words while a question is open: its choices need the height. */
+.short-view.docked-keyboard #chat .chat-foot:has(.chat-live-question) .chat-compose[data-tall]:not(:has(.chat-file)) { flex-wrap: nowrap }
+.short-view.docked-keyboard #chat .chat-foot:has(.chat-live-question) .chat-compose[data-tall]:not(:has(.chat-file)) textarea { order: 0; flex: 1; min-height: 44px; padding: 11px 2px }
+.short-view.docked-keyboard #chat .chat-foot:has(.chat-live-question) .chat-compose[data-tall]:not(:has(.chat-file)) .chat-attach { order: -1; margin-inline-end: 0 }
 /* A phone on its side has no room for its header too, while a tall box has the keyboard. */
 @media (orientation: landscape) { .short-view.docked-keyboard #detail:has(#chat:not([hidden]) .chat-compose[data-tall]) > header { display: none } }
 /* Nothing to send yet: quiet, not a faded accent. A message on its way, and a button on its way out, keep their color. */
