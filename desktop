@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 
 usage() {
     cat <<'HELP'
-Usage: ./desktop [build | publish | publish-windows | publish-ubuntu | publish-android | clean]
+Usage: ./desktop [build | publish | clean]
+       ./desktop publish-windows|publish-ubuntu|publish-android [package-directory]
 
   build            Build all packages locally and export the TestFlight builds (default).
   publish          Publish the next version: Mac, Homebrew, Windows, Ubuntu, Android and TestFlight.
@@ -14,7 +15,10 @@ Usage: ./desktop [build | publish | publish-windows | publish-ubuntu | publish-a
   publish-android  Publish the Android APK for the current Homebrew version.
   clean            Delete build output. Keep screenshots, the APK and packages from the last 7 days.
 
+After a failed upload, pass the original package directory to publish-windows,
+publish-ubuntu or publish-android to verify and reuse that build.
 SKIP_INSTALLERS=1, SKIP_ANDROID=1 or SKIP_TESTFLIGHT=1 leaves that part out of build and publish.
+RELEASE_SERIAL=1 runs one job at a time. Each stage writes a log in the package folder.
 HELP
 }
 
@@ -32,13 +36,20 @@ clean() {
     df -h . | tail -1
 }
 
-[[ $# -le 1 ]] || { usage >&2; exit 2; }
+[[ $# -le 2 ]] || { usage >&2; exit 2; }
+reuse_dir=
+if [[ $# = 2 ]]; then
+    case $1 in
+        publish-windows|publish-ubuntu|publish-android) reuse_dir=$(cd "${2:?Missing package directory}" && pwd -P) ;;
+        *) usage >&2; exit 2 ;;
+    esac
+fi
 platform=desktop
 case ${1:-build} in
     build) export RELEASE=0 ;;
     publish) export RELEASE=1 ;;
     publish-windows|publish-ubuntu|publish-android) export RELEASE=1; platform=${1#publish-} ;;
-    clean) clean; exit ;;
+    clean) platform=clean ;;
     -h|--help|help) usage; exit ;;
     *) usage >&2; exit 2 ;;
 esac
@@ -53,29 +64,84 @@ if [[ $platform = desktop && -z ${MAC_SIGN_IDENTITY:-} ]]; then
     export MAC_SIGN_IDENTITY="$identities"
 fi
 
+# These paths must still resolve after entering the release checkout.
+for variable in CARGO_TARGET_DIR ASC_KEY_PATH ANDROID_HOME ANDROID_SDK_ROOT \
+                ANDROID_KEYSTORE_PATH NDK_HOME JAVA_HOME MOOMUX_WINDOWS_SIGN_DIR; do
+    path=${!variable:-}
+    if [[ -n $path && $path != /* ]]; then export "$variable=$PWD/$path"; fi
+done
+if [[ ${TAURI_CLI:-} = */* && $TAURI_CLI != /* ]]; then export TAURI_CLI="$PWD/$TAURI_CLI"; fi
+if [[ -f ${MOOMUX_WINDOWS_SIGN_CONFIG:-} && $MOOMUX_WINDOWS_SIGN_CONFIG != /* ]]; then
+    export MOOMUX_WINDOWS_SIGN_CONFIG="$PWD/$MOOMUX_WINDOWS_SIGN_CONFIG"
+fi
+
+# Linked worktrees share compiled dependencies. Separate clones, including
+# forks on the same machine, use separate caches.
+common=$(git rev-parse --git-common-dir 2>/dev/null || echo .)
+repo_id=$(cd "$common" && pwd -P | cksum | cut -d' ' -f1)
+cache="${XDG_CACHE_HOME:-$HOME/Library/Caches}/moomux/release-$repo_id"
+if [[ $cache != /* ]]; then cache=$PWD/$cache; fi
+mkdir -p "$cache"
+exec 9>"$cache/lock"
+python3 - <<'LOCK'
+import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("Another desktop build is using this release cache.")
+LOCK
+if [[ $platform = clean ]]; then clean; exit; fi
+
 started_colima=false
+managed_builder=
 release_checkout=
+release_pid=
 cleanup() {
-    if [[ -n $release_checkout ]]; then
-        git worktree remove --force "$release_checkout"
+    trap - EXIT
+    if [[ -n $release_pid ]]; then
+        kill -TERM "$release_pid" 2>/dev/null || true
+        wait "$release_pid" 2>/dev/null || true
     fi
-    if [[ $started_colima = true ]]; then
-        colima stop
+    if [[ -n $release_checkout ]]; then
+        git worktree remove --force "$release_checkout" || echo "Check temporary worktree: $release_checkout" >&2
+    fi
+    if [[ -n $managed_builder ]]; then
+        docker buildx stop "$managed_builder" || echo "Check Docker builder: $managed_builder" >&2
+    fi
+    if [[ $started_colima = true ]] && running=$(docker ps -q) && [[ -z $running ]]; then
+        colima stop default || echo "Check Colima status." >&2
     fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
-# Only the Ubuntu packages build in Docker.
-if [[ ( $platform = desktop && ${SKIP_INSTALLERS:-0} != 1 ) || $platform = ubuntu ]] && ! docker info >/dev/null 2>&1; then
+# Respect the selected Docker engine, host and builder. Colima is optional.
+if [[ -z $reuse_dir && ( ( $platform = desktop && ${SKIP_INSTALLERS:-0} != 1 ) || $platform = ubuntu ) ]]; then
     context=$(docker context show)
-    if [[ -n ${DOCKER_HOST:-} || ( $context != default && $context != colima ) ]] || ! command -v colima >/dev/null; then
-        echo "Start Docker for context $context, then rerun ./desktop." >&2
-        exit 1
-    fi
-    export DOCKER_CONTEXT=colima
     if ! docker info >/dev/null 2>&1; then
-        colima start --activate=false
-        started_colima=true
+        if [[ -n ${DOCKER_HOST:-} || ( $context != default && $context != colima ) ]] || ! command -v colima >/dev/null; then
+            echo "Start Docker for context $context, then rerun ./desktop." >&2
+            exit 1
+        fi
+        context=colima
+        export DOCKER_CONTEXT=colima
+        if ! docker info >/dev/null 2>&1; then
+            colima start default --activate=false --vm-type vz --vz-rosetta --cpus 2 --memory 4
+            started_colima=true
+        fi
+    fi
+    if [[ $context = colima && -z ${DOCKER_HOST:-} && -z ${BUILDX_BUILDER:-} ]]; then
+        # The running container keeps the VM visibly busy. Stop it on exit,
+        # retaining its BuildKit cache for the next release.
+        builder=moomux-release-$repo_id
+        if ! docker buildx inspect "$builder" >/dev/null 2>&1; then
+            docker buildx create --name "$builder" --driver docker-container --driver-opt restart-policy=no
+        fi
+        managed_builder=$builder
+        docker buildx inspect --bootstrap "$builder" >/dev/null
+        export BUILDX_BUILDER=$builder
     fi
 fi
 if [[ $RELEASE = 1 ]]; then
@@ -84,10 +150,20 @@ if [[ $RELEASE = 1 ]]; then
     checkout=$(mktemp -d "$PWD/.build/release.XXXXXX")
     git worktree add -q --detach "$checkout" FETCH_HEAD
     release_checkout=$checkout
-    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
-    # The checkout's own scripts, so a publish from an older branch still releases the way
-    # origin/main does. Packages land in this tree's .build/packages, which outlives the checkout.
-    PACKAGES_DIR="$PWD/.build/packages" "$release_checkout/tools/release.sh" "$platform" "$release_checkout"
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$cache/target}"
+    if [[ -n $reuse_dir && ! -f $release_checkout/tools/release-assets.py ]]; then
+        echo "This version of origin/main cannot reuse packages." >&2
+        exit 1
+    fi
+    # Publish with the scripts from the fetched commit even on an older branch.
+    PACKAGES_DIR="$PWD/.build/packages" "$release_checkout/tools/release.sh" "$platform" "$release_checkout" "$reuse_dir" 9>&- &
 else
-    tools/release.sh "$platform"
+    tools/release.sh "$platform" 9>&- &
 fi
+release_pid=$!
+result=0
+wait "$release_pid" || result=$?
+release_pid=
+cleanup
+echo "Release finished in ${SECONDS}s (exit $result)."
+exit "$result"

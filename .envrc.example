@@ -9,3 +9,7 @@ export ASC_ISSUER_ID=00000000-0000-0000-0000-000000000000
 # Android release signing (docs/releasing.md). The password can live in the login keychain
 # under moomux-android-keystore instead of ANDROID_KEYSTORE_PASSWORD.
 export ANDROID_KEYSTORE_PATH=$HOME/.private_keys/moomux-android.p12
+
+# Optional Windows signing overrides. Keep keys and signing configs outside the repository.
+# export MOOMUX_WINDOWS_SIGN_DIR="$HOME/.local/share/moomux/windows-test-signing"
+# export MOOMUX_WINDOWS_SIGN_CONFIG="$HOME/.config/moomux/windows-signing.json"
