@@ -368,6 +368,10 @@ for (const [platform, device] of [...desktops, ...phones]) {
       assert.notDeepEqual(message, question);
       assert.notDeepEqual(question, answer);
       assert.deepEqual(answer, send);
+      // The words on it are white in every engine, and readable at 13px.
+      const light = send.slice(0, 3).map(c => (c /= 255) <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+      assert.ok(1.05 / (light[0] * .2126 + light[1] * .7152 + light[2] * .0722 + .05) >= 4.5, colorScheme + " contrast");
+      assert.equal(await page.locator("#chat .chat-menu-answer button").evaluate(el => getComputedStyle(el).color), "rgb(255, 255, 255)");
     }
     await checkFills("light");
     await checkFills("dark");

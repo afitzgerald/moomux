@@ -169,7 +169,7 @@ for (const { name, options, touch = false, bridge } of chooserPlatforms.filter(p
     await chat.getByRole("button", { name: /Added line 1/ }).waitFor();
 
     const message = chat.getByRole("textbox", { name: "Message" });
-    await press(chat.getByRole("button", { name: "Quote", exact: true }).last(), touch);
+    await press(chat.getByRole("button", { name: "Quote in your message", exact: true }).last(), touch);
     assert.match(await message.inputValue(), /sample image to open and zoom/);
     await chat.locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../Resources/PeekabooPlate.png", import.meta.url)));
     const markup = chat.getByRole("button", { name: /^Mark up / });

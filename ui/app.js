@@ -581,10 +581,11 @@ if ((ios || android) && window.visualViewport) {
     if (!(height > 0)) {
       root.style.removeProperty("--viewport-height");
       root.style.removeProperty("--viewport-top");
-      root.classList.remove("docked-keyboard");
+      root.classList.remove("docked-keyboard", "short-view");
       return;
     }
     root.style.setProperty("--viewport-height", `${height}px`);
+    root.classList.toggle("short-view", height < 420);
     if (phoneClient) {
       root.style.setProperty("--viewport-top", `${offsetTop}px`);
       // The layout viewport keeps its home-indicator inset even when the

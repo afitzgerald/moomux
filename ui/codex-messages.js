@@ -11,12 +11,38 @@ const waitMessages = new Map([
   ["approval", { label: "Waiting for approval", hint: "Review the request in Codex." }],
 ]);
 
-// Codex supplies text only. Drop other item types and any action metadata.
-function codexText(items) {
-  return items.filter(item => typeof item?.id === "string" && item.id &&
-    (item.role === "user" || item.role === "assistant") && typeof item.text === "string" &&
-    (item.kind === undefined || item.kind === "text"))
-    .map(({ id, role, text, cut }) => ({ id, kind: "text", role, text, cut: !!cut }));
+// Codex supplies messages, and what it did between them: its finished steps. Take only the fields and the tools
+// known here. A tool of Claude's could ask a question, propose a plan or start an agent, and nothing here may.
+const isMessage = item => item.kind === "text";
+const isText = value => typeof value === "string";
+const codexTool = /^(shell|apply_patch|web_search|view_image|mcp__.+__.+)$/;
+const isPatch = patch => Array.isArray(patch) && patch.every(file => isText(file?.file) && Array.isArray(file.hunks) &&
+  file.hunks.every(hunk => Number.isInteger(hunk?.old_start) && Number.isInteger(hunk.new_start) && Array.isArray(hunk.lines) && hunk.lines.every(isText)));
+function codexItem(item) {
+  if (!isText(item?.id) || !item.id) return null;
+  const { id, ts, role, kind = "text", tool, tool_id, summary, patch, images } = item;
+  const common = { id, ts: isText(ts) ? ts : "", role, kind, text: item.text ?? "", cut: !!item.cut };
+  if (kind === "text") return (role === "user" || role === "assistant") && isText(item.text) ? common : null;
+  if (!isText(common.text)) return null;
+  if (kind === "thinking") return role === "assistant" && common.text ? common : null;
+  if (!isText(tool_id) || !tool_id) return null;
+  if (kind === "tool_call") return role === "assistant" && isText(tool) && codexTool.test(tool)
+    ? { ...common, tool, tool_id, summary: isText(summary) ? summary : "" } : null;
+  if (kind !== "tool_result" || role !== "user" || (patch !== undefined && !isPatch(patch))) return null;
+  return { ...common, tool_id, error: item.error === true, images: Number.isInteger(images) && images > 0 ? images : 0,
+    patch: patch?.map(({ file, hunks }) => ({ file, hunks: hunks.map(({ old_start, new_start, lines }) => ({ old_start, new_start, lines })) })) };
+}
+// A step comes when it ends, so its call and its result come together. One without the other would seem to run on.
+function codexItems(list) {
+  const items = list.map(codexItem).filter(Boolean);
+  const ids = kind => new Set(items.filter(item => item.kind === kind).map(item => item.tool_id));
+  const calls = ids("tool_call"), results = ids("tool_result");
+  return items.filter(item => !item.tool_id || (calls.has(item.tool_id) && results.has(item.tool_id)));
+}
+// A full page leaves out its oldest steps. A line says so before the first one it has.
+function markCut(items, cut) {
+  const at = cut ? items.findIndex(item => !isMessage(item)) : -1;
+  return at < 0 ? items : [...items.slice(0, at), { id: `${items[at].id}:cut`, kind: "work_cut" }, ...items.slice(at)];
 }
 
 function historyScope({ more, before }) {
@@ -25,10 +51,30 @@ function historyScope({ more, before }) {
 
 export function codexHistoryPage(page) {
   if (page?.reset !== false || !Array.isArray(page.items)) return null;
-  return { ...historyScope(page), items: codexText(page.items) };
+  return { ...historyScope(page), items: markCut(codexItems(page.items), page.work_cut === true) };
 }
 
 const sameText = (a, b) => a.role === b.role && a.text === b.text && a.cut === b.cut;
+
+// What a page adds to the chat, or null if it doesn't continue it. Only the messages tell: they are an unbroken run.
+// New items come last. What else a page has or lacks at its old end, because it was full or looked further back,
+// changes nothing on screen.
+function newItems(previous, page) {
+  if (!previous || previous.expired || previous.sourceID !== page.sourceID) return null;
+  const held = previous.shown.filter(isMessage);
+  let messages = page.items.filter(isMessage);
+  if (page.sourceID) {
+    // A changed cursor at the same message can mean the host restarted.
+    if (previous.items.find(isMessage).id === messages[0].id && previous.before !== page.before) return null;
+    messages = messages.slice(Math.max(0, messages.findIndex(item => item.id === held[0].id)));
+  } else if (previous.before || previous.more !== page.more) return null;
+  // An older core can extend the current page. Only a verified transcript can carry messages across a page boundary.
+  if (!appendedItems({ items: held }, { items: messages, more: page.more }, !!page.sourceID, sameText)) return null;
+  const known = new Set(previous.shown.map(item => item.id));
+  const start = page.items.findLastIndex(item => known.has(item.id)) + 1;
+  // Steps are missing in between only if the oldest one it has is new too.
+  return markCut(page.items.slice(start), page.cut && page.items.slice(0, start).every(isMessage));
+}
 
 // Adapt Codex snapshots to the same transcript frames as a live chat. Only
 // this open view remembers a manual choice. The core checks it on every read.
@@ -231,6 +277,9 @@ export function useCodexMessages(chat, feed, transcript) {
         args.check_reply = true;
         args.check_actions = ["stop", "question", "steer"];
       }
+      // The core sends no items again that this chat still holds.
+      args.work = true;
+      if (previous?.revision) args.revision = previous.revision;
       const page = await chat.action("CodexMessages", args);
       if (!valid()) return;
       reconnecting.value = false;
@@ -269,33 +318,30 @@ export function useCodexMessages(chat, feed, transcript) {
         return;
       }
       threadID.value = page.thread;
-      const items = codexText(page.items);
+      const same = page.unchanged === true;
+      if (same && !previous) throw Error();
+      const items = same ? previous.items : codexItems(page.items);
+      const messages = items.filter(isMessage);
       const scope = historyScope(page);
       const sourceID = typeof page.transcript === "string" ? page.transcript : "";
-      refreshComposer(page, items, args.check_reply);
-      notice.value = items.length ? null : { title: "No messages yet", text: "Messages will appear here as Codex saves them.", retry: true };
-      if (!items.length) {
+      refreshComposer(page, messages, args.check_reply);
+      notice.value = messages.length ? null : { title: "No messages yet", text: "Messages will appear here as Codex saves them.", retry: true };
+      if (!messages.length) {
         clearMessages();
       } else {
-        await nextTick();
+        // The end of a turn and its last words belong to one frame, or the work above folds before there is anything to
+        // take its room. Only a chat that was not on screen has to come first.
+        if (!transcript.value) await nextTick();
         if (!valid()) return;
-        // An older core can extend the current page. Only a verified
-        // transcript can carry earlier messages across a page boundary.
-        const currentPage = { items, ...scope, sourceID };
-        const retain = !!sourceID && transcript.value.retainHistory();
-        const sameSource = previous && !previous.expired && previous.sourceID === sourceID && (sourceID || !previous.before);
-        const append = sameSource && (retain || !previous.keptPrefix) &&
-          appendedItems(previous, currentPage, retain, sameText);
-        if (!append) {
-          await transcript.value.apply({ reset: true, transcript: thread.value, items, ...scope });
-        } else {
-          // Drop a temporary prefix on the first refresh back at the latest
-          // message. Pages the reader loaded explicitly stay available.
-          currentPage.keptPrefix = previous.keptPrefix || previous.items[0].id !== items[0].id;
-          if (append.length) await transcript.value.apply({ items: append });
-        }
-        if (!valid()) return;
+        const currentPage = { items, cut: same ? previous.cut : page.work_cut === true, ...scope, sourceID,
+          revision: typeof page.revision === "string" ? page.revision : "" };
+        const added = newItems(previous, currentPage);
+        currentPage.shown = added ? previous.shown.concat(added) : markCut(items, currentPage.cut);
+        // Before the wait: a send can make this read stale, but its items are in the chat by then.
         previous = currentPage;
+        if (!added) await transcript.value.apply({ reset: true, transcript: thread.value, items: currentPage.shown, ...scope });
+        else if (added.length) await transcript.value.apply({ items: added });
+        if (!valid()) return;
       }
       const pending = composer.value?.busy || pendingSend();
       timer = setTimeout(update, checking.value ? 5000 : pending ? 1500 : 8000);

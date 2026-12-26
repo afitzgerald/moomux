@@ -66,6 +66,8 @@ export async function openApp(t, { device = mac, oldCore = false, state = "worki
 
 export const press = (page, locator) => page.evaluate(() => window.moomuxDesktop) .then(desktop => desktop ? locator.click() : locator.tap());
 export const button = (page, name) => page.getByRole("button", { name, exact: true });
+// Stop takes no press for its first 400ms in one place, and says so with aria-disabled. press() waits for that by itself.
+export const stopReady = page => page.locator("#chat .chat-stop:enabled:not([aria-disabled])").filter({ visible: true }).waitFor();
 export const push = (page, frame) => page.evaluate(frame => window.chat.frames.onmessage(frame), frame);
 export const calls = page => page.evaluate(() => window.calls);
 export const setPageVisible = (page, shown) => page.evaluate(shown => {
@@ -143,3 +145,41 @@ export const many = n => Array.from({ length: n }, (_, i) => item(`a:${i}`, "tex
 // The first frame measures the resized scroll area. The next frame sees
 // the scroll position applied by ResizeObserver, even under load.
 export const afterResize = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+// Where things are in the chat, as each frame is painted: the last match of each selector, from the top of the messages,
+// and `scroll`. A frame's own callbacks run too early to tell, because the chat puts a clamped position right after them.
+export const watchPaint = (page, spots) => page.evaluate(spots => {
+  const area = document.querySelector("#chat .chat-scroll"), log = window.paint = [];
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.style = "position: fixed; height: 1px; width: 1px";
+  // It was made after the chat's own observers, so it runs after them.
+  const size = new ResizeObserver(() => {
+    const at = { scroll: area.scrollTop };
+    for (const [name, spot] of Object.entries(spots)) {
+      const el = [...document.querySelectorAll(spot)].at(-1);
+      if (el) at[name] = el.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    }
+    log.push(at);
+  });
+  size.observe(probe);
+  (function next() {
+    probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+    window.painting = requestAnimationFrame(next);
+  })();
+  window.stopPaint = () => { cancelAnimationFrame(window.painting); size.disconnect(); probe.remove(); return log; };
+}, spots);
+export const painted = page => page.evaluate(() => window.stopPaint());
+// How far one of them went each way, and in how many steps.
+export function moves(log, name) {
+  const steps = log.map(at => at[name]).filter(at => at !== undefined).map((at, i, all) => i ? at - all[i - 1] : 0);
+  const sum = way => steps.reduce((all, step) => all + Math.max(0, step * way), 0);
+  return { up: sum(-1), down: sum(1), steps: steps.filter(step => Math.abs(step) > .4).length };
+}
+// The chat has got to where it was going.
+export const atRest = page => page.evaluate(async () => {
+  const area = document.querySelector("#chat .chat-scroll");
+  for (let same = 0, top; same < 12; top = area.scrollTop) {
+    await new Promise(requestAnimationFrame);
+    same = area.scrollTop === top && !document.querySelector("#chat [data-slide]") ? same + 1 : 0;
+  }
+});

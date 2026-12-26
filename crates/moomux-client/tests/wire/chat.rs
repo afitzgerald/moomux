@@ -115,6 +115,18 @@ async fn codex_reads_keep_the_exact_opt_ins_and_reply_capabilities() {
             r#"{"method":"CodexMessages","args":{"id":"p:codex","check_reply":true,"check_actions":["stop","question","steer"]}}"#,
             r#"{"result":{"thread":"thread-1","more":false,"reply_busy":true,"items":[{"id":"512","role":"user","kind":"text","ts":"","text":"Check the files."}],"actions":{"stop":{"token":"one-turn"}}}}"#,
         ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true,"work":true}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"revision":"seen","work_cut":true,"items":[{"id":"512:0","role":"assistant","kind":"tool_call","ts":"2025-11-01T12:00:01.120Z","tool":"shell","tool_id":"exec-1","summary":"go test ./...","text":"{\"command\":\"go test ./...\"}"},{"id":"512:1","role":"user","kind":"tool_result","ts":"2025-11-01T12:00:09.340Z","tool_id":"exec-1","text":"ok"}]}}"#,
+        ),
+        (
+            r#"{"method":"CodexMessages","args":{"id":"p:codex","allow_choices":true,"check_reply":true,"work":true,"revision":"seen"}}"#,
+            r#"{"result":{"thread":"thread-1","more":false,"revision":"seen","unchanged":true,"reply_busy":true,"items":[]}}"#,
+        ),
+        (
+            r#"{"method":"ConversationHistory","args":{"id":"p:codex","before":"opaque-cursor","work":true}}"#,
+            r#"{"result":{"reset":false,"more":false,"items":[{"id":"128:0","role":"assistant","kind":"thinking","ts":"2025-11-01T11:59:00.000Z","text":"Check the cache first."}]}}"#,
+        ),
     ] {
         let expected: Value = serde_json::from_str(response).unwrap();
         assert_eq!(
@@ -209,7 +221,7 @@ async fn claude_stream_preserves_legacy_frames_and_opaque_history_cursor() {
     ] {
         let (listener, endpoint) = fixture().await;
         let since = r#"{"reset":false,"more":false,"items":[{"id":"n:0","ts":"","role":"assistant","kind":"text","text":"Done."}]}"#;
-        let request = r#"{"method":"Conversation","args":{"id":"p:claude"}}"#;
+        let request = r#"{"method":"Conversation","args":{"id":"p:claude","draft":true}}"#;
         let server = async {
             let mut peer = read_request(&listener, request).await;
             peer.write_all(
@@ -237,6 +249,7 @@ async fn claude_stream_preserves_legacy_frames_and_opaque_history_cursor() {
                     .action(Action::ConversationHistory {
                         id: "p:claude".into(),
                         before: before.into(),
+                        work: None,
                     })
                     .await
                     .unwrap();

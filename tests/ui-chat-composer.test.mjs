@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   mac, desktops, phones, openApp, press, button, push, calls, resizeVisualViewport, openChat,
-  openSavedChat, item, sent, screenAsk, leaveChatAndComeBack, afterResize,
+  openSavedChat, item, sent, screenAsk, leaveChatAndComeBack, afterResize, stopReady,
 } from "./ui-chat-fixtures.mjs";
 
 test("the composer sends a message, and Shift+Enter starts a new line", async t => {
   const page = await openApp(t);
   await openChat(page);
+  await page.evaluate(() => window.publish("done"));
   for (const name of ["Attach", "Send"]) {
     assert.equal(await button(page, name).textContent(), "", `${name} is an icon`);
     assert.equal(await button(page, name).locator("svg").count(), 1);
@@ -56,7 +57,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     assert.equal(await box.inputValue(), "try again", "its text is back in the box");
     await page.evaluate(() => { window.reply = a => a.method === "SendPrompt" ? new Promise(r => { window.sent = r; }) : {}; });
     await press(page, button(page, "Send"));
-    assert.deepEqual(await chat.locator(".chat-sent > *").evaluateAll(b => b.map(x => x.className)), ["chat-msg user pending"], "the retry replaces it");
+    assert.deepEqual(await chat.locator(".chat-sent > *").evaluateAll(b => b.map(x => x.className)), ["chat-msg user pending", "chat-receipt"], "the retry replaces it");
   });
 }
 
@@ -76,7 +77,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await send("please review");
     await push(page, { reset: false, items: [user("other", "from another device")] });
     assert.deepEqual(await pending.allTextContents(), ["please review"]);
-    assert.equal(await status.innerText(), "Awaiting confirmation");
+    assert.equal(await status.innerText(), "Up next", "Claude is busy, so it waits its turn");
     await send("read a.png");
     const b = user("other2", "read b.png");
     await push(page, { reset: true, items: [old, user("other", "from another device"), b] });
@@ -86,6 +87,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await push(page, { reset: true, items: [old, b, user("second", "read a.png"), user("first", "please review")] });
     assert.equal(await pending.count(), 0);
     await send("/clear");
+    await page.evaluate(() => window.publish("done"));
     await press(page, button(page, "Dismiss unconfirmed message"));
     assert.equal(await pending.count(), 0);
     assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["please review", "read a.png", "/clear"]);
@@ -207,7 +209,6 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await page.getByText("Connection lost. Check before sending again.", { exact: true }).waitFor();
     assert.equal((await sent(page, "SendPrompt")).length, 1);
     await field.fill("Keep the second draft");
-    assert.ok(!await page.evaluate(text => Object.values(localStorage).some(value => value.includes(text)), first));
 
     await page.reload();
     await press(page, button(page, "Lens: working"));
@@ -233,10 +234,55 @@ for (const [platform, device] of [...desktops, ...phones]) {
     // Claude Code saves it without the trailing space.
     await push(page, { items: [item("first", "text", { role: "user", text: first.trim() })] });
     await warning.waitFor({ state: "hidden", timeout: 2200 });
+    assert.ok(!await page.evaluate(text => Object.values(localStorage).some(value => value.includes(text)), first), "nothing keeps it once it arrived");
     assert.equal(await page.getByText(first.trim(), { exact: true }).count(), 1);
     assert.equal(await field.inputValue(), "Keep the second draft");
     assert.deepEqual(await sent(page, "SendPrompt"), []);
     assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": a restart in the middle of a send offers the words and files back", async t => {
+    const page = await openSavedChat(t, device);
+    const field = page.getByRole("textbox", { name: "Message" });
+    const start = { reset: true, transcript: "one", items: [item("ready", "text", { text: "Ready" })] };
+    const restart = async () => {
+      await page.reload();
+      await press(page, button(page, "Lens: working"));
+      await page.waitForFunction(() => window.chat);
+      await push(page, start);
+    };
+    await push(page, start);
+    await page.evaluate(() => { window.reply = a => a.method === "SaveFile" ? { path: "/tmp/moomux-images/" + a.args.name } : new Promise(() => {}); });
+    const send = async () => {
+      await field.fill("Look at this");
+      await page.locator("#chat input[type=file]").setInputFiles([{ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }]);
+      await page.locator("#chat .chat-file[data-path]").waitFor();
+      await press(page, button(page, "Send"));
+      await page.waitForFunction(() => window.actions.some(a => a.method === "SendPrompt"));
+      await field.fill("next");
+      await restart();
+    };
+    await send();
+    const warning = page.getByText("A previous message may not have arrived.", { exact: true });
+    await warning.waitFor();
+    assert.equal(await field.inputValue(), "next");
+    await press(page, button(page, "Restore unconfirmed message"));
+    await warning.waitFor({ state: "hidden" });
+    assert.equal(await field.inputValue(), "next\n\nLook at this");
+    assert.equal(await page.locator('#chat .chat-file[data-path="/tmp/moomux-images/notes.txt"]').count(), 1);
+    assert.deepEqual(await sent(page, "SendPrompt"), [], "it goes only when you send it");
+    await restart();
+    assert.ok(await warning.isHidden(), "it is offered once");
+    assert.equal(await field.inputValue(), "next\n\nLook at this");
+    await press(page, button(page, "Remove notes.txt"));
+    await page.locator("#chat .chat-file").waitFor({ state: "detached" });
+    await page.evaluate(() => { window.reply = a => a.method === "SaveFile" ? { path: "/tmp/moomux-images/" + a.args.name } : new Promise(() => {}); });
+    await send();
+    await press(page, button(page, "Dismiss delivery warning"));
+    await restart();
+    assert.ok(await warning.isHidden());
+    assert.equal(await field.inputValue(), "next");
+    assert.ok(!await page.evaluate(() => Object.values(localStorage).some(value => value.includes("Look at this"))));
   });
 
   test(platform + ": delivery follows the exact chat across switches without sending twice", async t => {
@@ -258,7 +304,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await reopen(current);
     assert.equal(await field.inputValue(), "");
     await page.evaluate(() => window.finish({}));
-    await page.getByText("Awaiting confirmation", { exact: true }).waitFor({ timeout: 3000 });
+    await page.getByText("Up next", { exact: true }).waitFor({ timeout: 3000 });
     await reopen({ ...current, transcript: "two" });
     assert.equal(await page.locator(".chat-sent .pending").count(), 0);
     await reopen(current);
@@ -291,7 +337,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const page = await openSavedChat(t, device);
     await push(page, { reset: true, transcript: "photos", items: [] });
     const field = page.getByRole("textbox", { name: "Message" });
-    const photo = "Review this\n/tmp/moomux-uploads/screen-marked.png";
+    const photo = "Review this\n/tmp/moomux-images/screen-marked.png";
     const echo = (id, text) => push(page, { items: [item(id, "text", { role: "user", text })] });
     for (const prompt of ["tldr ", photo + " "]) {
       await field.fill(prompt);
@@ -302,7 +348,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await pending.count(), 2);
     await echo("tldr", "tldr");
     assert.equal(await pending.count(), 1);
-    assert.equal(await pending.innerText(), photo);
+    assert.equal(await pending.innerText(), "Review this\nscreen-marked.png");
     await echo("photo", photo);
     assert.equal(await pending.count(), 0);
     assert.equal((await sent(page, "SendPrompt")).length, 2);
@@ -347,14 +393,14 @@ test("while Claude works, the chat says so and counts the time", async t => {
   await page.clock.install();
   await page.evaluate(() => window.publish("working"));
   await busy.waitFor();
-  assert.match(await busy.getByRole("status").textContent(), /^Working · \ds$/);
+  assert.match(await busy.getByRole("status").textContent(), /^Working$/, "said once, not every second");
   // The eye gets a cow word for the turn instead, kept while the time ticks.
   const shown = busy.locator(".chat-busy-text");
   assert.equal(await shown.getAttribute("aria-hidden"), "true");
   const [, word] = /^(.+)… · \ds$/.exec(await shown.textContent());
   assert.match(word, /^(Mooing|Grazing|Ruminating|Chewing the cud|Moo-ving along|Udderly busy|Churning|Milking it|Herding tokens|Pasteurizing|Mooditating|Cowculating|Moosing|Hoofing it|Bovinating|Cud-crunching)$/);
   await page.clock.runFor(1000);
-  assert.match(await busy.getByRole("status").textContent(), /· [1-9]s$/);
+  assert.equal(await busy.getByRole("status").textContent(), "Working");
   assert.match(await shown.textContent(), new RegExp(`^${word}… · [1-9]s$`));
   await page.evaluate(() => window.publish("done"));
   await busy.waitFor({ state: "hidden" });
@@ -622,7 +668,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
       window.reply = a => {
         if (a.method === "Capture") return { screens: { 7: screen } };
         if (a.method === "SaveFile") return new Promise(resolve => {
-          window.uploads[a.args.name] = () => resolve({ path: "/tmp/" + a.args.name });
+          window.uploads[a.args.name] = () => resolve({ path: "/tmp/moomux-images/" + a.args.name });
         });
         return {};
       };
@@ -642,16 +688,15 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await pick("notes.txt", "text/plain");
     await blocked();
     await page.evaluate(() => window.uploads["photo.png"]());
-    await page.waitForFunction(() => document.querySelector("#chat textarea").value.includes("photo.png"));
+    await page.waitForFunction(() => document.querySelector("#chat .chat-file[data-path$='photo.png']"));
     await blocked();
     await page.evaluate(() => window.uploads["notes.txt"]());
-    await page.waitForFunction(() => document.querySelector("#chat textarea").value.includes("notes.txt"));
+    await page.waitForFunction(() => document.querySelector("#chat .chat-file[data-path$='notes.txt']"));
     assert.ok(await send.isEnabled());
-    const draft = await field.inputValue();
-    assert.match(draft, /^Compare .*photo\.png .*notes\.txt/);
+    assert.equal(await field.inputValue(), "Compare ");
     await page.evaluate(() => window.publish("needs-input"));
     await button(page, "2. Green").waitFor();
-    await field.fill(draft + "after the change");
+    await field.fill("Compare after the change");
     await blocked();
     await press(page, button(page, "2. Green"));
     await page.waitForFunction(() => window.actions.some(a => a.method === "SendKeys"));
@@ -661,9 +706,208 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.ok(await send.isEnabled());
     assert.deepEqual(await sent(page, "SendPrompt"), []);
     await press(page, send);
-    assert.deepEqual(await sent(page, "SendPrompt"), [{ method: "SendPrompt", args: { id: "7", prompt: draft + "after the change" } }]);
+    assert.deepEqual(await sent(page, "SendPrompt"), [{ method: "SendPrompt", args: { id: "7", prompt: "Compare after the change /tmp/moomux-images/photo.png /tmp/moomux-images/notes.txt " } }]);
     assert.equal(await field.inputValue(), "");
     assert.ok(!(await calls(page)).includes("attach"));
+  });
+}
+
+// One round button sends and stops. Nothing but a press meant for Stop may stop a turn.
+const slotOf = page => page.locator("#chat .chat-go").evaluate(el => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+const tapAt = (page, device, at) => device.isMobile ? page.touchscreen.tap(...at) : page.mouse.click(...at);
+const stillClock = async page => {
+  // The still clock can't clear a timer that the real one has set.
+  await stopReady(page);
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+};
+const user = (id, text) => item(id, "text", { role: "user", text });
+for (const [platform, device] of [...desktops, ...phones]) {
+  test(`${platform}: the round button stops an empty box's turn and sends a draft, with one Stop always in view`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "one", items: [user("u", "Go")] });
+    const box = page.getByRole("textbox", { name: "Message" });
+    const stop = button(page, "Stop"), send = button(page, "Send");
+    const tops = () => page.evaluate(() => [".chat-busy", ".chat-compose"].map(s => document.querySelector("#chat " + s).getBoundingClientRect().top));
+    const at = async where => {
+      await page.locator(`#chat ${where} .chat-stop:visible`).waitFor();
+      assert.equal(await stop.count(), 1, "one Stop, " + where);
+      assert.equal(await send.count(), where === ".chat-go" ? 0 : 1);
+    };
+    await at(".chat-go");
+    const size = await stop.boundingBox();
+    if (device.isMobile) assert.ok(size.width >= 44 && size.height >= 44, JSON.stringify(size));
+    assert.equal(await stop.getAttribute("title"), device.isMobile ? null : "Stop (Esc)");
+    const still = await tops();
+    await box.pressSequentially("a");
+    await at(".chat-busy");
+    assert.ok(await send.isEnabled());
+    assert.deepEqual(await tops(), still, "the first letter moves nothing");
+    if (device.isMobile) assert.ok((await stop.boundingBox()).height >= 44);
+    await box.press("Backspace");
+    await at(".chat-go");
+    if (device.isMobile) {
+      // Find hides the message box on a phone.
+      await press(page, button(page, "Find in chat"));
+      await page.locator("#chat .chat-compose").waitFor({ state: "hidden" });
+      await page.locator("#chat .chat-busy > .chat-stop").waitFor();
+      assert.equal(await stop.count(), 1);
+      await press(page, button(page, "Cancel"));
+      await at(".chat-go");
+    }
+    // Enter in an empty box, held or not, is not Stop. A form sent another way isn't either.
+    await stopReady(page);
+    await box.press("Enter");
+    await box.fill("");
+    await box.evaluate(el => el.form.requestSubmit());
+    assert.deepEqual(await sent(page, "Interrupt"), []);
+    // A file on its way up has no words yet.
+    await page.evaluate(() => { window.reply = a => a.method === "SaveFile" ? new Promise(() => {}) : {}; });
+    await page.locator("#chat input[type=file]").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("example") });
+    await at(".chat-busy");
+    await box.press("Escape");
+    assert.equal((await sent(page, "Interrupt")).length, 1);
+    assert.deepEqual(await sent(page, "SendPrompt"), []);
+  });
+
+  test(`${platform}: a double tap on Send sends once and never stops the turn`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "one", items: [user("u", "Go")] });
+    const box = page.getByRole("textbox", { name: "Message" });
+    const stop = page.locator("#chat .chat-go .chat-stop");
+    const at = await slotOf(page);
+    const stops = async () => (await sent(page, "Interrupt")).length;
+    // As fast as the browser takes them, to an idle agent and to a busy one.
+    for (const state of ["done", "working"]) {
+      await page.evaluate(state => window.publish(state), state);
+      await box.fill("While " + state);
+      await tapAt(page, device, at);
+      await tapAt(page, device, at);
+      await stop.waitFor();
+      await tapAt(page, device, at);
+    }
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["While done", "While working"]);
+    assert.equal(await stops(), 0);
+
+    await stillClock(page);
+    await box.fill("Again");
+    await tapAt(page, device, at);
+    await stop.waitFor();
+    assert.equal(await stop.getAttribute("aria-disabled"), "true");
+    // The frame that shows Stop may come late. The 400ms start there.
+    await tapAt(page, device, at);
+    await page.clock.runFor(16);
+    await page.clock.runFor(380);
+    await tapAt(page, device, at);
+    // A press that starts too early stays too early, however long it is held.
+    await page.mouse.move(...at);
+    await page.mouse.down();
+    await page.clock.runFor(1000);
+    await page.mouse.up();
+    assert.equal(await stop.getAttribute("aria-disabled"), null);
+    assert.equal(await stops(), 0);
+    // One that starts on Send and ends on Stop belongs to neither. Android sends its click to what is there at the end.
+    await box.fill("Once more");
+    await page.mouse.down();
+    await box.fill("");
+    await stop.waitFor();
+    await page.clock.runFor(1000);
+    await page.mouse.up();
+    await box.fill("Once more");
+    await page.mouse.down();
+    await box.fill("");
+    await page.clock.runFor(1000);
+    await stop.evaluate(el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+    await page.mouse.up();
+    assert.equal(await stops(), 0);
+    // Then a press on Stop does stop, once.
+    await tapAt(page, device, at);
+    assert.equal(await stops(), 1);
+    assert.equal((await sent(page, "SendPrompt")).length, 3);
+  });
+
+  test(`${platform}: Stop stays in place while its request is out, and a button that goes gives the focus back`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "one", items: [user("u", "Go")] });
+    const box = page.getByRole("textbox", { name: "Message" });
+    const stop = page.locator("#chat .chat-go .chat-stop");
+    await page.evaluate(() => { window.reply = a => a.method === "Interrupt" ? new Promise(resolve => { window.stopped = resolve; }) : {}; });
+    const inBox = () => box.evaluate(el => el === document.activeElement);
+    await stopReady(page);
+    await stop.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => window.stopped);
+    assert.ok(await stop.isVisible());
+    assert.ok(await stop.isDisabled());
+    assert.equal(await stop.evaluate(el => getComputedStyle(el).opacity), "0.5");
+    assert.equal(await inBox(), !device.isMobile, "a phone's keyboard stays down");
+    await page.evaluate(() => { window.publish("done"); window.stopped({}); });
+    await stop.waitFor({ state: "hidden" });
+    await page.evaluate(() => window.publish("working"));
+    if (device.isMobile) return;
+    // Send from the keyboard, with the key held down.
+    await box.fill("Next");
+    await button(page, "Send").focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await stopReady(page);
+    assert.ok(await inBox());
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    assert.equal(await box.inputValue(), "");
+    assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["Next"]);
+    assert.equal((await sent(page, "Interrupt")).length, 1);
+  });
+
+  test(`${platform}: a message sent during a turn is up next, and only one that went missing warns`, async t => {
+    const page = await openSavedChat(t, device);
+    await push(page, { reset: true, transcript: "one", items: [user("u", "Go")] });
+    const box = page.getByRole("textbox", { name: "Message" });
+    const receipt = page.locator("#chat .chat-sent .chat-receipt");
+    const send = async text => {
+      await box.fill(text);
+      await press(page, button(page, "Send"));
+      await page.locator("#chat .chat-sent .pending", { hasText: text }).waitFor();
+    };
+    await stillClock(page);
+    await send("Then lint");
+    assert.equal(await receipt.innerText(), "Up next");
+    assert.equal(await receipt.getByRole("status").count(), 1);
+    assert.equal(await receipt.locator("svg").count(), 1);
+    assert.equal(await receipt.getByRole("button").count(), 0);
+    assert.equal(await page.locator("#chat .chat-sent .pending").evaluate(el => getComputedStyle(el).opacity === "0.75" || el.getAnimations().length > 0), true);
+    await page.clock.runFor(60000);
+    assert.equal(await receipt.innerText(), "Up next", "a long turn is no reason to worry");
+    // The end of one turn can be the start of the next.
+    await page.evaluate(() => window.publish("done"));
+    await page.clock.runFor(3900);
+    assert.equal(await receipt.innerText(), "Up next");
+    await page.evaluate(() => window.publish("working"));
+    await page.clock.runFor(10000);
+    assert.equal(await receipt.innerText(), "Up next");
+    await page.evaluate(() => window.publish("done"));
+    await page.clock.runFor(4100);
+    assert.match(await receipt.innerText(), /^Awaiting confirmation/);
+    assert.equal(await receipt.getByRole("button").count(), 2);
+    assert.equal(await receipt.locator("svg").count(), 0);
+    await push(page, { items: [user("lint", "Then lint")] });
+    assert.equal(await receipt.count(), 0);
+    assert.equal(await page.locator("#chat .chat-list > [data-recorded]").innerText(), "Then lint");
+
+    // An idle agent has it at once. No note, unless it takes too long.
+    await send("Ship it");
+    await page.clock.runFor(3900);
+    assert.equal(await receipt.count(), 0);
+    await page.clock.runFor(200);
+    assert.match(await receipt.innerText(), /^Awaiting confirmation/);
+    await push(page, { items: [user("ship", "Ship it")] });
+    assert.equal(await receipt.count(), 0);
+
+    // A lost connection is never "Up next".
+    await page.evaluate(() => { window.publish("working"); window.reply = a => { if (a.method === "SendPrompt") throw "connection reset by peer"; return {}; }; });
+    await send("And tag it");
+    await receipt.getByText("Connection lost. Check before sending again.").waitFor();
+    assert.equal(await receipt.getByRole("button").count(), 2);
   });
 }
 
@@ -707,7 +951,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
         text: JSON.stringify({ command: "npm test", description: "Run the tests" }) }),
     ] });
     assert.equal(await step.textContent(), "Bash Run the tests");
-    assert.match(await busy.getByRole("status").textContent(), /^Working · \d+s$/, "the step is not part of the status");
+    assert.match(await busy.getByRole("status").textContent(), /^Working$/, "the step is not part of the status");
     await push(page, { reset: false, more: false, items: [{ ...item("r:0", "tool_result", { tool_id: "b1", text: "ok" }), role: "user" }] });
     assert.equal(await step.textContent(), "");
     assert.ok(await step.isHidden());
@@ -722,7 +966,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     ] });
     assert.equal(await step.textContent(), "");
     const search = page.locator('#chat .chat-steps .chat-server[data-tool-id="w1"]');
-    assert.match(await search.locator("summary").textContent(), /Web search tauri tray icon/);
+    assert.match(await search.locator("summary").textContent(), /Searched tauri tray icon/);
     assert.match(await search.locator(".chat-result").textContent(), /System tray \| Tauri — https:\/\/v2\.tauri\.app/);
     assert.equal(await page.locator("#chat").getByText("Not shown in chat").count(), 0);
   });
@@ -735,6 +979,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
       if (/Android/.test(navigator.userAgent)) window.moomuxAndroidClipboard = { postMessage: text => window.copied.push(text) };
       else Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied.push(text); } } });
     });
+    await page.evaluate(() => window.publish("idle"));
     const answer = "The check used **<** where it needed **<=**.\n\nFixed in `src/auth.ts`.";
     await push(page, { reset: true, more: false, items: [
       { ...item("u:0", "text", { text: "why does it fail?", ts: "2026-12-04T10:00:00Z" }), role: "user" },
@@ -747,18 +992,18 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
     assert.match(await actions.locator(".chat-meta").textContent(), /^Replied in 1m 12s · /);
     // What it said before more work is not the reply: no time, no Copy, no Quote.
     assert.equal(await page.locator("#chat .chat-actions").count(), 1);
-    const copy = actions.getByRole("button", { name: "Copy" });
+    const copy = actions.getByRole("button", { name: "Copy the reply" });
     if (device === mac) {
       assert.equal(await copy.evaluate(b => getComputedStyle(b).opacity), "0", "faint until hover");
       await reply.hover();
       await page.waitForFunction(() => getComputedStyle(document.querySelector("#chat .chat-list > .chat-msg.assistant + .chat-actions .chat-action")).opacity === "1");
     }
     await press(page, copy);
-    await actions.getByRole("button", { name: "Copied" }).waitFor();
+    await actions.getByRole("status").getByText("Copied").waitFor({ state: "attached" });
     assert.deepEqual(await page.evaluate(() => window.copied), [answer], "the reply as Claude wrote it");
     const box = page.getByRole("textbox", { name: "Message" });
     await box.fill("about this:");
-    await press(page, actions.getByRole("button", { name: "Quote" }));
+    await press(page, actions.getByRole("button", { name: "Quote in your message" }));
     assert.equal(await box.inputValue(),
       "about this:\n\n> The check used **<** where it needed **<=**.\n> Fixed in `src/auth.ts`.\n\n");
   });

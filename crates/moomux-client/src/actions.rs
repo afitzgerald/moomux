@@ -265,6 +265,12 @@ pub enum Action {
         check_reply: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         check_actions: Option<Vec<String>>,
+        /// Also send what Codex did between its messages.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        work: Option<bool>,
+        /// The page the chat holds. The core sends its items only if they differ.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        revision: Option<String>,
     },
     /// One text turn in the exact thread the core verified.
     SendCodexReply {
@@ -302,6 +308,9 @@ pub enum Action {
     ConversationHistory {
         id: String,
         before: String,
+        /// For a Codex cursor, as in `CodexMessages`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        work: Option<bool>,
     },
     /// The chat's composer: a message typed into Claude's input box.
     SendPrompt {
@@ -535,7 +544,9 @@ mod chat_tests {
             json!({"method":"SendCodexReply","args":{"id":"p:a","thread":"one","token":"observed","prompt":"check it"}}),
             json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true}}),
             json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true,"choice":"example"}}),
+            json!({"method":"CodexMessages","args":{"id":"p:a","allow_choices":true,"check_reply":true,"check_actions":["stop"],"work":true,"revision":"seen"}}),
             json!({"method":"ConversationHistory","args":{"id":"p:a","before":"cursor"}}),
+            json!({"method":"ConversationHistory","args":{"id":"p:a","before":"cursor","work":true}}),
             json!({"method":"Transcribe","args":{"data":"Y2xpcA=="}}),
         ] {
             let action: Action = serde_json::from_value(wire.clone()).unwrap();

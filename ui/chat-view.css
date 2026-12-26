@@ -1,20 +1,23 @@
 /* The session list already reserves side insets. The chat replaces it and
    needs the same space for the header, Find and the transcript. */
 #detail:has(#chat:not([hidden])) { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right) }
-/* Some WebViews drop the entire color-mix() when they don't recognize
-   AccentColor. Use the system background and its text color as a pair. */
+/* Some WebViews drop the entire color-mix() when they don't recognize AccentColor. */
 #chat {
   flex: 1; min-height: 0;
   --chat-accent: light-dark(#0063cb, #70b6ff);
-  --chat-on-accent: light-dark(white, black);
+  /* What white words and icons stand on. Not AccentColor: the engines pair it with different text colors, and neither
+     blue is dark enough for small white text. */
+  --chat-fill: light-dark(#0063cb, #0a6fd8);
   /* About 85 characters of a reply to a line. */
   --chat-column: 720px;
   --chat-ink: light-dark(#1159b5, #8ab9ff);
   --chat-line: color-mix(in srgb, CanvasText 11%, Canvas);
-  --chat-card: light-dark(color-mix(in srgb, CanvasText 2.5%, Canvas), color-mix(in srgb, CanvasText 6%, Canvas));
+  /* What the chat lies on. On a computer that is not Canvas, which is darker in Chromium. */
+  --chat-pane: var(--pane, Canvas);
+  --chat-card: light-dark(color-mix(in srgb, CanvasText 2.5%, var(--chat-pane)), color-mix(in srgb, CanvasText 6%, var(--chat-pane)));
 }
-@supports (color: AccentColor) and (color: AccentColorText) {
-  #chat { --chat-accent: AccentColor; --chat-on-accent: AccentColorText }
+@supports (color: AccentColor) {
+  #chat { --chat-accent: AccentColor }
 }
 /* A column: messages scroll in their own area, and the message box sits below
    it, at the bottom even when the chat is short. */
@@ -24,18 +27,18 @@
   min-width: 0; overflow: hidden; line-height: 1.15; overflow-wrap: anywhere;
 }
 /* The search field replaces the magnifier while Find is open on a phone. */
-.ios #detail:has(.chat-find) #chat-find-open { display: none }
+.ios #detail[data-finding] #chat-find-open { display: none }
 @media (max-width: 359px) {
-  .ios #detail:has(#chat:not([hidden])):not(:has(.chat-find)) > header:has(#chat-find-open:not([hidden])) { flex-wrap: wrap; row-gap: 5px }
+  .ios #detail:has(#chat:not([hidden])):not([data-finding]) > header:has(#chat-find-open:not([hidden])) { flex-wrap: wrap; row-gap: 5px }
   .ios #detail:has(#chat:not([hidden])) > header #back { margin-right: auto }
-  .ios #detail:has(#chat:not([hidden])):not(:has(.chat-find)) > header:has(#chat-find-open:not([hidden])) #title {
+  .ios #detail:has(#chat:not([hidden])):not([data-finding]) > header:has(#chat-find-open:not([hidden])) #title {
     order: 1; flex: 0 0 100%; box-sizing: border-box; display: block; white-space: nowrap; text-overflow: ellipsis;
   }
 }
 #chat .chat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 16px 28px }
-/* Messages fade out under the header, as they do behind the message box. */
-#chat .chat-scroll::before { content: ""; position: sticky; z-index: 1; top: -20px; display: block; height: 28px; margin: -20px 0 -8px; pointer-events: none;
-  background: linear-gradient(Canvas, transparent) }
+/* Messages fade out under the header, as they do behind the message box. The fade ends where a message at the top starts. */
+#chat .chat-scroll::before { content: ""; position: sticky; z-index: 1; top: -20px; display: block; height: 24px; margin: -20px 0 -4px; pointer-events: none;
+  background: linear-gradient(var(--chat-pane), transparent) }
 #chat .chat-list { display: flex; flex-direction: column; gap: 18px; max-width: var(--chat-column); margin: 0 auto }
 #chat ::highlight(chat-matches) { background: light-dark(#fff09c, #775a09); color: light-dark(#302500, #fff8d2) }
 #chat ::highlight(chat-current) { background: light-dark(#ec8d27, #ffaf45); color: #241500 }
@@ -44,8 +47,8 @@
 /* Some keyboards resize the whole WebView. Focusing Find on touch screens
    leaves room for matches in either case. Both drafts stay mounted. */
 @media (pointer: coarse) {
-  #chat:has(.chat-find:focus-within) .chat-foot:not(:has(.recording)) >
-    :is(.chat-compose, .chat-thumbs, .chat-pr, .chat-menu, .chat-status, .chat-recovery, .chat-aside) { display: none }
+  #chat[data-finding]:has(.chat-find:focus-within) .chat-foot:not(:has(.recording)) >
+    :is(.chat-compose, .chat-pr, .chat-menu, .chat-status, .chat-recovery, .chat-aside) { display: none }
 }
 #chat .chat-status:empty { display: none }
 #chat .chat-status { color: var(--muted); text-align: center; margin: 0 12px 6px; font-size: 13px }
@@ -87,11 +90,26 @@
 /* Screenshots: one large, several side by side. */
 #chat .chat-gallery { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px }
 #chat .chat-gallery:not(:has(> :not([hidden]))) { display: none }
-#chat .chat-msg.user .chat-gallery { justify-content: flex-end; margin: 8px 0 4px }
+#chat .chat-msg.user .chat-gallery { margin: 8px 0 4px }
+/* What you attached, by name: a document, or a picture that is not there yet. */
+#chat .chat-attached { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; padding: 0; list-style: none; white-space: normal }
+#chat .chat-attached:not(:has(> :not([hidden]))) { display: none }
+/* Under your words they start where the words do; alone, at your side of the chat. */
+#chat .chat-msg.user [data-wordless] > :is(.chat-attached, .chat-gallery) { justify-content: flex-end }
+#chat .chat-msg.user [data-wordless] > :is(.chat-attached, .chat-gallery):first-child { margin-top: 2px }
+#chat .chat-attached > :not([hidden]) { display: flex; min-width: 0; max-width: 100% }
+#chat .chat-attached > li > * { display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 28px; padding: 4px 10px; border-radius: 10px;
+  background: light-dark(rgb(255 255 255 / .65), rgb(255 255 255 / .09)); color: inherit; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; text-decoration: none }
+#chat .chat-attached > li > ::before { content: ""; flex: none; width: 14px; height: 14px; background: currentColor; opacity: .7; mask: var(--icon) center / contain no-repeat;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5zv5.5H19M9 13h6M9 16.5h4'/%3E%3C/svg%3E") }
+#chat .chat-attached > li > .chat-image-link::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2.5'/%3E%3Cpath d='m4 17 5-5 4 4 3-3 4 4M15.5 9h.01'/%3E%3C/svg%3E") }
+#chat .chat-attached .chat-image-link:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 2px }
+@media (forced-colors: active) { #chat .chat-attached > li > ::before { forced-color-adjust: none; background: CanvasText } }
 #chat .chat-image-preview:not([hidden]) { display: block; max-width: 100% }
 #chat .chat-image-preview img { display: block; box-sizing: border-box; max-width: 100%; max-height: 220px; border: 1px solid var(--chat-line); border-radius: 12px;
   background: var(--chat-card); object-fit: contain }
 #chat .chat-list > .chat-msg.assistant .chat-image-preview:only-child img { max-height: 380px }
+#chat .chat-msg.user .chat-image-preview:not(:only-child) img { max-height: 120px }
 #chat .chat-image-preview:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 2px; border-radius: 12px }
 @media (hover: hover) { #chat .chat-image-preview:hover img { border-color: color-mix(in srgb, CanvasText 35%, Canvas) } }
 /* Your message: a bubble on the right. */
@@ -101,14 +119,15 @@
 /* Its side and color say whose it is; screen readers hear it. */
 #chat .chat-msg.user::before, #chat .chat-shell::before { content: "You: "; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 #chat .chat-shell::before { content: "You ran: " }
-/* Sent from here, not yet back from the transcript; or not sent at all. */
-#chat .chat-sent { display: flex; flex-direction: column; gap: 16px; max-width: var(--chat-column); margin: 16px auto 0 }
+/* Sent from here, not yet back from the transcript; or not sent at all. It lies where the transcript will put it. */
+#chat .chat-sent { display: flex; flex-direction: column; gap: 16px; max-width: var(--chat-column); margin: 38px auto 0 }
 #chat .chat-sent:empty { display: none }
-#chat .chat-msg.user.pending { opacity: .6 }
-#chat .chat-recorded { text-align: right; max-width: var(--chat-column); margin: 6px auto; font-size: 12px; color: var(--muted) }
-#chat .chat-recorded::before { content: "✓ "; color: light-dark(#14704c, #82d4a4) }
+#chat .chat-list:empty ~ .chat-sent { margin-top: 0 }
+#chat .chat-msg.user.pending { opacity: .75 }
 #chat .chat-receipt { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 8px;
   margin-top: -14px; font-size: 12px; color: var(--muted) }
+/* A clock before "Up next". */
+#chat .chat-receipt > svg { width: 12px; height: 12px; margin-inline-end: -3px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round }
 #chat .chat-list > [tabindex="-1"]:focus { outline: 2px solid var(--chat-accent); outline-offset: 3px }
 #chat .chat-unconfirmed { margin-top: 4px; font-size: 14px }
 #chat .chat-receipt button { min-height: 44px; font: inherit; font-weight: 600; color: light-dark(#1159b5, #8ab9ff);
@@ -119,12 +138,12 @@
 /* Each question starts a new exchange. */
 #chat .chat-list > :not(:first-child):is(.chat-msg.user, .chat-shell) { margin-top: 20px }
 /* A long one shows its first lines. Find searches all of it, so it opens meanwhile. */
-#chat:not(:has(.chat-find)) .chat-fold { max-height: 192px; overflow: hidden; mask-image: linear-gradient(#000 60%, transparent) }
+#chat:not([data-finding]) .chat-fold { max-height: var(--fold, 192px); overflow: hidden; mask-image: linear-gradient(#000 var(--fold-fade, 60%), transparent) }
 #chat .chat-more { display: block; min-height: 28px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--chat-ink);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
 @media (pointer: coarse) { #chat .chat-more { min-height: 44px; margin-bottom: -10px } }
 #chat .chat-more:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 2px; border-radius: 4px }
-#chat:has(.chat-find) .chat-more { display: none }
+#chat[data-finding] .chat-more { display: none }
 /* A `!` command you ran: a small terminal on your side, the command after a prompt, then its output. */
 #chat .chat-shell { position: relative; align-self: flex-end; width: min(640px, 100%); border-radius: 14px;
   background: #1d2025; color: #e3e6eb; box-shadow: 0 0 0 1px light-dark(transparent, #33373e) }
@@ -149,8 +168,8 @@
 #chat .chat-msg.assistant > :last-child { margin-bottom: 0 }
 #chat .chat-msg pre, #chat .chat-card pre, #chat .chat-change pre, #chat .chat-ask pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto;
   margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, CanvasText 6%, Canvas); font: 12px ui-monospace, Menlo, monospace }
-/* The work between two things the agent said: one quiet line, flush with the words, over its calls. */
-#chat .chat-steps { --log-muted: light-dark(#5b6270, #9aa1ad) }
+/* The work between two things the agent said: one quiet line, flush with the words, over its steps. */
+#chat { --log-muted: light-dark(#5b6270, #9aa1ad) }
 #chat .chat-steps > summary { display: block; padding: 2px 0; width: fit-content; max-width: 100%; cursor: pointer; list-style: none;
   font-size: 14px; line-height: 20px; color: var(--log-muted); overflow-wrap: anywhere }
 @media (pointer: coarse) { #chat .chat-steps > summary { padding-block: 12px; margin-block: -8px } }
@@ -160,10 +179,20 @@
 #chat .chat-steps > summary::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 4px 2px 8px; border: solid currentColor;
   border-width: 0 1.5px 1.5px 0; opacity: .7; transform: rotate(-45deg); transition: transform .15s }
 #chat .chat-steps[open] > summary::after { transform: rotate(45deg) translate(-2px, -2px) }
-#chat .chat-steps > .chat-calls { padding: 8px 0 4px }
-/* Work going on now: light runs through its line. */
+/* ChatTranscript marks a line of work while it slides open or shut. WebKit hides what is inside at once, so the mark
+   keeps it drawn. Only then: a closed one that is drawn costs a long chat its speed. */
+@supports selector(::details-content) and (interpolate-size: allow-keywords) {
+  @media (prefers-reduced-motion: no-preference) {
+    #chat .chat-steps[data-slide] { interpolate-size: allow-keywords }
+    #chat .chat-steps[data-slide]::details-content { content-visibility: visible; height: 0; overflow: hidden }
+    #chat .chat-steps[data-slide=ready]::details-content { height: var(--slide, 0) }
+    #chat .chat-steps[data-slide=go]::details-content { transition: height .2s ease-out }
+    #chat .chat-steps[data-slide][open]::details-content { height: auto }
+  }
+}
+/* Work going on now, that the reader closed: light runs through its line. */
 @media (prefers-reduced-motion: no-preference) {
-  #chat:has(.chat-busy:not([hidden]) > .chat-cow) .chat-list > .chat-steps:last-child .chat-steps-did { color: transparent; -webkit-background-clip: text; background-clip: text;
+  #chat:has(.chat-busy.on > .chat-cow) .chat-steps[data-live]:not([open]) .chat-steps-did { color: transparent; -webkit-background-clip: text; background-clip: text;
     background-image: linear-gradient(100deg, var(--log-muted) 40%, CanvasText 50%, var(--log-muted) 60%); background-size: 250% 100%; animation: chat-shimmer 2.4s linear infinite }
 }
 @keyframes chat-shimmer { from { background-position: 100% 0 } to { background-position: -25% 0 } }
@@ -171,28 +200,74 @@
 #chat .chat-list > .chat-msg[data-narration] + .chat-steps { margin-top: -8px }
 /* Said along the way: a step back from the reply. */
 #chat .chat-list > .chat-msg[data-narration] { color: color-mix(in srgb, CanvasText 80%, Canvas) }
-/* Each call is a chip; an open one takes the row and shows its input and output. */
-#chat .chat-calls { display: flex; flex-wrap: wrap; gap: 6px }
-#chat .chat-calls > .chat-card { min-width: 0; max-width: 100% }
-#chat .chat-calls > :is(.chat-card[open], .chat-change) { flex-basis: 100%; min-width: 0 }
-#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary { width: fit-content; max-width: 100%; box-sizing: border-box; padding: 1px 8px; border: 1px solid light-dark(#e1e4ea, #343840);
-  border-radius: 6px; background: light-dark(#fff, Canvas); color: CanvasText; font: 12px/20px ui-monospace, Menlo, monospace; list-style: none }
-#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary::-webkit-details-marker { display: none }
-#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary strong { font-weight: 500 }
-#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-card > summary > span { color: var(--muted) }
-#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-tool:has(> .chat-result.error) > summary { border-color: color-mix(in srgb, #e5534b 45%, Canvas);
-  background: color-mix(in srgb, #e5534b 14%, Canvas); color: light-dark(#a1261a, #ff9b91) }
-#chat :is(.chat-calls, .chat-calls > .chat-change) > .chat-tool:has(> .chat-result.error) > summary::after { content: " · failed"; font-weight: 500 }
+/* Each step is a row behind a thin rule: an icon, a word, and what it was about. An open one shows its input and output. */
+#chat .chat-calls { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 4px; padding-left: 10px; border-left: 1px solid var(--chat-line) }
+#chat .chat-calls > * { min-width: 0 }
+#chat .chat-card > .chat-row { position: relative; display: flex; align-items: center; gap: 0 5px; min-height: 28px; padding: 0 6px; border-radius: 6px; list-style: none;
+  font-size: 14px; line-height: 20px; color: var(--log-muted) }
+#chat .chat-row::-webkit-details-marker { display: none }
+#chat .chat-row > * { flex: none }
+#chat .chat-row > :is(svg, .chat-row-ring) { box-sizing: border-box; width: 16px; height: 16px; margin-right: 5px }
+#chat .chat-row > svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+#chat .chat-row > .chat-row-ring { border: 2px solid color-mix(in srgb, var(--chat-accent) 25%, transparent); border-top-color: var(--chat-accent); border-radius: 50%;
+  width: 14px; height: 14px; margin: 0 6px 0 1px; animation: chat-busy .8s linear infinite }
+#chat .chat-row > .chat-row-target { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: CanvasText }
+#chat .chat-row > .code { font: 13px/20px ui-monospace, Menlo, monospace }
+#chat .chat-row > .chat-row-path { display: flex }
+#chat .chat-row-path > * { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+#chat .chat-row-path > :first-child { flex-shrink: 1000000 }
+/* A tool without words of its own shows its name, which can be long. It leaves room for what the call was about. */
+#chat .chat-row > .chat-row-tool { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat .chat-row > .chat-row-tool:has(+ .chat-row-target) { flex: none; max-width: 55% }
+#chat .chat-row > :is(.chat-row-lines, .chat-row-failed) { margin-left: auto; padding-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: light-dark(#1f7a4d, #57c48c) }
+/* A narrow row needs that space for the file's name. */
+@media (max-width: 480px) { #chat .chat-row > .chat-row-lines { padding-left: 0 } }
+#chat .chat-row-lines > :last-child:not(:first-child), #chat .chat-row > .chat-row-failed, #chat .chat-row.failed > svg { color: light-dark(#a1261a, #ff9b91) }
+@media (hover: hover) { #chat .chat-row:hover { background: color-mix(in srgb, CanvasText 5%, transparent) } }
+#chat .chat-row:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: -2px }
+/* It opens. A mouse shows that by its hover; touch has only the arrow, and a failed step has something to say. */
+#chat .chat-row::after { content: ""; flex: none; box-sizing: border-box; width: 6px; height: 6px; margin: 0 3px 0 8px; border: solid var(--log-muted); border-width: 0 1.5px 1.5px 0;
+  opacity: .6; transform: rotate(-45deg); transition: transform .15s }
+#chat .chat-row:not(:has(.chat-row-lines, .chat-row-failed))::after { margin-left: auto }
+#chat .chat-card[open] > .chat-row::after { transform: rotate(45deg) translate(-1px, -1px) }
+@media (hover: hover) { #chat .chat-card:not([open]) > .chat-row:not(:hover, :focus-visible, .failed)::after { opacity: 0 } }
+@media (hover: none) { #chat .chat-row:active { background: color-mix(in srgb, CanvasText 5%, transparent) } }
+#chat .chat-calls :is(.chat-card > :not(summary), .chat-change > :not(.chat-card)) { margin-left: 32px }
+#chat .chat-calls .chat-agent > :not(summary) { margin-left: 0 }
+#chat .chat-calls :is(.chat-card[open], .chat-change) { padding-bottom: 6px }
+/* The last steps stay short: a diff waits until its row is opened. */
+#chat .chat-steps:not([data-view=all]) .chat-change:not(:has(> .chat-card[open])) { padding-bottom: 0 }
+#chat .chat-steps:not([data-view=all]) .chat-change > .chat-card:not([open]) ~ * { display: none }
+#chat .chat-earlier { align-self: start; min-height: 28px; padding: 0 6px 0 32px; border: 0; border-radius: 6px; background: none; color: var(--log-muted); font: 13px/20px system-ui, sans-serif; cursor: pointer }
+@media (hover: hover) { #chat .chat-earlier:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 5%, transparent) } }
+#chat .chat-earlier:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: -2px }
+@media (pointer: coarse) { #chat .chat-card > .chat-row, #chat .chat-earlier { min-height: 44px } }
+/* What it thought between steps, a shade back from what it said. */
+#chat .chat-thinking { --fold: 80px; --fold-fade: 62%; padding: 4px 6px 4px 32px }
+@media (pointer: coarse) { #chat .chat-thinking .chat-more { margin-top: -10px } }
+#chat .chat-thinking .chat-msg { font-size: 14px; line-height: 20px; color: var(--log-muted) }
+#chat .chat-thinking .chat-msg :is(p, ul, ol) { margin-block: 6px }
+#chat .chat-thinking .chat-msg > :first-child { margin-top: 0 }
+#chat .chat-thinking .chat-msg > :last-child { margin-bottom: 0 }
+/* A new step drops into place under the last. */
+@media (prefers-reduced-motion: no-preference) {
+  #chat .chat-steps[data-live] > .chat-calls > [data-fresh] { animation: chat-step .24s cubic-bezier(.22, 1, .36, 1) }
+}
+@keyframes chat-step { from { opacity: 0; transform: translateY(-6px) } }
 #chat .chat-card > summary { cursor: pointer; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-#chat .chat-tool > summary strong { font-weight: 600 }
-#chat .chat-result.error { color: #c0392b }
 #chat .chat-diff > span { display: block; padding-left: 2ch; text-indent: -2ch }
 #chat .chat-patch .chat-diff > span { padding-left: 7ch; text-indent: -7ch }
 #chat .chat-gap { color: var(--muted) }
-#chat .chat-failed { color: light-dark(#a1261a, #ff9b91) }
-#chat .chat-failed::before { content: " · "; color: var(--log-muted) }
-#chat .chat-msg code { font: .9em ui-monospace, Menlo, monospace }
+#chat :is(.chat-failed, .chat-result.error) { color: light-dark(#a1261a, #ff9b91) }
+#chat .chat-steps > summary > :is(.chat-failed, .chat-took) { white-space: nowrap }
+#chat :is(.chat-failed, .chat-took)::before { content: " · "; color: var(--log-muted) }
+#chat .chat-took { font-variant-numeric: tabular-nums }
+#chat .chat-msg :not(pre) > code { font: .9em ui-monospace, Menlo, monospace }
 #chat pre code { font: inherit }
+/* A reply being written: a still caret behind its last words, which takes no room there. In high contrast only a border keeps a color. */
+#chat .chat-msg[data-draft] { position: relative }
+#chat .chat-caret { position: absolute; display: inline-block; height: 1.15em; margin: calc((1lh - 1.15em) / 2) 0 0 4px;
+  border-inline-start: 2px solid var(--chat-accent) }
 /* The agent's reply: larger type, code tinted with the accent, labelled bullets as a
    list of terms, a pull request as a card. In the work log they stay plain. */
 #chat .chat-list > .chat-msg.assistant { font-size: 16px; line-height: 26px }
@@ -241,15 +316,55 @@
   border: 1px solid color-mix(in srgb, CanvasText 22%, Canvas); background: Canvas; color: LinkText; vertical-align: baseline }
 #chat .chat-command code { font-weight: 500 }
 @media (pointer: coarse) { #chat .chat-command { padding: 4px 12px } }
-/* Copy sits in the code block's top-right corner: shown on hover with a mouse,
-   always on a touch screen, where a band above the code keeps it off the text. */
+/* Code in a plan or a subagent's report. Copy sits in its top-right corner: shown on hover with a
+   mouse, always on a touch screen, where a band above the code keeps it off the text. */
 #chat .chat-code { position: relative; margin: 6px 0 0 }
 #chat .chat-code > pre { margin: 0 }
-#chat .chat-list > .chat-msg .chat-code { margin: 16px 0; border: 1px solid var(--chat-line); border-radius: 12px; background: var(--chat-card); overflow: hidden }
-#chat .chat-list > .chat-msg .chat-code > pre { padding: 12px 16px; border-radius: 0; background: none; font: 13px/20px ui-monospace, Menlo, monospace }
-/* The fence's language, in a band above the code. Drawn, so it is neither copied nor found. */
-#chat .chat-list > .chat-msg .chat-code[data-lang]::before { content: attr(data-lang); display: block; padding: 8px 16px 0; font-size: 12px; line-height: 20px; color: var(--muted) }
-#chat .chat-list > .chat-msg .chat-code[data-lang] > pre { padding-top: 4px }
+#chat .chat-copy { position: absolute; top: 6px; right: 6px; font: 500 12px/20px system-ui, sans-serif; padding: 2px 10px; border-radius: 8px;
+  border: 0; background: light-dark(color-mix(in srgb, CanvasText 7%, Canvas), color-mix(in srgb, CanvasText 16%, Canvas)); color: CanvasText; cursor: pointer }
+@media (hover: hover) { #chat .chat-code:not(:hover, :focus-within) > .chat-copy { opacity: 0 } }
+@media (hover: none) { #chat .chat-code:not([data-lang]) > pre { padding-top: 34px } }
+/* Code in a reply: its language and two quiet buttons over the lines. The language is drawn, so it is neither copied nor found. */
+#chat .chat-list > .chat-msg .chat-code { --fold: 404px; --fold-fade: calc(100% - 72px); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
+  margin: 16px 0; border: 1px solid var(--chat-line); border-radius: 12px; background: var(--chat-card); overflow: hidden }
+#chat .chat-list > .chat-msg .chat-code::before { content: "text"; padding: 8px 16px; font-size: 12px; line-height: 20px; color: var(--muted) }
+#chat .chat-list > .chat-msg .chat-code[data-lang]::before { content: attr(data-lang) }
+#chat .chat-list > .chat-msg .chat-code > :is(pre, div, .chat-more) { grid-column: 1 / -1; min-width: 0 }
+#chat .chat-list > .chat-msg .chat-code pre { max-height: none; margin: 0; padding: 4px 16px 12px; border-radius: 0; background: none;
+  font: 13px/20px ui-monospace, Menlo, monospace; white-space: pre; overflow-wrap: normal; overscroll-behavior-x: contain }
+#chat .chat-list > .chat-msg :is(.chat-wrap[aria-pressed=true] ~ pre, .chat-wrap[aria-pressed=true] ~ div > pre) { white-space: pre-wrap; overflow-wrap: anywhere }
+#chat .chat-list > .chat-msg .chat-code > .chat-more { justify-self: start; margin: 0 16px 6px }
+#chat .chat-list > .chat-msg .chat-code > :is(.chat-wrap, .chat-copy) { position: static; opacity: 1; display: grid; place-items: center; align-content: center; box-sizing: border-box; min-width: 28px; height: 28px;
+  padding: 0; border: 0; border-radius: 8px; background: none; color: color-mix(in srgb, CanvasText 60%, Canvas); font: 500 12px/20px system-ui, sans-serif; cursor: pointer }
+#chat .chat-list > .chat-msg .chat-code > .chat-copy { margin: 0 6px 0 2px }
+/* The name stays for screen readers. Only a failed copy shows it. */
+#chat .chat-list > .chat-msg .chat-code > :is(.chat-wrap, .chat-copy):not([data-copy=failed]) { font-size: 0; line-height: 0 }
+#chat .chat-list > .chat-msg .chat-code > :is(.chat-wrap, .chat-copy):not([data-copy=failed])::before { content: ""; width: 16px; height: 16px; background: currentColor; mask: var(--icon) center / contain no-repeat }
+#chat .chat-wrap { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h18M3 12h15a3.5 3.5 0 0 1 0 7h-5m2.5-2.5L13 19l2.5 2.5M3 19h5'/%3E%3C/svg%3E") }
+#chat .chat-copy { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2.5'/%3E%3Cpath d='M5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2'/%3E%3C/svg%3E") }
+#chat .chat-copy[data-copy=done] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") }
+/* High contrast draws every background as the page. These are icons. */
+@media (forced-colors: active) { #chat .chat-list > .chat-msg .chat-code > :is(.chat-wrap, .chat-copy):not([data-copy=failed])::before { forced-color-adjust: none; background: ButtonText } }
+#chat .chat-list > .chat-msg .chat-code > .chat-wrap[aria-pressed=true] { background: color-mix(in srgb, CanvasText 7%, transparent) content-box }
+@media (hover: hover) { #chat .chat-list > .chat-msg .chat-code > :is(.chat-wrap, .chat-copy):hover { color: CanvasText } }
+#chat .chat-list > .chat-msg .chat-code > :is(.chat-wrap, .chat-copy):focus-visible { color: CanvasText; outline: 2px solid var(--chat-accent); outline-offset: -2px }
+#chat .chat-list > .chat-msg .chat-code > .chat-copy[data-copy=done] { color: light-dark(#1f7a4d, #57c48c) }
+#chat .chat-list > .chat-msg .chat-code > .chat-copy[data-copy=failed] { padding-inline: 8px; color: light-dark(#a1261a, #ff9b91) }
+@media (pointer: coarse) {
+  #chat .chat-list > .chat-msg .chat-code::before { padding-block: 12px }
+  /* The pressed wrap button's fill stays 28px inside its 44px target. */
+  #chat .chat-list > .chat-msg .chat-code > :is(.chat-wrap, .chat-copy) { min-width: 44px; height: 44px; padding: 8px; border-radius: 16px }
+  #chat .chat-list > .chat-msg .chat-code > .chat-copy { margin: 0 2px 0 -4px }
+  #chat .chat-list > .chat-msg .chat-code > .chat-more { margin-bottom: 0 }
+}
+/* More code or table beyond an edge. The keyboard's outline needs the whole box. */
+#chat :is(.more-left, .more-right):not(:focus-visible) { mask-image: linear-gradient(90deg, transparent, #000 var(--more-left, 0px), #000 calc(100% - var(--more-right, 0px)), transparent) }
+#chat :is(.chat-todo-steps, .chat-files):is(.more-above, .more-below):not(:has(:focus-visible)) { mask-image: linear-gradient(transparent, #000 var(--more-above, 0px), #000 calc(100% - var(--more-below, 0px)), transparent) }
+#chat .more-above { --more-above: 20px }
+#chat .more-below { --more-below: 28px }
+#chat .more-left { --more-left: 16px }
+#chat .more-right { --more-right: 24px }
+#chat .chat-list > .chat-msg .chat-code pre:focus-visible, #chat .chat-table:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: -2px }
 #chat .syntax-keyword { color: light-dark(#a12a7b, #ff9bd0) }
 #chat .syntax-type { color: light-dark(#0b6e75, #7fd6dc) }
 #chat .syntax-string { color: light-dark(#a33f17, #ffb38a) }
@@ -257,20 +372,24 @@
 #chat .syntax-comment { color: var(--muted) }
 #chat .syntax-attribute { color: light-dark(#7a4a00, #e8c07a) }
 #chat .syntax-function { color: light-dark(#1159b5, #8ab9ff) }
-#chat .chat-copy { position: absolute; top: 6px; right: 6px; font: 500 12px/20px system-ui, sans-serif; padding: 2px 10px; border-radius: 8px;
-  border: 0; background: light-dark(color-mix(in srgb, CanvasText 7%, Canvas), color-mix(in srgb, CanvasText 16%, Canvas)); color: CanvasText; cursor: pointer }
-@media (hover: hover) { #chat .chat-code:not(:hover, :focus-within) > .chat-copy { opacity: 0 } }
-@media (hover: none) { #chat .chat-code:not([data-lang]) > pre { padding-top: 34px } }
 #chat .chat-msg table { border-collapse: collapse }
 #chat .chat-msg :is(th, td) { padding: 8px 16px; text-align: start; vertical-align: top }
 #chat .chat-msg :is(th, td):not(:last-child) { padding-inline-end: 8px }
+#chat .chat-msg [data-align=left] { text-align: left }
+#chat .chat-msg [data-align=center] { text-align: center }
+#chat .chat-msg [data-align=right] { text-align: right }
 #chat .chat-msg th { font-size: 13px; font-weight: 600; color: var(--muted) }
 #chat .chat-msg tbody tr { border-top: 1px solid var(--chat-line) }
-#chat .chat-table { width: fit-content; max-width: 100%; box-sizing: border-box; margin: 16px 0; overflow-x: auto; font-size: 15px; line-height: 22px;
+/* Markdown needs a heading row, so a table that has no headings brings an empty one. */
+#chat .chat-msg thead:not(:has(th:not(:empty))) { display: none }
+#chat .chat-msg thead:not(:has(th:not(:empty))) + tbody tr:first-child { border-top: 0 }
+#chat .chat-table { width: fit-content; max-width: 100%; box-sizing: border-box; margin: 16px 0; overflow-x: auto; overscroll-behavior-x: contain; font-size: 15px; line-height: 22px;
   border: 1px solid var(--chat-line); border-radius: 12px; background: var(--chat-card); overflow-wrap: normal }
-#chat .chat-table :is(th, td) { min-width: 5em; max-width: 24em }
-@media (max-width: 480px) { #chat .chat-table { font-size: 14px; line-height: 20px } #chat .chat-table :is(th, td):not(:first-child) { min-width: 10em } }
-#chat .chat-table:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 1px }
+/* Numbers and short labels take only the room they need. A column of text has the rest, and wraps no narrower than this. */
+#chat .chat-table :is(th, td):not(.chat-short, .chat-number) { min-width: 144px }
+#chat .chat-table :is(.chat-short, td.chat-number) { white-space: nowrap }
+#chat .chat-table .chat-number { font-variant-numeric: tabular-nums }
+@media (max-width: 480px) { #chat .chat-table { font-size: 14px; line-height: 20px } }
 #chat .chat-msg blockquote { margin-inline: 0; padding-left: 14px; border-left: 3px solid color-mix(in srgb, var(--chat-accent) 35%, Canvas); color: var(--muted) }
 #chat .chat-paste > summary { cursor: pointer; color: var(--muted) }
 #chat .chat-ask { padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--chat-accent) 8%, Canvas) }
@@ -295,7 +414,7 @@
 }
 #chat .chat-review .chat-same { background: Canvas }
 #chat .chat-review button::before { content: ""; flex: none; display: grid; place-items: center; border-radius: 5px; width: 16px; height: 16px; background: Canvas; border: 1px solid var(--muted) }
-#chat .chat-review button[aria-pressed=true]::before { content: "✓"; background: var(--chat-accent); color: var(--chat-on-accent); border-color: var(--chat-accent) }
+#chat .chat-review button[aria-pressed=true]::before { content: "✓"; background: var(--chat-fill); color: white; border-color: var(--chat-fill) }
 #chat .chat-review button:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: -2px }
 #chat .chat-review-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px }
 #chat .chat-review-actions button { cursor: pointer; border: 0; min-height: 36px; padding: 4px 8px; font: inherit; font-size: 13px;
@@ -316,23 +435,33 @@
 }
 /* Phone: Chat is the last segment of the pane tools' pill. */
 .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header #view-toggle {
-  background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c)); background-clip: padding-box; border-radius: 0 24px 24px 0;
+  background: linear-gradient(light-dark(#fafafa, #272727), light-dark(#f1f1f1, #1c1c1c)); background-clip: padding-box; border-radius: 0 24px 24px 0;
   border: 1px solid light-dark(#ddd, #383838); border-left: 0; box-shadow: inset 0 1px light-dark(#ffffffb3, #ffffff10);
 }
 .ios #detail:has(:is(#terminal, #chat):not([hidden])):has(#view-toggle:not([hidden])) > header :is(#pane-changes, #manage) { min-width: 44px }
 .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-right: 0; border-radius: 0 }
 .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header #pane-changes[hidden] ~ #manage:not([hidden]):has(+ #view-toggle:not([hidden])) { border-radius: 24px 0 0 24px }
 #chat .chat-link { margin: 0; font-size: 13px }
+#chat .chat-link a { color: var(--chat-ink); text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px }
 /* The iPhone's long-press preview offers Open Link, which would load the page in the app. */
 #chat a[href] { -webkit-touch-callout: none }
-/* Scrolled away from the latest message: a round button just above the message box. */
+/* Scrolled away from the latest message, a round button just above the message box. When there are words the reader has
+   not seen, it says so. Hidden, it still fades, so it keeps its box. */
 #chat .chat-jump-anchor { position: relative; height: 0 }
-#chat .chat-jump { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 36px; height: 36px; padding: 0; border-radius: 50%;
-  display: grid; place-items: center; border: 1px solid color-mix(in srgb, CanvasText 22%, Canvas); background: Canvas; color: CanvasText; cursor: pointer;
-  box-shadow: 0 2px 8px rgb(0 0 0 / .18) }
-#chat .chat-jump[hidden] { display: none }
+#chat .chat-jump { position: absolute; z-index: 2; bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 6px;
+  box-sizing: border-box; min-width: 36px; height: 36px; padding: 0; border: 1px solid var(--edge); border-radius: 999px; background: Canvas; color: CanvasText; box-shadow: 0 2px 10px #0002;
+  font: 600 13px/18px system-ui; white-space: nowrap; cursor: pointer }
+#chat .chat-jump[hidden] { visibility: hidden; opacity: 0; translate: 0 8px }
 #chat .chat-jump svg { width: 18px; height: 18px }
-@media (pointer: coarse) { #chat .chat-jump { width: 44px; height: 44px } }
+#chat .chat-jump.unseen { padding: 0 14px 0 10px; color: white; border-color: transparent; background: var(--chat-fill) }
+#chat .chat-jump.unseen svg { width: 16px; height: 16px }
+@media (pointer: coarse) { #chat .chat-jump { min-width: 44px; height: 44px } }
+@media (prefers-reduced-motion: no-preference) {
+  #chat .chat-jump { transition: opacity .18s ease-out, translate .18s ease-out, visibility .18s }
+  #chat .chat-jump[hidden] { transition-duration: .12s }
+}
+/* The room that keeps your message at the top (ChatTranscript). A tap there is a tap on the chat. */
+#chat .chat-runway { pointer-events: none }
 #chat .chat-running { max-width: var(--chat-column); width: 100%; margin: 12px auto 0; color: var(--muted); font-size: 12px }
 #chat .chat-waiting { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
   flex: 0 1 auto; min-height: 45px; width: min(var(--chat-column), 100% - 32px); margin: 0 auto; border-bottom: 1px solid var(--edge) }
@@ -373,27 +502,97 @@
 #chat :is(.chat-recovery, .chat-aside) button { border: none; min-height: 44px; background: none; padding: 0; cursor: pointer;
   color: light-dark(#1159b5, #8ab9ff); font: inherit; font-size: 14px; font-weight: 600 }
 #chat :is(.chat-recovery, .chat-aside) button:disabled { opacity: .55; cursor: wait }
-#chat .chat-foot { flex: none; width: min(var(--chat-column), 100% - 32px); margin: 0 auto; padding: 4px 0 14px }
+#chat .chat-foot { flex: none; box-sizing: border-box; width: min(var(--chat-column), 100% - 32px); margin: 0 auto; padding: 4px 0 14px;
+  /* Send stays in the window: the words, the files and the plan's steps share the height that the rest leaves. --rest is
+     the header, the plan's line, the busy line, the buttons, and a part of the chat to read. */
+  --view: var(--viewport-height, 100vh); --rest: 340px; --words: 244px; --files: 0px }
+#chat .chat-foot:has(.chat-file) { --files: 74px }
+#chat .chat-foot:has(.chat-recovery) { --rest: 450px }
+@media (pointer: coarse) { #chat .chat-foot { --words: 170px; --rest: 360px } }
+@media (pointer: coarse) and (orientation: landscape) { #chat .chat-foot { --rest: 320px } }
+.docked-keyboard #chat .chat-foot { --rest: 280px }
+.docked-keyboard.short-view #chat .chat-foot { --rest: 190px }
+/* The controls here share one ring for the keyboard. */
+#chat .chat-foot button:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 2px }
+#chat .chat-compose.shell button:focus-visible { outline-color: #7ee2a8 }
 /* Messages fade out as they pass behind the message box. */
 #chat .chat-foot::before { content: ""; position: absolute; inset-inline: 0; bottom: 100%; height: 24px; pointer-events: none;
-  background: linear-gradient(transparent, Canvas) }
+  background: linear-gradient(transparent, var(--chat-pane)) }
+/* High contrast would leave a ring and a cross without their color, which is all they are. */
+@media (forced-colors: active) { #chat :is(.chat-check, .chat-todo-ring) { forced-color-adjust: none } }
+/* The agent's plan (ChatPlan.vue): one line, under its steps when open. The steps slide out from behind the line. */
+#chat .chat-todo { display: flex; flex-direction: column-reverse; box-sizing: border-box; margin-bottom: 6px; border: 1px solid var(--chat-line); border-radius: 14px; background: var(--chat-card); font-size: 13px; line-height: 20px; overflow: clip }
+#chat .chat-todo > * { flex: none }
+#chat .chat-todo-body { display: flex; flex-direction: column; justify-content: flex-end; overflow: clip }
+#chat .chat-todo button { margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer }
+#chat .chat-todo-line { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px }
+#chat .chat-todo-line > * { flex: none }
+#chat .chat-todo-line strong { font-weight: 600; font-variant-numeric: tabular-nums }
+#chat .chat-todo-line > .chat-todo-now { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--log-muted) }
+#chat .chat-todo-line[aria-expanded=true] > .chat-todo-now { margin-inline-start: -4px }
+#chat .chat-todo-line svg { width: 16px; height: 16px; margin-inline-start: auto; color: var(--log-muted); transition: rotate .15s }
+#chat .chat-todo-line[aria-expanded=true] svg { rotate: 180deg }
+@property --part { syntax: "<number>"; inherits: false; initial-value: 0 }
+#chat .chat-todo-ring { width: 16px; height: 16px; border-radius: 50%; mask: radial-gradient(closest-side, transparent 62%, #000 68%);
+  background: conic-gradient(var(--chat-accent) calc(var(--part) * 1turn), color-mix(in srgb, CanvasText 18%, Canvas) 0) }
+#chat .chat-todo .chat-check { position: relative; inset: auto; flex: none; width: 16px; height: 16px }
+#chat .chat-todo-steps { --line: 34px; flex: none; position: relative; box-sizing: border-box; max-height: calc(var(--view) * .30 - var(--line)); overflow-y: auto; overscroll-behavior: contain; padding-top: 6px }
+/* A long draft has most of the room already. */
+#chat .chat-foot:has(.chat-compose[data-tall]) .chat-todo-steps { max-height: max(72px, min(var(--view) * .30 - var(--line), var(--view) - var(--rest) - var(--files) - var(--words) + 40px)) }
+@media (max-height: 480px) { #chat .chat-foot:has(.chat-compose[data-tall]) .chat-todo { display: none } }
+#chat .chat-todo ul { margin: 0; padding: 0; list-style: none }
+#chat .chat-todo li { display: flex; gap: 8px; padding: 0 10px }
+#chat .chat-todo li > .chat-check { margin-top: 5px }
+#chat .chat-todo li > button { flex: 1; min-width: 0; padding: 3px 0; overflow-wrap: anywhere }
+#chat .chat-todo li > button:disabled { cursor: default }
+#chat .chat-todo li.done { color: var(--log-muted) }
+#chat .chat-todo li[aria-current] { font-weight: 500 }
+#chat .chat-todo .chat-todo-more { display: block; min-height: 26px; padding: 0 10px 0 34px; color: var(--log-muted) }
+#chat .chat-todo button:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: -2px; border-radius: 8px }
+#chat .chat-todo-line:focus-visible { border-radius: 13px }
+@media (hover: hover) { #chat .chat-todo :is(li > button:enabled, .chat-todo-more):hover { color: CanvasText; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px } }
+@media (pointer: coarse) {
+  #chat .chat-todo-line { height: 42px; padding-inline: 12px }
+  #chat .chat-todo-steps { --line: 42px }
+  #chat .chat-todo li { padding-inline: 12px }
+  /* Every step leads to the same message, so a near miss is no miss. */
+  #chat .chat-todo li > .chat-check { margin-top: 9px }
+  #chat .chat-todo li > button { padding-block: 7px }
+  #chat .chat-todo .chat-todo-more { min-height: 44px; padding-inline: 36px 12px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #chat .chat-todo .chat-check.done { animation: chat-arrive .2s ease-out }
+  #chat .chat-todo-ring { transition: --part .4s cubic-bezier(.22, 1, .36, 1) }
+  #chat .chat-todo:is(.chat-todo-enter-active, .chat-todo-leave-active) { transition: opacity .22s cubic-bezier(.22, 1, .36, 1), translate .22s cubic-bezier(.22, 1, .36, 1) }
+  #chat .chat-todo:is(.chat-todo-enter-from, .chat-todo-leave-to) { opacity: 0; translate: 0 6px }
+}
+/* A question and Find need the room, and so does the keyboard on a small screen. */
+#chat[data-finding] .chat-todo, #chat .chat-foot:has(.chat-menu:not([hidden])) .chat-todo, .short-view.docked-keyboard #chat .chat-todo,
+.short-view #chat:has(.chat-compose :focus) .chat-todo { display: none }
 /* iOS pans the page to show the focused box and leaves it panned once the
    keyboard is up: follow the visible area, as the create sheet does. */
 .ios.docked-keyboard main:has(#chat:not([hidden])) { position: fixed; inset-inline: 0; top: var(--viewport-top, 0px); padding-bottom: 0 }
-/* The composer: one floating pill holding attach, the message, the mic and send. */
-#chat .chat-compose { display: flex; gap: 6px; align-items: flex-end; padding: 6px; border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
-  border-radius: 26px; background: light-dark(Canvas, color-mix(in srgb, CanvasText 6%, Canvas)); transition: border-color .15s }
+/* The composer: one floating pill holding attach, the message, the mic and send. While it grows or shrinks (ChatFoot), what
+   it holds stays on the bottom edge and the top edge moves. */
+#chat .chat-compose { position: relative; box-sizing: border-box; overflow: clip; display: flex; align-content: flex-end; gap: 6px; align-items: flex-end; padding: 6px; border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+  border-radius: 26px; background: light-dark(Canvas, color-mix(in srgb, CanvasText 6%, var(--chat-pane))); transition: border-color .15s, border-radius .18s }
 /* Focus shows as a darker border, no glow. */
 #chat .chat-compose:focus-within { border-color: color-mix(in srgb, CanvasText 50%, Canvas) }
 #chat :is(.chat-compose, .chat-menu-options, .chat-menu-answer) button { font: inherit; line-height: 1.4; padding: 8px 12px; border-radius: 18px; border: 0;
   background: color-mix(in srgb, CanvasText 7%, Canvas); color: CanvasText; cursor: pointer }
-#chat .chat-compose .chat-send { background: var(--chat-accent); color: var(--chat-on-accent) }
+#chat .chat-compose .chat-send { background: var(--chat-fill); color: white }
 /* Round, as tall as a one-line message. */
-#chat .chat-compose :is(.chat-attach, .chat-mic, .chat-send) { flex: none; width: calc(1.4em + 16px); height: calc(1.4em + 16px); padding: 0; border-radius: 50%;
+#chat .chat-compose :is(.chat-attach, .chat-mic, .chat-send, .chat-stop) { flex: none; width: calc(1.4em + 16px); height: calc(1.4em + 16px); padding: 0; border-radius: 50%;
   display: grid; place-items: center }
 #chat .chat-compose :is(.chat-attach, .chat-mic) { background: transparent }
 #chat .chat-compose :is(.chat-attach, .chat-mic):hover { background: color-mix(in srgb, CanvasText 7%, Canvas) }
 #chat .chat-compose :is(.chat-attach, .chat-mic, .chat-send) svg { width: 50%; height: 50% }
+/* Send and Stop share one place, and the one that is not wanted shrinks away behind the other. */
+#chat .chat-go { flex: none; display: grid }
+#chat .chat-go > span { grid-area: 1 / 1; opacity: 0; scale: .6; visibility: hidden; pointer-events: none }
+#chat .chat-go > .on { opacity: 1; scale: 1; visibility: visible; pointer-events: auto }
+#chat .chat-compose .chat-stop { background: CanvasText; color: Canvas }
+#chat .chat-compose .chat-stop svg { width: 12px; height: 12px }
 /* Hold to talk: a long press must not scroll, select or open a menu. */
 #chat .chat-compose .chat-mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
 #chat .chat-compose .chat-mic.recording { background: #c0392b; color: #fff }
@@ -403,18 +602,41 @@
 /* The box draws the border and the focus ring. */
 #chat .chat-compose textarea { padding: 8px 4px; border: 0; border-radius: 0; background: transparent; outline: none }
 #chat .chat-compose { font-size: 15px }
+/* The keyboard goes from the words to the buttons, in the row as in the tall box. */
+#chat .chat-compose .chat-attach { order: -1 }
+#chat .chat-compose textarea { --room: max(44px, min(var(--words), var(--view) - var(--rest) - var(--files))); max-height: var(--room) }
+/* Whole lines, and a fade where more follows. */
+@supports (width: round(down, 1px, 1px)) { #chat .chat-compose[data-tall] textarea { max-height: calc(round(down, var(--room) - 12px, 1.4em) + 12px) } }
+#chat .chat-compose textarea:is(.more-above, .more-below) { mask-image: linear-gradient(transparent, #000 calc(var(--more-above, 0px) / 3), #000 calc(100% - var(--more-below, 0px) / 5), transparent) }
+#chat .chat-compose textarea::placeholder { color: var(--muted); opacity: 1 }
 @media (pointer: coarse) {
-  #chat .chat-compose :is(.chat-attach, .chat-mic, .chat-send) { width: 44px; height: 44px }
+  #chat .chat-compose :is(.chat-attach, .chat-mic, .chat-send, .chat-stop) { width: 44px; height: 44px }
   #chat .chat-compose textarea { padding: 11px 2px }
   /* The buttons' own padding spaces them; a gap would only take room from the words. */
   #chat .chat-compose { gap: 0; border-radius: 29px }
 }
+/* Tall: the files, the words at full width, then the buttons. */
+#chat .chat-compose[data-tall] { flex-wrap: wrap; row-gap: 6px; border-radius: 24px }
+#chat .chat-compose[data-tall] textarea { order: -1; flex: 1 0 100%; padding: 8px 10px 4px }
+#chat .chat-compose[data-tall] .chat-attach { order: 0; margin-inline-end: auto }
 /* The keyboard leaves little room: the box sits closer to it. */
 .docked-keyboard #chat .chat-foot { padding-block: 0 6px }
 .docked-keyboard #chat .chat-compose { padding: 3px 6px }
 .docked-keyboard #chat .chat-busy { margin-bottom: 4px }
-/* Nothing to send yet: quiet, not a faded accent. */
-#chat .chat-compose:not(.shell) .chat-send:disabled { opacity: 1; background: color-mix(in srgb, CanvasText 10%, Canvas); color: color-mix(in srgb, CanvasText 50%, Canvas) }
+/* On the smallest screens a file and Send both fit only without the chat's own margins. */
+.short-view.docked-keyboard #chat:has(.chat-file) .chat-scroll { padding-block: 0 }
+.short-view.docked-keyboard #chat .chat-file { height: 44px }
+.short-view.docked-keyboard #chat .chat-file-picture { width: 44px; height: 44px }
+.short-view.docked-keyboard #chat .chat-pr { display: none }
+/* Nor for a second row under the words while a question is open: its choices need the height. */
+.short-view.docked-keyboard #chat .chat-foot:has(.chat-live-question) .chat-compose[data-tall]:not(:has(.chat-file)) { flex-wrap: nowrap }
+.short-view.docked-keyboard #chat .chat-foot:has(.chat-live-question) .chat-compose[data-tall]:not(:has(.chat-file)) textarea { order: 0; flex: 1; min-height: 44px; padding: 11px 2px }
+.short-view.docked-keyboard #chat .chat-foot:has(.chat-live-question) .chat-compose[data-tall]:not(:has(.chat-file)) .chat-attach { order: -1; margin-inline-end: 0 }
+/* A phone on its side has no room for its header too, while a tall box has the keyboard. */
+@media (orientation: landscape) { .short-view.docked-keyboard #detail:has(#chat:not([hidden]) .chat-compose[data-tall]) > header { display: none } }
+/* Nothing to send yet: quiet, not a faded accent. A message on its way, and a button on its way out, keep their color. */
+#chat .chat-compose:not(.shell) .chat-send:disabled, #chat .chat-compose .chat-go > :not(.on) > button:disabled { opacity: 1 }
+#chat .chat-compose:not(.shell, .sending) .on > .chat-send:disabled { background: color-mix(in srgb, CanvasText 10%, Canvas); color: color-mix(in srgb, CanvasText 50%, Canvas) }
 /* An empty chat: the cow, resting. */
 #chat .chat-scroll:has(> .chat-empty) { display: flex; flex-direction: column }
 #chat .chat-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center }
@@ -425,25 +647,84 @@
 #chat .chat-empty strong { display: block; margin-bottom: 4px; font-size: 21px; line-height: 28px; font-weight: 650; letter-spacing: -.01em; color: CanvasText }
 /* What arrives while you watch eases in. */
 @media (prefers-reduced-motion: no-preference) {
-  #chat .chat-list > [data-fresh] { animation: chat-arrive .32s ease-out }
-  #chat .chat-sent > .pending { animation: chat-send .22s cubic-bezier(.22, 1, .36, 1) }
+  #chat .chat-list > .chat-steps[data-fresh] { animation: chat-arrive .32s ease-out }
+  /* A reply washes in block by block. The first never waits, and a long one is whole in .56s. */
+  #chat .chat-list > .chat-msg[data-fresh] > * { animation: chat-wash .26s cubic-bezier(.22, 1, .36, 1) backwards }
+  #chat .chat-list > .chat-msg[data-fresh] > :nth-child(2) { animation-delay: 45ms }
+  #chat .chat-list > .chat-msg[data-fresh] > :nth-child(3) { animation-delay: 90ms }
+  #chat .chat-list > .chat-msg[data-fresh] > :nth-child(4) { animation-delay: 135ms }
+  #chat .chat-list > .chat-msg[data-fresh] > :nth-child(5) { animation-delay: 180ms }
+  #chat .chat-list > .chat-msg[data-fresh] > :nth-child(6) { animation-delay: 225ms }
+  #chat .chat-list > .chat-msg[data-fresh] > :nth-child(7) { animation-delay: 270ms }
+  #chat .chat-list > .chat-msg[data-fresh] > :nth-child(n + 8) { animation-delay: .3s }
+  /* Words that turn out to be on the way to the reply step back slowly. */
+  #chat .chat-list > .chat-msg[data-narration] { transition: color .3s ease-out }
+  /* A reply that is being written: each block as it starts. */
+  #chat .chat-list > .chat-msg > [data-new] { animation: chat-wash .26s cubic-bezier(.22, 1, .36, 1) }
+  /* Its time, Copy and Quote come as the turn ends, or behind the words when both come at once. */
+  #chat .chat-actions[data-finished] { animation: chat-arrive .15s ease-out backwards }
+  #chat .chat-actions[data-finished="words"] { animation-delay: .3s }
+  /* The transcript has your message now: it turns solid. */
+  #chat .chat-list > .chat-msg.user[data-recorded] { animation: chat-settle .2s ease-out }
+  #chat .chat-go > span { transition: opacity .2s cubic-bezier(.22, 1, .36, 1), scale .2s cubic-bezier(.22, 1, .36, 1), visibility .2s }
+  /* Short, so you see your words travel: the glide to the top is most of the way there in 80ms. */
+  #chat .chat-sent > .pending { animation: chat-arrive .06s ease-out }
 }
 @keyframes chat-arrive { from { opacity: 0 } }
-@keyframes chat-send { from { opacity: 0; transform: translateY(10px) } }
+@keyframes chat-settle { from { opacity: .75 } }
+@keyframes chat-wash { from { opacity: 0; transform: translateY(4px) } }
 /* A `!` draft: the box looks like the terminal block it will make, until the `!` is gone. */
 #chat .chat-compose.shell { background: #1d2025; border-color: #3a3f47; color: #e3e6eb }
 #chat .chat-compose.shell:focus-within { border-color: #7ee2a8 }
 #chat .chat-compose.shell textarea { color: #e3e6eb; caret-color: #7ee2a8; font-family: ui-monospace, Menlo, monospace }
 #chat .chat-compose.shell :is(.chat-attach, .chat-mic) { color: #c9ced6 }
 #chat .chat-compose.shell :is(.chat-attach, .chat-mic):hover { background: #2a2e35 }
-/* Attached images, above the message box. Dimmed until uploaded. */
-#chat .chat-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px }
-#chat .chat-thumbs:empty { display: none }
-#chat .chat-thumb { display: flex; align-items: center; gap: 8px; border-radius: 10px; border: 1px solid var(--edge);
-  background: transparent; color: light-dark(#1159b5, #8ab9ff); padding: 3px 10px 3px 3px; cursor: pointer; font: inherit; font-size: 14px }
-#chat .chat-thumb img { display: block; height: 56px; max-width: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--edge) }
-#chat .chat-thumb small { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px }
-#chat .chat-thumb:not([data-path]) { opacity: .5 }
+/* Attached files, at the top of the box: a picture you can mark up, or a document's name. */
+#chat .chat-files { position: relative; isolation: isolate; flex: 1 0 calc(100% + 12px); order: -2; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: -6px -6px 0; padding: 12px 12px 0; list-style: none;
+  max-height: max(74px, min(210px, var(--view) - var(--rest) - 100px)); overflow-y: auto }
+#chat .chat-files:empty { display: none }
+/* Back to one row, the last file still fades where it was. */
+#chat .chat-compose:not([data-tall]) .chat-files { position: absolute; top: 6px; left: 6px }
+#chat .chat-file { position: relative; flex: none; box-sizing: border-box; max-width: min(214px, 100%); height: 56px; border-radius: 12px; background: color-mix(in srgb, currentColor 4%, transparent) }
+#chat .chat-file::after { content: ""; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: inherit; pointer-events: none }
+#chat .chat-compose .chat-file-picture { display: block; width: 56px; height: 56px; padding: 0; border-radius: 12px; background: none }
+#chat .chat-compose .chat-file-picture:disabled { opacity: 1 }
+#chat .chat-file-picture img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit }
+#chat .chat-file-name { display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: 100%; padding: 0 30px 0 12px; font: 500 13px/20px system-ui }
+#chat .chat-file-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat .chat-file-name svg { flex: none; width: 20px; height: 20px; opacity: .65; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
+/* On its way up: a veil and a ring over the picture, or the ring in place of the document. */
+#chat .chat-file-ring { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: #00000073; pointer-events: none }
+#chat .chat-file-ring::before { content: ""; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid #ffffff59; border-top-color: #fff; border-radius: 50%; animation: chat-busy .8s linear infinite }
+#chat .chat-file-name:has(+ .chat-file-ring) svg { visibility: hidden }
+#chat .chat-file-name + .chat-file-ring { inset: 0 auto 0 12px; width: 20px; background: none }
+#chat .chat-file-name + .chat-file-ring::before { border-color: color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor }
+#chat .chat-compose .chat-file-remove { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: #000000a6; color: #fff }
+#chat .chat-file-remove svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round }
+@media (hover: hover) {
+  #chat .chat-file-picture:enabled:hover img { filter: brightness(.93) }
+  #chat .chat-compose .chat-file-remove:hover { background: #000 }
+}
+@media (hover: hover) and (not (any-pointer: coarse)) {
+  #chat .chat-file:not(:hover, :focus-within) .chat-file-remove { opacity: 0 }
+}
+@media (pointer: coarse) {
+  /* One row to swipe, so the box keeps its height. */
+  #chat .chat-files { flex-wrap: nowrap; max-height: none; padding: 14px 14px 0; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none }
+  /* 44px to remove a file, in its corner, so a tap in the middle of a picture marks it up. */
+  #chat .chat-file { max-width: min(180px, 100%); height: 64px }
+  #chat .chat-compose .chat-file-picture { width: 64px; height: 64px }
+  #chat .chat-compose .chat-file-remove { top: 2px; right: 2px }
+  #chat .chat-file-remove::before { content: ""; position: absolute; inset: -16px -10px -8px -14px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #chat .chat-file-enter-active { transition: opacity .2s cubic-bezier(.22, 1, .36, 1), scale .2s cubic-bezier(.22, 1, .36, 1) }
+  #chat .chat-file-leave-active { transition: opacity .12s, scale .12s }
+  #chat .chat-file-move { transition: transform .18s cubic-bezier(.22, 1, .36, 1) }
+  #chat .chat-file:is(.chat-file-enter-from, .chat-file-leave-to) { opacity: 0; scale: .9 }
+}
+#chat .chat-file-leave-active { position: absolute; z-index: -1 }
+@media (prefers-reduced-motion: reduce) { #chat .chat-file-ring::before { animation: chat-cow-breathe 2.4s ease-in-out infinite } }
 #chat .chat-compose-error { margin: 0 0 6px; color: #c0392b; font-size: 12px }
 #chat .chat-compose-error:empty { display: none }
 /* A core's setup steps come on several lines, with long URLs. */
@@ -481,7 +762,7 @@
 #chat .chat-menu:has(.chat-menu-answer) .chat-menu-body { overflow-y: auto }
 #chat .chat-choice-actions:has(+ .chat-menu-answer) { flex: none; margin-bottom: 0 }
 #chat .chat-menu-answer { flex: none; display: flex; gap: 6px; margin-top: 6px }
-#chat .chat-menu-answer button { background: var(--chat-accent); color: var(--chat-on-accent) }
+#chat .chat-menu-answer button { background: var(--chat-fill); color: white }
 /* Measure the space above the keyboard. Keep the separate draft mounted,
    but give its space to the answer and choices on short phone screens. */
 @media (pointer: coarse) {
@@ -492,14 +773,16 @@
     #chat .chat-choice .chat-menu-options button { padding-block: 2px }
   }
   @container answering (max-height: 400px) {
-    #chat .chat-foot > :is(.chat-compose, .chat-thumbs, .chat-pr, .chat-status) { display: none }
+    #chat .chat-foot > :is(.chat-compose, .chat-pr, .chat-status) { display: none }
     #chat .chat-menu { max-height: 80cqh; margin-bottom: 0 }
   }
 }
-#chat .chat-busy { margin: 0 8px 10px; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px }
+/* The cow stands under the plan's ring, and the words under its words. */
+#chat .chat-busy { margin: 0 0 10px 11px; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 5px; min-height: 28px }
 /* The status says "Working · 12s" to screen readers; the eye gets the cow word in .chat-busy-text. */
-#chat .chat-busy-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+#chat :is(.chat-busy-said, .chat-row-said, .chat-said) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 #chat .chat-busy-text { flex: none; font-variant-numeric: tabular-nums }
+#chat .chat-busy-text strong { font-weight: 500; color: CanvasText }
 #chat .chat-busy-wait { min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4 }
 #chat .chat-busy-wait strong { display: block; color: CanvasText; font-weight: 600 }
 /* The working mark: moomux's cow filling with milk (ChatCow.vue). */
@@ -515,9 +798,12 @@
   100% { transform: translateY(20px); opacity: 0 }
 }
 @keyframes chat-cow-wave { to { transform: translateX(236px) } }
-#chat :is(.chat-stop, .chat-answer-here) { flex: none; margin-inline-start: auto; font: inherit; padding: 4px 12px; border-radius: 16px; border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
-#chat .chat-answer-here { background: var(--chat-accent); color: var(--chat-on-accent); border-color: transparent }
-#chat .chat-answer-here + .chat-stop { margin-inline-start: 0 }
+#chat .chat-busy > :is(.chat-stop, .chat-answer-here) { flex: none; box-sizing: border-box; min-height: 28px; margin-inline-start: auto; font: inherit; padding: 4px 12px; border-radius: 16px; border: 1px solid var(--edge); background: Canvas; color: CanvasText; cursor: pointer }
+#chat .chat-busy > .chat-answer-here { background: var(--chat-fill); color: white; border-color: transparent }
+#chat .chat-busy > .chat-answer-here + .chat-stop { margin-inline-start: 0 }
+#chat .chat-busy > .chat-stop:disabled { opacity: .5; cursor: default }
+/* The round button has it. Find hides that one on a phone. */
+#chat .chat-busy > .chat-stop.spare { display: none }
 /* When the keyboard leaves little room, shrink the scrollable choices.
    Keep Back, Stop and the focused draft above the keyboard. */
 #chat .chat-foot:has(.chat-live-question) { display: flex; flex-direction: column; flex-shrink: 1; min-height: 0 }
@@ -525,8 +811,13 @@
 .docked-keyboard #chat .chat-live-question { padding-block: 4px; margin-bottom: 4px }
 #chat .chat-choice-back { background: transparent; border: 0; color: light-dark(#1159b5, #8ab9ff); cursor: pointer; font: inherit; font-size: 14px; min-height: 44px; padding: 4px 8px }
 @media (pointer: coarse) {
-  #chat :is(.chat-stop, .chat-answer-here) { min-height: 44px; padding: 6px 18px; border-radius: 22px; font-size: 14px }
-  #chat .chat-busy:has(.chat-answer-here) button { padding-inline: 12px }
+  #chat .chat-busy { margin-inline-start: 13px }
+  #chat[data-finding]:has(.chat-find:focus-within) .chat-busy > .chat-stop.spare { display: block }
+  /* Small pills in 44px of touch area, so the line keeps its height when a draft brings Stop up here. */
+  #chat .chat-busy > :is(.chat-stop, .chat-answer-here) { position: relative; isolation: isolate; min-height: 44px; margin-block: -8px; padding: 7px 15px; border: 0; background: none; font-size: 13px }
+  #chat .chat-busy > :is(.chat-stop, .chat-answer-here)::before { content: ""; position: absolute; z-index: -1; inset: 8px 0; border: 1px solid var(--edge); border-radius: 15px }
+  #chat .chat-busy > .chat-answer-here::before { border-color: transparent; background: var(--chat-accent) }
+  #chat .chat-busy:has(.chat-answer-here) button { padding-inline: 13px }
 }
 @keyframes chat-busy { to { transform: rotate(360deg) } }
 /* No rising or sliding with reduced motion: the full cow breathes slowly, since a still mark
@@ -534,6 +825,7 @@
 @media (prefers-reduced-motion: reduce) {
   #chat .chat-cow-milk { animation: chat-cow-breathe 2.4s ease-in-out infinite; transform: translateY(20px) }
   #chat .chat-cow-wave { animation: none }
+  #chat .chat-row > .chat-row-ring { animation: chat-cow-breathe 2.4s ease-in-out infinite }
 }
 @keyframes chat-cow-breathe { 50% { opacity: .45 } }
 /* iOS zooms in on a focused box with text under 16px, and a zoomed page loses
@@ -547,16 +839,10 @@
 }
 #chat .chat-busy-step:empty { display: none }
 #chat .chat-busy-step::before { content: "· " }
+/* The rows on screen already show it. */
+#chat:has(.chat-scroll[data-steps]) .chat-busy-step { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
 
-/* Back to the latest message, over the composer, while reading further up. */
 #chat .chat-foot { position: relative }
-#chat .chat-jump {
-  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 2;
-  padding: 0; border-radius: 999px; border: 1px solid var(--edge); font: inherit; font-size: 12px;
-  color: CanvasText; background: Canvas; box-shadow: 0 2px 10px #0002; cursor: pointer; white-space: nowrap;
-}
-#chat .chat-jump[hidden] { display: none }
-#chat .chat-jump.unseen { color: var(--chat-on-accent); border-color: transparent; background: var(--chat-accent) }
 
 /* A background task's update: one quiet line, its details when opened. */
 /* "Conversation compacted", a message from another session: a divider across the chat. */
@@ -565,25 +851,29 @@
 #chat .chat-list > .chat-note > summary::-webkit-details-marker { display: none }
 #chat .chat-list > .chat-note > summary::before, #chat .chat-list > .chat-note > summary::after { content: ""; flex: 1; min-width: 12px; height: 1px; background: var(--chat-line) }
 
-/* Under each reply: its time, Copy and Quote. Faint until the reply is hovered on a computer. */
-#chat .chat-actions { display: flex; align-items: center; gap: 4px; margin-top: -10px; font-size: 12px; color: var(--muted) }
+/* Under each reply: its time, Copy and Quote. On a computer the two hide until the reply is hovered,
+   but the reply that just finished keeps them in view until the pointer has been there and left. */
+#chat .chat-actions { position: relative; display: flex; align-items: center; gap: 4px; margin-top: -10px; font-size: 12px; color: var(--muted) }
 #chat .chat-meta { margin-inline-end: 6px }
-#chat .chat-action {
-  font: inherit; padding: 2px 8px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer;
-}
-#chat .chat-action:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 8%, transparent) }
+#chat .chat-action { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer }
+#chat .chat-action svg { width: 16px; height: 16px }
+#chat .chat-copied { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+#chat .chat-action:active { color: CanvasText }
 #chat .chat-action:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 1px }
 @media (pointer: coarse) {
-  #chat .chat-action, #chat .chat-review-actions button { min-height: 44px; min-width: 44px }
+  #chat .chat-action { width: 44px; height: 44px }
+  #chat .chat-review-actions button { min-height: 44px; min-width: 44px }
 }
 @media (hover: hover) {
-  #chat .chat-msg.assistant + .chat-actions > .chat-action { opacity: 0; transition: opacity .15s }
+  #chat .chat-action:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 8%, transparent) }
+  #chat .chat-actions > .chat-action { transition: opacity .15s }
+  #chat .chat-actions:not([data-finished]) > .chat-action, #chat .chat-actions:has(~ .chat-msg) > .chat-action { opacity: 0 }
   #chat .chat-msg.assistant:hover + .chat-actions > .chat-action,
   #chat .chat-actions:is(:hover, :focus-within) > .chat-action { opacity: 1 }
 }
 
 /* Claude Code's suggested next message: the empty box's placeholder, with Tab (computer) or Use (phone). */
-#chat .chat-compose.suggesting textarea::placeholder { color: color-mix(in srgb, CanvasText 45%, transparent); font-style: italic }
+#chat .chat-compose.suggesting textarea::placeholder { font-style: italic }
 #chat .chat-suggestion-tab {
   align-self: center; flex: none; padding: 1px 6px; border: 1px solid var(--edge); border-radius: 4px;
   font: 11px ui-monospace, Menlo, monospace; color: var(--muted);
@@ -628,11 +918,19 @@
 }
 #chat .chat-pr-link {
   display: inline-flex; align-items: center; gap: 4px; flex: none;
-  color: var(--chat-accent); text-decoration: none; font-weight: 600;
+  color: var(--chat-ink); text-decoration: none; font-weight: 600;
 }
 #chat .chat-pr-link:hover { text-decoration: underline }
-#chat .chat-pr-link.tone-warn { color: var(--session-warn, var(--row-orange, #d47900)) }
-#chat .chat-pr-link.tone-done { color: var(--session-done, var(--row-green, #34a853)) }
+#chat .chat-pr-link:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 2px; border-radius: 4px }
+@media (pointer: coarse) {
+  /* 44px to tap, up to Send and no further. */
+  #chat .chat-pr { margin-top: 6px; line-height: 18px }
+  #chat .chat-pr-link { position: relative }
+  #chat .chat-pr-link::before { content: ""; position: absolute; inset: -12px -8px -14px }
+}
+/* The state colors its icon. As a color for small words it is too light. */
+#chat .chat-pr-link.tone-warn svg { color: var(--session-warn, var(--row-orange, #d47900)) }
+#chat .chat-pr-link.tone-done svg { color: var(--session-done, var(--row-green, #34a853)) }
 #chat .chat-pr svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round }
 #chat .chat-pr svg.filled { fill: currentColor; fill-rule: evenodd; stroke: none }
 #chat .chat-pr-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

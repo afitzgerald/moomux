@@ -15,7 +15,7 @@ const files = {
 Documentation: https://example.invalid/documentation/preview/formats
 
 | Format | Preview |
-| --- | --- |
+| --- | ---: |
 | Markdown | Formatted document |
 | CSV and TSV | Table |
 | JSON | Indented source |
@@ -109,6 +109,8 @@ for (const [platform, userAgent, modifier] of platforms) {
     assert.equal(await body.getByRole("listitem").count(), 3);
     assert.equal(await body.locator("strong").first().textContent(), "Markdown");
     assert.equal(await body.locator("pre code").textContent(), "moomux --help\n");
+    // Only chat acts on a column's written alignment.
+    assert.deepEqual(await body.locator("tbody tr").first().locator("td").evaluateAll(all => all.map(c => getComputedStyle(c).textAlign)), ["start", "start"]);
     assert.equal(await body.locator("b").count(), 0);
     assert.match(await body.textContent(), /<b>Raw HTML<\/b>/);
     assert.doesNotMatch(await body.textContent(), /Generated release notes/);

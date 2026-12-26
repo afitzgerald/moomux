@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   desktops, phones, openApp, press, button, push, calls, setPageVisible, openSavedChat, item,
-  openCodex, sent, afterResize,
+  openCodex, sent, afterResize, stopReady,
 } from "./ui-chat-fixtures.mjs";
 
 for (const [platform, device] of [...desktops, ...phones]) {
@@ -96,10 +96,10 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const chat = await openCodex(page, { saved: true, reply: true });
     const box = chat.getByRole("textbox", { name: "Message" });
     await chat.getByText(/Only the failed file/).waitFor();
-    assert.deepEqual((await sent(page, "CodexMessages"))[0].args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"] });
+    assert.deepEqual((await sent(page, "CodexMessages"))[0].args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"], work: true });
     assert.equal(await chat.getByText("Read only").count(), 0);
     assert.ok(await box.isVisible());
-    await press(page, button(page, "Quote"));
+    await press(page, button(page, "Quote in your message"));
     assert.match(await box.inputValue(), /^> .*Only the failed file/);
     const prompt = "Please retry that file.\nKeep the others.";
     await box.fill(prompt);
@@ -231,7 +231,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
       window.finishFollowUp({ ok: true });
     });
     await page.waitForFunction(() => window.resumeRead);
-    await chat.getByText("Awaiting confirmation", { exact: true }).waitFor();
+    await chat.getByText("Adding to this reply", { exact: true }).waitFor();
+    assert.equal(await button(page, "Dismiss unconfirmed message").count(), 0);
     assert.ok(await chat.getByText("You can send this when the reply is ready.", { exact: true }).isHidden());
     assert.ok(await send.isDisabled());
     await page.evaluate(prompt => {
@@ -373,7 +374,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await setPageVisible(page, true);
     await stop.waitFor();
     assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args,
-      { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"] });
+      { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"], work: true });
 
     // A press begun on the old button cannot stop the replacement turn.
     const old = await stop.elementHandle();
@@ -547,7 +548,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
       [{ id: "7", thread: "pin", token: "same-turn" }]);
 
     await read("working again", { waiting_for: undefined });
-    assert.match(await status.textContent(), /^Working · \d+s$/);
+    assert.match(await status.textContent(), /^Working$/);
     await read("unknown reason", { waiting_for: "future reason" });
     assert.doesNotMatch(await chat.innerText(), waitText);
     await read("malformed reason", { waiting_for: { reason: "input" } });
@@ -588,7 +589,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.doesNotMatch(await chat.innerText(), waitText);
     assert.equal(await box.count(), 0);
     assert.equal(await stop.count(), 0);
-    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "pin" });
+    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "pin", work: true });
     assert.ok(!(await calls(page)).some(c => ["attach", "detach", "write"].includes(c)));
     for (const method of ["SendCodexReply", "Interrupt", "SendKeys", "PendingPrompt", "Capture"]) {
       assert.deepEqual(await sent(page, method), [], method);
@@ -639,7 +640,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, button(page, "Review uploads"));
     await chat.getByText("Read only", { exact: true }).waitFor();
     assert.equal(await stop.count(), 0);
-    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "pin" });
+    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "pin", work: true });
     assert.deepEqual(await sent(page, "StopChatTurn"), []);
     assert.ok(!(await calls(page)).includes("attach"));
   });
@@ -690,7 +691,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     });
     await setPageVisible(page, true);
     await answer.waitFor();
-    assert.ok(await stop.isEnabled());
+    await stopReady(page);
 
     await page.evaluate(() => { window.unverified = true; });
     await setPageVisible(page, true);
@@ -719,7 +720,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await page.clock.fastForward(8100);
     await chat.getByText("I am checking the upload.").waitFor({ timeout: 2000 });
     assert.ok(await send.isDisabled());
-    assert.ok(await stop.isEnabled());
+    await stopReady(page);
     assert.equal(await box.inputValue(), "Keep the originals. Retry the failed upload.");
     // Reading the transcript succeeded, but the core could not check the
     // live server. An old follow-up token must not survive that read.
@@ -863,7 +864,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await chat.getByText("Read only", { exact: true }).waitFor({ timeout: 2500 });
     assert.equal(await box.count(), 0);
     assert.ok(await chat.getByText("The upload is complete.").isVisible());
-    assert.equal(await button(page, "Quote").count(), 0);
+    assert.equal(await button(page, "Quote in your message").count(), 0);
     await page.evaluate(() => window.publish("working", [
       { id: "7", agent: "codex", name: "Lens", project: "Test", worktree_path: "/w" },
     ], { chat: "read-only", check_chat_reply: true }));
@@ -871,6 +872,37 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await box.inputValue(), "Only in the verified chat");
     assert.equal((await sent(page, "SendCodexReply")).length, 1);
     assert.ok(!(await calls(page)).includes("attach"));
+  });
+
+  test(platform + ": a Codex turn has one time, Copy and Quote, under its last message once it ends", async t => {
+    const page = await openApp(t, { device, chatOn: true });
+    const footed = () => page.locator("#chat .chat-actions").evaluateAll(rows => rows.map(r => r.previousElementSibling.dataset.chatId));
+    const footers = ids => page.waitForFunction(ids =>
+      JSON.stringify([...document.querySelectorAll("#chat .chat-actions")].map(r => r.previousElementSibling.dataset.chatId)) === ids, JSON.stringify(ids), { timeout: 5000 });
+    const chat = await openCodex(page, { saved: true, reply: true });
+    await chat.getByText(/Only the failed file/).waitFor();
+    assert.deepEqual(await footed(), ["2"]);
+    await page.evaluate(() => {
+      Object.assign(window.thread, { reply_busy: true, reply_token: "" });
+      window.thread.items.push({ id: "3", role: "user", text: "Retry it." }, { id: "4", role: "assistant", text: "Checking the queue." },
+        { id: "5", role: "assistant", text: "The file is back in the queue." });
+    });
+    await setPageVisible(page, true);
+    await chat.getByText("back in the queue").waitFor();
+    assert.deepEqual(await footed(), ["2"], "Codex never marks its interim messages");
+
+    // Back from the background mid-turn, the chat is checked before anyone knows whether the turn still runs.
+    await page.evaluate(() => { window.reply = a => a.method === "CodexMessages" ? new Promise(resolve => { window.read = () => resolve(window.thread); }) : {}; });
+    await setPageVisible(page, false);
+    await setPageVisible(page, true);
+    await page.waitForFunction(() => window.read);
+    assert.deepEqual(await footed(), ["2"]);
+    await page.evaluate(() => {
+      Object.assign(window.thread, { reply_busy: false, reply_token: "next" });
+      window.reply = a => a.method === "CodexMessages" ? window.thread : {};
+      window.read();
+    });
+    await footers(["2", "5"]);
   });
 
   test(platform + ": Codex moves no draft across a change of thread or manual selection", async t => {
@@ -900,8 +932,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await press(page, button(page, "Review uploads"));
     await chat.getByText(/Only the failed file/).waitFor();
     assert.equal(await box.count(), 0);
-    assert.equal(await button(page, "Quote").count(), 0);
-    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "different" });
+    assert.equal(await button(page, "Quote in your message").count(), 0);
+    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, choice: "different", work: true });
 
     // The core can now verify this same thread. Refresh must still read
     // the selected conversation until Switch chat asks for a fresh check.
@@ -913,7 +945,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.equal(await box.count(), 0);
     await press(page, button(page, "Choose another conversation"));
     await box.waitFor();
-    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"] });
+    assert.deepEqual((await sent(page, "CodexMessages")).at(-1).args, { id: "7", allow_choices: true, check_reply: true, check_actions: ["stop", "question", "steer"], work: true });
     assert.equal(await box.inputValue(), "");
     assert.equal(await chat.getByText("Only the active chat can receive replies.").count(), 0);
     assert.deepEqual(await sent(page, "SendCodexReply"), []);
@@ -970,8 +1002,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await reader.getByText(/Only the failed file/).waitFor({ timeout: 5000 });
     assert.equal(await reader.locator(".chat-list > .chat-msg.user").count(), 1);
     assert.equal(await reader.locator(".chat-msg.assistant strong").innerText(), "Yes.");
-    assert.equal(await button(page, "Copy").count(), 1);
-    assert.equal(await button(page, "Quote").count(), 0);
+    assert.equal(await button(page, "Copy the reply").count(), 1);
+    assert.equal(await button(page, "Quote in your message").count(), 0);
     await press(page, button(page, "Terminal"));
     await page.evaluate(() => window.thread.items.push({ id: "3", role: "assistant",
       text: "See `/check` and [the result](https://example.com/result).\n\n```sh\necho ok\n```" }));
@@ -1035,7 +1067,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.ok((await pick.boundingBox()).height >= 44);
     assert.doesNotMatch(await chat.innerText(), /Terminal|\/status|choice-[12]|Only the failed/);
     assert.equal(await chat.locator(".chat-msg").count(), 0);
-    assert.deepEqual((await sent(page, "CodexMessages")).map(a => a.args), [{ id: "7", allow_choices: true }]);
+    assert.deepEqual((await sent(page, "CodexMessages")).map(a => a.args), [{ id: "7", allow_choices: true, work: true }]);
     await press(page, pick);
     await chat.getByText(/Only the failed file/).waitFor({ timeout: 3500 });
     assert.equal(await chat.getByRole("textbox").count(), 0);

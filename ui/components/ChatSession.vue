@@ -1,14 +1,15 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, provide, useTemplateRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, provide, ref, useTemplateRef } from "vue";
 import { createFeed } from "../chat-feed.js";
 import ChatCow from "./ChatCow.vue";
 import ChatWaiting from "./ChatWaiting.vue";
 import ChatFoot from "./ChatFoot.vue";
 import ChatTranscript from "./ChatTranscript.vue";
 import ChatNotice from "./ChatNotice.vue";
+import ChatPlan from "./ChatPlan.vue";
 
 const { chat } = defineProps({ chat: { type: Object, required: true } });
-const feed = createFeed(chat.root, chat.host, chat.id);
+const feed = createFeed(chat.root, chat.host, chat.id, chat.source.stepsLeave);
 const transcript = useTemplateRef("transcript");
 const foot = useTemplateRef("foot");
 const { notice, status, readOnlyHint, connecting, connect, reloadHistory, question, thread, composerKey, composer,
@@ -18,12 +19,15 @@ const starting = computed(() => chat.source.terminalInput && !!status.value && !
 const standalone = computed(() => notice.value && (!composer.value || notice.value.unavailable));
 // Draft actions and delivery tracking follow the open conversation, even when
 // the host changes its reply capability between two reads of the same thread.
-const appendDraft = text => foot.value?.appendDraft(text);
+const appendDraft = (...message) => foot.value?.appendDraft(...message);
 provide("chatDraft", computed(() => composer.value ? appendDraft : null));
+// A turn is running or waits for an answer. ChatFoot writes it; a read-only chat has no foot, so nobody knows.
+provide("chatWorking", ref());
+provide("chatOpened", feed.opened);
 provide("chatSent", {
-  add(prompt) {
-    const mine = feed.send(prompt);
-    nextTick(() => transcript.value?.latest());
+  add(prompt, message) {
+    const mine = feed.send(prompt, message);
+    nextTick(() => transcript.value?.latest(mine));
     return mine;
   },
   fail: mine => feed.fail(mine),
@@ -71,7 +75,9 @@ defineExpose({ focus: () => foot.value?.focus(), appendDraft });
   </ChatNotice>
   <p v-else-if="composer && !starting" class="chat-status" role="status">{{ status }}</p>
   <ChatFoot v-if="composer && !standalone" ref="foot" :key="composerKey" :thread="thread" :chat="chat"
-    :composer="composer" :offline="!!notice || composer.offline" />
+    :composer="composer" :offline="!!notice || composer.offline">
+    <ChatPlan :feed="feed" :id="JSON.stringify([chat.host, chat.id, thread])" @jump="transcript.jumpTo($event)" @resize="transcript?.settle()" />
+  </ChatFoot>
   <div v-if="!composer && (!notice || (selected && notice.retry && !notice.action))" class="chat-controls">
     <div role="status">
       <div class="chat-read-title">

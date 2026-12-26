@@ -134,7 +134,7 @@ def chat_reconnect(js, trace, history, screenshot):
     assert not shows("Reconnecting") and not shows("where to send replies")
     history = find_earlier_messages(js, trace, "checksum", initial="No matches", count="1 of 1",
                                     text="Archive checksum", previous=history,
-                                    pages=[{"id": "1", "before": "uploads-recent"}])
+                                    pages=[{"id": "1", "before": "uploads-recent", "work": True}])
     assert shows("Both files checked.") and not shows("Read only")
     assert not chat_requests(trace, "SendCodexReply")
     draft = "Check the second file next."
@@ -173,7 +173,7 @@ def chat_reconnect(js, trace, history, screenshot):
     (images / "question.png").write_bytes(screenshot())
     js(f"({button('Trips')}).click()")
     wait("verified approval wait after choosing Trips",
-         lambda: shows("Trips selected.") and js("return !!document.querySelector('#chat .chat-stop:enabled')"),
+         lambda: shows("Trips selected.") and js("return !!document.querySelector('#chat .chat-stop:enabled:not([aria-disabled])')"),
          visible=visible)
     assert not shows("Which album?")
     assert draft_text() == draft
@@ -191,7 +191,7 @@ def chat_reconnect(js, trace, history, screenshot):
     lines = trace.read_text().splitlines()
     requests = [json.loads(line[4:]) for line in lines if line.startswith("rpc:")]
     reads = [r["args"] for r in requests if r["method"] == "CodexMessages"]
-    assert len(reads) >= 6 and all(args["id"] == "1" and args["check_reply"] and
+    assert len(reads) >= 6 and all(args["id"] == "1" and args["check_reply"] and args["work"] is True and
                                    args["check_actions"] == ["stop", "question", "steer"] for args in reads), reads
     assert [r["args"] for r in requests if r["method"] == "SendCodexReply"] == [
         {"id": "1", "thread": "uploads", "token": "checked", "prompt": "Recheck"}]

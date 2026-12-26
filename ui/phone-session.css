@@ -239,7 +239,7 @@
 }
 .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#detail-computer, #detach) { display: none !important }
 .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header :is(#back, #chat-find-open, #pane-changes, #manage) {
-  background: light-dark(linear-gradient(#fafafa, #f1f1f1), linear-gradient(#272727, #1c1c1c));
+  background: linear-gradient(light-dark(#fafafa, #272727), light-dark(#f1f1f1, #1c1c1c));
   border: 1px solid light-dark(#ddd, #383838);
   background-clip: padding-box;
   box-shadow: inset 0 1px light-dark(#ffffffb3, #ffffff10);
@@ -252,7 +252,7 @@
   border-radius: 24px 0 0 24px;
   border-right: 0;
 }
-.ios #detail:has(#chat:not([hidden])):not(:has(.chat-find)) > header #chat-find-open:not([hidden]) ~ #pane-changes {
+.ios #detail:has(#chat:not([hidden])):not([data-finding]) > header #chat-find-open:not([hidden]) ~ #pane-changes {
   border-left: 0;
   border-radius: 0;
 }

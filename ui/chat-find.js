@@ -1,11 +1,12 @@
 // Search the rendered words, so a phrase can cross inline Markdown without
 // including formatting, a Copy button or text inside a collapsed paste.
+// A reply that is still being written is not a message yet.
 export function findMessages(list, query) {
   if (!query) return [];
   const pattern = new RegExp(query.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "giu");
   const matches = [];
   // A `!` command you ran is yours, like a message: its command and output are searched too.
-  for (const message of list.querySelectorAll(":scope > :is(.chat-msg, .chat-shell)")) {
+  for (const message of list.querySelectorAll(":scope > :is(.chat-msg:not([data-draft]), .chat-shell)")) {
     let text = "", spans = [], occurrence = 0;
     function flush() {
       let i = 0;
@@ -41,19 +42,24 @@ export function findMessages(list, query) {
   return matches;
 }
 
-export function revealMatch(scroll, match, codePositions) {
+export function revealMatch(scroll, match, boxPositions) {
   if (!match.message.isConnected) return;
   // Only scroll inside Chat. The page itself must stay put above the keyboard.
   function center(box) {
     const rect = match.range.getBoundingClientRect();
     const view = box.getBoundingClientRect();
-    if (rect.top >= view.top + 12 && rect.bottom <= view.bottom - 12) return;
-    box.scrollTop += rect.top - view.top - Math.max(0, (box.clientHeight - rect.height) / 2);
+    if (rect.top < view.top + 12 || rect.bottom > view.bottom - 12) {
+      box.scrollTop += rect.top - view.top - Math.max(0, (box.clientHeight - rect.height) / 2);
+    }
+    // The edges of a box that scrolls sideways fade over 24px.
+    if (rect.left < view.left + 24 || rect.right > view.right - 24) {
+      box.scrollLeft += rect.left - view.left - Math.max(0, (box.clientWidth - rect.width) / 2);
+    }
   }
-  const code = match.range.startContainer.parentElement.closest("pre");
-  if (code) {
-    if (codePositions && !codePositions.has(code)) codePositions.set(code, code.scrollTop);
-    center(code);
+  const box = match.range.startContainer.parentElement.closest("pre, .chat-table");
+  if (box) {
+    if (boxPositions && !boxPositions.has(box)) boxPositions.set(box, [box.scrollLeft, box.scrollTop]);
+    center(box);
   }
   center(scroll);
 }

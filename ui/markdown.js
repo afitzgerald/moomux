@@ -30,6 +30,9 @@ function appendTokens(root, tokens, options) {
       const image = imageLinks && chatImageDestination(href);
       if (image) node.dataset.chatImagePath = image;
       if (token.tag === "ol" && token.attrGet("start")) node.start = Number(token.attrGet("start"));
+      // A table column's alignment, as a fixed word that only chat styles.
+      const align = /^text-align:(left|center|right)$/.exec(token.attrGet("style"))?.[1];
+      if (align) node.dataset.align = align;
       parent.append(node);
       parent = node;
     } else if (token.nesting === -1) {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { appUrl, launchBrowser } from "./ui-browser.mjs";
 import { installDemoBrowser } from "./ui-demo-browser.mjs";
@@ -111,6 +112,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     await push(page, { reset: true, transcript: "one", items: [] });
     await page.getByRole("textbox", { name: "Message" }).fill("Review the last change");
     await press(page, button(page, "Send"));
+    // The turn ends without it.
+    await page.evaluate(() => window.publish("done"));
     await press(page, button(page, "Check in Terminal"));
     await page.locator("#terminal:not([hidden])").waitFor();
     assert.equal((await sent(page, "SendPrompt")).length, 1);
@@ -469,3 +472,12 @@ for (const [platform, phone] of phones) {
     assert.equal(await page.evaluate(() => visualViewport.scale), 1);
   });
 }
+
+// Older Chromium takes only colors in light-dark() and drops the whole line for a gradient. The browsers these tests run
+// in take both, so read the styles: on an Android WebView two of the four buttons over a chat were gray.
+test("light-dark() only holds colors", () => {
+  const ui = new URL("../ui/", import.meta.url);
+  const bad = readdirSync(ui, { recursive: true }).filter(name => /\.(css|vue)$/.test(name)).flatMap(name =>
+    (readFileSync(new URL(name, ui), "utf8").match(/light-dark\(\s*[\w-]*(gradient|url|image-set)\(.*/g) || []).map(line => `${name}: ${line}`));
+  assert.deepEqual(bad, []);
+});

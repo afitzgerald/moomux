@@ -8,7 +8,7 @@ const shows = (entry, at) => entry.k === "answer" ? (at === undefined ? entry.at
 <template>
   <template v-for="(e, i) in (at === undefined ? tail : tail.filter(x => x.k === 'answer' && x.at === at).reverse())" :key="i">
     <template v-if="shows(e, at)">
-      <pre v-if="e.k === 'result'" :class="e.error ? 'chat-result error' : 'chat-result'">{{ e.text }}</pre>
+      <template v-if="e.k === 'result'"><pre v-if="e.text" :class="e.error ? 'chat-result error' : 'chat-result'">{{ e.text }}</pre></template>
       <p v-else-if="e.k === 'approved'" class="chat-ask-a">Approved</p>
       <p v-else-if="e.k === 'answer'" class="chat-ask-a">{{ e.text }}</p>
       <p v-else-if="e.k === 'cut' && !onTerminal" class="chat-cut">Message shortened.</p>

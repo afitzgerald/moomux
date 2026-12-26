@@ -358,7 +358,7 @@ async fn conversation_streams_frames() {
         let mut line = String::new();
         peer.read_line(&mut line).await.unwrap();
         let request: serde_json::Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(request, serde_json::json!({"method":"Conversation","args":{"id":"moomux:a"}}));
+        assert_eq!(request, serde_json::json!({"method":"Conversation","args":{"id":"moomux:a","draft":true}}));
         // The ok line and the first frames arrive in one packet: none may be lost.
         peer.write_all(b"{\"result\":{\"ok\":true}}\n{\"reset\":true,\"more\":true,\"items\":[{\"id\":\"u:0\",\"kind\":\"text\"}]}\n{\"reset\":false,\"more\":false,\"items\":[]}\n")
             .await.unwrap();

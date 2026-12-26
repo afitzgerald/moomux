@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref, useTemplateRef } from "vue";
 
-const props = defineProps({ thumb: Object, save: Function });
+const props = defineProps({ file: Object, save: Function });
 const emit = defineEmits(["close"]);
 const dialog = useTemplateRef("editor");
 const canvas = useTemplateRef("canvas");
@@ -12,7 +12,7 @@ let drag, cursor;
 
 onMounted(async () => {
   dialog.value.showModal();
-  image.src = props.thumb.src;
+  image.src = props.file.src;
   try {
     await image.decode();
     if (!canvas.value) return;
@@ -120,8 +120,8 @@ async function save() {
     draw();
     const png = await new Promise(resolve => canvas.value.toBlob(resolve, "image/png"));
     if (!png) throw Error("Couldn’t make a PNG.");
-    const name = props.thumb.alt.replace(/\.[^.]+$/, "") + "-marked.png";
-    await props.save(props.thumb, new File([png], name, { type: "image/png" }));
+    const name = props.file.name.replace(/\.[^.]+$/, "") + "-marked.png";
+    await props.save(props.file, new File([png], name, { type: "image/png" }));
     emit("close");
   } catch (e) {
     error.value = "Couldn’t save the copy. " + String(e);

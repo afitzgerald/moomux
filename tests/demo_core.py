@@ -172,7 +172,7 @@ class DemoChat:
                     {"id": "older:0", "ts": "", "role": "assistant", "kind": "text",
                      "text": "[Earlier preview notes](https://example.invalid/notes)"},
                 ]}
-            elif args == {"id": "1", "before": "uploads-recent"}:
+            elif args == {"id": "1", "before": "uploads-recent", "work": True}:
                 page = {"more": False, "items": [
                     {"id": "0", "ts": "", "role": "assistant", "kind": "text",
                      "text": "The upload passed verification.\n\n[Archive checksum](https://example.invalid/uploads)"},
