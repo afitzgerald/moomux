@@ -439,24 +439,49 @@ test("Mac hides the usage pill with the least used quota first, and only when ro
     } } };
   }, { frame });
   await gotoStoredApp(page);
-  const shown = () => page.locator("#agent-usage .mac-quota-agent").evaluateAll(list =>
-    list.filter(el => el.getClientRects().length).map(el => el.title));
-  const widen = width => page.setViewportSize({ width, height: 600 });
-  const windowAt = (index, percent) => ({ ...frame.usage.windows[index], percent, level: "ok" });
-  const publish = (claude, codex) => page.evaluate(data => window.publish(data), { usage: { status: "ok", windows: [windowAt(0, claude)] },
-    codex_usage: { status: "ok", windows: [windowAt(0, codex)] } });
-  // Pills stay while there is room. As the window narrows the least used goes first, and the last pill stays while it fits.
-  const seen = async () => {
-    const steps = [];
-    for (let width = 1900; width >= 651; width -= 20) {
-      await widen(width);
-      await page.waitForTimeout(80);
-      steps.push((await shown()).join("+"));
-    }
-    return [...new Set(steps)];
+  const toolbar = page.locator("#detail > header");
+  const usage = percent => ({ status: "ok", windows: [{ ...frame.usage.windows[0], percent, level: "ok" }] });
+  const checkFit = async (claude, codex, mostUsed) => {
+    await page.evaluate(data => window.publish(data), { usage: usage(claude), codex_usage: usage(codex) });
+    await toolbar.locator(`.mac-quota-agent[title="${mostUsed}"]`)
+      .getByText(`${Math.max(claude, codex)}%`, { exact: true }).waitFor();
+
+    // Font metrics change how much room each pill needs. Measure both layouts
+    // before the next frame, then let the toolbar handle each resize itself.
+    const { bothWidth, oneWidth } = await toolbar.evaluate(async (header, mostUsed) => {
+      await document.fonts.ready;
+      const leastUsed = header.querySelector(`.mac-quota-agent:not([title="${mostUsed}"])`);
+      header.style.width = "max-content";
+      const bothWidth = header.offsetWidth;
+      leastUsed.style.display = "none";
+      const oneWidth = header.offsetWidth;
+      leastUsed.style.removeProperty("display");
+      header.style.removeProperty("width");
+      return { bothWidth, oneWidth };
+    }, mostUsed);
+
+    const expectPills = async (width, ...expected) => {
+      const shown = await toolbar.evaluate(async (header, width) => {
+        header.style.width = width ? `${width}px` : "";
+        // Observe this layout pass after the toolbar's own resize callback.
+        await new Promise(done => {
+          const observer = new ResizeObserver(() => { observer.disconnect(); done(); });
+          observer.observe(header);
+        });
+        return [...header.querySelectorAll(".mac-quota-agent")]
+          .filter(el => el.getClientRects().length).map(el => el.title);
+      }, width);
+      assert.deepEqual(shown, expected, `Toolbar width ${width ?? "auto"}, most used ${mostUsed}`);
+    };
+    // Stay clear of pixel rounding on either side of each threshold.
+    const margin = 8;
+    await expectPills(bothWidth + margin, "Claude", "Codex");
+    await expectPills(bothWidth - margin, mostUsed);
+    await expectPills(oneWidth + margin, mostUsed);
+    await expectPills(oneWidth - margin);
+    await expectPills(oneWidth + margin, mostUsed);
+    await expectPills(null, "Claude", "Codex");
   };
-  await publish(80, 10);
-  assert.deepEqual(await seen(), ["Claude+Codex", "Claude"]);
-  await publish(10, 80);
-  assert.deepEqual(await seen(), ["Claude+Codex", "Codex"]);
+  await checkFit(80, 10, "Claude");
+  await checkFit(10, 80, "Codex");
 });
