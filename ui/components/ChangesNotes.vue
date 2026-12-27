@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { patchLines } from "@afitzgerald/hunkwork-web";
 import { canPrepareChatInput } from "../chat-source.js";
 import { store } from "../store.js";
-import { patchFiles } from "../desktop-changes-files.js";
+import { patchFiles } from "../diff-files.js";
 
 // Both Changes readers hand us the same snapshot. Keep the original patch
 // beside its quotes so a refresh can never silently retarget a comment.

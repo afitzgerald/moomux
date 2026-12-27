@@ -10,6 +10,7 @@ the sources listed here.
 | [xterm.js](https://github.com/xtermjs/xterm.js) and its fit, image, WebGL, Unicode 11 and clipboard addons | Default terminal renderer, inline images, GPU drawing, emoji widths, OSC 52 copy | MIT | the package's `LICENSE` |
 | [Symbols Nerd Font Mono](https://github.com/ryanoasis/nerd-fonts) 3.4.0 | Nerd Font icons in xterm.js terminals | MIT | [ui/fonts/SymbolsNerdFont-LICENSE.txt](ui/fonts/SymbolsNerdFont-LICENSE.txt) |
 | [Hunkwork](https://github.com/afitzgerald/hunkwork) web viewer | Change and diff views | MIT | the package's `LICENSE` |
+| [jsdiff](https://github.com/kpdecker/jsdiff) | Combine edits to the same file on older cores | BSD-3-Clause | the package's `LICENSE` |
 | [markdown-it](https://github.com/markdown-it/markdown-it) | Rendered markdown | MIT | the package's `LICENSE` |
 | [Mermaid](https://github.com/mermaid-js/mermaid) (`@mermaid-js/tiny`) | Diagrams in rendered markdown | MIT | the package's `LICENSE` and notices |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | Pairing QR codes | MIT | the package's source header |
