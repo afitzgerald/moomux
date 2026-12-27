@@ -123,6 +123,21 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
   await page.waitForFunction(() => keys.length === 2);
   assert.deepEqual((await page.evaluate(() => keys)).map(k => String.fromCharCode(...k).at(-1)), ["M", "m"]);
   await page.evaluate(() => { keys.length = 0; });
+  const dragBounds = await row("web label").boundingBox();
+  await page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y);
+    const touch = at => new Touch({ identifier: 42, target, clientX: x, clientY: at });
+    const fire = (type, at) => target.dispatchEvent(new TouchEvent(type, {
+      bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [touch(at)], changedTouches: [touch(at)],
+    }));
+    fire("touchstart", y);
+    fire("touchmove", y + 60);
+    fire("touchmove", y + 2);
+    fire("touchend", y + 2);
+  }, { x: dragBounds.x + 9, y: dragBounds.y + 5 });
+  await page.waitForTimeout(550);
+  assert.deepEqual(await page.evaluate(() => links), expectedLinks, "a drag returning to its link must not open it");
+  await page.evaluate(() => { keys.length = 0; });
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
   for (const label of ["bad script", "bad scheme", "ssh://example.invalid"]) {

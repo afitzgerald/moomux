@@ -1467,8 +1467,8 @@ function openPane({ justLaunched = false, launchedAgent } = {}) {
       if (history.state?.phoneSession === id && history.state.host === store.host) $("back").click();
     });
   const disposeSize = phoneClient && installPhoneTerminalSize(terminal, fit, surface);
-  const disposeScroll = phoneClient && installPhoneTerminalScroll(surface, terminal);
   const phoneSelection = phoneClient && installPhoneSelection(surface, terminal, capturePane, cancelLinks, showAlert);
+  const disposeScroll = phoneClient && installPhoneTerminalScroll(surface, terminal, cancelLinks);
   const disposeCursor = nativePhone && installPhoneTerminalCursor(terminal, instance, capturePane,
     (text, current) => send("keys", { data: Array.from(new TextEncoder().encode(text)) }, current));
   const androidKeys = android && installAndroidInput(terminal, surface);

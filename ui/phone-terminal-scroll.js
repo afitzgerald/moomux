@@ -4,7 +4,7 @@
 // full-screen app gets nothing: xterm would turn the wheel into arrow keys.
 // Those keys could move a menu selection that a later Enter confirms. Horizontal swipes,
 // long-press selection, pinch and link taps keep their own handlers.
-export function installPhoneTerminalScroll(surface, terminal) {
+export function installPhoneTerminalScroll(surface, terminal, cancelLinks) {
   const controller = new AbortController();
   const on = (type, handler, options) => surface.addEventListener(type, handler, { ...options, signal: controller.signal });
   let drag = null;
@@ -21,6 +21,7 @@ export function installPhoneTerminalScroll(surface, terminal) {
       // Claim the first moves too: once WebKit starts its own scroll, touchmove can't be cancelled.
       if (Math.hypot(dx, dy) < 8) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); return; }
       drag.vertical = Math.abs(dy) > Math.abs(dx);
+      if (drag.vertical) cancelLinks?.();
     }
     if (!drag.vertical) return;
     if (e.cancelable) e.preventDefault();
