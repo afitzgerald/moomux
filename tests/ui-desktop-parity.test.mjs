@@ -65,8 +65,9 @@ for (const desktop of desktops) {
     const page = await open(t, desktop);
     async function click(text, modifiers = [desktop.modifier]) {
       const row = page.locator(".xterm-rows > div").filter({ hasText: text });
-      await row.hover({ position: { x: 10, y: 5 } });
-      await row.click({ position: { x: 10, y: 5 }, modifiers });
+      // xterm.js 6 puts its interactive screen above the text rows. Use the row's cell position.
+      await row.hover({ position: { x: 10, y: 5 }, force: true });
+      await row.click({ position: { x: 10, y: 5 }, modifiers, force: true });
     }
     const reads = () => page.evaluate(() => calls.filter(c => c[1]?.action?.method === "ReadFile").length);
     await click("/fixture/report.txt", []);

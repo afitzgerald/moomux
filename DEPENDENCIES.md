@@ -19,6 +19,7 @@ No crate, npm package or GitHub Action goes in until its release is at least 72 
 Releases from your own repositories (`afitzgerald/*`, such as glass-controls and Hunkwork) are exempt. The hold guards against someone else's release going bad, and your own release is often the reason for the bump.
 
 An urgent security fix that cannot wait goes through with `MIN_AGE_HOURS=0 tools/dependency_age.sh`. Say so in the pull request.
+The exact `zbus` 6.9, `zbus_macros` 6.9 and `zocket` 0.2.2 releases have a temporary exception in that script for RUSTSEC-2026-0724, so the CI and release checks can accept the fix before the hold ends. Remove the exception after all three reach 72 hours.
 
 ## Advisories
 
@@ -58,21 +59,18 @@ If the age check fails, pin the crate back with `cargo update -p <crate> --preci
 ### Your own packages
 
 - **glass-controls** (shared Vue controls and chrome tokens): a git tag dependency, `github:afitzgerald/glass-controls#vX.Y.Z` in `package.json`. Tag a release in that repository, change the tag here, and run `npm install`.
-- **Hunkwork** (diff rendering): the `@afitzgerald/hunkwork-web` release tarball from `afitzgerald/hunkwork`. Change the version in its URL and run `npm install`.
+- **Hunkwork** (diff rendering): the `@afitzgerald/hunkwork-web` release tarball and Rust git tags from `afitzgerald/hunkwork`. Update the URL in `package.json` and both `Cargo.toml` tags to the same release, then refresh both lock files.
 
 ### Tooling pinned outside the lock files
 
 - `tools/ubuntu.Dockerfile`: `rust:1.99-bookworm`.
-- `tools/ubuntu.Dockerfile` and `tools/desktop-installers.sh`: `@tauri-apps/cli@2.12.1`. Update both pins and the [local install command](docs/releasing.md#build-on-a-fresh-mac) with the `tauri` crate.
+- `tools/ubuntu.Dockerfile` and `tools/desktop-installers.sh`: `@tauri-apps/cli@2.13.1`. Update both pins and the [local install command](docs/releasing.md#build-on-a-fresh-mac) with the `tauri` crate.
 - `.github/workflows/audit.yml`: `cargo-audit` 0.23.0.
-- `Cargo.toml` `[patch.crates-io]`: `tao` from a pinned upstream commit (see below).
 
 ## Held back now
 
 | What | Waiting for | Why |
 | --- | --- | --- |
-| Tauri 2.13 | A stable `tauri-plugin-wdio-webdriver` 2.0 | Every 1.5.x release of the WebDriver plugin pins pre-2.13 Tauri (`tauri-utils` ~2.10 and GTK 0.18). Only the pre-release `2.0.0-next.1` supports 2.13. The upgrade then also needs `gtk` 0.19 on Linux, removing the `tao` patch, and `@tauri-apps/cli` 2.13 for Docker and the native release runners |
-| The `tao` git patch | The same plugin release | `Cargo.toml` takes `tao` from upstream PR tauri-apps/tao#1376, before its GTK 0.19 rebase. Remove it with the Tauri 2.13 upgrade |
-| `glib` 0.18 (unsound, RUSTSEC-2024-0429) | Tauri 2.13 | It comes with GTK 0.18, so it moves with the Tauri upgrade. Linux only |
-| `chrono`, `proc-macro-error`, `zbus_names`, `zvariant` (unmaintained) | Upstream | They are transitive. There is no known vulnerability, so `cargo audit` warns and passes |
-| Vite 8, Reka UI 2.12, xterm 6 | Evaluation | Not held for age. They are upgrades that nobody has tested yet. xterm 6 has breaking changes, and Reka UI changes with glass-controls |
+| `reka-ui` 2.13.1 | Its 72-hour release hold to end | Released too recently for the dependency policy; glass-controls 0.5.9 accepts the current 2.12.0 through its peer range |
+| `zbus` 5 in `tauri-plugin-notification` | A stable plugin release using `zbus` 6 | Version 5 has no fix for RUSTSEC-2026-0724. The temporary audit exception expires by 2027-01-15 ET. `notify-rust` uses the patched `zbus` 6.9 |
+| `zbus_names`, `zvariant`, `zvariant_derive` (unmaintained) | The same plugin release | They come from the plugin's `zbus` 5 dependency. `cargo audit` warns and passes |

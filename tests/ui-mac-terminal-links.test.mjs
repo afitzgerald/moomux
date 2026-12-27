@@ -55,8 +55,8 @@ for (const remote of [true, false]) test(`Mac terminal Command-click on ${remote
   await page.getByRole("button", { name: "Links: working" }).click();
   async function click(text, command = true) {
     const row = page.locator(".xterm-rows > div").filter({ hasText: text });
-    await row.hover({ position: { x: 10, y: 5 } });
-    await row.click({ position: { x: 10, y: 5 }, modifiers: command ? ["Meta"] : [] });
+    await row.hover({ position: { x: 10, y: 5 }, force: true });
+    await row.click({ position: { x: 10, y: 5 }, modifiers: command ? ["Meta"] : [], force: true });
   }
   await click("src/sample.rs:12:3:", false);
   await click("unsupported");
@@ -136,8 +136,8 @@ for (const [system, userAgent] of [["Mac", "Macintosh"], ["Windows", "Mozilla/5.
   await page.goto(appUrl);
   await page.getByRole("button", { name: "Links: working" }).click();
   const row = page.locator(".xterm-rows > div").filter({ hasText: "probe/image.png" });
-  await row.hover({ position: { x: 10, y: 5 } });
-  await row.click({ position: { x: 10, y: 5 }, modifiers: [userAgent === "Macintosh" ? "Meta" : "Control"] });
+  await row.hover({ position: { x: 10, y: 5 }, force: true });
+  await row.click({ position: { x: 10, y: 5 }, modifiers: [userAgent === "Macintosh" ? "Meta" : "Control"], force: true });
   await page.waitForFunction(() => copies.length === 1);
   assert.deepEqual(await page.evaluate(() => copies[0]), {
     host: "fixture.invalid", name: "image.png", data: await page.evaluate(() => png),

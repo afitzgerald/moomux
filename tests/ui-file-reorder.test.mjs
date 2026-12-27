@@ -149,7 +149,7 @@ test("iPhone detached Folder menu can create and file directly", async t => {
 for (const desktop of [true, false]) {
   test(`${desktop ? "Mac" : "iPhone"}: file through a menu and drop only onto a valid header`, async t => {
     const page = await fixture(t, desktop);
-    const row = id => page.locator(`.row[data-session-id="${id}"]`);
+    const row = id => page.locator(`#sessions .row[data-session-id="${id}"]`);
     const menu = async () => {
       if (desktop) {
         await row("a").click({ button: "right" });
@@ -176,11 +176,11 @@ for (const desktop of [true, false]) {
     await move.click();
     if (!desktop) await page.locator("#back").click();
     assert.ok(await page.getByRole("group", { name: "Inbox", exact: true }).first().locator('[data-session-id="a"]').isVisible());
-    const top = name => page.getByRole("heading", { name, level: 2, exact: true });
+    const top = name => page.locator("#sessions").getByRole("heading", { name, level: 2, exact: true });
     const mismatched = await page.evaluate(() => {
       const drag = new DataTransfer();
-      const row = document.querySelector('[data-session-id="a"]');
-      const header = [...document.querySelectorAll("h2 button")].find(el => el.ariaLabel === "Store");
+      const row = document.querySelector('#sessions .row[data-session-id="a"]');
+      const header = [...document.querySelectorAll("#sessions h2 button")].find(el => el.ariaLabel === "Store");
       const send = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: drag }));
       drag.setData("text/plain", "a");
       send(header, "drop"); // No internal source.

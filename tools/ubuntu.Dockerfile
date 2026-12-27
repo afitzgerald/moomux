@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
-    npm install --global @tauri-apps/cli@2.12.1
+    npm install --global @tauri-apps/cli@2.13.1
 # GCC can fault in cc1 when compiling aws-lc-sys under x86 emulation.
 ENV CC=clang CXX=clang++
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH

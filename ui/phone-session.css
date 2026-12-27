@@ -25,12 +25,9 @@
   min-height: 60px;
 }
 .ios .terminal-surface { inset: 8px 10px }
-/* WKWebView's overlay scrollbar reports zero width, so xterm reserves 15px.
-   Give the fit calculation room for the last column without moving the text origin. */
+/* xterm.js 6 reserves its own 14px scrollbar. Give the fit calculation room
+   for the last column without moving the text origin. */
 .ios .terminal-surface.native-phone-terminal { right: 2px }
-.ios .terminal-surface .xterm-viewport { scrollbar-gutter: stable }
-.ios .terminal-surface .xterm-viewport::-webkit-scrollbar { width: 5px }
-.ios .terminal-surface .xterm-viewport::-webkit-scrollbar-thumb { background: #ffffff4d; border-radius: 3px }
 .ios #detail:has(:is(#terminal, #chat):not([hidden])) > header {
   flex: none;
   flex-wrap: wrap;

@@ -39,12 +39,14 @@ export default defineConfig({
     emptyOutDir: true,
     modulePreload: false,
     minify: true,
+    // Lightning CSS rewrites light-dark() into variables that do not follow runtime color-scheme changes.
+    cssMinify: "esbuild",
     // Inline SVG marks like esbuild's dataurl loader did; fonts stay files.
     assetsInlineLimit: file => file.endsWith(".svg"),
     cssCodeSplit: false,
     license: { fileName: "LICENSE.md" },
-    rollupOptions: {
-      output: { format: "iife", inlineDynamicImports: true, entryFileNames: "app.js", assetFileNames: file => file.names[0].endsWith(".css") ? "app.css" : "[name]-[hash][extname]" },
+    rolldownOptions: {
+      output: { format: "iife", codeSplitting: false, entryFileNames: "app.js", assetFileNames: file => file.names[0].endsWith(".css") ? "app.css" : "[name]-[hash][extname]" },
     },
   },
 });

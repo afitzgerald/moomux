@@ -1,6 +1,6 @@
 import { build, mergeConfig, preview } from "vite";
 import { resolve } from "node:path";
-import config from "../vite.config.js";
+import config from "../vite.config.mjs";
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { installDemoBrowser } from "../tests/ui-demo-browser.mjs";
 

@@ -65,7 +65,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
       drag.handle.dataset.dragging = "";
       return true;
     }
-    function destination(y) {
+    function phoneDestination(y) {
       if (!activeDrag()) return;
       const {snapshot, config} = state();
       const box = list.getBoundingClientRect();
@@ -90,7 +90,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
       if (plan) return {plan, el: el.closest(".folder-action-header") || el, edge: after ? "after" : "before"};
     }
     function point(y) {
-      const dest = destination(y);
+      const dest = phoneDestination(y);
       if (drag.indicator) delete drag.indicator.dataset.phoneDropEdge;
       drag.indicator = dest?.el;
       if (dest) dest.el.dataset.phoneDropEdge = dest.edge;
@@ -103,7 +103,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
       drag = null;
     }
     function finish(y) {
-      const dest = y !== undefined && destination(y);
+      const dest = y !== undefined && phoneDestination(y);
       const current = drag;
       clearDrag();
       if (!dest || JSON.stringify(visibleSlots()) !== JSON.stringify(current.slots)) return;
@@ -244,7 +244,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
     event.dataTransfer.setData("text/plain", dragId);
     event.dataTransfer.effectAllowed = "move";
   });
-  function destination(event) {
+  function folderDestination(event) {
     const key = event.target.closest("[data-fold-key]")?.dataset.foldKey;
     const s = sessionFor(dragId);
     if (!key || !s || !state().online || isPending()) return;
@@ -263,7 +263,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
       return;
     }
     clearIndicator();
-    if (destination(event) === undefined) return;
+    if (folderDestination(event) === undefined) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     event.target.closest("[data-fold-key]").classList.add("file-target");
@@ -275,7 +275,7 @@ export function installOrganization({ $, mac, phone, canDragOnPhone, state, call
   list.addEventListener("drop", event => {
     const placement = rowDestination(event);
     clearIndicator();
-    const name = destination(event);
+    const name = folderDestination(event);
     event.target.closest("[data-fold-key]")?.classList.remove("file-target");
     if (placement && event.dataTransfer.getData("text/plain") === dragId && state().revision === dragRevision &&
         JSON.stringify(visibleSlots()) === JSON.stringify(dragSlots)) {

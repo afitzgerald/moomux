@@ -50,7 +50,7 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
   const button = name => page.getByRole("button", { name, exact: true });
   await button("Links: working").tap();
   const row = label => page.locator(".xterm-rows > div").filter({ hasText: label });
-  const tap = label => row(label).tap({ position: { x: 9, y: 5 } });
+  const tap = label => row(label).tap({ position: { x: 9, y: 5 }, force: true });
   await row("web label").waitFor();
   await tap("dev server");
   await page.waitForFunction(() => browserCalls.length === 1);
@@ -96,7 +96,7 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
     await reader.waitFor();
     assert.deepEqual(await reader.boundingBox(), { x: 0, y: 0, width: 393, height: 852 });
     assert.match(await body.innerText(), /let waypoint80 = 80;/);
-    assert.equal(await body.evaluate(el => el.scrollTop), 0);
+    await page.waitForFunction(() => document.querySelector("#file-reader-body").scrollTop === 0);
     if (process.env.FILE_READER_SHOTS && label === "src/Foo.swift") {
       await page.screenshot({ path: `${process.env.FILE_READER_SHOTS}/file-ios.png` });
     }
@@ -116,12 +116,27 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
     window.refocused = 0;
     el.addEventListener("blur", () => { el.addEventListener("focus", () => { window.refocused++; }, { once: true }); }, { once: true });
   });
-  await page.locator(".xterm-rows > div").last().tap();
+  await page.locator(".xterm-rows > div").last().tap({ force: true });
   assert.equal(await page.evaluate(() => window.refocused), 1);
   await button("Hide Keyboard").waitFor();
   // Off a link, the tap is a tmux click (mouse reporting is on). Links never are.
   await page.waitForFunction(() => keys.length === 2);
   assert.deepEqual((await page.evaluate(() => keys)).map(k => String.fromCharCode(...k).at(-1)), ["M", "m"]);
+  await page.evaluate(() => { keys.length = 0; });
+  const dragBounds = await row("web label").boundingBox();
+  await page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y);
+    const touch = at => new Touch({ identifier: 42, target, clientX: x, clientY: at });
+    const fire = (type, at) => target.dispatchEvent(new TouchEvent(type, {
+      bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [touch(at)], changedTouches: [touch(at)],
+    }));
+    fire("touchstart", y);
+    fire("touchmove", y + 60);
+    fire("touchmove", y + 2);
+    fire("touchend", y + 2);
+  }, { x: dragBounds.x + 9, y: dragBounds.y + 5 });
+  await page.waitForTimeout(550);
+  assert.deepEqual(await page.evaluate(() => links), expectedLinks, "a drag returning to its link must not open it");
   await page.evaluate(() => { keys.length = 0; });
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
@@ -209,7 +224,7 @@ test("Android terminal follows clean taps through the preview bridge, without te
   const button = name => page.getByRole("button", { name, exact: true });
   await button("Links: working").tap();
   const row = label => page.locator(".xterm-rows > div").filter({ hasText: label });
-  const tap = label => row(label).tap({ position: { x: 9, y: 5 } });
+  const tap = label => row(label).tap({ position: { x: 9, y: 5 }, force: true });
   const opens = () => page.evaluate(() => window.opens);
   await row("web label").waitFor();
   // A tap opens its link after the double-tap window, and the next touch cancels a pending one.
@@ -255,7 +270,7 @@ test("Android terminal follows clean taps through the preview bridge, without te
   ]);
   // Off a link, the tap is a tmux click (mouse reporting is on). Links never are.
   await page.evaluate(() => { keys.length = 0; });
-  await row("plain row").tap({ position: { x: 9, y: 5 } });
+  await row("plain row").tap({ position: { x: 9, y: 5 }, force: true });
   await page.waitForFunction(() => keys.length === 2);
   assert.deepEqual((await page.evaluate(() => keys)).map(k => String.fromCharCode(...k).at(-1)), ["M", "m"]);
 });

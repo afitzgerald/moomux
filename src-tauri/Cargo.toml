@@ -11,22 +11,22 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = [] }
+tauri = { version = "2.13", features = [] }
 tokio = { version = "1", features = ["sync", "macros"] }
 moomux-client = { path = "../crates/moomux-client" }
 
 # Only the Unix-desktop Changes dialog uses it.
 [target.'cfg(all(unix, not(any(target_os = "ios", target_os = "android"))))'.dependencies]
-hunkwork = { git = "https://github.com/afitzgerald/hunkwork.git", tag = "v0.1.0" }
+hunkwork = { git = "https://github.com/afitzgerald/hunkwork.git", tag = "v0.2.1" }
 
 [build-dependencies]
 cc = "1"
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
 libc = "0.2"
-tauri-plugin-wdio-webdriver = { version = "1.5", optional = true }
+tauri-plugin-wdio-webdriver = { version = "2.0", optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 # Window size and position (the Mac keeps its own frame autosave) and the system font list.
@@ -34,7 +34,7 @@ tauri-plugin-window-state = "2"
 font-kit = "0.14"
 # The waiting-sessions tray icon and menu (the Mac's menu bar item) and the "needs input"
 # notifications.
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
 # Decodes the file bytes of a terminal image or PDF link (desktop_copy.rs); already in the lockfile.
 base64 = "0.22"
@@ -43,7 +43,7 @@ base64 = "0.22"
 # The folder picker, as the Mac's NSOpenPanel.
 tauri-plugin-dialog = "2"
 # The same GTK that Tauri already links, for the native clipboard write.
-gtk = "0.18"
+gtk = "0.19"
 # openpty and ioctl for the local tmux client (local_pty.rs), as on the Mac.
 libc = "0.2"
 

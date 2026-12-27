@@ -62,7 +62,7 @@ Run `gh auth login` and set the signing variables from `.envrc.example` in your 
 `./desktop` resolves relative key paths from the repository root before switching
 checkouts. It does not load `.envrc` itself.
 A stock Cargo installation works with an empty cache. No agent tools are required.
-Install the Tauri CLI with `cargo install tauri-cli --version '=2.12.1' --locked`.
+Install the Tauri CLI with `cargo install tauri-cli --version '=2.13.1' --locked`.
 The native release workflow builds the UI once from the Mac tag, then sends it and
 the release notes to all four installer runners. Each runner installs the prebuilt
 CLI with npm in its temporary directory. To use a standalone CLI locally, set `TAURI_CLI` to

@@ -55,7 +55,7 @@ test("Android terminal previews remote files and opens web links through the hos
   await gotoStoredApp(page, { csp: true });
   await page.getByRole("button", { name: "Links: working" }).tap();
   const row = label => page.locator(".xterm-rows > div").filter({ hasText: label });
-  const tap = label => row(label).tap({ position: { x: 9, y: 5 } });
+  const tap = label => row(label).tap({ position: { x: 9, y: 5 }, force: true });
   const back = page.getByRole("button", { name: "Back to terminal" });
   const reader = page.getByRole("dialog", { name: "resolved.txt" });
   const body = reader.getByRole("region", { name: "File contents" });

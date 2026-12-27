@@ -10,7 +10,7 @@ install_tauri_cli() {
     mkdir -p "$1"
     local prefix
     prefix=$(cd "$1" && pwd)
-    npm install --prefix "$prefix" --no-audit --no-fund --no-save --ignore-scripts @tauri-apps/cli@2.12.1
+    npm install --prefix "$prefix" --no-audit --no-fund --no-save --ignore-scripts @tauri-apps/cli@2.13.1
     export TAURI_CLI="$prefix/node_modules/.bin/tauri"
     "$TAURI_CLI" --version
 }

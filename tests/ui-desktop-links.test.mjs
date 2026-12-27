@@ -36,9 +36,9 @@ test("Windows opens terminal, inspector and update links in the browser; Tags an
 
   // Ctrl-click a terminal link; a plain click does not open it.
   const row = page.locator(".xterm-rows > div").filter({ hasText: "web target" });
-  await row.hover({ position: { x: 10, y: 5 } });
-  await row.click({ position: { x: 10, y: 5 } });
-  await row.click({ position: { x: 10, y: 5 }, modifiers: ["Control"] });
+  await row.hover({ position: { x: 10, y: 5 }, force: true });
+  await row.click({ position: { x: 10, y: 5 }, force: true });
+  await row.click({ position: { x: 10, y: 5 }, modifiers: ["Control"], force: true });
   await page.waitForFunction(() => opens.length === 1);
 
   // The inspector's PR field is a link.
