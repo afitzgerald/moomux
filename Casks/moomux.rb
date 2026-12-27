@@ -1,8 +1,8 @@
 cask "moomux" do
-  version "0.8.19"
-  sha256 "280aa0e5f9386891e8067a2033c7aa4199481697b324aca26718ef582df5e98d"
+  version "0.8.20"
+  sha256 "7ae56f5cc291f4d20963e9e7cd098651456644d08b46095cd0d92abc6f31ec42"
 
-  url "https://github.com/afitzgerald/moomux/releases/download/mac-v0.8.19/Moomux-0.8.19-arm64.zip"
+  url "https://github.com/afitzgerald/moomux/releases/download/mac-v0.8.20/Moomux-0.8.20-arm64.zip"
   name "Moomux"
   desc "Start, steer and review coding-agent sessions from any device"
   homepage "https://github.com/afitzgerald/moomux"
