@@ -50,7 +50,7 @@
 #desktop-changes h2 { font-size: 14px; line-height: 1.35 }
 #desktop-changes-session { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .changes-controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap }
-#desktop-changes :is(.changes-controls button, .changes-controls select, [data-more], [data-clear-compare], [data-file-filter]) {
+#desktop-changes :is(.changes-controls button, .changes-controls select, [data-more], [data-all-unpushed], [data-clear-compare], [data-file-filter]) {
   min-height: 24px;
   padding: 2px 7px;
   border: 1px solid var(--changes-line);
@@ -61,7 +61,7 @@
 }
 #desktop-changes .changes-header [data-close] { background: var(--changes-selection); color: var(--changes-action-text); font-weight: 600 }
 #desktop-changes .changes-controls :disabled { opacity: .5 }
-#desktop-changes .changes-controls button:not(:disabled):hover { background: var(--changes-selection) }
+#desktop-changes :is(.changes-controls button, [data-all-unpushed], [data-clear-compare]):not(:disabled):hover { background: var(--changes-selection) }
 .changes-scopes {
   display: flex;
   align-items: center;

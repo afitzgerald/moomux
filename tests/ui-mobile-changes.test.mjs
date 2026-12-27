@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
+import { engine, gotoStoredApp, launchBrowser, phoneUserAgents } from "./ui-browser.mjs";
 
 const viewports = { iPhone: { width: 393, height: 852 }, Android: { width: 412, height: 892 } };
 const phones = Object.fromEntries(phoneUserAgents.map(([name, userAgent]) =>
@@ -118,6 +118,8 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
         case "ReadBaseFile": {
           core.reads.push(action);
           const { path, commit } = action.args;
+          if (core.combined && path === guide && [head, revision].includes(commit))
+            return { ok: true, commit, data: btoa(commit === head ? "Finished route\n" : "Original route\n") };
           if (path !== guide || ![base, revision].includes(commit)) throw Error("Revision unavailable.");
           return { ok: true, commit, data: btoa(commit === base ? fileBefore : fileAfter) };
         }
@@ -147,9 +149,13 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
           return { commits: request.offset ? [historical] : recent, more: !request.offset, basis: "Branch history",
             head, unpushed_base: null };
         case "unpushed":
-          return { commits: [recent[0]], more: false, basis: "Compared with upstream",
+          return { commits: core.combined ? [recent[0], { ...recent[1], parents: [revision] }] : [recent[0]], more: false, basis: "Compared with upstream",
             head, unpushed_base: { kind: "upstream", hashes: revision } };
         case "commit":
+          if (core.combined) return {
+            ok: true, revision: request.hash, base_commit: request.hash === head ? recent[1].hash : revision,
+            hunkwork_files: [{ path: guide, status: "modified", patch: "@@ -1 +1 @@\n-First draft\n+Second draft" }],
+          };
           if (request.hash !== revision) throw Error("Commit unavailable.");
           return { ok: true, patch: historyPatch, truncated: false, revision, base_commit: base, message: commitMessage };
         case "range":
@@ -229,6 +235,35 @@ function scrollPosition(row) {
 }
 
 for (const platform of Object.keys(phones)) {
+  test(`${platform}: review all unpushed changes and return to commits`, async t => {
+    const { page, sheet, button, open, reads } = await openPhone(t, platform, { cleanAhead: true });
+    await page.evaluate(() => { changesCore.combined = true; });
+    await open();
+    await button("All changes").tap();
+    await button(fileRow(guide)).waitFor();
+    assert.deepEqual((await reads()).at(-1), changes({ kind: "range", from: revision, to: head }));
+    await sheet.getByRole("heading", { name: "All unpushed changes" }).waitFor();
+    if (process.env.UNPUSHED_CAPTURE && platform === "ios") {
+      for (const colorScheme of ["dark", "light"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `.build/p${engine[0]}-${colorScheme[0]}.png` });
+      }
+    }
+    await button(fileRow(guide)).tap();
+    await button("Back to changed files").tap();
+    await page.evaluate(() => { changesCore.noRange = true; });
+    await button("Refresh Changes").tap();
+    await sheet.locator("[data-list-path]").first().getByText("field-guide.md").waitFor();
+    await button(fileRow(guide)).tap();
+    await sheet.getByText("Finished route", { exact: true }).waitFor();
+    await button("Back to changed files").tap();
+    await button("Back to commits").tap();
+    assert.ok(await focused(button("All changes")));
+    await button("History").tap();
+    assert.equal(await button("All changes").count(), 0);
+  });
+
   test(`${platform}: the first patch opens while History is still loading`, async t => {
     const { page, sheet, button, open } = await openPhone(t, platform);
     await page.evaluate(() => { changesCore.holdSource = "history"; });

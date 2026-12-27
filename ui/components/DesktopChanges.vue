@@ -8,7 +8,7 @@ import { store } from "../store.js";
 import { macDesktop as mac } from "../platform-info.js";
 import { copyText } from "../clipboard.js";
 import { isMarkdownPath, safeCurrentPath } from "../changed-files.js";
-import { defaultCollapseNote, patchFiles, statusMark } from "../desktop-changes-files.js";
+import { defaultCollapseNote, patchFiles, statusMark } from "../diff-files.js";
 import { defaultDiffTextSize, maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "../desktop-diff-preferences.js";
 import { installChangesResize } from "../desktop-changes-resize.js";
 import { installDesktopDiffStream } from "../desktop-diff-stream.js";
@@ -17,6 +17,7 @@ import { readBaseText, readWorktreeText } from "../markdown.js";
 import { imageReader } from "../diff-image.js";
 import { registerDialogCommands } from "../mac-session-commands.js";
 import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
+import { unpushedPatch, unpushedSummary } from "../unpushed-changes.js";
 import ChangesNotes from "./ChangesNotes.vue";
 import CommitHistory from "./CommitHistory.vue";
 import MarkdownPreview from "./MarkdownPreview.vue";
@@ -51,7 +52,8 @@ const basis = ref("");
 const refreshDisabled = ref(false);
 const commitRows = shallowRef([]);
 const showGraph = ref(false);
-const commitsShown = ref(false);
+const allUnpushed = ref(false);
+const commitsShown = computed(() => source.value === "history" || (source.value === "unpushed" && !allUnpushed.value));
 const selectedCommit = shallowRef(null);
 const compared = shallowRef([]);   // the two commits being compared
 const commitMessage = ref("");
@@ -556,6 +558,38 @@ async function positionHistory(hash) {
   if (bottom > viewport) list.scrollTop = bottom - viewport;
 }
 
+async function showAllUnpushed(prefer) {
+  allUnpushed.value = true;
+  compared.value = [];
+  selectedCommit.value = null;
+  files.value = [];
+  basis.value = "All unpushed changes";
+  setStatus(unavailableSources);
+  showFiles(undefined, "Loading unpushed changes…");
+  const token = ++patchRequest;
+  const generation = connection();
+  const current = () => dialog.value.open && token === patchRequest;
+  try {
+    const result = await unpushedPatch(sourceData.get("unpushed"), { id: session.id, readChanges, call: f.call,
+      current: () => current() && (readLocal || connection() === generation) });
+    if (!current()) return;
+    basis.value = unpushedSummary(result);
+    showResult(result, prefer);
+  } catch (error) {
+    if (current()) showFiles(undefined, String(error));
+  }
+}
+
+function toggleUnpushed() {
+  filter.value = "";
+  bookmarksOnly.value = false;
+  if (!allUnpushed.value) return showAllUnpushed();
+  allUnpushed.value = false;
+  const commit = anchorCommit || commits[0];
+  selectCommit(commit);
+  positionHistory(commit.hash);
+}
+
 async function selectCommit(commit, prefer) {
   selectedCommit.value = anchorCommit = commit;
   compared.value = [];
@@ -657,7 +691,7 @@ async function loadMore(event) {
   }
 }
 
-function showSource(next, { preferFile, preferCommit, preferCompare, empty } = {}) {
+function showSource(next, { preferFile, preferCommit, preferCompare, preferAll, empty } = {}) {
   request++;
   patchRequest++;
   source.value = next;
@@ -665,7 +699,7 @@ function showSource(next, { preferFile, preferCommit, preferCompare, empty } = {
   commits = [];
   selectedFile.value = selectedCommit.value = null;
   const commitList = next === "history" || next === "unpushed";
-  commitsShown.value = commitList;
+  allUnpushed.value = false;
   resetHistory(next === "history");
   moreHidden.value = true;
   moreDisabled.value = false;
@@ -681,8 +715,11 @@ function showSource(next, { preferFile, preferCommit, preferCompare, empty } = {
     moreHidden.value = !result.more;
     const previous = commits.find(item => item.hash === preferCommit);
     const pair = preferCompare?.map(hash => commits.find(item => item.hash === hash));
-    // Refresh keeps a comparison when both of its commits are still listed.
-    if (previous && pair?.every(Boolean)) {
+    if (preferAll && next === "unpushed") {
+      anchorCommit = previous || commits[0];
+      showAllUnpushed(preferFile);
+    } else if (previous && pair?.every(Boolean)) {
+      // Refresh keeps a comparison when both of its commits are still listed.
       anchorCommit = previous;
       compareCommits(...pair, preferFile);
     } else selectCommit(previous || commits[0], preferFile);
@@ -699,6 +736,7 @@ async function loadSources(keepSelection) {
   const previous = keepSelection ? source.value : null;
   const preferFile = keepSelection ? selectedFile.value?.path : undefined;
   const preferCommit = keepSelection ? (selectedCommit.value ?? anchorCommit)?.hash : undefined;
+  const preferAll = keepSelection && allUnpushed.value;
   const loaded = commits?.length ?? 0;
   const preferCompare = keepSelection && compared.value.length ? [...compared.value] : undefined;
   const dlg = dialog.value;
@@ -769,7 +807,7 @@ async function loadSources(keepSelection) {
   } else {
     if (!keepSelection || previous !== next) filter.value = "";
     const empty = failures.length ? "No changes available to show." : "No working-tree edits or commits.";
-    showSource(next, previous === next ? { preferFile, preferCommit, preferCompare, empty } : { empty });
+    showSource(next, previous === next ? { preferFile, preferCommit, preferCompare, preferAll, empty } : { empty });
   }
   refreshDisabled.value = false;
 }
@@ -845,7 +883,8 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
       <button v-for="kind in kinds" :key="kind" :data-source="kind" :hidden="!sourceShown(kind)"
         :aria-pressed="String(source === kind)" :autofocus="kind === 'working' ? true : null" @click="pickSource(kind)">{{ sourceLabels[kind] }}</button>
     </nav>
-    <p data-basis>{{ basis }}</p>
+    <button v-if="source === 'unpushed'" type="button" data-all-unpushed @click="toggleUnpushed">{{ allUnpushed ? "Show commits" : "All changes" }}</button>
+    <p data-basis aria-live="polite">{{ basis }}</p>
     <button data-clear-compare type="button" :hidden="!compared.length" @click="selectCommit(anchorCommit)">Clear comparison</button>
     <p data-status role="status">{{ status }}</p>
   </div>

@@ -60,6 +60,8 @@ and check the pull request.
   **Go to message** takes you to the match.
   **Cancel** returns you to where you were reading.
 - **Review before you merge.** Read the working tree, the unpushed commits and the history.
+  Choose **Unpushed → All changes** to review the combined diff, including commits
+  beyond the first page. Uncommitted edits stay in **Working tree**.
   The pull request's state, checks and unresolved comments sit beside the session.
 - **Open the session's dev server.** From a phone or another computer, the session's
   `localhost` links open in a private in-app browser that goes through your computer.

@@ -17,6 +17,7 @@ import { readBaseText, readWorktreeText } from "../markdown.js";
 import { imageReader } from "../diff-image.js";
 import { relativeAge } from "../mac-inspector.js";
 import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
+import { unpushedPatch, unpushedSummary } from "../unpushed-changes.js";
 import ChangesNotes from "./ChangesNotes.vue";
 import DiffFile from "./DiffFile.vue";
 import MarkdownPreview from "./MarkdownPreview.vue";
@@ -44,6 +45,7 @@ const menu = ref(null);
 const findInput = ref(null);
 const findOpenButton = ref(null);
 const commitsEl = ref(null);
+const allButton = ref(null);
 const subjectEl = ref(null);
 
 // ---- What the sheet shows
@@ -110,6 +112,7 @@ const compareHidden = computed(() => !showSources.value || source.value === "com
 const title = computed(() => {
   if (!phone.value) return "Changes";
   if (reading.value && selected.value) return basename(selected.value);
+  if (commit.value?.all) return "Changes";
   if (commit.value) return commit.value.range ? "Compare" : "Commit";
   if (source.value === "comparison" && legacy.value) return target.value.name;
   return source.value === "comparison" ? sourceTitles.comparison : "Changes";
@@ -119,7 +122,8 @@ const backText = computed(() => {
   return route.value === "list" ? ["‹ Back", "Back from changes"] : ["‹ Changes", "Back to changed files"];
 });
 const basisText = computed(() => !comparing.value ? basis.value : picked.value ? "Choose the second commit." : "Choose two commits to compare.");
-const commitLine = computed(() => commit.value?.range ? commit.value.range.map(info => info.hash.slice(0, 12)).join(" to ") :
+const commitLine = computed(() => commit.value?.all ? commit.value.summary :
+  commit.value?.range ? commit.value.range.map(info => info.hash.slice(0, 12)).join(" to ") :
   commit.value ? [commit.value.hash.slice(0, 12), commit.value.author, commitAge(commit.value.timestamp)].filter(Boolean).join(" · ") : "");
 const whitespaceHidden = computed(() => phone.value ? !reading.value : !hasCode.value);
 const statusHidden = computed(() => !statusText.value || (reading.value && !statusError.value));
@@ -475,13 +479,17 @@ function comparisonOptions(session, result, opening, guarded) {
         current: guarded(file),
       };
     },
-    empty: revision ? (commit.value?.range ? "No changed files between these commits." : "No changed files in this commit.") : "No working-tree edits.",
+    empty: commit.value?.all ? "No net changes in these commits." :
+      commit.value?.range ? "No changed files between these commits." :
+      revision ? "No changed files in this commit." : "No working-tree edits.",
   };
 }
 
 async function showPatch(result) {
   if (typeof result?.ok !== "boolean") throw Error("The computer returned an invalid patch.");
-  if (commit.value?.range && result.ok) {
+  if (commit.value?.all && result.ok) {
+    commit.value = { ...commit.value, hash: result.revision, summary: unpushedSummary(result) };
+  } else if (commit.value?.range && result.ok) {
     const range = confirmRange(result, commit.value.range.map(info => info.hash));
     commit.value = { ...commit.value, hash: result.revision, range: range.map(hash => ({ hash })) };
   } else if (commit.value && result.ok && result.revision !== commit.value.hash)
@@ -526,12 +534,16 @@ async function showPatch(result) {
   }
 }
 
-function showCommits(data) {
+function setCommitRows(data) {
   if (!Array.isArray(data?.commits)) throw Error("The computer returned an invalid commit list.");
   commitRows.value = [...data.commits];
   if (picked.value && !data.commits.some(row => row.hash === picked.value.hash)) picked.value = null;
   basis.value = data.basis;
   olderHidden.value = !data.more;
+}
+
+function showCommits(data) {
+  setCommitRows(data);
   update(null, { view: "list" });
 }
 
@@ -637,7 +649,7 @@ function tapCommit(info) {
 
 function chooseCommit(info) {
   commit.value = info;
-  listPosition = { scroll: dialog.value.scrollTop, hash: info.hash };
+  listPosition = { scroll: dialog.value.scrollTop, hash: info.hash, all: info.all };
   commitMessage.value = "";
   resetFiles();
   update(null, { view: "list" });
@@ -647,7 +659,24 @@ function chooseCommit(info) {
   loadCommit();
 }
 
-function loadCommit() {
+function loadCommit(refreshAll = false) {
+  if (commit.value.all) {
+    setStatus("Loading unpushed changes…");
+    const id = target.value.id;
+    return run(async current => {
+      const page = refreshAll ? await readChanges(id, { kind: "unpushed", offset: 0 }) : sourceData.get("unpushed");
+      if (!current()) return;
+      if (!page?.commits?.length) return null;
+      const result = await unpushedPatch(page, { id, readChanges, call: f.call, current });
+      return { page, result };
+    }, data => {
+      if (!data) return loadSources("unpushed");
+      sourceData.set("unpushed", data.page);
+      setCommitRows(data.page);
+      setStatus("");
+      return showPatch(data.result);
+    });
+  }
   setStatus("Loading commit…");
   const range = commit.value.range;
   run(() => readChanges(target.value.id, range ? { kind: "range", from: range[0].hash, to: range[1].hash } :
@@ -676,7 +705,8 @@ async function leave() {
   await nextTick();
   if (listPosition) {
     dialog.value.scrollTop = listPosition.scroll;
-    commitsEl.value.querySelector(`[data-hash="${CSS.escape(listPosition.hash)}"]`)?.focus({ preventScroll: true });
+    const button = listPosition.all ? allButton.value : commitsEl.value.querySelector(`[data-hash="${CSS.escape(listPosition.hash)}"]`);
+    button?.focus({ preventScroll: true });
   }
 }
 
@@ -722,7 +752,7 @@ function compare() {
 
 function refresh() {
   if (!phone.value) return inlineReload();
-  if (commit.value) loadCommit();
+  if (commit.value) loadCommit(true);
   else if (source.value === "comparison" && !legacyComparison) loadComparison();
   else loadSources(preferred);
 }
@@ -877,6 +907,8 @@ onMounted(() => {
   </nav>
   <section id="phone-diff-history" aria-label="Commits" :hidden="!inCommitList">
     <p id="phone-diff-basis">{{ basisText }}</p>
+    <button v-if="source === 'unpushed' && !comparing" ref="allButton" id="phone-diff-all" type="button"
+      @click="bookmarksOnly = false; chooseCommit({ all: true, subject: 'All unpushed changes' })">All changes</button>
     <button id="phone-diff-compare" type="button" :hidden="!commitRows.length || rangeUnsupported" @click="comparing ? stopComparing() : (comparing = true)">{{ comparing ? "Cancel compare" : "Compare commits" }}</button>
     <div id="phone-diff-commits" ref="commitsEl">
       <button v-for="info in commitRows" :key="info.hash" type="button" :data-hash="info.hash"

@@ -574,6 +574,18 @@ async function installRemoteChangesCore(page, { platform = "mac", legacy = false
       if (core.legacy) throw 'unknown method "Changes"';
       if (core.failures.includes(request.kind)) throw "Git could not read the worktree.";
       const base = commits[2].hash;
+      if (core.combined) {
+        const [tip, previous, upstream] = commits;
+        if (request.kind === "unpushed") return {
+          commits: request.offset ? [{ ...previous, parents: [base] }] : [{ ...tip, parents: [previous.hash] }],
+          more: !request.offset, head: tip.hash, unpushed_base: { kind: "upstream", hashes: base }, basis: "Compared with upstream",
+        };
+        if (request.kind === "range" && !core.noRange)
+          return { ok: true, base_commit: base, revision: tip.hash, patch: notesPatch + transportPatch };
+        if (request.kind === "commit") return request.hash === previous.hash
+          ? { ok: true, revision: previous.hash, base_commit: upstream.hash, patch: notesPatch }
+          : { ok: true, revision: tip.hash, base_commit: previous.hash, patch: transportPatch };
+      }
       switch (request.kind) {
         case "working": return {
           ok: true, patch: core.unborn ? notesPatch : transportPatch, truncated: false,
@@ -604,6 +616,47 @@ async function installRemoteChangesCore(page, { platform = "mac", legacy = false
   await gotoStoredApp(page, { csp: true });
   page.setDefaultTimeout(5000);
   await page.locator('#sessions .row[data-session-id="0"]').click();
+}
+
+for (const [name, platform, userAgent] of [["Mac", "mac", "Macintosh"], ["Windows", "windows", "Windows NT 10.0"], ["Ubuntu", "ubuntu", "X11; Linux x86_64"]]) {
+  test(`${name}: review all unpushed changes across pages`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ userAgent, colorScheme: "dark", viewport: { width: 1260, height: 800 } });
+    await installRemoteChangesCore(page, { platform });
+    await page.evaluate(() => { remoteCore.combined = true; });
+    await page.getByRole("button", { name: "Changes", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Changes", exact: true });
+    const button = name => dialog.getByRole("button", { name, exact: true });
+    await button("Unpushed").click();
+    await button("All changes").click();
+    await dialog.getByText("# Retrying a connection").waitFor();
+    await dialog.locator(".changes-file[title='src/transport/retry.ts']").waitFor();
+    assert.equal(await dialog.locator("[data-commits]").isVisible(), false);
+    assert.deepEqual(await page.evaluate(() => remoteCore.reads.slice(-2).map(read => read.args.request)), [
+      { kind: "unpushed", head: hashes[0], offset: 1, unpushed_base: { kind: "upstream", hashes: hashes[2] } },
+      { kind: "range", from: hashes[2], to: hashes[0] },
+    ]);
+    await dialog.getByText(/2 unpushed commits/).waitFor();
+    if (process.env.UNPUSHED_CAPTURE && name === "Mac") {
+      for (const colorScheme of ["dark", "light"]) {
+        await page.emulateMedia({ colorScheme });
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `.build/${engine[0]}-${colorScheme[0]}.png` });
+      }
+    }
+    // The existing remote core has commit reads but no range request.
+    await page.evaluate(() => { remoteCore.noRange = true; });
+    await button("Refresh").click();
+    await dialog.getByText("# Retrying a connection").waitFor();
+    assert.equal(await dialog.locator(".changes-file").count(), 2);
+    await button("Show commits").click();
+    await dialog.getByRole("button", { name: /Make retry delays predictable/ }).waitFor();
+    await dialog.locator(".changes-file[title='src/transport/retry.ts']").waitFor();
+    assert.equal(await dialog.locator(".changes-file").count(), 1);
+    await button("History").click();
+    assert.equal(await button("All changes").count(), 0);
+  });
 }
 
 test("remote Changes shows raw patches, paged history and context from the session's core", async t => {
