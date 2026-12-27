@@ -27,9 +27,12 @@ watch(() => store.file, () => {
   source.value = false;
   zoom.value = 1;
   pinch = null;
-  // The file can finish loading after the sheet opens. Reset again after its
-  // content renders so the previous file's scroll cannot be restored.
-  nextTick(() => body.value?.scrollTo(0, 0));
+  // The file can finish loading after the sheet opens. Reset after rendering
+  // and layout so the previous file's scroll cannot be restored.
+  nextTick(() => {
+    body.value?.scrollTo(0, 0);
+    requestAnimationFrame(() => body.value?.scrollTo(0, 0));
+  });
 });
 watch(image, (picture, _previous, onCleanup) => {
   const measure = () => { imageWidth.value = picture?.naturalWidth ?? 0; };

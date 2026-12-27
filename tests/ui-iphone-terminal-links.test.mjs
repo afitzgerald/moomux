@@ -96,7 +96,7 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
     await reader.waitFor();
     assert.deepEqual(await reader.boundingBox(), { x: 0, y: 0, width: 393, height: 852 });
     assert.match(await body.innerText(), /let waypoint80 = 80;/);
-    assert.equal(await body.evaluate(el => el.scrollTop), 0);
+    await page.waitForFunction(() => document.querySelector("#file-reader-body").scrollTop === 0);
     if (process.env.FILE_READER_SHOTS && label === "src/Foo.swift") {
       await page.screenshot({ path: `${process.env.FILE_READER_SHOTS}/file-ios.png` });
     }

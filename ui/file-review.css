@@ -99,7 +99,7 @@
 }
 .markdown-revision-controls [aria-pressed="true"] { border-color: var(--edge); background: Canvas; font-weight: 600 }
 .markdown-revision-status { justify-self: end; margin: 0; color: var(--muted) }
-.file-reader-body { overflow: auto; overscroll-behavior: contain }
+.file-reader-body { overflow: auto; overscroll-behavior: contain; overflow-anchor: none }
 .markdown-revisions .file-preview-viewport { max-height: none; overflow: visible; --preview-surface: Canvas }
 .markdown-revisions .file-preview-panes { display: block }
 .markdown-revisions[data-revision="after"] .file-preview-pane.before,
