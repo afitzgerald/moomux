@@ -6,13 +6,11 @@ export async function checkTerminalScrollback(page, send, start) {
     const lines = Array.from({ length: 130 }, (_, i) => `line ${i}\r\n`).join("");
     writeTerminal(lines + "End of output");
   });
-  await page.waitForFunction(() => document.querySelector(".xterm-viewport").scrollTop > 100 &&
-    document.querySelector(".xterm-rows").lastElementChild.textContent.trim() === "End of output");
-  // xterm ignores the scroll event from positioning the buffer. Let the browser
-  // deliver it before a fast swipe can be coalesced into that same event.
-  const bottom = await page.evaluate(async () => {
+  await page.waitForFunction(() => document.querySelector(".xterm-rows")?.lastElementChild?.textContent.trim() === "End of output");
+  // xterm.js 6 keeps scroll position in its own scrollable element. Let it finish
+  // drawing the bottom row before a fast swipe can be coalesced with that frame.
+  await page.evaluate(async () => {
     await new Promise(requestAnimationFrame);
-    return document.querySelector(".xterm-viewport").scrollTop;
   });
   assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".terminal-surface"), start));
   await send("touchStart", [start]);
@@ -25,6 +23,5 @@ export async function checkTerminalScrollback(page, send, start) {
   }
   await send("touchEnd", []);
   // A moved scrollbar alone doesn't mean the reader can see earlier lines.
-  await page.waitForFunction(bottom => document.querySelector(".xterm-viewport").scrollTop < bottom &&
-    document.querySelector(".xterm-rows").lastElementChild.textContent.startsWith("line "), bottom);
+  await page.waitForFunction(() => document.querySelector(".xterm-rows")?.lastElementChild?.textContent.startsWith("line "));
 }

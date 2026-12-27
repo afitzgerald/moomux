@@ -1533,9 +1533,9 @@ function openPane({ justLaunched = false, launchedAgent } = {}) {
     // full when shown). A dialog only covers the pane for a moment, so that keeps its layout.
     if (hidden && switchingSession) surface.style.display = "none";
     if (!hidden) surface.style.display = "";
-    // One xterm.js 5.5 redraw skips that pause: every scroll refreshes the selection, and the DOM
+    // One xterm.js redraw skips that pause: every scroll refreshes the selection, and the DOM
     // renderer (all a kept pane has) then rebuilds each row. Hold it while the pane is kept, and
-    // let the next draw apply the selection. These are xterm.js internals, pinned at 5.5.0.
+    // let the next draw apply the selection. Recheck these internals with each xterm.js upgrade.
     const draws = terminal._core?._renderService;
     if (draws?._selectionState && hidden && switchingSession) draws.handleSelectionChanged = (start, end, columnSelectMode) => {
       Object.assign(draws._selectionState, { start, end, columnSelectMode });

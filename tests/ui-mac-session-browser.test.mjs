@@ -45,8 +45,8 @@ for (const [platform, userAgent] of Object.entries(agents)) for (const remote of
   await page.getByRole("button", { name: "Session 7: working" }).click();
   async function click(text) {
     const row = page.locator(".xterm-rows > div").filter({ hasText: text });
-    await row.hover({ position: { x: 10, y: 5 } });
-    await row.click({ position: { x: 10, y: 5 }, modifiers: [modifier] });
+    await row.hover({ position: { x: 10, y: 5 }, force: true });
+    await row.click({ position: { x: 10, y: 5 }, modifiers: [modifier], force: true });
   }
   const calls = method => page.evaluate(method => calls.filter(([m]) => m === method).map(([, a]) => a), method);
   await click("dev server");

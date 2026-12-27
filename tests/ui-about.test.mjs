@@ -38,7 +38,7 @@ for (const phone of [false, true]) test(`${phone ? "iPhone" : "Mac"} About shows
   assert.match(native, /Copyright \(c\) Steven Sheldon/);
   assert.doesNotMatch(native, /contains no standalone notice/);
   const hunkLicense = (await readFile(new URL("../node_modules/@afitzgerald/hunkwork-web/LICENSE", import.meta.url), "utf8")).trim();
-  assert.ok(native.includes("hunkwork v0.1.0\n\n" + hunkLicense));
+  assert.ok(native.includes("hunkwork v0.2.1\n\n" + hunkLicense));
   const web = frame.locator("details").filter({ has: frame.locator("summary", { hasText: "@afitzgerald/hunkwork-web" }) });
   assert.equal((await web.locator("pre").textContent()).trim(), hunkLicense);
   assert.equal(await frame.locator("a,script").count(), 0);

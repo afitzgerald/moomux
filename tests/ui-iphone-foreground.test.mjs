@@ -1,22 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chromium } from "playwright-core";
-import { waitForDevToolsPort } from "./chromium-devtools.mjs";
-import { appUrl, chromiumOnly } from "./ui-browser.mjs";
+import { appUrl, launchBrowser } from "./ui-browser.mjs";
 
 async function exercise(t, delivery) {
-  // Default focus emulation makes background tabs report document.hidden=false.
-  const server = await chromium.launchServer({
-    ...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" }),
-    args: ["--remote-debugging-port=0"],
-  });
-  t.after(() => server.close());
-  const port = await waitForDevToolsPort(server.process());
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true });
-  const context = browser.contexts()[0];
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 393, height: 852 });
-  await (await context.newCDPSession(page)).send("Emulation.setUserAgentOverride", { userAgent: "iPhone" });
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ userAgent: "iPhone", viewport: { width: 393, height: 852 } });
   await page.addInitScript(() => {
     localStorage.setItem("host", "disposable");
     // New notes would open a sheet over the list.
@@ -46,13 +35,17 @@ async function exercise(t, delivery) {
   await page.getByRole("button", { name: "Selected: working" }).click();
   await page.keyboard.type("ab"); // The bridge has 'a'; 'b' is queued.
   await page.waitForFunction(() => !!window.finishKey);
-  const other = await context.newPage();
-  await other.bringToFront();
-  assert.ok(await page.evaluate(() => document.hidden));
-  if (delivery === "while hidden") await page.evaluate(() => publish("parked"));
-  await page.bringToFront();
-  assert.equal(await page.evaluate(() => document.visibilityState), "visible");
-  if (delivery === "on return") await page.evaluate(() => publish("parked"));
+  // Headless engines keep tabs visible, so deliver the background transition explicitly.
+  await page.evaluate(delivery => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    if (delivery === "while hidden") publish("parked");
+    delete document.visibilityState;
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+    if (delivery === "on return") publish("parked");
+  }, delivery);
   await page.evaluate(() => finishKey());
   await page.keyboard.type("c");
   // The session ended under the terminal, so its screen closes back to the list.
@@ -70,6 +63,5 @@ async function exercise(t, delivery) {
 }
 
 for (const delivery of ["while hidden", "on return"]) {
-  test(`iPhone: parked Watch delivered ${delivery} discards queued input without revival`,
-    { skip: chromiumOnly("a hidden page: Playwright's WebKit keeps every page visible") }, t => exercise(t, delivery));
+  test(`iPhone: parked Watch delivered ${delivery} discards queued input without revival`, t => exercise(t, delivery));
 }

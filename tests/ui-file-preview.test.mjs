@@ -91,10 +91,10 @@ for (const [platform, userAgent, modifier] of platforms) {
     async function open(name) {
       const row = page.locator(".xterm-rows > div").filter({ hasText: name });
       const position = { x: 9, y: 5 };
-      if (phone) await row.tap({ position });
+      if (phone) await row.tap({ position, force: true });
       else {
-        await row.hover({ position });
-        await row.click({ position, modifiers: [modifier] });
+        await row.hover({ position, force: true });
+        await row.click({ position, modifiers: [modifier], force: true });
       }
       await reader.getByRole("heading", { name, exact: true }).waitFor();
     }

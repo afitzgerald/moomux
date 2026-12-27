@@ -70,12 +70,11 @@ for (const { name, userAgent, phone, modifier } of layouts) test(`${name} opens 
   await page.locator(".xterm").evaluate(async terminal => {
     await document.fonts.ready;
     const screen = terminal.querySelector(".xterm-screen");
-    const viewport = terminal.querySelector(".xterm-viewport");
+    const scrollbar = terminal.querySelector(".xterm-scrollable-element > .scrollbar.vertical");
     const style = getComputedStyle(terminal);
     const cellWidth = screen.getBoundingClientRect().width / cols;
-    const scrollbar = viewport.offsetWidth - viewport.clientWidth;
     const padding = parseInt(style.paddingLeft) + parseInt(style.paddingRight);
-    terminal.parentElement.style.width = `${Math.round(cellWidth * 48.5) + padding + scrollbar}px`;
+    terminal.parentElement.style.width = `${Math.round(cellWidth * 48.5) + padding + scrollbar.getBoundingClientRect().width}px`;
   });
   await page.waitForFunction(() => cols === 48, undefined, { timeout: 4000 });
 

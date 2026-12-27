@@ -1,3 +1,5 @@
 # Advisories tools/audit.sh accepts for now. Each entry says why and when it goes.
 [advisories]
-ignore = []
+# The Linux notification plugin still requires zbus 5, which has no patched release.
+# Remove by 2027-01-15 ET, or sooner when tauri-plugin-notification moves to zbus 6.
+ignore = ["RUSTSEC-2026-0724"]

@@ -1,27 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { chromium } from "playwright-core";
-import { waitForDevToolsPort } from "./chromium-devtools.mjs";
-import { appUrl, chromiumOnly } from "./ui-browser.mjs";
+import { androidUserAgent, appUrl, launchBrowser } from "./ui-browser.mjs";
 
-test("Android terminal retains input and grid across viewport and visibility changes",
-  { skip: chromiumOnly("a hidden page: Playwright's WebKit keeps every page visible") }, async t => {
-  // Playwright normally forces every tab to appear focused and visible.
-  // Connect to our own temporary Chrome profile without that override.
-  const server = await chromium.launchServer({
-    ...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" }),
-    args: ["--remote-debugging-port=0"],
-  });
-  t.after(() => server.close());
-  const port = await waitForDevToolsPort(server.process());
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true });
-  const context = browser.contexts()[0];
-  const page = await context.newPage();
+test("Android terminal retains input and grid across viewport and visibility changes", async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
   const viewport = { width: 412, height: 915 };
-  await page.setViewportSize(viewport);
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 16)" });
+  const page = await browser.newPage({ viewport, userAgent: androidUserAgent });
   const { version } = JSON.parse(await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url)));
   await page.addInitScript(version => {
     localStorage.setItem("host", "disposable");
@@ -61,11 +47,15 @@ test("Android terminal retains input and grid across viewport and visibility cha
   assert.equal(await background(), lightSurface);
   await page.setViewportSize({ ...viewport, height: 560 });
   await page.waitForFunction(rows => calls.at(-1)?.rows < rows, initial.rows);
-  const other = await context.newPage();
-  await other.bringToFront();
-  assert.equal(await page.evaluate(() => document.visibilityState), "hidden");
-  await page.bringToFront();
-  assert.equal(await page.evaluate(() => document.visibilityState), "visible");
+  // Headless engines keep tabs visible, so deliver the browser's visibility transition.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.visibilityState;
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await page.setViewportSize(viewport);
   await page.waitForFunction(rows => calls.at(-1)?.rows === rows, initial.rows);
   // Android's edge-to-edge WebView leaves the layout viewport full-height

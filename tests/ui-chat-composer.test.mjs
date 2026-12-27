@@ -777,7 +777,8 @@ for (const [platform, device] of [...desktops, ...phones]) {
     const stop = page.locator("#chat .chat-go .chat-stop");
     const at = await slotOf(page);
     const stops = async () => (await sent(page, "Interrupt")).length;
-    // As fast as the browser takes them, to an idle agent and to a busy one.
+    // Keep the interval between taps below Stop's 400ms guard even when the test runner is busy.
+    await stillClock(page);
     for (const state of ["done", "working"]) {
       await page.evaluate(state => window.publish(state), state);
       await box.fill("While " + state);
@@ -789,7 +790,7 @@ for (const [platform, device] of [...desktops, ...phones]) {
     assert.deepEqual((await sent(page, "SendPrompt")).map(a => a.args.prompt), ["While done", "While working"]);
     assert.equal(await stops(), 0);
 
-    await stillClock(page);
+    await page.clock.runFor(1000);
     await box.fill("Again");
     await tapAt(page, device, at);
     await stop.waitFor();

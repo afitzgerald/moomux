@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appUrl, launchBrowser } from "./ui-browser.mjs";
+import { appUrl, launchBrowser, touchscreen } from "./ui-browser.mjs";
 import { demoBrowserFixture } from "./ui-demo-browser.mjs";
 
 for (const width of [320, 402]) for (const colorScheme of ["light", "dark"]) {
@@ -46,15 +46,20 @@ for (const width of [320, 402]) for (const colorScheme of ["light", "dark"]) {
     await page.goto(appUrl);
     const button = name => page.getByRole("button", { name, exact:true });
     await button("Compare terminal renderers: needs-input").tap();
-    const viewport = page.locator(".xterm-viewport");
-    await page.waitForFunction(() => document.querySelector(".xterm-viewport")?.scrollTop > 0);
+    await page.waitForFunction(() => document.querySelector(".xterm-rows")?.lastElementChild?.textContent.includes("Scrollback 119"));
     await page.locator(".xterm-helper-textarea").press("a");
-    await viewport.evaluate(el => { el.scrollTop = 82; });
-    await page.waitForFunction(() => document.querySelector(".xterm-rows").innerText.includes("Scrollback 10"));
+    const screen = await page.locator(".xterm-screen").boundingBox();
+    const touch = await touchscreen(page);
+    const start = { x: screen.x + 20, y: screen.y + 20 };
+    await touch.send("touchStart", [start]);
+    for (let dy = 15; dy <= 105; dy += 15) await touch.send("touchMove", [{ x: start.x, y: start.y + dy }]);
+    await touch.send("touchEnd", []);
+    await page.waitForFunction(() => !document.querySelector(".xterm-rows")?.lastElementChild?.textContent.includes("Scrollback 119"));
+    await page.waitForTimeout(250); // xterm's scroll can animate after the first row changes.
     const before = await page.evaluate(() => {
       window.receiver = document.querySelector(".xterm-helper-textarea");
       window.surface = document.querySelector(".terminal-surface");
-      return document.querySelector(".xterm-viewport").scrollTop;
+      return document.querySelector(".xterm-rows").innerText;
     });
     const enter = async () => { await button("More").tap(); await button("Details").tap(); };
     await enter();
@@ -129,7 +134,7 @@ for (const width of [320, 402]) for (const colorScheme of ["light", "dark"]) {
     await button("Back to terminal").tap();
     const returned = () => page.waitForFunction(() => document.activeElement === receiver && surface === document.querySelector(".terminal-surface"));
     await returned();
-    assert.equal(await viewport.evaluate(el => el.scrollTop), before);
+    assert.equal(await page.locator(".xterm-rows").innerText(), before);
     assert.match(await page.locator(".xterm-rows").innerText(), /Scrollback 10/);
     await page.goForward();
     await button("Attach terminal").tap();

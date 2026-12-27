@@ -10,20 +10,20 @@ base64 v0.21.7: MIT OR Apache-2.0
 base64 v0.23.1: MIT OR Apache-2.0
 bitflags v2.13.2: MIT OR Apache-2.0
 block2 v0.6.2: MIT (MIT selected; upstream tag block2-0.6.2); manifest authors: Mads Marquart <mads@marquart.dk>
-brotli v9.0.0: BSD-3-Clause AND MIT
-brotli-decompressor v6.0.1: BSD-3-Clause/MIT
+brotli v9.1.6: BSD-3-Clause AND MIT
+brotli-decompressor v6.4.2: BSD-3-Clause/MIT
 bytes v1.12.2: MIT
 cfb v0.14.0: MIT
 cfg-if v1.0.5: MIT OR Apache-2.0
-cookie v0.18.2: MIT OR Apache-2.0
+cookie v0.18.4: MIT OR Apache-2.0
 core-foundation v0.10.1: MIT OR Apache-2.0
 core-foundation-sys v0.8.7: MIT OR Apache-2.0
 core-graphics v0.25.0: MIT OR Apache-2.0
 core-graphics-types v0.2.0: MIT OR Apache-2.0
-crc32fast v1.5.2: MIT OR Apache-2.0
+crc32fast v1.5.6: MIT OR Apache-2.0
 crossbeam-channel v0.5.17: MIT OR Apache-2.0
 crossbeam-utils v0.8.23: MIT OR Apache-2.0
-ctor v1.0.13: Apache-2.0 OR MIT
+ctor v1.0.15: Apache-2.0 OR MIT
 deranged v0.5.9: MIT OR Apache-2.0
 dirs v7.0.0: MIT OR Apache-2.0
 dirs-sys v0.5.0: MIT OR Apache-2.0
@@ -32,7 +32,7 @@ dpi v0.1.2: Apache-2.0 AND MIT
 dunce v1.0.5: CC0-1.0 OR MIT-0 OR Apache-2.0
 embed_plist v1.2.2: MIT OR Apache-2.0
 equivalent v1.0.3: Apache-2.0 OR MIT
-erased-serde v0.4.10: MIT OR Apache-2.0
+erased-serde v0.4.12: MIT OR Apache-2.0
 fdeflate v0.3.7: MIT OR Apache-2.0
 flate2 v1.1.10: MIT OR Apache-2.0
 fnv v1.0.7: Apache-2.0 / MIT
@@ -48,13 +48,13 @@ getrandom v0.3.4: MIT OR Apache-2.0
 glob v0.3.4: MIT OR Apache-2.0
 hashbrown v0.17.2: MIT OR Apache-2.0
 heck v0.5.0: MIT OR Apache-2.0
-http v1.5.0: MIT OR Apache-2.0
+http v1.6.0: MIT OR Apache-2.0
 http-body v1.1.0: MIT
 http-body-util v0.1.5: MIT
 httparse v1.10.1: MIT OR Apache-2.0
-hunkwork v0.1.0: MIT
-hyper v1.13.0: MIT
-hyper-util v0.1.21: MIT
+hunkwork v0.2.1: MIT
+hyper v1.13.1: MIT
+hyper-util v0.1.22: MIT
 icu_collections v2.4.0: Unicode-3.0
 icu_locale_core v2.4.0: Unicode-3.0
 icu_normalizer v2.4.0: Unicode-3.0
@@ -64,22 +64,22 @@ icu_properties_data v2.4.0: Unicode-3.0
 icu_provider v2.4.0: Unicode-3.0
 idna v1.1.0: MIT OR Apache-2.0
 idna_adapter v1.2.2: Apache-2.0 OR MIT
-indexmap v2.14.2: Apache-2.0 OR MIT
+indexmap v2.15.0: Apache-2.0 OR MIT
 infer v0.22.0: MIT
-ipnet v2.12.2: MIT OR Apache-2.0
+ipnet v2.12.3: MIT OR Apache-2.0
 itoa v1.0.19: MIT OR Apache-2.0
-json-patch v4.2.0: MIT/Apache-2.0
-jsonptr v0.7.1: MIT OR Apache-2.0
+json-patch v5.0.0: MIT/Apache-2.0
+jsonptr v0.8.2: MIT OR Apache-2.0
 keyboard-types v0.8.3: MIT OR Apache-2.0
-libc v0.2.191: MIT OR Apache-2.0
+libc v0.2.192: MIT OR Apache-2.0
 litemap v0.8.3: Unicode-3.0
 log v0.4.35: MIT OR Apache-2.0
-memchr v2.8.3: Unlicense OR MIT
+memchr v2.8.4: Unlicense OR MIT
 mime v0.3.18: MIT OR Apache-2.0
 miniz_oxide v0.8.9: MIT OR Zlib OR Apache-2.0
 miniz_oxide v0.9.1: MIT OR Zlib OR Apache-2.0
-mio v1.2.5: MIT
-muda v0.20.0: Apache-2.0 OR MIT
+mio v1.2.6: MIT
+muda v0.22.3: Apache-2.0 OR MIT
 num-conv v0.2.2: MIT OR Apache-2.0
 objc2 v0.6.5: MIT (MIT selected; upstream tag objc2-0.6.5); manifest authors: Mads Marquart <mads@marquart.dk>
 objc2-app-kit v0.3.2: Zlib OR Apache-2.0 OR MIT (MIT selected; upstream tag frameworks-0.3.2)
@@ -97,75 +97,74 @@ objc2-quartz-core v0.3.2: Zlib OR Apache-2.0 OR MIT (MIT selected; upstream tag 
 objc2-ui-kit v0.3.2: Zlib OR Apache-2.0 OR MIT (MIT selected; upstream tag frameworks-0.3.2)
 objc2-user-notifications v0.3.2: Zlib OR Apache-2.0 OR MIT (MIT selected; upstream tag frameworks-0.3.2)
 objc2-web-kit v0.3.2: Zlib OR Apache-2.0 OR MIT (MIT selected; upstream tag frameworks-0.3.2)
-once_cell v1.21.4: MIT OR Apache-2.0
 option-ext v0.2.0: MPL-2.0
 percent-encoding v2.3.2: MIT OR Apache-2.0
-phf v0.13.1: MIT
-phf_shared v0.13.1: MIT
-pin-project-lite v0.2.18: Apache-2.0 OR MIT
-plist v1.10.1: MIT
+phf v0.14.0: MIT
+phf_shared v0.14.0: MIT
+pin-project-lite v0.2.19: Apache-2.0 OR MIT
+plist v1.11.0: MIT
 png v0.18.1: MIT OR Apache-2.0
 potential_utf v0.1.6: Unicode-3.0
 powerfmt v0.2.1: MIT OR Apache-2.0
 quick-xml v0.42.0: MIT
 raw-window-handle v0.6.2: MIT OR Apache-2.0 OR Zlib
-regex v1.13.1: MIT OR Apache-2.0
-regex-automata v0.4.18: MIT OR Apache-2.0
-regex-syntax v0.8.11: MIT OR Apache-2.0
+regex v1.13.2: MIT OR Apache-2.0
+regex-automata v0.4.19: MIT OR Apache-2.0
+regex-syntax v0.8.12: MIT OR Apache-2.0
 reqwest v0.13.5: MIT OR Apache-2.0
 same-file v1.0.6: Unlicense/MIT
 semver v1.0.28: MIT OR Apache-2.0
-serde v1.0.229: MIT OR Apache-2.0
+serde v1.0.230: MIT OR Apache-2.0
 serde-untagged v0.1.9: MIT OR Apache-2.0
-serde_core v1.0.229: MIT OR Apache-2.0
-serde_json v1.0.154: MIT OR Apache-2.0
-serde_spanned v1.1.2: MIT OR Apache-2.0
-serde_with v3.24.0: MIT OR Apache-2.0
+serde_core v1.0.230: MIT OR Apache-2.0
+serde_json v1.0.157: MIT OR Apache-2.0
+serde_spanned v1.1.3: MIT OR Apache-2.0
+serde_with v3.25.0: MIT OR Apache-2.0
 serialize-to-javascript v0.1.2: MIT OR Apache-2.0
 simd-adler32 v0.3.10: MIT
-similar v2.7.0: Apache-2.0
-siphasher v1.0.4: MIT OR Apache-2.0
+similar v3.3.0: Apache-2.0
+siphasher v1.0.6: MIT OR Apache-2.0
 slab v0.4.12: MIT
-smallvec v1.16.6: MIT OR Apache-2.0
-socket2 v0.6.5: MIT OR Apache-2.0
+smallvec v1.16.7: MIT OR Apache-2.0
+socket2 v0.6.7: MIT OR Apache-2.0
 stable_deref_trait v1.2.1: MIT OR Apache-2.0
 swift-rs v1.0.9: MIT OR Apache-2.0
-sync_wrapper v1.0.2: Apache-2.0
-tao v0.37.1: Apache-2.0
-tauri v2.12.3: Apache-2.0 OR MIT
-tauri-runtime v2.12.1: Apache-2.0 OR MIT
-tauri-runtime-wry v2.12.1: Apache-2.0 OR MIT
-tauri-utils v2.10.4: Apache-2.0 OR MIT
-thiserror v2.0.21: MIT OR Apache-2.0
+sync_wrapper v1.0.3: Apache-2.0
+tao v0.38.0: Apache-2.0
+tauri v2.13.1: Apache-2.0 OR MIT
+tauri-runtime v2.13.1: Apache-2.0 OR MIT
+tauri-runtime-wry v2.14.0: Apache-2.0 OR MIT
+tauri-utils v2.11.1: Apache-2.0 OR MIT
+thiserror v2.0.24: MIT OR Apache-2.0
 time v0.3.55: MIT OR Apache-2.0
 time-core v0.1.9: MIT OR Apache-2.0
 tinystr v0.8.5: Unicode-3.0
-tokio v1.54.1: MIT
+tokio v1.55.0: MIT
 tokio-util v0.7.20: MIT
-toml v1.1.8+spec-1.1.0: MIT OR Apache-2.0
-toml_datetime v1.1.2+spec-1.1.0: MIT OR Apache-2.0
-toml_parser v1.1.5+spec-1.1.0: MIT OR Apache-2.0
-toml_writer v1.1.3+spec-1.1.0: MIT OR Apache-2.0
+toml v1.2.3+spec-1.1.0: MIT OR Apache-2.0
+toml_datetime v1.1.3+spec-1.1.0: MIT OR Apache-2.0
+toml_parser v1.1.7+spec-1.1.0: MIT OR Apache-2.0
+toml_writer v1.2.0+spec-1.1.0: MIT OR Apache-2.0
 tower v0.5.3: MIT
 tower-http v0.6.11: MIT
 tower-layer v0.3.3: MIT
 tower-service v0.3.3: MIT
-tracing v0.1.44: MIT
-tracing-core v0.1.36: MIT
+tracing v0.1.45: MIT
+tracing-core v0.1.37: MIT
 try-lock v0.2.5: MIT
 typeid v1.0.3: MIT OR Apache-2.0
 url v2.5.9: MIT OR Apache-2.0
 urlpattern v0.6.0: MIT
 utf8_iter v1.1.0: Apache-2.0 OR MIT
 utf_types v1.0.0: Apache-2.0 OR MIT
-uuid v1.28.0: Apache-2.0 OR MIT
-walkdir v2.5.0: Unlicense/MIT
+uuid v1.30.0: Apache-2.0 OR MIT
+walkdir v2.5.1: Unlicense/MIT
 want v0.3.2: MIT
 web-time v1.1.0: MIT OR Apache-2.0
 window-vibrancy v0.8.1: Apache-2.0 OR MIT
-winnow v1.0.4: MIT
+winnow v1.0.5: MIT
 writeable v0.6.4: Unicode-3.0
-wry v0.57.0: Apache-2.0 OR MIT
+wry v0.58.2: Apache-2.0 OR MIT
 yoke v0.8.4: Unicode-3.0
 zerofrom v0.1.8: Unicode-3.0
 zerotrie v0.2.5: Unicode-3.0
@@ -391,7 +390,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
 AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-adler2 v2.0.1, anyhow v1.0.105, atomic-waker v1.1.2, erased-serde v0.4.10, itoa v1.0.19, once_cell v1.21.4, pin-project-lite v0.2.18, semver v1.0.28, serde v1.0.229, serde-untagged v0.1.9, serde_core v1.0.229, serde_json v1.0.154, thiserror v2.0.21, typeid v1.0.3, zmij v1.0.23
+adler2 v2.0.1, anyhow v1.0.105, atomic-waker v1.1.2, erased-serde v0.4.12, itoa v1.0.19, pin-project-lite v0.2.19, semver v1.0.28, serde v1.0.230, serde-untagged v0.1.9, serde_core v1.0.230, serde_json v1.0.157, thiserror v2.0.24, typeid v1.0.3, zmij v1.0.23
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -417,7 +416,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-aho-corasick v1.1.5, memchr v2.8.3, walkdir v2.5.0
+aho-corasick v1.1.5, memchr v2.8.4, walkdir v2.5.1
 
 The MIT License (MIT)
 
@@ -441,13 +440,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-aho-corasick v1.1.5, memchr v2.8.3, same-file v1.0.6, walkdir v2.5.0
+aho-corasick v1.1.5, memchr v2.8.4, same-file v1.0.6, walkdir v2.5.1
 
 This project is dual-licensed under the Unlicense and MIT licenses.
 
 You may use this code under the terms of either license.
 
-alloc-no-stdlib v3.0.0, alloc-stdlib v0.3.0, brotli v9.0.0, brotli-decompressor v6.0.1
+alloc-no-stdlib v3.0.0, alloc-stdlib v0.3.0, brotli v9.1.6, brotli-decompressor v6.4.2
 
 Copyright (c) 2016 Dropbox, Inc.
 All rights reserved.
@@ -462,7 +461,7 @@ Redistribution and use in source and binary forms, with or without modification,
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-anyhow v1.0.105, erased-serde v0.4.10, itoa v1.0.19, libc v0.2.191, semver v1.0.28, serde v1.0.229, serde-untagged v0.1.9, serde_core v1.0.229, serde_json v1.0.154, thiserror v2.0.21, typeid v1.0.3
+anyhow v1.0.105, erased-serde v0.4.12, itoa v1.0.19, libc v0.2.192, semver v1.0.28, serde v1.0.230, serde-untagged v0.1.9, serde_core v1.0.230, serde_json v1.0.157, thiserror v2.0.24, typeid v1.0.3
 
 Apache License
                         Version 2.0, January 2004
@@ -689,7 +688,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-atomic-waker v1.1.2, base64 v0.21.7, base64 v0.23.1, bitflags v2.13.2, cfg-if v1.0.5, core-foundation v0.10.1, core-foundation-sys v0.8.7, core-graphics v0.25.0, core-graphics-types v0.2.0, crossbeam-channel v0.5.17, crossbeam-utils v0.8.23, equivalent v1.0.3, flate2 v1.1.10, fnv v1.0.7, form_urlencoded v1.2.3, glob v0.3.4, hashbrown v0.17.2, heck v0.5.0, httparse v1.10.1, idna v1.1.0, idna_adapter v1.2.2, indexmap v2.14.2, keyboard-types v0.8.3, log v0.4.35, mime v0.3.18, muda v0.20.0, once_cell v1.21.4, percent-encoding v2.3.2, png v0.18.1, regex v1.13.1, regex-automata v0.4.18, regex-syntax v0.8.11, serde_with v3.24.0, similar v2.7.0, smallvec v1.16.6, socket2 v0.6.5, stable_deref_trait v1.2.1, url v2.5.9, uuid v1.28.0, window-vibrancy v0.8.1, wry v0.57.0
+atomic-waker v1.1.2, base64 v0.21.7, base64 v0.23.1, bitflags v2.13.2, cfg-if v1.0.5, core-foundation v0.10.1, core-foundation-sys v0.8.7, core-graphics v0.25.0, core-graphics-types v0.2.0, crossbeam-channel v0.5.17, crossbeam-utils v0.8.23, equivalent v1.0.3, flate2 v1.1.10, fnv v1.0.7, form_urlencoded v1.2.3, glob v0.3.4, hashbrown v0.17.2, heck v0.5.0, httparse v1.10.1, idna v1.1.0, idna_adapter v1.2.2, indexmap v2.15.0, keyboard-types v0.8.3, log v0.4.35, mime v0.3.18, muda v0.22.3, percent-encoding v2.3.2, png v0.18.1, regex v1.13.2, regex-automata v0.4.19, regex-syntax v0.8.12, serde_with v3.25.0, similar v3.3.0, smallvec v1.16.7, socket2 v0.6.7, stable_deref_trait v1.2.1, url v2.5.9, uuid v1.30.0, window-vibrancy v0.8.1, wry v0.58.2
 
 Apache License
                         Version 2.0, January 2004
@@ -941,7 +940,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-bitflags v2.13.2, glob v0.3.4, log v0.4.35, regex v1.13.1, regex-automata v0.4.18, regex-syntax v0.8.11
+bitflags v2.13.2, glob v0.3.4, log v0.4.35, regex v1.13.2, regex-automata v0.4.19, regex-syntax v0.8.12
 
 Copyright (c) 2014 The Rust Project Developers
 
@@ -1064,7 +1063,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-brotli v9.0.0
+brotli v9.1.6
 
 Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
 
@@ -1138,7 +1137,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-cfg-if v1.0.5, socket2 v0.6.5
+cfg-if v1.0.5, socket2 v0.6.7
 
 Copyright (c) 2014 Alex Crichton
 
@@ -1166,7 +1165,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-cookie v0.18.2
+cookie v0.18.4
 
 Apache License
                         Version 2.0, January 2004
@@ -1371,7 +1370,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-cookie v0.18.2
+cookie v0.18.4
 
 Copyright (c) 2017 Sergio Benitez
 Copyright (c) 2014 Alex Crichton
@@ -1436,7 +1435,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 
-crc32fast v1.5.2, ctor v1.0.13, dpi v0.1.2, foreign-types v0.5.0, foreign-types-shared v0.3.1, json-patch v4.2.0, tao v0.37.1
+crc32fast v1.5.6, ctor v1.0.15, dpi v0.1.2, foreign-types v0.5.0, foreign-types-shared v0.3.1, json-patch v5.0.0, tao v0.38.0
 
 Apache License
                            Version 2.0, January 2004
@@ -1640,7 +1639,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-crc32fast v1.5.2
+crc32fast v1.5.6
 
 MIT License
 
@@ -2290,7 +2289,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-ctor v1.0.13
+ctor v1.0.15
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -2901,7 +2900,7 @@ express Statement of Purpose.
     party to this document and has no duty or obligation with respect to
     this CC0 or use of the Work.
 
-embed_plist v1.2.2, serialize-to-javascript v0.1.2, siphasher v1.0.4, utf8_iter v1.1.0, utf_types v1.0.0
+embed_plist v1.2.2, serialize-to-javascript v0.1.2, siphasher v1.0.6, utf8_iter v1.1.0, utf_types v1.0.0
 
 Apache License
                            Version 2.0, January 2004
@@ -3157,7 +3156,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-fdeflate v0.3.7, miniz_oxide v0.8.9, miniz_oxide v0.9.1, num-conv v0.2.2, pin-project-lite v0.2.18, raw-window-handle v0.6.2, sync_wrapper v1.0.2, tauri v2.12.3, tauri-runtime v2.12.1, tauri-runtime-wry v2.12.1, tauri-utils v2.10.4, time v0.3.55, time-core v0.1.9
+fdeflate v0.3.7, miniz_oxide v0.8.9, miniz_oxide v0.9.1, num-conv v0.2.2, pin-project-lite v0.2.19, raw-window-handle v0.6.2, sync_wrapper v1.0.3, tauri v2.13.1, tauri-runtime v2.13.1, tauri-runtime-wry v2.14.0, tauri-utils v2.11.1, time v0.3.55, time-core v0.1.9
 
 Apache License
                            Version 2.0, January 2004
@@ -3993,7 +3992,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-http v1.5.0
+http v1.6.0
 
 Apache License
                         Version 2.0, January 2004
@@ -4197,7 +4196,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-http v1.5.0
+http v1.6.0
 
 Copyright (c) 2017 http-rs authors
 
@@ -4275,7 +4274,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-hunkwork v0.1.0
+hunkwork v0.2.1
 
 MIT License
 
@@ -4299,7 +4298,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-hyper v1.13.0
+hyper v1.13.1
 
 Copyright (c) 2014-2026 Sean McArthur
 
@@ -4321,7 +4320,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-hyper-util v0.1.21
+hyper-util v0.1.22
 
 Copyright (c) 2023-2025 Sean McArthur
 
@@ -4448,7 +4447,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-indexmap v2.14.2
+indexmap v2.15.0
 
 Copyright (c) 2016--2017
 
@@ -4500,7 +4499,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-ipnet v2.12.2
+ipnet v2.12.3
 
 Apache License
                            Version 2.0, January 2004
@@ -4704,7 +4703,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-ipnet v2.12.2
+ipnet v2.12.3
 
 Copyright 2017 Juniper Networks, Inc.
 
@@ -4714,7 +4713,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-json-patch v4.2.0
+json-patch v5.0.0
 
 MIT License
 
@@ -4738,7 +4737,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-jsonptr v0.7.1
+jsonptr v0.8.2
 
 Apache License
                            Version 2.0, January 2004
@@ -4942,7 +4941,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-jsonptr v0.7.1
+jsonptr v0.8.2
 
 MIT License
 
@@ -4988,7 +4987,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-libc v0.2.191
+libc v0.2.192
 
 Copyright (c) The Rust Project Developers
 
@@ -5110,7 +5109,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-mio v1.2.5
+mio v1.2.6
 
 Copyright (c) 2014 Carl Lerche and other MIO contributors
 
@@ -5132,7 +5131,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-muda v0.20.0
+muda v0.22.3
 
 MIT License
 
@@ -5156,7 +5155,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-muda v0.20.0
+muda v0.22.3
 
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
@@ -5576,7 +5575,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   This Source Code Form is "Incompatible With Secondary Licenses", as
   defined by the Mozilla Public License, v. 2.0.
 
-phf v0.13.1, phf_shared v0.13.1
+phf v0.14.0, phf_shared v0.14.0
 
 The MIT License (MIT)
 
@@ -5599,7 +5598,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-plist v1.10.1
+plist v1.11.0
 
 Copyright (c) 2015 Edward Barnard
 
@@ -6189,7 +6188,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-serde_spanned v1.1.2, toml v1.1.8+spec-1.1.0, toml_datetime v1.1.2+spec-1.1.0, toml_parser v1.1.5+spec-1.1.0, toml_writer v1.1.3+spec-1.1.0
+serde_spanned v1.1.3, toml v1.2.3+spec-1.1.0, toml_datetime v1.1.3+spec-1.1.0, toml_parser v1.1.7+spec-1.1.0, toml_writer v1.2.0+spec-1.1.0
 
 Apache License
                            Version 2.0, January 2004
@@ -6393,7 +6392,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-serde_spanned v1.1.2, toml v1.1.8+spec-1.1.0, toml_datetime v1.1.2+spec-1.1.0, toml_parser v1.1.5+spec-1.1.0, toml_writer v1.1.3+spec-1.1.0
+serde_spanned v1.1.3, toml v1.2.3+spec-1.1.0, toml_datetime v1.1.3+spec-1.1.0, toml_parser v1.1.7+spec-1.1.0, toml_writer v1.2.0+spec-1.1.0
 
 Copyright (c) Individual contributors
 
@@ -6415,7 +6414,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-serde_with v3.24.0
+serde_with v3.25.0
 
 Copyright (c) 2015
 
@@ -6491,7 +6490,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-siphasher v1.0.4
+siphasher v1.0.6
 
 Copyright 2012-2016 The Rust Project Developers.
 Copyright 2016-2026 Frank Denis.
@@ -6501,7 +6500,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 <LICENSE-MIT or http://opensource.org/licenses/MIT>, at your
 option.
 
-siphasher v1.0.4
+siphasher v1.0.6
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -6549,7 +6548,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-smallvec v1.16.6
+smallvec v1.16.7
 
 Copyright (c) 2018 The Servo Project Developers
 
@@ -6831,7 +6830,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-tao v0.37.1
+tao v0.38.0
 
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
@@ -6852,7 +6851,7 @@ PackageDownloadLocation: git+https://github.com/tauri-apps/tao.git
 PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 
-tauri v2.12.3, tauri-runtime v2.12.1, tauri-runtime-wry v2.12.1, tauri-utils v2.10.4
+tauri v2.13.1, tauri-runtime v2.13.1, tauri-runtime-wry v2.14.0, tauri-utils v2.11.1
 
 MIT License
 
@@ -6898,7 +6897,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-tokio v1.54.1, tokio-util v0.7.20
+tokio v1.55.0, tokio-util v0.7.20
 
 MIT License
 
@@ -6978,7 +6977,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-tracing v0.1.44, tracing-core v0.1.36
+tracing v0.1.45, tracing-core v0.1.37
 
 Copyright (c) 2019 Tokio Contributors
 
@@ -7149,7 +7148,7 @@ limitations under the Licenses.
 Test code is dedicated to the Public Domain when so designated (see
 the individual files for PD/CC0-dedicated sections).
 
-uuid v1.28.0
+uuid v1.30.0
 
 Copyright (c) 2014 The Rust Project Developers
 Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
@@ -7474,7 +7473,7 @@ PackageDownloadLocation: git+https://github.com/tauri-apps/window-vibrancy.git
 PackageDownloadLocation: git+ssh://github.com/tauri-apps/window-vibrancy.git
 Creator: Person: Daniel Thompson-Yvetot
 
-winnow v1.0.4
+winnow v1.0.5
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -7495,7 +7494,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-wry v0.57.0
+wry v0.58.2
 
 MIT License
 
@@ -7519,7 +7518,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-wry v0.57.0
+wry v0.58.2
 
 SPDXVersion: SPDX-2.1
 DataLicense: CC0-1.0
