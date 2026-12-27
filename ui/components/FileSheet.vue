@@ -24,14 +24,14 @@ const preview = computed(() => typeof store.file.content === "string"
   : null);
 const rendered = computed(() => source.value ? null : preview.value);
 watch(() => store.file, () => {
+  const focused = document.activeElement === body.value;
   source.value = false;
   zoom.value = 1;
   pinch = null;
-  // The file can finish loading after the sheet opens. Reset after rendering
-  // and layout so the previous file's scroll cannot be restored.
+  // A new file gets a fresh scroll container after the content renders.
   nextTick(() => {
+    if (focused) body.value?.focus({ preventScroll: true });
     body.value?.scrollTo(0, 0);
-    requestAnimationFrame(() => body.value?.scrollTo(0, 0));
   });
 });
 watch(image, (picture, _previous, onCleanup) => {
@@ -106,7 +106,7 @@ function followLink(event) {
         <button type="button" class="chrome-glass-button" aria-label="Zoom in" :disabled="zoom >= maxZoom" @click="setZoom(zoom + .25)">+</button>
       </div>
     </header>
-    <div id="file-reader-body" ref="body" class="file-reader-body" tabindex="0" role="region" aria-label="File contents">
+    <div id="file-reader-body" :key="store.file" ref="body" class="file-reader-body" tabindex="0" role="region" aria-label="File contents">
       <p id="file-status" role="status">{{ store.file.status }}</p>
       <div v-if="rendered?.html != null" class="file-markdown" @click="followLink" @auxclick="followLink" v-html="rendered.html"></div>
       <div v-else-if="rendered?.rows" class="file-table">
