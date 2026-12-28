@@ -210,6 +210,7 @@ async fn changes_requests_and_replies_cross_the_action_boundary() {
     let context = json!({"before":"before\n","after":"after\n"});
     let (listener, endpoint) = fixture().await;
     for (request, response, expected) in [
+        (json!({"kind":"working","include_ignored":true}), json!({"result":working}), parsed.clone()),
         (json!({"kind":"working"}), json!({"result":working}), parsed),
         (
             json!({"kind":"history","offset":0,"head":null}),

@@ -588,7 +588,10 @@ async function installRemoteChangesCore(page, { platform = "mac", legacy = false
       }
       switch (request.kind) {
         case "working": return {
-          ok: true, patch: core.unborn ? notesPatch : transportPatch, truncated: false,
+          ok: true, supports_ignored: core.supportsIgnored,
+          ignored_paths: request.include_ignored ? [".env.local"] : [],
+          patch: (core.clean ? "" : core.unborn ? notesPatch : transportPatch) +
+            (request.include_ignored ? notesPatch.replaceAll("docs/retries.md", ".env.local") : ""), truncated: false,
           base_commit: core.unborn ? "4b825dc642cb6eb9a060e54bf8d69288fbee4904" : base, revision: null,
         };
         case "unpushed":
@@ -619,6 +622,37 @@ async function installRemoteChangesCore(page, { platform = "mac", legacy = false
 }
 
 for (const [name, platform, userAgent] of [["Mac", "mac", "Macintosh"], ["Windows", "windows", "Windows NT 10.0"], ["Ubuntu", "ubuntu", "X11; Linux x86_64"]]) {
+  test(`${name}: show ignored files in Working tree`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ userAgent, colorScheme: "dark", viewport: { width: 1260, height: 800 } });
+    await installRemoteChangesCore(page, { platform });
+    await page.evaluate(() => { remoteCore.supportsIgnored = true; });
+    await page.getByRole("button", { name: "Changes", exact: true }).click();
+    const dialog = page.locator("#desktop-changes");
+    const button = name => dialog.getByRole("button", { name, exact: true });
+    const ignored = dialog.locator(".changes-file[title='.env.local']");
+    await button("File list options").click();
+    assert.equal(await ignored.count(), 0);
+    await button("Show ignored files").click();
+    await ignored.waitFor();
+    assert.equal(await ignored.locator("[aria-label=ignored]").textContent(), "!");
+    await dialog.locator(".changes-file[title='src/transport/retry.ts']").waitFor();
+    await button("File list options").click();
+    assert.equal(await button("Show ignored files").getAttribute("aria-pressed"), "true");
+    if (process.env.IGNORED_CAPTURE && platform === "mac") await page.screenshot({ path: ".build/ignored.png" });
+    await page.evaluate(() => { remoteCore.clean = true; });
+    await button("Show ignored files").click();
+    await ignored.waitFor({ state: "detached" });
+    await dialog.locator("[data-diff]").getByText("No working-tree edits.").waitFor();
+    await button("File list options").click();
+    await button("Show ignored files").click();
+    await ignored.waitFor();
+    await button("History").click();
+    await button("File list options").click();
+    assert.equal(await button("Show ignored files").count(), 0);
+  });
+
   test(`${name}: review all unpushed changes across pages`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());

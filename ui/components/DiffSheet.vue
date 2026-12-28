@@ -16,7 +16,7 @@ import { normalizeHost } from "../host.js";
 import { readBaseText, readWorktreeText } from "../markdown.js";
 import { imageReader } from "../diff-image.js";
 import { relativeAge } from "../mac-inspector.js";
-import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
+import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest, workingRequest } from "../remote-changes.js";
 import { unpushedPatch, unpushedSummary } from "../unpushed-changes.js";
 import ChangesNotes from "./ChangesNotes.vue";
 import DiffFile from "./DiffFile.vue";
@@ -68,6 +68,7 @@ const olderHidden = ref(true);
 const refreshDisabled = ref(false);
 const olderDisabled = ref(false);
 const sourceData = shallowReactive(new Map());
+const showIgnored = ref(false);
 const summaryText = ref("");
 const rawText = ref("");
 const rawVisible = ref(false);
@@ -588,6 +589,17 @@ function fillSources(results) {
   return failures;
 }
 
+function toggleIgnored() {
+  // A refresh cancelled by switching sources may still repopulate the cache.
+  opened++;
+  const next = !showIgnored.value;
+  run(() => readChanges(target.value.id, workingRequest(next)), result => {
+    showIgnored.value = next;
+    sourceData.set("working", result);
+    return chooseSource("working");
+  });
+}
+
 function loadSources(wanted) {
   if (legacy.value) {
     legacyComparison = true;
@@ -597,7 +609,7 @@ function loadSources(wanted) {
   setStatus("Loading…");
   const id = target.value.id;
   // Check the preferred source first so it doubles as the protocol probe.
-  const read = kind => readChanges(id, isCommitList(kind) ? { kind, offset: 0 } : { kind });
+  const read = kind => readChanges(id, isCommitList(kind) ? { kind, offset: 0 } : workingRequest(showIgnored.value));
   const opening = ++opened;
   run(async current => {
     const first = read(wanted).then(async data => {
@@ -771,6 +783,7 @@ function backOne() {
 function open(session, snapshot, focus) {
   if (document.querySelector("dialog[open]")) return;
   phone.value = true;
+  showIgnored.value = false;
   target.value = session;
   bookmarks.value = loadBookmarks(normalizeHost(f.host) || f.host, session.worktree_path);
   bookmarksOnly.value = false;
@@ -900,7 +913,7 @@ onMounted(() => {
     </div>
   </header>
   <ChangesNotes v-if="modern && view.result && entries.length" :key="shownSeq" :result="view.result"
-    :session="target" :current="selected" :check="() => readChanges(target.id, { kind: 'working' })" @finish="dismiss" />
+    :session="target" :current="selected" :check="() => readChanges(target.id, workingRequest(showIgnored))" @finish="dismiss" />
   <nav id="phone-diff-sources" aria-label="Review source" :hidden="!showSources || !sourceData.size">
     <button v-for="kind in kinds" :key="kind" :data-phone-source="kind" :hidden="!sourceData.has(kind)"
       :aria-pressed="String(kind === source)" @click="pickSource(kind)">{{ sourceLabels[kind] }}</button>
@@ -927,13 +940,15 @@ onMounted(() => {
   <p id="phone-diff-status" role="status" :data-reader-status="statusError ? '' : null" :hidden="statusHidden">{{ statusText }}</p>
   <p id="diff-summary" :hidden="phone ? reading || !summaryText : null">{{ summaryText }}</p>
   <div id="diff-list" :hidden="route !== 'list'">
+    <button v-if="source === 'working' && sourceData.get('working')?.supports_ignored" data-show-ignored
+      :aria-pressed="String(showIgnored)" :disabled="refreshDisabled" @click="toggleIgnored">Show ignored files</button>
     <template v-if="entries.length">
       <button v-if="bookmarks" data-bookmark-filter :hidden="!hasBookmarks" :aria-pressed="String(bookmarksOnly)" @click="bookmarksOnly = !bookmarksOnly">Bookmarked files</button>
       <section v-for="group in listing" :key="group.title" :aria-label="group.title">
         <h3>{{ group.title }}</h3>
         <div v-for="entry in group.entries" :key="entry.file.path" :data-list-path="entry.file.path" :hidden="bookmarksOnly && !marked(entry.file.path)">
           <button data-open-diff :aria-label="`Show diff for ${entry.file.path}`" @click="jump(entry)">
-            <strong>{{ basename(entry.file.path) }}</strong>
+            <strong><template v-if="view.result?.ignored_paths?.includes(entry.file.path)">Ignored · </template>{{ basename(entry.file.path) }}</strong>
             <span class="diff-list-counts"><template v-if="entry.file.binary">binary</template><template v-else><span class="diff-list-added">+{{ entry.file.additions }}</span> <span class="diff-list-removed">−{{ entry.file.deletions }}</span></template></span>
             <small><bdi v-if="fileLocation(entry.file)">{{ fileLocation(entry.file) }}</bdi></small>
           </button>

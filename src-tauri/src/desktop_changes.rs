@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 use tauri::{State, WebviewWindow};
 
 const PATCH_LIMIT: usize = 4 * 1024 * 1024;
+// Ignored paths become literal argv entries. Bound both the command and the file list.
+const IGNORED_PATH_BYTES: usize = 64 * 1024;
+const IGNORED_FILE_LIMIT: usize = 250;
 const PAGE_SIZE: usize = 40;
 const CONTEXT_LIMIT: u64 = 1024 * 1024;
 const WORKTREE_TTL: Duration = Duration::from_secs(30);
@@ -98,8 +101,7 @@ fn patch_command(root: &Path) -> Command {
     command
 }
 
-// Stop at the byte budget and retain only complete file sections.
-fn append_patch(command: &mut Command, patch: &mut Vec<u8>) -> Result<bool, String> {
+fn append_limited(command: &mut Command, bytes: &mut Vec<u8>, limit: usize) -> Result<bool, String> {
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -112,34 +114,41 @@ fn append_patch(command: &mut Command, patch: &mut Vec<u8>) -> Result<bool, Stri
         let _ = stderr.read_to_end(&mut bytes);
         bytes
     });
-    let start = patch.len();
     let read = child
         .stdout
         .take()
         .unwrap()
-        .take((PATCH_LIMIT - start + 1) as u64)
-        .read_to_end(patch);
-    let truncated = patch.len() > PATCH_LIMIT;
+        .take((limit - bytes.len() + 1) as u64)
+        .read_to_end(bytes);
+    let truncated = bytes.len() > limit;
     if truncated || read.is_err() {
         let _ = child.kill();
     }
     let status = child.wait().map_err(|error| error.to_string())?;
     let errors = errors.join().unwrap_or_default();
     read.map_err(|error| error.to_string())?;
+    if !truncated && !status.success() {
+        let errors = String::from_utf8_lossy(&errors);
+        let errors = errors.trim();
+        return Err(if errors.is_empty() {
+            format!("Git could not read the changes ({status}).")
+        } else {
+            format!("Git: {errors}")
+        });
+    }
+    Ok(truncated)
+}
+
+// Stop at the byte budget and retain only complete file sections.
+fn append_patch(command: &mut Command, patch: &mut Vec<u8>) -> Result<bool, String> {
+    let start = patch.len();
+    let truncated = append_limited(command, patch, PATCH_LIMIT)?;
     if truncated {
         let end = patch[start..PATCH_LIMIT]
             .windows(b"\ndiff --git ".len())
             .rposition(|bytes| bytes == b"\ndiff --git ")
             .map_or(start, |offset| start + offset + 1);
         patch.truncate(end);
-    } else if !status.success() {
-        let errors = String::from_utf8_lossy(&errors);
-        let errors = errors.trim();
-        return Err(if errors.is_empty() {
-            format!("Git could not read the patch ({status}).")
-        } else {
-            format!("Git: {errors}")
-        });
     }
     Ok(truncated)
 }
@@ -159,7 +168,7 @@ fn empty_tree(root: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
 }
 
-fn working(root: &Path) -> Result<Value, String> {
+fn working(root: &Path, include_ignored: bool) -> Result<Value, String> {
     let head = match resolve(root, "HEAD") {
         Some(head) => head,
         None => empty_tree(root)?,
@@ -179,20 +188,69 @@ fn working(root: &Path) -> Result<Value, String> {
     }
     // Mark untracked files intent-to-add in a throwaway copy of the index, so a
     // single `git diff` shows them as new files without touching the real index.
-    let index = if paths.is_empty() { None } else { Some(TempIndex::new(root, paths)?) };
+    let index = if paths.is_empty() { None } else { Some(TempIndex::new(root, paths, false)?) };
     let mut command = patch_command(root);
     if let Some(index) = &index {
         command.env("GIT_INDEX_FILE", &index.0);
     }
     let mut patch = Vec::new();
-    let truncated = append_patch(command.args([&head, "--"]), &mut patch)?;
-    Ok(patch_response(patch, truncated, &head, None))
+    let mut truncated = append_patch(command.args([&head, "--"]), &mut patch)?;
+    // Generated trees can be huge. Give ordinary changes the full patch budget first.
+    let mut ignored = Vec::new();
+    if include_ignored && !truncated {
+        let mut names = Vec::new();
+        truncated = append_limited(
+            git(root).args(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"]),
+            &mut names,
+            IGNORED_PATH_BYTES,
+        )?;
+        // A partial final path could name a different file or directory.
+        if truncated {
+            names.truncate(names[..IGNORED_PATH_BYTES].iter().rposition(|&b| b == 0).map_or(0, |i| i + 1));
+        }
+        // Preserve the ordinary deletion when an ignored copy remains after git rm --cached.
+        let deleted = output(git(root).args([
+            "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z", "--",
+        ]))?;
+        let deleted: std::collections::HashSet<_> = deleted.split(|&b| b == 0).collect();
+        let mut paths = Vec::new();
+        for name in names.split(|&byte| byte == 0).filter(|name| !name.is_empty()) {
+            if deleted.contains(name) {
+                continue;
+            }
+            if ignored.len() >= IGNORED_FILE_LIMIT {
+                truncated = true;
+                break;
+            }
+            let path = std::ffi::OsStr::from_bytes(name);
+            if root.join(path).symlink_metadata().is_ok_and(|m| m.is_file() || m.is_symlink()) {
+                ignored.push(path.to_owned());
+                paths.extend_from_slice(name);
+                paths.push(0);
+            }
+        }
+        if !paths.is_empty() {
+            let index = TempIndex::new(root, paths, true)?;
+            truncated |= append_patch(
+                patch_command(root)
+                    .env("GIT_INDEX_FILE", &index.0)
+                    .env("GIT_LITERAL_PATHSPECS", "1")
+                    .arg("--")
+                    .args(&ignored),
+                &mut patch,
+            )?;
+        }
+    }
+    let mut result = patch_response(patch, truncated, &head, None);
+    result["supports_ignored"] = json!(true);
+    result["ignored_paths"] = json!(ignored.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>());
+    Ok(result)
 }
 
 struct TempIndex(PathBuf);
 
 impl TempIndex {
-    fn new(root: &Path, nul_paths: Vec<u8>) -> Result<Self, String> {
+    fn new(root: &Path, nul_paths: Vec<u8>, ignored: bool) -> Result<Self, String> {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let index = Self(std::env::temp_dir().join(format!(
             "moomux-changes-index-{}-{}",
@@ -213,7 +271,7 @@ impl TempIndex {
                 "--intent-to-add",
                 "--pathspec-from-file=-",
                 "--pathspec-file-nul",
-            ]),
+            ]).args(ignored.then_some("--force")),
             nul_paths,
         )?;
         Ok(index)
@@ -513,7 +571,7 @@ pub async fn local_changes(
             return Err("The local worktree is unavailable.".into());
         }
         match request {
-            ChangeRequest::Working => working(root),
+            ChangeRequest::Working { include_ignored } => working(root, include_ignored),
             ChangeRequest::Unpushed {
                 offset,
                 head,
@@ -569,7 +627,7 @@ mod tests {
         let write = |path: &str, text: &str| fs::write(root.join(path), text).unwrap();
         write("config.toml", "timeout = 10\n");
         run(&["add", "config.toml"]);
-        assert!(patch_text(&working(root).unwrap()).contains("+timeout = 10"));
+        assert!(patch_text(&working(root, false).unwrap()).contains("+timeout = 10"));
         let tree = run(&["write-tree"]);
         let seed = run(&["commit-tree", &tree, "-m", "Initial configuration"]);
         run(&["update-ref", "HEAD", &seed]);
@@ -602,7 +660,25 @@ mod tests {
         write("notes to review.md", "# New notes\n");
 
         let index = fs::read(root.join(".git/index")).unwrap();
-        let patch = working(root).unwrap();
+        write(".git/info/exclude", "*.local\ncache/\n");
+        write(".env.local", "ignored setting\n");
+        fs::create_dir(root.join("cache")).unwrap();
+        write("cache/a [1]", "ignored cache\n");
+        let patch = working(root, false).unwrap();
+        assert!(!patch_text(&patch).contains("ignored"));
+        let with_ignored = working(root, true).unwrap();
+        assert_eq!(with_ignored["ignored_paths"], json!([".env.local", "cache/a [1]"]));
+        assert!(patch_text(&with_ignored).contains("+ignored setting"));
+        assert!(patch_text(&with_ignored).contains("+ignored cache"));
+        assert!(patch_text(&with_ignored).starts_with(&patch_text(&patch)));
+        for i in 0..IGNORED_FILE_LIMIT {
+            write(&format!("cache/generated-{i}"), "generated\n");
+        }
+        let limited = working(root, true).unwrap();
+        assert_eq!(limited["truncated"], true);
+        assert_eq!(limited["ignored_paths"].as_array().unwrap().len(), IGNORED_FILE_LIMIT);
+        assert!(patch_text(&limited).starts_with(&patch_text(&patch)));
+        assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
         assert!(patch_text(&patch).contains("-timeout = 20\n+timeout = 40"));
         assert_eq!(patch["hunkwork_files"][1]["path"], "notes to review.md");
         assert_eq!(patch["hunkwork_files"][1]["status"], "added");
@@ -711,5 +787,14 @@ mod tests {
             assert_eq!(older["commits"].as_array().unwrap().len(), 1);
             assert_eq!(older["more"], false);
         }
+
+        // A staged deletion can leave an ignored copy at the same path.
+        run(&["update-index", "--force-remove", "config.toml"]);
+        write(".git/info/exclude", "config.toml\n");
+        let removed = working(root, true).unwrap();
+        let rows: Vec<_> = removed["hunkwork_files"].as_array().unwrap().iter()
+            .filter(|file| file["path"] == "config.toml").collect();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["status"], "removed");
     }
 }

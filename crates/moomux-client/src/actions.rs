@@ -30,7 +30,10 @@ pub struct CreateSession {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ChangeRequest {
-    Working,
+    Working {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        include_ignored: bool,
+    },
     Unpushed {
         offset: usize,
         head: Option<String>,
@@ -403,7 +406,7 @@ impl Endpoint {
             Action::Diff { .. } => result["truncated"] != true,
             // Changes truncates at file boundaries, so even a limited patch can be parsed.
             Action::Changes {
-                request: ChangeRequest::Working | ChangeRequest::Commit { .. } | ChangeRequest::Range { .. },
+                request: ChangeRequest::Working { .. } | ChangeRequest::Commit { .. } | ChangeRequest::Range { .. },
                 ..
             } => result["hunkwork_files"].is_null(),
             _ => false,

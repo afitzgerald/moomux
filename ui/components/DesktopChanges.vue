@@ -16,7 +16,7 @@ import { loadBookmarks } from "../diff-bookmarks.js";
 import { readBaseText, readWorktreeText } from "../markdown.js";
 import { imageReader } from "../diff-image.js";
 import { registerDialogCommands } from "../mac-session-commands.js";
-import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest } from "../remote-changes.js";
+import { confirmRange, hasChangesContent, olderChangesRequest, rangeUnsupportedMessage, remoteChangeReader, unknownChanges, unknownChangesRequest, workingRequest } from "../remote-changes.js";
 import { unpushedPatch, unpushedSummary } from "../unpushed-changes.js";
 import ChangesNotes from "./ChangesNotes.vue";
 import CommitHistory from "./CommitHistory.vue";
@@ -63,6 +63,9 @@ const files = shallowRef([]);
 const visible = shallowRef([]);
 const selectedFile = shallowRef(null);
 const filter = ref("");
+const showIgnored = ref(false);
+const canShowIgnored = ref(false);
+const ignoredPaths = shallowRef(new Set());
 const heading = ref("Files");
 const emptyMessage = ref("");
 const bookmarks = shallowRef({ has: () => false, toggle: () => false, scope: list => list });
@@ -302,6 +305,26 @@ async function keepFileVisible() {
   if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
   else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
 }
+async function toggleIgnored() {
+  optionsMenu.value.hidePopover();
+  const token = request;
+  const next = !showIgnored.value;
+  refreshDisabled.value = true;
+  setStatus("Loading changes…");
+  try {
+    const result = await readChanges(session.id, workingRequest(next));
+    if (token !== request || !dialog.value.open) return;
+    showIgnored.value = next;
+    sourceData.set("working", result);
+    refreshDisabled.value = false;
+    showSource("working", { preferFile: selectedFile.value?.path });
+  } catch (error) {
+    if (token === request) {
+      refreshDisabled.value = false;
+      setStatus(String(error));
+    }
+  }
+}
 function toggleFlat() {
   optionsMenu.value.hidePopover();
   flatList.value = !flatList.value;
@@ -495,7 +518,9 @@ function onListKey(event, which) {
 
 const review = shallowRef(null);
 function showResult(result, prefer) {
-  review.value = { session, result, check: () => readChanges(session.id, { kind: "working" }) };
+  review.value = { session, result, check: () => readChanges(session.id, workingRequest(showIgnored.value)) };
+  canShowIgnored.value = source.value === "working" && !!result.supports_ignored;
+  ignoredPaths.value = new Set(result.ignored_paths);
   files.value = patchFiles(result);
   lastResult = result;
   readContext = contextReader(session, result);
@@ -695,6 +720,7 @@ function showSource(next, { preferFile, preferCommit, preferCompare, preferAll, 
   request++;
   patchRequest++;
   source.value = next;
+  canShowIgnored.value = false;
   files.value = [];
   commits = [];
   selectedFile.value = selectedCommit.value = null;
@@ -727,7 +753,7 @@ function showSource(next, { preferFile, preferCommit, preferCompare, preferAll, 
   } else {
     basis.value = next === "comparison"
       ? `Comparison provided by the connected computer${result.base ? ` · against ${result.base}` : ""}.`
-      : "Staged, unstaged, and untracked edits compared with HEAD.";
+      : showIgnored.value ? "Working tree including ignored files (!)." : "Staged, unstaged, and untracked edits compared with HEAD.";
     showResult(result, preferFile);
   }
 }
@@ -747,7 +773,7 @@ async function loadSources(keepSelection) {
   const generation = connection();
   let showedWorking = false;
   const results = await Promise.allSettled(kinds.map(async kind => {
-    const data = await readChanges(session.id, kind === "working" ? { kind } : { kind, offset: 0 });
+    const data = await readChanges(session.id, kind === "working" ? workingRequest(showIgnored.value) : { kind, offset: 0 });
     if (kind === "working" && (!previous || previous === kind) && dlg.open && token === request &&
         (readLocal || generation === connection()) && hasChangesContent(kind, data)) {
       sourceData.set(kind, data);
@@ -831,6 +857,7 @@ function open(target) {
   if (document.querySelector("dialog[open]")) return;
   const { readLocal: local, computer } = f.desktopChanges;
   readLocal = local;
+  showIgnored.value = false;
   rangeUnsupported = false;
   readChanges = readLocal || (reader ??= remoteChangeReader(f.call, connection));
   session = target;
@@ -900,7 +927,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
       <section aria-label="Changed files">
         <div class="changes-file-list-heading">
           <h3 data-files-heading>{{ heading }}</h3>
-          <button ref="fileOptions" data-file-options type="button" popovertarget="changes-file-options" aria-label="File list options" title="File list options" :hidden="!files.length">
+          <button ref="fileOptions" data-file-options type="button" popovertarget="changes-file-options" aria-label="File list options" title="File list options" :hidden="!files.length && !canShowIgnored">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
               <circle cx="8" cy="8" r="6"/><path d="M5 6h6M6 8h4m-3 2h2"/>
             </svg>
@@ -911,6 +938,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
             <button data-bookmark-filter type="button" :hidden="!hasBookmarks" :aria-pressed="String(bookmarksOnly)" @click="chooseFileScope(true)">Only bookmarked files</button>
             <hr data-bookmark-divider :hidden="!hasBookmarks">
             <button data-flat-files type="button" :aria-pressed="String(flatList)" @click="toggleFlat">Flat list</button>
+            <button v-if="canShowIgnored" type="button" :disabled="refreshDisabled" :aria-pressed="String(showIgnored)" @click="toggleIgnored">Show ignored files</button>
             <button data-fold-folders type="button" :disabled="foldDisabled" @click="foldAll">{{ allFolded ? "Expand all folders" : "Collapse all folders" }}</button>
           </div>
         </div>
@@ -928,7 +956,8 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                 :aria-pressed="String(marked(row.file.path))" @click="toggleBookmark(row.file.path)"></button>
               <button class="changes-file" :title="row.file.path" :aria-current="String(row.file === selectedFile)" :data-kind="row.file.status || ''"
                 @click="selectFile(row.file)" @keydown="onFileKey($event, row.file)">
-                <span class="changes-file-mark" :data-kind="row.file.status || ''" :aria-label="row.file.status || 'changed'">{{ statusMark[row.file.status] || "•" }}</span>
+                <span v-if="ignoredPaths.has(row.file.path)" class="changes-file-mark" aria-label="ignored">!</span>
+                <span v-else class="changes-file-mark" :data-kind="row.file.status || ''" :aria-label="row.file.status || 'changed'">{{ statusMark[row.file.status] || "•" }}</span>
                 <span class="changes-file-name">{{ flatList ? row.file.path : basename(row.file.path) }}</span>
                 <span class="changes-counts"><span v-if="row.file.additions" class="changes-added">+{{ row.file.additions }}</span><span v-if="row.file.deletions" class="changes-removed">−{{ row.file.deletions }}</span></span>
                 <small v-if="row.file.previousPath">was {{ row.file.previousPath }}</small>
