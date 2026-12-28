@@ -208,8 +208,16 @@ fn working(root: &Path, include_ignored: bool) -> Result<Value, String> {
         if truncated {
             names.truncate(names[..IGNORED_PATH_BYTES].iter().rposition(|&b| b == 0).map_or(0, |i| i + 1));
         }
+        // Preserve the ordinary deletion when an ignored copy remains after git rm --cached.
+        let deleted = output(git(root).args([
+            "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z", "--",
+        ]))?;
+        let deleted: std::collections::HashSet<_> = deleted.split(|&b| b == 0).collect();
         let mut paths = Vec::new();
         for name in names.split(|&byte| byte == 0).filter(|name| !name.is_empty()) {
+            if deleted.contains(name) {
+                continue;
+            }
             if ignored.len() >= IGNORED_FILE_LIMIT {
                 truncated = true;
                 break;
@@ -779,5 +787,14 @@ mod tests {
             assert_eq!(older["commits"].as_array().unwrap().len(), 1);
             assert_eq!(older["more"], false);
         }
+
+        // A staged deletion can leave an ignored copy at the same path.
+        run(&["update-index", "--force-remove", "config.toml"]);
+        write(".git/info/exclude", "config.toml\n");
+        let removed = working(root, true).unwrap();
+        let rows: Vec<_> = removed["hunkwork_files"].as_array().unwrap().iter()
+            .filter(|file| file["path"] == "config.toml").collect();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["status"], "removed");
     }
 }

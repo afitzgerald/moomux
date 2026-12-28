@@ -244,7 +244,16 @@ for (const platform of Object.keys(phones)) {
     const ignored = button(fileRow("writing/draft.local.md"));
     await button(fileRow(workingFile)).waitFor();
     assert.equal(await ignored.count(), 0);
+    await page.evaluate(() => { changesCore.holdNext = true; });
+    await button("Refresh Changes").tap();
+    await page.waitForFunction(() => !!changesCore.release);
+    await button("History").tap();
+    await button("Working tree").tap();
     await button("Show ignored files").tap();
+    await ignored.waitFor();
+    await page.evaluate(() => changesCore.release());
+    await button("History").tap();
+    await button("Working tree").tap();
     await ignored.waitFor();
     await button(fileRow(workingFile)).waitFor();
     await button("Show ignored files").tap();

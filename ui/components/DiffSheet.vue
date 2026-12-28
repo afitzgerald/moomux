@@ -590,6 +590,8 @@ function fillSources(results) {
 }
 
 function toggleIgnored() {
+  // A refresh cancelled by switching sources may still repopulate the cache.
+  opened++;
   const next = !showIgnored.value;
   run(() => readChanges(target.value.id, workingRequest(next)), result => {
     showIgnored.value = next;
