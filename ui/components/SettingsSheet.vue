@@ -164,7 +164,7 @@ onMounted(() => {
         <div class="settings-row" id="usage-advice">{{ usageAdvice.status }}</div>
         <div class="settings-row" id="usage-install" :hidden="!usageAdvice.command"><code id="usage-command" ref="usageCommand">{{ usageAdvice.command }}</code> <button type="button" id="copy-usage-command" @click="copyUsageCommand">Copy</button></div>
       </fieldset>
-      <p class="settings-caption">Claude and Codex quota and local token totals, in the toolbar. Codex requires agent-usage 0.1.3 or later.</p>
+      <p class="settings-caption">Claude, Codex, and Antigravity quota and local token totals, in the toolbar. Codex requires agent-usage 0.1.3 or later.</p>
     </div>
     <div class="settings-section"><h3>Sessions</h3>
     <fieldset aria-label="Sessions">

@@ -119,9 +119,10 @@ export const now = ref(Date.now());
 export const readings = computed(() => {
   const { freeQuota, quotaWarning } = store, at = now.value;
   return { claude: reading(store.usage.usage, "Claude", freeQuota, at, quotaWarning),
-    codex: reading(store.usage.codex_usage, "Codex", freeQuota, at, quotaWarning) };
+    codex: reading(store.usage.codex_usage, "Codex", freeQuota, at, quotaWarning),
+    antigravity: reading(store.usage.antigravity_usage, "Antigravity", freeQuota, at, quotaWarning) };
 });
-export const agents = computed(() => [readings.value.claude, readings.value.codex].filter(Boolean));
+export const agents = computed(() => [readings.value.claude, readings.value.codex, readings.value.antigravity].filter(Boolean));
 // What the Mac's Settings and the phone's Usage Settings say about the Claude reading.
 export const usageAdvice = computed(() => {
   const [status, command] = readings.value.claude ? ["Showing in the toolbar."] : (setupAdvice.get(store.usage.usage_setup) ??
@@ -142,9 +143,9 @@ export function setQuotaWarning(value) {
 let signature;
 export function updateUsage(snapshot) {
   if (!snapshot) return;
-  const next = JSON.stringify([snapshot.usage, snapshot.codex_usage, snapshot.usage_setup]);
+  const next = JSON.stringify([snapshot.usage, snapshot.codex_usage, snapshot.antigravity_usage, snapshot.usage_setup]);
   if (next === signature) return;
   signature = next;
   now.value = Date.now();
-  store.usage = { usage: snapshot.usage, codex_usage: snapshot.codex_usage, usage_setup: snapshot.usage_setup };
+  store.usage = { usage: snapshot.usage, codex_usage: snapshot.codex_usage, antigravity_usage: snapshot.antigravity_usage, usage_setup: snapshot.usage_setup };
 }

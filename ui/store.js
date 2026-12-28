@@ -25,7 +25,7 @@ export const store = shallowReactive({
   computerName: null,                              // computerName(target), set by app.js
   forms: shallowReactive({}),                      // installForms options plus the create and manage sheets' controllers, filled by forms.js and the sheets
   listNotice: { message: "", action: null },       // the session list's empty/offline notice, with one { label, run } way out; list-state.js writes it, ListState.vue shows it
-  usage: {},                                       // { usage, codex_usage, usage_setup } from the latest snapshot (usage.js)
+  usage: {},                                       // { usage, codex_usage, antigravity_usage, usage_setup } from the latest snapshot (usage.js)
   freeQuota: localStorage.getItem("showFreeQuota") === "true", // show quota left instead of used
   quotaWarning: localStorage.getItem("quotaWarning") === "threshold" ? "threshold" : "pace",
   usageSettingsOpen: false,                        // asks the phone Usage Settings sheet to open (UsageSheets.vue)

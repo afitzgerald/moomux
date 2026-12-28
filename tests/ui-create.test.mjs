@@ -106,6 +106,7 @@ async function createPage(t, desktop = false, userAgent = desktop ? "Macintosh" 
             { name: "opencode", thinking: [] },
           ] };
           case "OpenCodeOptions":
+            (window.calls ??= []).push(args.action.method);
             if (window.holdDiscovery) return new Promise(resolve => window.finishDiscovery = resolve);
             if (window.oldCore) throw Error('unknown method "OpenCodeOptions"');
             return { opencode: { models: ["provider/6.2", "provider/6.10"], default_model: "provider/6.2",
@@ -820,4 +821,77 @@ for (const [platform, userAgent, desktop = false] of [
   assert.match(await sheet.locator(".error").textContent(), /^Whisper-cli is not installed\. Set it up/);
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "hidden" });
+});
+
+for (const desktop of [false, true]) {
+  test(`${desktop ? "Mac" : "iPhone"}: antigravity models, display names, and per-model thinking levels`, async t => {
+    const page = await createPage(t, desktop);
+    await page.evaluate(() => {
+      window.fixtureConfig = { projects: { App: {} }, last_agent: "antigravity" };
+      window.fixtureAgents = [
+        {
+          name: "antigravity",
+          models: ["default", "gemini-pro-thinking", "gemini-pro-orchestrator"],
+          model_names: {
+            "gemini-pro-thinking": "Gemini Pro Thinking",
+            "gemini-pro-orchestrator": "Gemini Pro Orchestrator",
+          },
+          thinking: ["low", "high"],
+          model_thinking: {
+            "gemini-pro-thinking": ["low", "high"],
+            "gemini-pro-orchestrator": [],
+          },
+        },
+        { name: "claude", models: ["default"] },
+      ];
+    });
+    await page.locator("#new").click();
+    const sheet = page.locator("#create-sheet");
+    const field = name => sheet.locator(name === "Agent" ? 'select[name="Agent"]' : `[name="${name}"]:visible`);
+    const agentTrigger = sheet.getByRole("button", { name: "Agent and model" });
+    const agentMenu = sheet.getByRole("menu", { name: "Agent and model choices" });
+    async function selectAgyModel(label) {
+      if (!desktop) return field("Agent").selectOption({ label });
+      await agentTrigger.click();
+      await agentMenu.getByRole("group", { name: "Antigravity", exact: true })
+        .getByRole("menuitemradio", { name: label, exact: true }).click();
+    }
+    if (!desktop) await sheet.getByLabel("Project", { exact: true }).selectOption("App");
+    assert.equal(await field("Agent").inputValue(), "antigravity");
+    // Model with per-model thinking levels shows the Thinking picker.
+    await selectAgyModel("Gemini Pro Thinking");
+    assert.deepEqual(await field("Thinking").locator("option").allTextContents(), ["Default", "Low", "High"]);
+    await field("Thinking").selectOption("high");
+    // Model with empty model_thinking hides the Thinking picker.
+    await selectAgyModel("Gemini Pro Orchestrator");
+    assert.equal(await sheet.locator('select[name="Thinking"]').isVisible(), false);
+    await sheet.getByRole("button", { name: "Create session" }).click();
+    const [req] = await page.evaluate(() => creates);
+    assert.deepEqual([req.Agent, req.Model, req.Thinking], ["antigravity", "gemini-pro-orchestrator", "default"]);
+  });
+}
+
+test("OpenCode options prefetch when opencode is visible, and skip when excluded", async t => {
+  const page = await createPage(t, true);
+  await page.evaluate(() => {
+    window.fixtureConfig = { projects: { App: {} }, last_agent: "claude", excluded_agents: [] };
+    window.calls = [];
+  });
+  await page.locator("#new").click();
+  const sheet = page.locator("#create-sheet");
+  await sheet.waitFor({ state: "visible" });
+  const before = await page.evaluate(() => window.calls.filter(c => c === "OpenCodeOptions").length);
+  assert.equal(before, 1, "should prefetch OpenCodeOptions when opencode is visible even though last_agent is claude");
+  await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+  await sheet.waitFor({ state: "hidden" });
+
+  // Now exclude opencode in Settings and reopen.
+  await page.evaluate(() => {
+    window.calls.length = 0;
+    window.fixtureConfig = { projects: { App: {} }, last_agent: "claude", excluded_agents: ["opencode"] };
+  });
+  await page.locator("#new").click();
+  await sheet.waitFor({ state: "visible" });
+  const after = await page.evaluate(() => window.calls.filter(c => c === "OpenCodeOptions").length);
+  assert.equal(after, 0, "should not call OpenCodeOptions when opencode is excluded");
 });

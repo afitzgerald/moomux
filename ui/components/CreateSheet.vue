@@ -136,6 +136,7 @@ const menuOpen = ref(false);
 const compact = computed(() => f.phoneCreate || f.desktop);
 const choiceValue = (name, id) => id === "default" ? name : JSON.stringify([name, id]);
 const openCode = () => cache.get(fields.Project)?.options;
+const openCodeVisible = () => agents.value.some(a => a.name === "opencode");
 const currentProject = () => config.value?.projects[fields.Project] ?? {};
 const nativeEntries = computed(() => agent.value === "opencode" ? openCode()?.agents || [] : []);
 const baseDisabled = computed(() => currentProject().kind === "plain" || !!fields.Branch);
@@ -167,7 +168,7 @@ const choiceModel = computed({
     agent.value = entry?.name ?? "";
     model.value = !entry || value === entry.name ? "default" : JSON.parse(value)[1];
     normalize();
-    if (agent.value !== previous) discover();
+    if (agent.value === "opencode" && agent.value !== previous) discover();
   },
 });
 const pickerTitle = computed(() => {
@@ -217,7 +218,7 @@ function normalize() {
 async function discover() {
   const key = fields.Project;
   const token = loadingToken = Symbol();
-  if (agent.value !== "opencode" || !key) return;
+  if (!openCodeVisible() || !key) return;
   if (cache.get(key)?.error) {
     cache.delete(key);
     normalize();
@@ -229,7 +230,9 @@ async function discover() {
     // A refresh may withdraw a model while the draft is open. Keep the
     // selected entry in this draft only, as Swift's extra model choice.
     cache.set(key, { options });
-    if (model.value !== "default" && !options.models?.includes(model.value)) extra.value = { project: key, model: model.value };
+    if (agent.value === "opencode" && model.value !== "default" && !options.models?.includes(model.value)) {
+      extra.value = { project: key, model: model.value };
+    }
     normalize();
   } catch (e) {
     if (token !== loadingToken || openCode()) return;
