@@ -149,6 +149,8 @@ pub struct Snapshot {
     #[serde(default, deserialize_with = "optional_metadata")]
     pub codex_usage: Option<serde_json::Map<String, Value>>,
     #[serde(default, deserialize_with = "optional_metadata")]
+    pub antigravity_usage: Option<serde_json::Map<String, Value>>,
+    #[serde(default, deserialize_with = "optional_metadata")]
     pub usage_setup: Option<String>,
     pub sessions: Option<Vec<Session>>,
     pub rows: Option<std::collections::HashMap<String, Vec<LayoutRow>>>,

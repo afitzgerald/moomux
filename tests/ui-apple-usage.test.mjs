@@ -485,3 +485,55 @@ test("Mac hides the usage pill with the least used quota first, and only when ro
   await checkFit(80, 10, "Claude");
   await checkFit(10, 80, "Codex");
 });
+
+for (const mac of [true, false]) {
+  test(`${mac ? "Mac" : "iPhone"} renders Antigravity quota usage alongside Claude and Codex`, async t => {
+    const page = await browser.newPage({ userAgent: mac ? "Macintosh" : "iPhone",
+      viewport: { width: mac ? 1500 : 393, height: 850 } });
+    t.after(() => page.close());
+    await page.clock.install({ time: new Date("2026-09-30T19:24:00Z") });
+    await page.addInitScript(({ mac, frame }) => {
+      window.moomuxDesktop = mac;
+      localStorage.setItem("host", "fixture.example");
+      localStorage.setItem("quotaWarning", "threshold");
+      window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
+        if (cmd === "take_pairing_links") return [];
+        if (cmd === "watch") {
+          window.publish = metadata => args.snapshots.onmessage({ sessions: frame.sessions, views: frame.views, ...metadata });
+          window.publish(frame);
+          return new Promise(() => {});
+        }
+        if (cmd === "session_action" && args.action.method === "Config") return { cfg: { projects: { Demo: {} } } };
+      } } };
+    }, { mac, frame });
+    await gotoStoredApp(page);
+    const publish = data => page.evaluate(data => window.publish(data), data);
+    const summary = page.locator("#agent-usage summary"), detail = page.locator("#usage-detail");
+    const agyUsage = {
+      status: "ok",
+      updated_at: "2026-09-30T19:24:44Z",
+      windows: [{ kind: "session", name: "5h", percent: 42, resets_at: "2026-09-30T21:49:59Z", level: "ok", headline: true }],
+      tokens: { window_days: 30, input: 500, output: 100, cache_read: 20, cache_write: 10 },
+    };
+    await publish({ ...frame, antigravity_usage: agyUsage });
+    assert.ok(await page.locator("#usage-line .brand-antigravity").evaluate(el => getComputedStyle(el).maskImage !== "none"));
+    await summary.click();
+    assert.match(await detail.innerText(), /Antigravity/);
+    assert.match(await detail.innerText(), /42% used/);
+    if (mac) {
+      assert.match(await detail.innerText(), /Local tokens \(30 days\): input 500, output 100, cache read 20, cache write 10/);
+      await page.keyboard.press("Escape");
+      await page.locator("#mac-workspace-options").click();
+      await page.locator("#settings").click();
+      await page.getByRole("button", { name: "General", exact: true }).click();
+      assert.match(await page.locator("#usage-settings").innerText(), /Claude, Codex, and Antigravity/);
+    } else {
+      const agyTokens = detail.getByRole("button", { name: "Antigravity" });
+      assert.equal(await agyTokens.getAttribute("aria-expanded"), "false");
+      await agyTokens.click();
+      assert.match(await detail.innerText(), /Local tokens \(30 days\)/);
+    }
+    await publish({ antigravity_usage: { status: "signed_out" } });
+    assert.match(await detail.innerText(), /Antigravity is signed out — run antigravity login/);
+  });
+}
