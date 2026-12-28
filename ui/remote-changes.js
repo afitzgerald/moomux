@@ -6,9 +6,14 @@ export function unknownChanges(error) {
 export const rangeUnsupportedMessage = "The Moomux core on this computer can’t compare two commits yet. Update it there to use Compare commits.";
 export const unknownChangesRequest = error => /unknown changes request/i.test(error?.message ?? error);
 
+export function workingRequest(includeIgnored) {
+  return includeIgnored ? { kind: "working", include_ignored: true } : { kind: "working" };
+}
+
 export function hasChangesContent(kind, data) {
   if (kind === "working")
-    return data?.ok !== false && Boolean(data?.patch || data?.hunkwork_files?.length || data?.truncated);
+    // A clean tree still needs an entry point for showing ignored files.
+    return data?.ok !== false && Boolean(data?.supports_ignored || data?.patch || data?.hunkwork_files?.length || data?.truncated);
   return Boolean(data?.commits?.length);
 }
 

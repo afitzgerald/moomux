@@ -143,7 +143,9 @@ async function openPhone(t, platform, { legacy = false, cleanAhead = false, many
         ? { ok: true, patch: "" } : { commits: [], more: false };
       switch (request.kind) {
         case "working":
-          return { ok: true, ...working, truncated: false, base_commit: head, revision: null };
+          return { ok: true, ...working, supports_ignored: core.supportsIgnored,
+            ...(request.include_ignored ? { patch: working.patch.replaceAll("draft.md", "draft.local.md") + working.patch } : {}),
+            truncated: false, base_commit: head, revision: null };
         case "history":
           if (request.offset && (request.head !== head || request.offset !== recent.length)) throw Error("History revision is no longer available.");
           return { commits: request.offset ? [historical] : recent, more: !request.offset, basis: "Branch history",
@@ -235,6 +237,20 @@ function scrollPosition(row) {
 }
 
 for (const platform of Object.keys(phones)) {
+  test(`${platform}: show ignored files in Working tree`, async t => {
+    const { page, button, open } = await openPhone(t, platform);
+    await page.evaluate(() => { changesCore.supportsIgnored = true; });
+    await open();
+    const ignored = button(fileRow("writing/draft.local.md"));
+    await button(fileRow(workingFile)).waitFor();
+    assert.equal(await ignored.count(), 0);
+    await button("Show ignored files").tap();
+    await ignored.waitFor();
+    await button(fileRow(workingFile)).waitFor();
+    await button("Show ignored files").tap();
+    await ignored.waitFor({ state: "detached" });
+  });
+
   test(`${platform}: review all unpushed changes and return to commits`, async t => {
     const { page, sheet, button, open, reads } = await openPhone(t, platform, { cleanAhead: true });
     await page.evaluate(() => { changesCore.combined = true; });

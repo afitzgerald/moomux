@@ -134,8 +134,8 @@
 #diff-list button[data-open-diff] strong { font: 15px ui-monospace, monospace }
 #diff-list button[data-bookmark] { flex: none; min-width: 44px; display: grid; place-items: center; color: var(--muted) }
 #diff-list button[data-bookmark][aria-pressed="true"] { color: var(--phone-tint, LinkText) }
-#diff-list button[data-bookmark-filter] { width: 100%; margin: 8px 0 0; border: 1px solid var(--edge); border-radius: 12px }
-#diff-list button[data-bookmark-filter][aria-pressed="true"] { border-color: var(--phone-tint, LinkText); font-weight: 650 }
+#diff-list button:is([data-bookmark-filter], [data-show-ignored]) { width: 100%; margin: 8px 0 0; border: 1px solid var(--edge); border-radius: 12px }
+#diff-list button:is([data-bookmark-filter], [data-show-ignored])[aria-pressed="true"] { border-color: var(--phone-tint, LinkText); font-weight: 650 }
 #diff-sheet[data-wrap] .patch .diff-row { min-width: 0 }
 #diff-sheet[data-wrap] .patch .diff-code { white-space: pre-wrap; overflow-wrap: anywhere }
 #diff-list .diff-list-counts::after { content: " ›"; color: GrayText }
