@@ -46,6 +46,7 @@ async function fixture(t, platform = "Mac", colorScheme = "light", {extra = 0} =
       publish();
     };
     window.parkFixture = id => { views[id].state = "parked"; publish(); };
+    window.exitAgentFixture = id => { views[id].state = "unknown"; publish(); };
     window.__TAURI__ = {core:{Channel:class {}, async invoke(method, args) {
       if (method === "watch") {
         publish = () => args.snapshots.onmessage(structuredClone({sessions, views}));
@@ -442,6 +443,18 @@ test("Android: Back cancels the review and stays locked during pending Delete", 
   await page.evaluate(() => finishDelete());
   await closed();
   assert.deepEqual((await trace("DeleteSession")).map(entry => entry[1]), ["one", "two"]);
+});
+
+for (const platform of Object.keys(userAgents)) test(`${platform}: Kill tmux includes sessions after the agent exits`, async t => {
+  const {page, action, dialog, trace, markBoth, phone} = await fixture(t, platform);
+  await page.evaluate(() => { exitAgentFixture("one"); exitAgentFixture("two"); });
+  await markBoth();
+  if (phone) { await page.getByRole("button", {name:"Actions", exact:true}).click(); await action("Kill tmux").click(); }
+  else await action("Park").click();
+  await dialog.getByRole("heading", {name:"Kill tmux for 2 selected sessions?"}).waitFor();
+  await dialog.getByRole("button", {name:"Kill tmux", exact:true}).click();
+  await page.waitForFunction(() => trace.filter(r => r[0] === "KillTmux").length === 2);
+  assert.deepEqual((await trace("KillTmux")).map(r => r[1]), ["one", "two"]);
 });
 
 for (const platform of ["Mac", "iPhone", "Android"]) test(`${platform}: Kill tmux shows the error and disables Confirm when a session stops being live`, async t => {

@@ -325,7 +325,7 @@ async function commitAction({ method, id, identity }) {
   // The desktop row menu can act on an unselected session.
   const target = del || f.desktop ? f.sessionById(id) : f.reviewTarget(id);
   if (del && target?.protected) throw Error("This session is protected from deletion.");
-  if (!target || identity !== sessionIdentity(target) || (!del && !f.reviewLive(id))) {
+  if (!target || identity !== sessionIdentity(target) || (!del && !f.killLive(id))) {
     throw Error("This session is no longer available for that action.");
   }
   mutating.value = true;

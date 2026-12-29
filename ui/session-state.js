@@ -7,6 +7,8 @@ const states = new Map([
 ]);
 export const knownState = value => states.has(value) ? value : "unknown";
 export const stateLabel = view => view?.label || states.get(knownState(view?.state));
+// Unknown means no agent is recognized, not that the tmux session has stopped.
+export const hasLiveTmux = state => ["working", "background", "needs-input", "done", "unknown"].includes(state);
 
 const systemColors = new Map([["accent", "AccentColor"], ["green", "#34a853"], ["teal", "#188e92"],
   ["orange", "#d47900"], ["secondary", "GrayText"]]);

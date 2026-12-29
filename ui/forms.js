@@ -15,7 +15,7 @@ const $ = id => document.getElementById(id);
 // They read these options, and publish openCreate/openManage/askAction, through store.forms.
 // The Changes sheet is DiffSheet.vue; it publishes open/back/connectionChanged/openInline as store.forms.diffSheet.
 export function installForms({ call, host, selection, reviewInChat, canCreate, hideSurface, notice, alert, inspectFiles, prepareSessionCreated, phoneGit,
-  organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, phoneTag, onManageRefresh,
+  organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, killLive, phoneTag, onManageRefresh,
   sessionById = reviewTarget, onDeleting, onDeleted, openInteractiveHtml, invoke }) {
   const f = store.forms;
   function show(dialog) {
@@ -23,7 +23,7 @@ export function installForms({ call, host, selection, reviewInChat, canCreate, h
     dialog.showModal();
   }
   Object.assign(f, { call, host, selection, reviewInChat, canCreate, hideSurface, notice, alert, inspectFiles, prepareSessionCreated, phoneGit,
-    organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, phoneTag, sessionById, onDeleting, onDeleted, show,
+    organization, sessionEdit, desktop, macDesktop, reviewTarget, reviewLive, killLive, phoneTag, sessionById, onDeleting, onDeleted, show,
     showChanges, openFile, invoke, phoneCreate: !!document.querySelector(".phone-list") });
   if (f.phoneCreate || desktop) installPromptSnippets($("create-form"), () => f.createAgent());
   onManageRefresh(() => f.refreshManage());
