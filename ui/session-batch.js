@@ -3,6 +3,7 @@ import { store } from "./store.js";
 import "./session-batch.css";
 import { copyText } from "./clipboard.js";
 import { confirmInDialog } from "./pilot-confirmation.js";
+import { hasLiveTmux as live } from "./session-state.js";
 
 const cleanWorktree = "No changed files or unpushed commits";
 const unchecked = "couldn't check";
@@ -14,7 +15,6 @@ const actions = {
 };
 const identity = s => JSON.stringify([s.id, s.project, s.created_at, s.worktree_path, s.tmux_session]);
 const phoneLabels = { File: "Folder", Park: "Kill tmux", Copy: "Copy Paths" };
-const live = state => ["working", "background", "needs-input", "done"].includes(state);
 
 export function installSessionBatch({ list, state, call, notice, alert, hidePane, modeChanged, phone }) {
   // The bar renders from `view` (SessionBatch.vue). Every review opens the shared confirmation inside deleteShell.

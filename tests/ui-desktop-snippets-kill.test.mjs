@@ -19,6 +19,8 @@ for (const [platform, userAgent] of platforms) test(`${platform} row menu insert
     localStorage.setItem("host", "fixture.invalid");
     const sessions = ["a", "b", "c"].map(id => ({ id, name: id, project: "Demo", worktree_path: `/demo/${id}`, agent: id === "c" ? "codex" : "claude" }));
     const views = Object.fromEntries(sessions.map(s => [s.id, { state: "working" }]));
+    views.b.state = "unknown";
+    views.c.state = "unknown";
     window.calls = [];
     window.keys = [];
     window.__TAURI__ = { core: { Channel: class {}, async invoke(cmd, args) {
@@ -74,6 +76,7 @@ for (const [platform, userAgent] of platforms) test(`${platform} row menu insert
   // Kill tmux asks first. Cancel kills nothing; confirm kills that session.
   const ask = page.locator("#action-confirmation");
   await row("b").click({ button: "right" });
+  if (shots) await page.screenshot({ path: `${shots}/${platform.toLowerCase()}-exited-agent.png` });
   await item("Kill tmux").click();
   await ask.getByText("Kill tmux for b?").waitFor();
   if (shots) await page.screenshot({ path: `${shots}/${platform.toLowerCase()}-kill.png` });
