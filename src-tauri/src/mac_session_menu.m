@@ -6,9 +6,30 @@
 @property(nonatomic, copy) NSDictionary *state;
 @property(nonatomic, weak) NSMenuItem *hideItem;
 @property(nonatomic, copy) NSString *hideKey;
+@property(nonatomic, strong) id quitMonitor;
+@property(nonatomic) NSTimeInterval quitDeadline;
 @end
 
 @implementation MoomuxSessionCommands
+- (void)dealloc {
+    if (_quitMonitor) [NSEvent removeMonitor:_quitMonitor];
+}
+// AppKit handles Quit before a keydown can reach WKWebView. Pass the second
+// press through to the original menu item, preserving the app's quit path.
+- (BOOL)consumeQuit:(NSEvent *)event {
+    NSEventModifierFlags modifiers = event.modifierFlags & (NSEventModifierFlagCommand |
+        NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption);
+    if (![self.state[@"changesOpen"] isEqual:@YES] || !self.web.window.isKeyWindow ||
+        modifiers != NSEventModifierFlagCommand || ![event.charactersIgnoringModifiers.lowercaseString isEqual:@"q"]) return NO;
+    if (event.isARepeat) return YES;
+    if (self.quitDeadline > event.timestamp) {
+        self.quitDeadline = 0;
+        return NO;
+    }
+    self.quitDeadline = event.timestamp + 3;
+    [self.web evaluateJavaScript:@"window.dispatchEvent(new Event('moomux-confirm-quit'))" completionHandler:nil];
+    return YES;
+}
 - (BOOL)ownsResponder {
     NSWindow *window = self.web.window;
     NSResponder *responder = window.firstResponder;
@@ -101,7 +122,8 @@
     add(@"terminal-actions", @"Session Actions…", @"a", NSEventModifierFlagShift | NSEventModifierFlagOption);
     [menu addItem:NSMenuItem.separatorItem];
     add(@"review", @"Review in tmux", @"g", 0);
-    add(@"diff", @"Open in Diff Tool", @"d", 0);
+    add(@"changes", @"Show Changes", @"d", 0);
+    add(@"diff", @"Open in Diff Tool", @"", 0);
     [menu addItem:NSMenuItem.separatorItem];
     add(@"edit", @"Edit Session…", @"r", NSEventModifierFlagShift);
     add(@"tags", @"Tags…", @"t", 0);
@@ -217,6 +239,10 @@
             atIndex:index >= 0 ? index : main.numberOfItems];
         item.submenu = [self sessionMenu];
     }
+    NSMenu *session = [main itemWithTitle:@"Session"].submenu;
+    BOOL external = [self.state[@"externalDiff"] isEqual:@YES];
+    [session itemWithTitle:@"Show Changes"].keyEquivalent = external ? @"" : @"d";
+    [session itemWithTitle:@"Open in Diff Tool"].keyEquivalent = external ? @"d" : @"";
     NSMenu *help = NSApp.helpMenu ?: [main itemWithTitle:@"Help"].submenu;
     if (!help) {
         help = [[NSMenu alloc] initWithTitle:@"Help"];
@@ -250,6 +276,7 @@
     NSDictionary *state = [message.body isKindOfClass:NSDictionary.class] ? message.body : nil;
     self.state = [state[@"revision"] isKindOfClass:NSString.class] &&
         [state[@"actions"] isKindOfClass:NSDictionary.class] ? state : nil;
+    if (![self.state[@"changesOpen"] isEqual:@YES]) self.quitDeadline = 0;
     if (NSApp.mainMenu) [self installMenus:NSApp.mainMenu];
     // The check and title follow the page as soon as it says so, not only when AppKit next validates the item.
     NSDictionary *actions = state[@"actions"];
@@ -267,6 +294,10 @@
 void moomux_install_session_menu(WKWebView *web) {
     MoomuxSessionCommands *commands = [MoomuxSessionCommands new];
     commands.web = web;
+    __weak MoomuxSessionCommands *weakCommands = commands;
+    commands.quitMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        return [weakCommands consumeQuit:event] ? nil : event;
+    }];
     [web.configuration.userContentController addScriptMessageHandler:commands name:@"moomuxSessionMenu"];
     if (NSApp.mainMenu) [commands installMenus:NSApp.mainMenu];
     [web evaluateJavaScript:@"window.dispatchEvent(new Event('moomux-session-menu-ready'))" completionHandler:nil];

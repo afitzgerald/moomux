@@ -1,3 +1,5 @@
+import { usesExternalDiffShortcut } from "./mac-settings.js";
+
 // AppKit owns the key equivalents. Never register a second DOM key handler.
 export const workspaceMenuOpen = () =>
   document.querySelector("dialog[open], .pilot-row-menu[data-state=open]");
@@ -34,6 +36,22 @@ export function installInspectorCommands(getState, run, notice) {
 export function installMacSessionCommands(getState, getActivePane, run, notice, workspaceActions) {
   installInspectorCommands(getState, run, notice);
   const bridge = () => window.webkit?.messageHandlers?.moomuxSessionMenu;
+  // The toolbar opens desktop Changes; Session Actions can also open the inline diff.
+  const changesOpen = () => document.querySelector("#desktop-changes[open], #diff-sheet[open]");
+  const quitHint = document.createElement("div");
+  quitHint.popover = "manual";
+  quitHint.className = "changes-quit-hint";
+  quitHint.role = "status";
+  quitHint.textContent = "Press ⌘Q again to quit Moomux";
+  let quitTimer;
+  window.addEventListener("moomux-confirm-quit", () => {
+    const changes = changesOpen();
+    if (!changes) return;
+    if (!quitHint.isConnected) changes.append(quitHint);
+    quitHint.showPopover();
+    clearTimeout(quitTimer);
+    quitTimer = setTimeout(() => quitHint.remove(), 3000);
+  });
   let published;
   let revision = 0, busy = false;
   const page = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
@@ -62,6 +80,9 @@ export function installMacSessionCommands(getState, getActivePane, run, notice, 
   }
   function refresh() {
     const current = state();
+    if (changesOpen()) current.changesOpen = true;
+    else if (quitHint.isConnected) quitHint.remove();
+    if (usesExternalDiffShortcut()) current.externalDiff = true;
     const signature = JSON.stringify(current);
     if (signature !== published && bridge()) {
       published = signature;
@@ -88,7 +109,7 @@ export function installMacSessionCommands(getState, getActivePane, run, notice, 
       return true;
     }
     const value = actions[command];
-    const id = command === "diff" ? value.id : current.id;
+    const id = current.id;
     busy = true;
     refresh();
     try {

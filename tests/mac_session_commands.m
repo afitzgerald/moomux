@@ -21,10 +21,13 @@
 }
 @end
 
-static NSEvent *shortcut(NSString *character, unsigned short code, NSEventModifierFlags extra) {
+static NSEvent *keyDown(NSString *character, unsigned short code, NSEventModifierFlags extra, NSTimeInterval time, BOOL repeat) {
     return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
-        modifierFlags:NSEventModifierFlagCommand | extra timestamp:1 windowNumber:0 context:nil
-        characters:character charactersIgnoringModifiers:character isARepeat:NO keyCode:code];
+        modifierFlags:NSEventModifierFlagCommand | extra timestamp:time windowNumber:0 context:nil
+        characters:character charactersIgnoringModifiers:character isARepeat:repeat keyCode:code];
+}
+static NSEvent *shortcut(NSString *character, unsigned short code, NSEventModifierFlags extra) {
+    return keyDown(character, code, extra, 1, NO);
 }
 
 static void testSettingsAndDiff(void) {
@@ -47,10 +50,12 @@ static void testSettingsAndDiff(void) {
     [commands installMenus:main];
     NSMenuItem *settings = [app itemWithTitle:@"Settings…"];
     NSMenu *session = [main itemWithTitle:@"Session"].submenu;
+    NSMenuItem *changes = [session itemWithTitle:@"Show Changes"];
     NSMenuItem *diff = [session itemWithTitle:@"Open in Diff Tool"];
     assert(settings && [app indexOfItem:settings] == 2 && app.numberOfItems == 6);
     assert([settings.keyEquivalent isEqual:@","] && settings.keyEquivalentModifierMask == NSEventModifierFlagCommand);
-    assert([diff.keyEquivalent isEqual:@"d"] && diff.keyEquivalentModifierMask == NSEventModifierFlagCommand);
+    assert([changes.keyEquivalent isEqual:@"d"] && changes.keyEquivalentModifierMask == NSEventModifierFlagCommand);
+    assert(!diff.keyEquivalent.length);
     commands.state = @{@"revision":@"offline", @"actions":@{@"settings":@YES}};
     [app update];
     assert(!settings.enabled);
@@ -62,10 +67,25 @@ static void testSettingsAndDiff(void) {
     assert(([web.lastArguments isEqual:@{@"command":@"settings", @"revision":@"offline"}]));
     [main performKeyEquivalent:shortcut(@"d", 2, 0)];
     assert([web.lastArguments[@"command"] isEqual:@"settings"]);
-    commands.state = @{@"revision":@"local", @"actions":@{@"settings":@YES, @"diff":@YES}};
+    assert(![commands consumeQuit:shortcut(@"q", 12, 0)]);
+    commands.state = @{@"changesOpen":@YES};
+    assert(![commands consumeQuit:shortcut(@"q", 12, NSEventModifierFlagShift)]);
+    assert([commands consumeQuit:shortcut(@"q", 12, 0)]);
+    assert([commands consumeQuit:keyDown(@"q", 12, 0, 2, YES)]);
+    assert([commands consumeQuit:keyDown(@"q", 12, 0, 4.5, NO)]);
+    assert(![commands consumeQuit:keyDown(@"q", 12, 0, 5, NO)]);
+    commands.state = @{@"revision":@"builtin", @"actions":@{@"settings":@YES, @"diff":@YES, @"changes":@YES}};
     [session update];
+    assert([main performKeyEquivalent:shortcut(@"d", 2, 0)]);
+    assert([web.lastArguments[@"command"] isEqual:@"changes"]);
+    commands.state = @{@"revision":@"local", @"externalDiff":@YES, @"actions":@{@"settings":@YES, @"diff":@YES, @"changes":@YES}};
+    [commands installMenus:main];
+    [session update];
+    assert([session indexOfItem:changes] < [session indexOfItem:diff]);
+    assert(changes.enabled && !changes.keyEquivalent.length);
+    assert([diff.keyEquivalent isEqual:@"d"]);
     [main performKeyEquivalent:shortcut(@"D", 2, NSEventModifierFlagShift)];
-    assert([web.lastArguments[@"command"] isEqual:@"settings"]);
+    assert([web.lastArguments[@"command"] isEqual:@"changes"]);
     assert([main performKeyEquivalent:shortcut(@"d", 2, 0)]);
     assert([web.lastArguments[@"command"] isEqual:@"diff"]);
     commands.state = @{@"revision":@"chat", @"actions":@{@"find":@"chat"}};
@@ -160,7 +180,7 @@ int main(void) {
             [commandsInOrder addObject:item.representedObject];
         }
         assert(([commandsInOrder isEqual:@[@"next",@"previous",@"collapse",@"find",@"select-sessions",@"refresh",
-                                             @"attach",@"detach",@"info",@"terminal-actions",@"review",@"diff",@"edit",@"tags",
+                                             @"attach",@"detach",@"info",@"terminal-actions",@"review",@"changes",@"diff",@"edit",@"tags",
                                               @"merge",@"pin",@"protect",@"archive",@"up",@"down",@"kill",@"delete",@"select-finished",
                                               @"diff-file-previous",@"diff-file-next"]]));
         NSMenuItem *edit = [menu itemWithTitle:@"Edit Session…"], *tags = [menu itemWithTitle:@"Tags…"];

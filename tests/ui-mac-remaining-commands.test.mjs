@@ -9,6 +9,7 @@ test("Session menu targets the selected Watch row and rejects stale commands", a
   await page.addInitScript(() => {
     window.moomuxDesktop = window.moomuxLocalSocket = true;
     localStorage.setItem("diffToolExecutable", "/fixture/diff");
+    localStorage.setItem("externalDiffShortcut", "true");
     window.webkit = { messageHandlers: { moomuxSessionMenu: { postMessage(state) { window.menu = state; } } } };
     window.requests = [];
     window.rows = ["A", "B", "C"].map(id => ({ id, name: id, project: "demo", worktree_path: `/fixture/${id}` }));
@@ -47,6 +48,13 @@ test("Session menu targets the selected Watch row and rejects stale commands", a
   await page.evaluate(() => { rows.reverse(); publish(); });
   await run("diff");
   assert.deepEqual(await last(), { method: "open_local_diff_tool", args: { id: "B", executable: "/fixture/diff", arguments: [] } });
+  await page.locator('.row[data-session-id="A"]').click({button: "right"});
+  assert.deepEqual(await page.getByRole("menuitem", {name: /Show Changes|Open in Diff Tool/}).allTextContents(),
+    ["Show Changes", "Open in Diff Tool"]);
+  if (process.env.MAC_CONTEXT_CAPTURE_DIR) await page.screenshot({path: `${process.env.MAC_CONTEXT_CAPTURE_DIR}/both.png`});
+  await page.getByRole("menuitem", {name: "Open in Diff Tool"}).click();
+  assert.deepEqual(await last(), { method: "open_local_diff_tool", args: { id: "A", executable: "/fixture/diff", arguments: [] } });
+  await page.waitForFunction(() => menu.id === "B");
   const old = await page.evaluate(() => menu.revision);
   await page.evaluate(() => { rows[1].pinned = rows[1].archived = true; views.B.state = "working"; publish(); });
   assert.equal(await run("pin", old), false);

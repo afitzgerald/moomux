@@ -74,5 +74,9 @@ snippets and display preferences once. It skips drafts and diff-tool commands.
 The Session menu follows the Swift app. Common keys: next and previous session
 with Command-Down and Command-Up, find with Command-F, review in tmux with
 Command-G, tags with Command-T, archive with Command-E, and inspector with
-Command-I. Session Actions is Option-Shift-Command-A. In the terminal, Tab goes
+Command-I. Command-D opens Changes (Ctrl+D on Windows and Ubuntu). Settings →
+General → Tools can redirect that shortcut to the configured external diff tool.
+The Session and row menus always list Show Changes first and keep both available
+on local worktrees. With Changes open on Mac, press Command-Q twice within
+three seconds to quit. Session Actions is Option-Shift-Command-A. In the terminal, Tab goes
 to the running program.
