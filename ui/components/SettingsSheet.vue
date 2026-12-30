@@ -5,7 +5,7 @@ import { appearanceSetting, setAppearance } from "../appearance.js";
 import { solidChrome, systemSolid } from "../chrome-pref.js";
 import { installSidebarResize } from "../mac-sidebar-resize.js";
 import { setSidebarStyle } from "../mac-toolbar.js";
-import { autofocusNewSession, mergeRightLinks, settingsHooks as hooks } from "../mac-settings.js";
+import { autofocusNewSession, mergeRightLinks, settingsHooks as hooks, usesExternalDiffShortcut } from "../mac-settings.js";
 import { core, load, hiddenModelCount, saveTheme, saveVisibility, savePreference, syncCore } from "../mac-core-settings.js";
 import { quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
 import { maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "../desktop-diff-preferences.js";
@@ -36,6 +36,7 @@ let previousFocus;
 // This device's preferences. The Mac sidebar reads them through root styles.
 const autofocus = ref(autofocusNewSession());
 const mergeRight = ref(mergeRightLinks());
+const externalDiffShortcut = ref(usesExternalDiffShortcut());
 const menuEmoji = ref(localStorage.getItem("showMenuBarEmoji") !== "false");
 const colorMode = ref(appearanceSetting());
 const glass = ref(solidChrome.level());
@@ -187,6 +188,8 @@ onMounted(() => {
     <p class="settings-caption" id="autofocus-help">Off leaves the sidebar selection where it was.</p></div>
     <div class="settings-section" id="desktop-tools-settings" :hidden="!toolsMerge && !hooks.localDiffTool"><h3>Tools</h3>
     <fieldset aria-label="Tools">
+      <label v-if="desktop"><input id="external-diff-shortcut" type="checkbox" switch v-model="externalDiffShortcut"
+        @change="remember('externalDiffShortcut', $event.target.checked)"> Use External Diff Tool for {{ macDesktop ? "⌘D" : "Ctrl+D" }}</label>
       <label>Diff tool executable<input id="diff-tool-path" placeholder="None" spellcheck="false"></label>
       <label>Diff tool arguments (one per line)<textarea id="diff-tool-args" rows="2" spellcheck="false"></textarea></label>
       <p>Enter an absolute executable path or command name. The selected local worktree is passed as the final argument.</p>

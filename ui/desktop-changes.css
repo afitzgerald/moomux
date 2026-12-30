@@ -30,6 +30,17 @@
   color: CanvasText;
 }
 #desktop-changes[open] { display: flex; flex-direction: column }
+.changes-quit-hint {
+  inset: auto 0 48px;
+  margin: 0 auto;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: CanvasText;
+  color: Canvas;
+  box-shadow: 0 3px 14px #0003;
+  font-weight: 600;
+}
 #desktop-changes::backdrop { background: var(--mac-dialog-backdrop) }
 #desktop-changes [hidden] { display: none }
 #desktop-changes :is(h2, h3, p) { margin: 0 }

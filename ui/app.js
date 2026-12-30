@@ -20,7 +20,7 @@ import { installForms } from "./forms.js";
 import "./mac-settings.css";
 import "./mac-sidebar-filters.css";
 import "./desktop-changes.css";
-import { autofocusNewSession, installDesktopSettings, mergeRightLinks } from "./mac-settings.js";
+import { autofocusNewSession, installDesktopSettings, mergeRightLinks, usesExternalDiffShortcut } from "./mac-settings.js";
 import "./mac-projects.css";
 import "./mac-project-drag.css";
 import "./session-state.css";
@@ -379,7 +379,9 @@ const refreshMacMenu = desktop && installPilotMenu($("sessions"),
         run: () => sessionAction("SetSessionProtected", { id, on: !session.protected }) },
       command(session.archived ? "Unarchive" : "Archive", "archive"),
       command("Edit Session…", "edit"), command("Tags…", "tags"),
-      command("Open in Diff Tool", "diff", "tools"), command("Review in tmux", "review", "tools"),
+      command("Show Changes", "changes", "tools"),
+      ...(actions.diff ? [command("Open in Diff Tool", "diff", "tools")] : []),
+      command("Review in tmux", "review", "tools"),
       { label: "Copy Path", group: "tools", identity: session.worktree_path,
         disabled: !session.worktree_path, run: () => copyText(session.worktree_path) },
       command("Move Up", "up", "tools"), command("Move Down", "down", "tools"),
@@ -424,6 +426,7 @@ function sessionActions(session) {
   if (["working", "background", "done", "needs-input"].includes(store.snapshot.views[id]?.state)) {
     if (folds.config.projects && folds.config.projects[session.project]?.kind !== "plain") actions.review = true;
   }
+  if (hasChanges(session)) actions.changes = { worktree: session.worktree_path };
   if (!store.host && localSocket && session.worktree_path?.startsWith("/") && $("diff-tool-path").value.trim()) {
     actions.diff = { id, executable: $("diff-tool-path").value.trim(),
       arguments: $("diff-tool-args").value.split("\n").filter(Boolean), worktree: session.worktree_path };
@@ -498,6 +501,7 @@ function runSessionCommand(command, id, value, fromRowMenu = false) {
       return sessionAction(command === "pin" ? "SetSessionPinned" : "SetSessionArchived", { id, on: value === "on" });
     case "review": return reviewSession(id);
     case "kill": return askKill(store.snapshot.sessions.find(s => s.id === id));
+    case "changes": return openDesktopChanges(id);
     case "diff": return invoke("open_local_diff_tool", { id, executable: value.executable, arguments: value.arguments });
     case "delete": return askDelete(store.snapshot.sessions.find(s => s.id === id));
   }
@@ -1647,7 +1651,8 @@ if (desktop && !macDesktop) document.addEventListener("keydown", event => {
 // Windows and Ubuntu also get the Mac menu's commands as Ctrl shortcuts, outside the terminal and
 // text fields. Ctrl+Alt+Arrows (GNOME workspaces) and Ctrl+Alt+Shift+A (AltGr) are not used.
 const ctrlCommands = { r: "refresh", "shift+a": "show-archived", enter: "attach", "shift+d": "detach",
-  i: "info", g: "review", d: "diff", "shift+r": "edit", t: "tags", e: "archive", "shift+k": "kill",
+  i: "info", g: "review", get d() { return usesExternalDiffShortcut() ? "diff" : "changes"; },
+  "shift+r": "edit", t: "tags", e: "archive", "shift+k": "kill",
   backspace: "delete", n: "new", ",": "settings", "shift+f": "group", "alt+s": "sidebar",
   arrowdown: "next", arrowup: "previous", "shift+arrowup": "up", "shift+arrowdown": "down" };
 if (desktop) document.addEventListener("keydown", event => {
@@ -2296,6 +2301,10 @@ const { phoneChanges, openFile, showTerminalFile, askDelete, askKill } = install
   },
   notice: showNotice, alert: showAlert,
 });
+function openDesktopChanges(id) {
+  const session = store.snapshot.sessions?.find(s => s.id === id);
+  if (store.online && !store.switching && hasChanges(session)) store.forms.desktopChangesSheet.open(session);
+}
 if (desktop) {
   // DesktopChanges.vue reads these when it opens.
   store.forms.desktopChanges = {
@@ -2303,12 +2312,7 @@ if (desktop) {
     connection: () => store.online ? watchDisconnects : null,
     computer: store.activeComputer,
   };
-  $("desktop-changes-open").onclick = () => {
-    const session = store.snapshot.sessions?.find(s => s.id === store.selected);
-    if (store.online && !store.switching && hasChanges(session)) {
-      store.forms.desktopChangesSheet.open(session);
-    }
-  };
+  $("desktop-changes-open").onclick = () => openDesktopChanges(store.selected);
 }
 // A webview reload can interrupt a handoff between the Rust acknowledgment
 // and the storage write. Reconcile against the persisted choice on startup.

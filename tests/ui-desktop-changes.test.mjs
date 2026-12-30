@@ -622,6 +622,19 @@ async function installRemoteChangesCore(page, { platform = "mac", legacy = false
 }
 
 for (const [name, platform, userAgent] of [["Mac", "mac", "Macintosh"], ["Windows", "windows", "Windows NT 10.0"], ["Ubuntu", "ubuntu", "X11; Linux x86_64"]]) {
+  test(`${name}: diff shortcut opens built-in Changes on a remote worktree`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ userAgent });
+    if (platform === "mac") await emulateMacMenuKeys(page);
+    await installRemoteChangesCore(page, { platform });
+    await page.locator("#desktop-changes-open").focus();
+    if (platform === "mac") {
+      await page.waitForFunction(() => window.menu?.actions.changes && !menu.externalDiff);
+      assert.ok(await page.evaluate(() => moomuxSessionCommand("changes", menu.revision)));
+    } else await page.keyboard.press("Control+d");
+    await page.locator("#desktop-changes .changes-file[title='src/transport/retry.ts']").waitFor();
+  });
   test(`${name}: show ignored files in Working tree`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());

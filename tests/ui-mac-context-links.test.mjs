@@ -66,10 +66,10 @@ test("Mac row menu keeps its target across Watch moves without selecting or atta
   assert.equal(await menu.getAttribute("aria-label"),"Actions for Compare terminal renderers");
   assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [
     "Ticket", "Pull Request", "Open in Chat", "Folder", "Pin to Top", "Protect from Deletion", "Archive", "Edit Session…", "Tags…",
-    "Open in Diff Tool", "Review in tmux", "Copy Path", "Move Up", "Move Down", "Kill tmux", "Delete Session…",
+    "Show Changes", "Review in tmux", "Copy Path", "Move Up", "Move Down", "Kill tmux", "Delete Session…",
   ]);
   assert.equal(await menu.getByRole("separator").count(), 3);
-  assert.ok(await item("Open in Diff Tool").isDisabled());
+  assert.ok(await item("Show Changes").isEnabled());
   // Live positioning may settle a frame after Watch redraws the row.
   await page.waitForFunction(([target, menu]) => {
     const anchor = target.getBoundingClientRect();
@@ -79,6 +79,11 @@ test("Mac row menu keeps its target across Watch moves without selecting or atta
   }, [await row("0").elementHandle(), await menu.elementHandle()]);
   const evidence = process.env.MAC_CONTEXT_CAPTURE_DIR;
   if (evidence) await page.screenshot({path:`${evidence}/menu.png`});
+  await item("Show Changes").click();
+  await page.locator("#desktop-changes-session").filter({hasText:"Compare terminal renderers"}).waitFor();
+  await page.locator("#desktop-changes [data-close]").click();
+  assert.equal(await row("1").getAttribute("aria-current"),"true");
+  await row("0").click({button:"right"});
   await item("Ticket").click();
   await row("0").press("Shift+F10");
   await page.keyboard.press("ArrowDown");

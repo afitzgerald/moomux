@@ -9,6 +9,7 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   page.setDefaultTimeout(5000);
   await page.addInitScript(() => {
     window.moomuxDesktop = window.moomuxLocalSocket = true;
+    localStorage.setItem("diffToolExecutable", "/fixture/existing");
     window.moomuxNativeMacMenus = true;
     window.webkit = { messageHandlers: { moomuxSessionMenu: { postMessage(state) { window.menu = state; } } } };
     window.attaches = [];
@@ -110,7 +111,16 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   assert.ok(await fields.isHidden());
   assert.ok(await focusIsTerminal());
   await page.keyboard.type("y");
-  assert.equal(await route("diff"), false);
+  assert.ok(await page.evaluate(() => !menu.externalDiff && menu.actions.diff.executable === "/fixture/existing"));
+  assert.equal(await route("changes"), true);
+  await page.waitForFunction(() => menu.changesOpen);
+  await page.evaluate(() => window.dispatchEvent(new Event("moomux-confirm-quit")));
+  const hint = page.getByText("Press ⌘Q again to quit Moomux");
+  await hint.waitFor();
+  if (process.env.MAC_MENU_EVIDENCE) await page.screenshot({path: `${process.env.MAC_MENU_EVIDENCE}/quit.png`});
+  await page.locator("#desktop-changes [data-close]").click();
+  await page.waitForFunction(() => !menu.changesOpen && menu.actions.tags);
+  assert.ok(await hint.isHidden());
   assert.equal(await route("tags"), true);
   await page.locator("#edit-session-sheet").getByRole("button", { name: "Cancel" }).click();
   await page.waitForFunction(() => menu.actions.computer);
@@ -132,6 +142,7 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   await settings.getByRole("button", {name: "General"}).click();
   await settings.locator("#diff-tool-path").fill("  /fixture/diff  ");
   await settings.locator("#diff-tool-args").fill("--label\ntwo words; $HOME");
+  await settings.locator("#external-diff-shortcut").check();
   if (process.env.MAC_MENU_EVIDENCE) await settings.screenshot({path: `${process.env.MAC_MENU_EVIDENCE}/settings.png`});
   assert.equal(await route("diff"), false);
   assert.equal(await route("settings"), false);
@@ -139,6 +150,7 @@ test("attached Mac menu commands and Info preserve the active pane and terminal 
   await page.waitForFunction(() => !document.getElementById("settings-sheet").open);
   assert.ok(await focusIsTerminal(), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 250)));
   await page.waitForFunction(() => menu.actions.diff?.id === "One");
+  assert.ok(await page.evaluate(() => menu.externalDiff && menu.actions.changes));
   const previous = await page.evaluate(() => menu.revision);
   assert.equal(await route("diff"), true);
   assert.ok(await focusIsTerminal());

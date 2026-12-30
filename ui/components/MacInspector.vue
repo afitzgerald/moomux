@@ -50,7 +50,7 @@ const reviewDisabled = computed(() => {
 });
 const mergeRightShown = computed(() => { tick.value; return !!session.value && !!tools()?.mergeRight?.(session.value); });
 const toolDisabled = computed(() => !ready.value || !tools()?.openDiffTool || !session.value?.worktree_path?.startsWith("/") || !executable.value.trim());
-const toolTitle = computed(() => tools()?.openDiffTool ? `Open this worktree in the diff tool from Settings${macDesktop ? " (⌘D)" : ""}` :
+const toolTitle = computed(() => tools()?.openDiffTool ? "Open this worktree in the diff tool from Settings" :
   "A diff tool can only open a local session");
 const firstPrompt = computed(() => session.value ? view.value?.prompt || session.value.prompt || "" : "");
 
