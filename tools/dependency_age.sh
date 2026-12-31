@@ -33,12 +33,13 @@ failed=0
 
 fail() { echo "::error::$*"; failed=1; }
 
-# RUSTSEC-2026-0724 has no fix on zbus 5. These exact releases patch the zbus 6
-# path and its new dependencies before the normal hold ends. Remove this exception
-# once all three releases are 72 hours old.
+# RUSTSEC-2026-0740 and RUSTSEC-2026-0741: only the patched releases and
+# required companion crates. Remove after the 72-hour hold ends on Jan 1, 2027.
 security_fix_age_exception() {
     case "$1 $2" in
-        "zbus 6.9.0"|"zbus_macros 6.9.0"|"zocket 0.2.2") return 0 ;;
+        "zbus 5.19.2"|"zbus_macros 5.19.2") return 0 ;;
+        "zbus 6.10.0"|"zbus_macros 6.10.0"|"zbus_utils 6.2.1") return 0 ;;
+        "zvariant 5.15.2"|"zvariant_utils 4.2.1") return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -75,7 +76,7 @@ while read -r name version; do
     if ! age=$(crate_age_hours "$name" "$version" 2>/dev/null); then
         fail "$LOCK: could not date $name $version"
     elif [ "$age" -lt "$MIN_AGE_HOURS" ] && security_fix_age_exception "$name" "$version"; then
-        echo "security  $LOCK: $name $version (${age}h; RUSTSEC-2026-0724)"
+        echo "security  $LOCK: $name $version (${age}h; RUSTSEC-2026-0740 / RUSTSEC-2026-0741)"
     elif [ "$age" -lt "$MIN_AGE_HOURS" ]; then
         fail "$LOCK: $name $version was published ${age}h ago; wait until it is ${MIN_AGE_HOURS}h old"
     else

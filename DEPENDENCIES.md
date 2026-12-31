@@ -19,7 +19,7 @@ No crate, npm package or GitHub Action goes in until its release is at least 72 
 Releases from your own repositories (`afitzgerald/*`, such as glass-controls and Hunkwork) are exempt. The hold guards against someone else's release going bad, and your own release is often the reason for the bump.
 
 An urgent security fix that cannot wait goes through with `MIN_AGE_HOURS=0 tools/dependency_age.sh`. Say so in the pull request.
-The exact `zbus` 6.9, `zbus_macros` 6.9 and `zocket` 0.2.2 releases have a temporary exception in that script for RUSTSEC-2026-0724, so the CI and release checks can accept the fix before the hold ends. Remove the exception after all three reach 72 hours.
+For RUSTSEC-2026-0740 and RUSTSEC-2026-0741, the age check allows only these security updates before 72 hours: `zbus` and `zbus_macros` 5.19.2 and 6.10.0, `zbus_utils` 6.2.1, `zvariant` 5.15.2 and `zvariant_utils` 4.2.1. Remove the exception after the hold ends on January 1, 2027.
 
 ## Advisories
 
@@ -72,5 +72,5 @@ If the age check fails, pin the crate back with `cargo update -p <crate> --preci
 | What | Waiting for | Why |
 | --- | --- | --- |
 | `reka-ui` 2.13.1 | Its 72-hour release hold to end | Released too recently for the dependency policy; glass-controls 0.5.9 accepts the current 2.12.0 through its peer range |
-| `zbus` 5 in `tauri-plugin-notification` | A stable plugin release using `zbus` 6 | Version 5 has no fix for RUSTSEC-2026-0724. The temporary audit exception expires by 2027-01-15 ET. `notify-rust` uses the patched `zbus` 6.9 |
+| `zbus` 5 in `tauri-plugin-notification` | A stable plugin release using `zbus` 6 | Version 5 has no fix for RUSTSEC-2026-0724. The temporary audit exception expires by 2027-01-15 ET. `notify-rust` uses the patched `zbus` 6.10 |
 | `zbus_names`, `zvariant`, `zvariant_derive` (unmaintained) | The same plugin release | They come from the plugin's `zbus` 5 dependency. `cargo audit` warns and passes |
