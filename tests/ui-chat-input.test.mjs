@@ -610,7 +610,7 @@ for (const [platform, desktop] of desktops) test(`${platform}: a click in the ch
   await blur(page);
   await chat.getByRole("link", { name: "Pull request #42" }).click();
   assert.equal(await focused(page), false, "a link opens instead");
-  assert.ok((await calls(page)).includes("open_external_url"));
+  assert.ok((await calls(page)).includes(platform === "Mac" ? "open_mac_terminal_url" : "open_external_url"));
   await chat.locator(".chat-steps > summary").click();
   assert.equal(await focused(page), false, "a fold opens instead");
   // Dragging across a message selects its text to copy, and keeps it.

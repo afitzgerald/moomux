@@ -276,7 +276,7 @@ test("an artifact or PR a call made shows as a link outside the fold", async t =
   const links = page.locator("#chat .chat-list > .chat-link");
   assert.deepEqual(await links.allTextContents(), ["Artifact: Tool card mockups", "Pull request #42"]);
   await press(page, links.first().locator("a"));
-  // Chat links open through the one shared opener (open_url.rs), not the terminal-link command.
+  // Artifact links still go directly to the browser.
   assert.ok((await calls(page)).includes("open_external_url"));
 });
 
@@ -332,7 +332,7 @@ for (const [platform, device] of [["Mac", mac], ...phones]) {
 // Claude's own text: bare and Markdown web links open in the system browser through each
 // platform's opener. Other schemes, fuzzy names like README.md and code stay text.
 for (const [platform, device] of [["Mac", mac], ...phones]) {
-  test(`${platform}: web links in Claude's messages open in the system browser`, async t => {
+  test(`${platform}: web links in Claude's messages open outside the chat`, async t => {
     const page = await openApp(t, { device });
     await openChat(page);
     await push(page, { reset: true, more: false, items: [item("a:0", "text", { text: [

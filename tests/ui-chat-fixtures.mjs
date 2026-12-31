@@ -25,7 +25,7 @@ export async function openApp(t, { device = mac, oldCore = false, state = "worki
     window.calls = [];
     window.haptics = [];
     window.moomuxAndroidHaptic = { postMessage: kind => window.haptics.push(kind) };
-    // Each platform's opener records the web links it is handed: the Mac's open_external_url,
+    // Each platform's opener records the web links it is handed: the Mac's browser and MergeRight routes,
     // the iPhone's phone_terminal_link and Android's preview bridge (ui/android-terminal-preview.js).
     window.opened = [];
     window.moomuxAndroidTerminalPreview = { postMessage(data) {
@@ -36,6 +36,7 @@ export async function openApp(t, { device = mac, oldCore = false, state = "worki
     window.__TAURI__ = { core: { Channel: class {}, async invoke(method, args) {
       window.calls.push(method);
       if (method === "open_external_url") window.opened.push(args.url);
+      if (method === "open_mac_terminal_url" && args.mergeRight) window.opened.push(args.url);
       if (method === "phone_terminal_link") window.opened.push(args.destination.web.url);
       // The iPhone's haptic.rs; Android's MainActivity bridge records into the same list.
       if (method === "haptic") window.haptics.push(args.release ? "release" : "press");

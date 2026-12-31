@@ -105,7 +105,7 @@ const openTag = url => invoke("open_inspector_tag", {url, mergeRight:preferMerge
 function openWeb(url) {
   return androidPreview ? androidPreview({ web: { url } }) : invoke("open_external_url", { url });
 }
-store.openWeb = url => openOutside(url).catch(error => showAlert(String(error)));
+store.openWeb = url => (preferMergeRight(url) ? openOutside(url) : openWeb(url)).catch(error => showAlert(String(error)));
 // Windows and Ubuntu: MergeRight is installed when its mergeright: handler is registered
 // (mergeright_installed). The page builds the link, as Android does; open_external_url opens it.
 let mergeRightHandler = false;
@@ -766,19 +766,18 @@ if (desktop) {
 // in Settings and its Android app is installed; ui/mergeright-link.js builds the link.
 const phoneTag = (iosClient || androidPreview) && {
   url: value => webTag(value?.trim()),
-  mergeTarget: (pr, ticket) => iosClient ? invoke("phone_merge_target", { pr, ticket })
-    : androidMergeTarget(pr, ticket),
+  async mergeTarget(pr, ticket) {
+    const url = mergeRightTag({ pr, ticket });
+    if (!url) return null;
+    if (iosClient) return invoke("phone_merge_target", { pr, ticket });
+    return await androidPreview.mergeRightInstalled() ? url : null;
+  },
   open: (url, mergeRight = preferMergeRight(url)) => androidPreview ? openWebMerge(url, mergeRight)
     : invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
 };
 // Drops session-browser data for sessions that are gone (browser_stores.m, BrowserActivity.kt).
 const sweepBrowsers = (host, sessions) => androidPreview ? androidPreview.sweep(host, sessions)
   : invoke("sweep_phone_browsers", { host, sessions });
-// The tag MergeRight would open, like the iPhone's phone_merge_target: the PR's, else the ticket's.
-async function androidMergeTarget(pr, ticket) {
-  const url = [pr, ticket].find(tag => tag && mergeRightURL(tag));
-  return url && await androidPreview.mergeRightInstalled() ? url : null;
-}
 let detailLinkKey;
 function updateDetailLinks(session) {
   const pr = phoneTag.url(session?.pr);
