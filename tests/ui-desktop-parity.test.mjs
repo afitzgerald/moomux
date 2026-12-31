@@ -10,6 +10,7 @@ const desktops = [
   { name: "Ubuntu", ua: "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)", modifier: "Control", local: true },
 ];
 const pr = "https://github.com/o/r/pull/7";
+const ticket = "https://linear.app/demo/issue/ENG-42/fix?view=a+b#notes";
 const mergeLink = `mergeright://open?url=${encodeURIComponent(pr)}`;
 
 // `installed` is what the native side answers about MergeRight (mergeright_installed off the Mac).
@@ -17,7 +18,7 @@ async function open(t, { ua, local }, { installed = true } = {}) {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ userAgent: ua, viewport: { width: 1060, height: 800 } });
-  await page.addInitScript(({ local, installed, pr }) => {
+  await page.addInitScript(({ local, installed, pr, ticket }) => {
     window.moomuxDesktop = true;
     if (local) window.moomuxLocalSocket = true;
     else localStorage.setItem("host", "fixture.invalid");
@@ -28,7 +29,7 @@ async function open(t, { ua, local }, { installed = true } = {}) {
       event: { async listen(name, callback) { listeners[name] = callback; return () => delete listeners[name]; } },
       core: { Channel: class {}, async invoke(method, args) {
         if (method === "watch") args.snapshots.onmessage({
-          sessions: [{ id: "7", project: "Test", name: "Links", pr, agent: "claude" }],
+          sessions: [{ id: "7", project: "Test", name: "Links", pr, ticket, agent: "claude" }],
           views: { 7: { state: "working" } },
         });
         if (method === "take_pairing_links") return [];
@@ -53,7 +54,7 @@ async function open(t, { ua, local }, { installed = true } = {}) {
         }
       } },
     };
-  }, { local, installed, pr });
+  }, { local, installed, pr, ticket });
   await page.goto(appUrl);
   await page.getByRole("button", { name: "Links: working" }).click();
   return page;
@@ -106,23 +107,29 @@ for (const desktop of desktops) {
       assert.deepEqual(await calls(page, "open_external_url"), [{ url: mergeLink }]);
     }
 
-    // The PR link in the inspector goes to MergeRight once the setting is on, and not before.
+    // Disabling PR routing leaves tickets enabled.
     const prLink = page.locator("#mac-inspector-fields button").filter({ hasText: "pull/7" });
+    const ticketLink = page.locator("#mac-inspector-fields button").filter({ hasText: "ENG-42" });
     await prLink.click();
+    await ticketLink.click();
     await page.locator("#mac-workspace-options").click();
     await page.locator("#settings").click();
     await page.getByRole("button", { name: "General", exact: true }).click();
-    const optIn = page.getByLabel("Open PRs in MergeRight");
-    assert.equal(await optIn.isChecked(), false);
-    await optIn.check();
+    const prs = page.getByLabel("Open PRs in MergeRight");
+    assert.ok(await prs.isChecked());
+    assert.ok(await page.getByLabel("Open tickets in MergeRight").isChecked());
+    await prs.uncheck();
+    if (mac && process.env.MERGE_SCREEN) await page.screenshot({ path: process.env.MERGE_SCREEN });
     await page.locator("#settings-sheet").getByRole("button", { name: "Done" }).click();
     await prLink.click();
+    await ticketLink.click();
     if (mac) {
-      await page.waitForFunction(() => calls.filter(c => c[0] === "open_inspector_tag").length === 2);
-      assert.deepEqual((await calls(page, "open_inspector_tag")).map(a => a.mergeRight), [false, true]);
+      await page.waitForFunction(() => calls.filter(c => c[0] === "open_inspector_tag").length === 4);
+      assert.deepEqual((await calls(page, "open_inspector_tag")).map(a => a.mergeRight), [true, true, false, true]);
     } else {
-      await page.waitForFunction(() => calls.filter(c => c[0] === "open_external_url").length === 3);
-      assert.deepEqual((await calls(page, "open_external_url")).map(a => a.url), [mergeLink, pr, mergeLink]);
+      await page.waitForFunction(() => calls.filter(c => c[0] === "open_external_url").length === 5);
+      const issue = `mergeright://open?url=${encodeURIComponent(ticket)}`;
+      assert.deepEqual((await calls(page, "open_external_url")).map(a => a.url), [mergeLink, mergeLink, issue, pr, issue]);
     }
   });
 

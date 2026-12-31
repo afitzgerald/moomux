@@ -30,7 +30,6 @@ async function openAndroid(t, { sessions, views, output = "" }) {
   const page = await browser.newPage({ userAgent, isMobile: true, hasTouch: true, viewport: { width: 393, height: 852 } });
   await page.addInitScript(({ sessions, views, output }) => {
     localStorage.setItem("host", "fixture.invalid");
-    localStorage.setItem("mergeRightLinks", "true");
     window.opened = []; window.copied = []; window.trace = [];
     window.moomuxAndroidTerminalPreview = {
       postMessage(data) {
@@ -75,18 +74,25 @@ test("Android Details opens ticket and PR links in the system browser, without M
   await page.waitForFunction(() => opened.includes("https://tailscale.com/download"));
 });
 
-test("Android opens a pull request in MergeRight when it is installed and chosen", async t => {
+test("Android opens PRs and tickets in MergeRight by default when installed", async t => {
   const pr = "https://github.com/demo/app/pull/7";
+  const ticket = "https://linear.app/demo/issue/ENG-12";
   const page = await openAndroid(t, {
-    sessions: [{ id: "a", project: "Demo", name: "Review", pr }],
+    sessions: [{ id: "a", project: "Demo", name: "Review", pr, ticket }],
     views: { a: { state: "parked" } },
   });
   await page.evaluate(() => { window.mergeRightInstalled = true; });
   await page.getByRole("button", { name: "Review: parked", exact: true }).tap();
   await page.getByRole("link", { name: "Open in MergeRight", exact: true }).click();
   await page.getByRole("link", { name: "Pull Request", exact: true }).click();
-  await page.waitForFunction(() => opened.length === 2);
-  assert.deepEqual(await page.evaluate(() => opened), [`mergeright://open?url=${encodeURIComponent(pr)}`, pr]);
+  const issue = page.getByRole("link", { name: "Ticket", exact: true });
+  await issue.click();
+  await page.evaluate(() => localStorage.setItem("mergeRightTickets", "false"));
+  await issue.click();
+  await page.waitForFunction(() => opened.length === 4);
+  assert.deepEqual(await page.evaluate(() => opened), [
+    ...[pr, pr, ticket].map(url => `mergeright://open?url=${encodeURIComponent(url)}`), ticket,
+  ]);
 });
 
 test("Android selects terminal text to copy, and a sideways flick switches tmux windows", async t => {

@@ -20,7 +20,7 @@ import { installForms } from "./forms.js";
 import "./mac-settings.css";
 import "./mac-sidebar-filters.css";
 import "./desktop-changes.css";
-import { autofocusNewSession, installDesktopSettings, mergeRightLinks, usesExternalDiffShortcut } from "./mac-settings.js";
+import { autofocusNewSession, installDesktopSettings, usesExternalDiffShortcut } from "./mac-settings.js";
 import "./mac-projects.css";
 import "./mac-project-drag.css";
 import "./session-state.css";
@@ -63,7 +63,7 @@ import { chatImageReader } from "./chat-images.js";
 import { installMacTerminalLinks, macTerminalFileReader } from "./mac-terminal-links.js";
 import { installLocalPathDrop, installMacTerminalDrop, pickAndUploadFiles } from "./mac-terminal-drop.js";
 import { installPhoneTerminalLinks, iphoneTerminalText, isDevServer } from "./phone-terminal-links.js";
-import { mergeRightURL } from "./mergeright-link.js";
+import { mergeRightURL, preferMergeRight } from "./mergeright-link.js";
 import { installAndroidTerminalPreview } from "./android-terminal-preview.js";
 import { interactiveHtmlDocument } from "./terminal-file.js";
 import { installPhoneWindowSwipe } from "./phone-window-swipe.js";
@@ -98,23 +98,31 @@ function readThemes() {
   return themeCatalogue ??= sessionAction("Themes").then(reply =>
     Array.isArray(reply?.themes) ? reply.themes.filter(t => t?.name) : []).catch(() => []);
 }
-const openTag = url => invoke("open_inspector_tag", {url, mergeRight:mergeRightLinks()});
+const openTag = url => invoke("open_inspector_tag", {url, mergeRight:preferMergeRight(url)});
 // Every outside web link opens in the system browser through this one path: Android's preview
 // bridge, or open_external_url (open_url.rs) on the Mac, iPhone, Windows and Linux. The Mac's
 // terminal ⌘-click and the iPhone's tag links keep their own routes: those can open MergeRight.
 function openWeb(url) {
   return androidPreview ? androidPreview({ web: { url } }) : invoke("open_external_url", { url });
 }
-store.openWeb = url => openWeb(url).catch(error => showAlert(String(error)));
+store.openWeb = url => openOutside(url).catch(error => showAlert(String(error)));
 // Windows and Ubuntu: MergeRight is installed when its mergeright: handler is registered
 // (mergeright_installed). The page builds the link, as Android does; open_external_url opens it.
 let mergeRightHandler = false;
 if (desktop && !macDesktop) {
   invoke("mergeright_installed").then(ok => { mergeRightHandler = ok === true; updateInspector(); }, () => {});
 }
-function openWebMerge(url) {
-  const merge = mergeRightLinks() && mergeRightHandler && mergeRightURL(url);
-  return merge ? openWeb(merge).catch(() => openWeb(url)) : openWeb(url);
+async function openWebMerge(url, prefer = preferMergeRight(url)) {
+  const merge = prefer && mergeRightURL(url);
+  if (merge && (androidPreview ? await androidPreview.mergeRightInstalled() : mergeRightHandler)) {
+    return openWeb(merge).catch(() => openWeb(url));
+  }
+  return openWeb(url);
+}
+function openOutside(url) {
+  if (iosClient) return phoneTag.open(url);
+  if (macDesktop && preferMergeRight(url)) return invoke("open_mac_terminal_url", { url, mergeRight: true });
+  return openWebMerge(url);
 }
 // Row badges and the row menu: the Mac's tag sheet, or the browser elsewhere.
 const openLink = macDesktop ? openTag : openWebMerge;
@@ -565,7 +573,7 @@ if (androidPreview) document.addEventListener("click", event => {
   const link = event.target.closest?.("a[href]");
   if (event.defaultPrevented || !link || link.origin === location.origin || !/^https?:$/.test(link.protocol)) return;
   event.preventDefault();
-  openWeb(link.href).catch(error => showAlert(String(error)));
+  store.openWeb(link.href);
 });
 const canScanQR = iosClient || !!androidScan;
 if (android) installAndroidAppearance();
@@ -758,9 +766,9 @@ if (desktop) {
 // in Settings and its Android app is installed; ui/mergeright-link.js builds the link.
 const phoneTag = (iosClient || androidPreview) && {
   url: value => webTag(value?.trim()),
-  mergeTarget: (pr, ticket) => iosClient ? mergeRightLinks() && invoke("phone_merge_target", { pr, ticket })
+  mergeTarget: (pr, ticket) => iosClient ? invoke("phone_merge_target", { pr, ticket })
     : androidMergeTarget(pr, ticket),
-  open: (url, mergeRight = false) => androidPreview ? openWeb((mergeRight && mergeRightURL(url)) || url)
+  open: (url, mergeRight = preferMergeRight(url)) => androidPreview ? openWebMerge(url, mergeRight)
     : invoke("phone_terminal_link", { destination: { web: { url } }, mergeRight }),
 };
 // Drops session-browser data for sessions that are gone (browser_stores.m, BrowserActivity.kt).
@@ -769,13 +777,13 @@ const sweepBrowsers = (host, sessions) => androidPreview ? androidPreview.sweep(
 // The tag MergeRight would open, like the iPhone's phone_merge_target: the PR's, else the ticket's.
 async function androidMergeTarget(pr, ticket) {
   const url = [pr, ticket].find(tag => tag && mergeRightURL(tag));
-  return mergeRightLinks() && url && await androidPreview.mergeRightInstalled() ? url : null;
+  return url && await androidPreview.mergeRightInstalled() ? url : null;
 }
 let detailLinkKey;
 function updateDetailLinks(session) {
   const pr = phoneTag.url(session?.pr);
   const ticket = phoneTag.url(session?.ticket);
-  const key = JSON.stringify([session?.id, ticket, pr, mergeRightLinks()]);
+  const key = JSON.stringify([session?.id, ticket, pr]);
   if (detailLinkKey === key) return;
   detailLinkKey = key;
   const open = (url, merge) => { if (key === detailLinkKey) phoneTag.open(url, merge).catch(showAlert); };
@@ -1134,7 +1142,7 @@ function release(id, retained, streamEnded = true) {
   } else updateInspector();
 }
 
-store.openChatLink = url => iosClient && phoneTag ? phoneTag.open(url) : openWeb(url);
+store.openChatLink = openOutside;
 const chatKey = id => `${store.host}|${id}`;
 // The selected session's chat, shown in place of its terminal, is store.chat: ChatView.vue draws it
 // while it is set, and its teardown ends the conversation stream.
@@ -1309,13 +1317,11 @@ function openPane({ justLaunched = false, launchedAgent } = {}) {
     read: path => sessionAction("ReadFile", { id, path }),
     async present(destination) {
       if (android) {
-        // The terminal honors "Open PRs in MergeRight" too, as on the iPhone.
         // A dev server opens in the in-app browser, through the computer, as on the iPhone.
         if (destination.web && isDevServer(destination.web.url)) {
           return androidPreview({ browser: { host: store.host, session: id, url: destination.web.url } });
         }
-        const merge = destination.web && mergeRightLinks() && mergeRightURL(destination.web.url);
-        if (merge && await androidPreview.mergeRightInstalled()) return androidPreview({ web: { url: merge } });
+        if (destination.web) return openWebMerge(destination.web.url);
         return androidPreview(destination, showTerminalFile);
       }
       if (destination.file) {
@@ -1328,7 +1334,7 @@ function openPane({ justLaunched = false, launchedAgent } = {}) {
       }
       return destination.web && isDevServer(destination.web.url)
         ? invoke("phone_browser", { instance, url: destination.web.url })
-        : invoke("phone_terminal_link", { destination, mergeRight: mergeRightLinks() });
+        : invoke("phone_terminal_link", { destination, mergeRight: preferMergeRight(destination.web?.url) });
     },
     notice: showAlert,
   };
@@ -1888,7 +1894,7 @@ function syncPhoneRefreshHosts() {
 syncPhoneRefreshHosts();
 store.computerName = computerName;
 store.launchParked = launchParked;
-store.deviceDefaults = { autofocusNewSession, mergeRightLinks };
+store.deviceDefaults = { autofocusNewSession };
 function computerName(target) {
   return localStorage.getItem(`computer-nickname:${target}`) || localStorage.getItem(`computer-name:${target}`) || target;
 }

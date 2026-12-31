@@ -22,9 +22,10 @@
 
     <!-- Android 11+ hides other apps' handlers unless declared: the MergeRight check needs it. -->
     <queries>
+        <package android:name="com.fitzgeraldweb.mergeright" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="mergeright" />
+            <data android:scheme="mergeright" android:host="open" />
         </intent>
     </queries>
 

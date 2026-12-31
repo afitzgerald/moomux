@@ -109,6 +109,7 @@ def main():
         reply = subprocess.check_output(["node", "--input-type=module", "-e", BRIDGE, devtools, json.dumps(message)],
                                         text=True, timeout=30)
         assert ('"error"' in reply) == refused, f"{message}: {reply}"
+        return json.loads(reply)
 
     def browse(session, set_cookie=None):
         """Opens the session's browser and returns the cookie the page saw."""
@@ -149,6 +150,12 @@ def main():
             except (subprocess.CalledProcessError, AssertionError):
                 return False
         wait("the page's preview bridge", ready, timeout=30)
+        # The shell sees all handlers. A missing manifest query can hide an installed
+        # MergeRight from the app even when Android can launch it.
+        handler = emulator.run("shell", "cmd", "package", "resolve-activity", "--brief",
+                               "--user", "current", "-a", "android.intent.action.VIEW",
+                               "-d", "mergeright://open")
+        assert bridge({"probe": "mergeright"})["installed"] == ("/" in handler), handler
         back_to_main()
 
         # web_url.rs refuses what the iPhone refuses, before any app opens.

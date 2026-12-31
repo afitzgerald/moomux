@@ -175,13 +175,13 @@ test("iPhone terminal follows clean taps on the attached core, without terminal 
   // A newer link takes priority over a pending file read in the same pane.
   await page.evaluate(() => {
     window.finish = null;
-    localStorage.setItem("mergeRightLinks", "true");
+    window.mergePreference = null;
   });
   await tap("delayed.txt");
   await page.waitForFunction(() => !!window.finish);
   assert.deepEqual(await page.evaluate(() => reads.at(-1)), ["fixture.invalid", "test", "delayed.txt"]);
   await tap("web label");
-  await page.waitForFunction(() => window.mergePreference === true);
+  await page.waitForFunction(() => window.mergePreference === false);
   await page.evaluate(() => { finish(); return new Promise(r => requestAnimationFrame(r)); });
   assert.ok(await reader.isHidden());
   assert.deepEqual(await page.evaluate(() => links), [...expectedLinks, expectedLinks[1]]);

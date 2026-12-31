@@ -5,7 +5,8 @@ import { appearanceSetting, setAppearance } from "../appearance.js";
 import { solidChrome, systemSolid } from "../chrome-pref.js";
 import { installSidebarResize } from "../mac-sidebar-resize.js";
 import { setSidebarStyle } from "../mac-toolbar.js";
-import { autofocusNewSession, mergeRightLinks, settingsHooks as hooks, usesExternalDiffShortcut } from "../mac-settings.js";
+import { autofocusNewSession, settingsHooks as hooks, usesExternalDiffShortcut } from "../mac-settings.js";
+import { mergeRightEnabled } from "../mergeright-link.js";
 import { core, load, hiddenModelCount, saveTheme, saveVisibility, savePreference, syncCore } from "../mac-core-settings.js";
 import { quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
 import { maxDiffTextSize, minDiffTextSize, readDiffPreferences, writeDiffPreference } from "../desktop-diff-preferences.js";
@@ -35,7 +36,7 @@ let previousFocus;
 
 // This device's preferences. The Mac sidebar reads them through root styles.
 const autofocus = ref(autofocusNewSession());
-const mergeRight = ref(mergeRightLinks());
+const mergePRs = ref(false), mergeTickets = ref(false);
 const externalDiffShortcut = ref(usesExternalDiffShortcut());
 const menuEmoji = ref(localStorage.getItem("showMenuBarEmoji") !== "false");
 const colorMode = ref(appearanceSetting());
@@ -98,7 +99,8 @@ function showCategory(id) {
 function openSheet() {
   previousFocus ||= document.activeElement;
   autofocus.value = autofocusNewSession();
-  mergeRight.value = mergeRightLinks();
+  mergePRs.value = mergeRightEnabled("mergeRightPRs");
+  mergeTickets.value = mergeRightEnabled("mergeRightTickets");
   toolsMerge.value = !!hooks.updateWaitingMenuEmoji || !!hooks.mergeRightInstalled?.();
   store.pane?.hide(true);
   showCategory("settings-projects-pane");
@@ -193,8 +195,9 @@ onMounted(() => {
       <label>Diff tool executable<input id="diff-tool-path" placeholder="None" spellcheck="false"></label>
       <label>Diff tool arguments (one per line)<textarea id="diff-tool-args" rows="2" spellcheck="false"></textarea></label>
       <p>Enter an absolute executable path or command name. The selected local worktree is passed as the final argument.</p>
-      <label v-if="!phoneClient" :hidden="!toolsMerge"><input id="mergeright-links" v-model="mergeRight" type="checkbox" switch @change="remember('mergeRightLinks', $event.target.checked)"> Open PRs in MergeRight</label>
-      <p :hidden="!toolsMerge">Open GitHub pull requests and Asana task links from session details in MergeRight when installed.</p>
+      <label v-if="!phoneClient" :hidden="!toolsMerge"><input id="mergeright-links" v-model="mergePRs" type="checkbox" switch @change="remember('mergeRightPRs', $event.target.checked)"> Open PRs in MergeRight</label>
+      <label v-if="!phoneClient" :hidden="!toolsMerge"><input id="mergeright-tickets" v-model="mergeTickets" type="checkbox" switch @change="remember('mergeRightTickets', $event.target.checked)"> Open tickets in MergeRight</label>
+      <p :hidden="!toolsMerge">Applies to GitHub pull requests and Linear issues when MergeRight is installed.</p>
     </fieldset></div>
     <div v-if="macDesktop" class="settings-section"><h3>Keyboard</h3><fieldset aria-label="Keyboard"><div class="settings-row settings-row-actions">
       <button id="open-keyboard-settings" type="button" @click="openKeyboardSettings">Open Keyboard settings</button></div></fieldset>
