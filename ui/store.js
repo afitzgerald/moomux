@@ -21,7 +21,7 @@ export const store = shallowReactive({
   folderFirst: localStorage.getItem("folderFirst") === "true",
   file: { back: "", title: "", status: "", content: "", open: null, name: "" }, // what the file sheet shows
   phoneSettings: null,                             // asks the phone Settings screen to open: "root" or "agents"
-  deviceDefaults: null,                            // { autofocusNewSession, mergeRightLinks } from mac-settings.js; importing it here would reorder the CSS
+  deviceDefaults: null,                            // { autofocusNewSession } from mac-settings.js; importing it here would reorder the CSS
   computerName: null,                              // computerName(target), set by app.js
   forms: shallowReactive({}),                      // installForms options plus the create and manage sheets' controllers, filled by forms.js and the sheets
   listNotice: { message: "", action: null },       // the session list's empty/offline notice, with one { label, run } way out; list-state.js writes it, ListState.vue shows it

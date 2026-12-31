@@ -1,5 +1,6 @@
 <script setup>
 import DrawerGrabber from "./DrawerGrabber.vue";
+import { mergeRightEnabled } from "../mergeright-link.js";
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { store } from "../store.js";
 import { agentLabel } from "../labels.js";
@@ -32,7 +33,7 @@ const version = ref(0); // a fresh load recreates the rows, so a refused toggle 
 
 const autofocusNew = ref(true);
 const emoji = ref(localStorage.getItem("showProjectEmoji") === "true");
-const mergeRight = ref(false);
+const mergePRs = ref(false), mergeTickets = ref(false);
 const appearance = ref(appearanceSetting());
 const glass = ref(solidChrome.level());
 
@@ -191,7 +192,8 @@ watch(() => store.phoneSettings, start => {
   if (!start) return;
   store.phoneSettings = null;
   autofocusNew.value = store.deviceDefaults.autofocusNewSession();
-  mergeRight.value = store.deviceDefaults.mergeRightLinks();
+  mergePRs.value = mergeRightEnabled("mergeRightPRs");
+  mergeTickets.value = mergeRightEnabled("mergeRightTickets");
   fromUsage = start === "agents";
   sheet.value.showModal();
   setPage(start);
@@ -237,7 +239,8 @@ watch(connected, () => {
         <legend>This Device</legend>
         <label><input type="checkbox" switch v-model="store.chatByDefault"> Open in Chat by Default</label>
         <label><input id="phone-list-emoji" type="checkbox" switch v-model="emoji" @change="setEmoji">Show Project Emoji</label>
-        <label><input id="phone-mergeright-links" type="checkbox" switch v-model="mergeRight" @change="device('mergeRightLinks', mergeRight)">Open PRs in MergeRight</label>
+        <label><input id="phone-mergeright-links" type="checkbox" switch v-model="mergePRs" @change="device('mergeRightPRs', mergePRs)">Open PRs in MergeRight</label>
+        <label><input id="phone-mergeright-tickets" type="checkbox" switch v-model="mergeTickets" @change="device('mergeRightTickets', mergeTickets)">Open tickets in MergeRight</label>
         <label><select id="phone-app-appearance" aria-label="Appearance" v-model="appearance" @change="setAppearance(appearance)">
           <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
         </select>Appearance</label>

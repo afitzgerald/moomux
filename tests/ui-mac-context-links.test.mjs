@@ -90,8 +90,8 @@ test("Mac row menu keeps its target across Watch moves without selecting or atta
   assert.equal(await item("Pull Request").evaluate(el => el === document.activeElement),true);
   await page.keyboard.press("Enter");
   assert.deepEqual(await calls(), [
-    {method:"attach",id:"1"}, {method:"open_inspector_tag",url:ticket,mergeRight:true},
-    {method:"open_inspector_tag",url:pr,mergeRight:true},
+    {method:"attach",id:"1"}, {method:"open_inspector_tag",url:ticket,mergeRight:false},
+    {method:"open_inspector_tag",url:pr,mergeRight:false},
   ]);
   await row("0").press("Shift+F10");
   await page.evaluate(() => retag("file:///tmp/rejected"));

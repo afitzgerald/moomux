@@ -27,6 +27,7 @@ test("only explicit inspector web tags activate; opening can be retried after fa
   const page = await browser.newPage({userAgent:"Macintosh"});
   await page.addInitScript(fixture => {
     window.moomuxDesktop = true;
+    localStorage.setItem("mergeRightLinks", "false");
     localStorage.setItem("host", "fixture.invalid");
     window.opened = [];
     window.preferences = [];
@@ -96,6 +97,7 @@ test("only explicit inspector web tags activate; opening can be retried after fa
   await page.getByRole("button", { name: "General", exact: true }).click();
   const optIn = page.getByLabel("Open PRs in MergeRight");
   assert.equal(await optIn.isChecked(), false);
+  assert.equal(await page.getByLabel("Open tickets in MergeRight").isChecked(), false);
   await optIn.check();
   await page.locator("#settings-sheet").getByRole("button", {name:"Done"}).click();
   await links.click();
@@ -115,7 +117,7 @@ test("only explicit inspector web tags activate; opening can be retried after fa
   await links.focus();
   await page.keyboard.press("Enter");
   assert.deepEqual(await opened(), [pr, pr, ticket]);
-  assert.deepEqual(await page.evaluate(() => preferences), [false, true, true]);
+  assert.deepEqual(await page.evaluate(() => preferences), [false, false, false]);
   for (const value of ["DEMO-42", "javascript:alert(1)", "data:text/html,X", "file:///tmp/t",
     "asanadesktop:///app/1", "ssh://host", "//host/task", "https:///host", "https://user:pw@host/path", "http://a\\b"]) {
     await page.evaluate(v => tags(v,v), value);

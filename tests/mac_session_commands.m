@@ -194,7 +194,7 @@ int main(void) {
         assert(!edit.enabled && !tags.enabled);
         commands.state = @{@"id":@"parked-fixture", @"actions":@{@"edit":@YES, @"tags":@YES, @"pin":@"off",
             @"archive":@"off", @"protect":@"off", @"next":@"second", @"delete":@YES,
-            @"merge":@[@"https://github.com/team/repo/issues/1",@"https://app.asana.com/0/12/34"]}};
+            @"merge":@[@"https://github.com/team/repo/issues/1",@"https://linear.app/demo/issue/APP-34"]}};
         [menu update];
         assert(edit.enabled && tags.enabled);
         assert([menu itemWithTitle:@"Unpin"].enabled && [menu itemWithTitle:@"Unarchive"].enabled);
@@ -204,7 +204,7 @@ int main(void) {
         commands.mergeInstalled = YES;
         [menu update];
         assert([menu itemWithTitle:@"Open in MergeRight"].enabled);
-        assert([[commands mergeDestination].absoluteString containsString:@"app.asana.com"]);
+        assert([[commands mergeDestination].absoluteString containsString:@"linear.app"]);
         assert([[menu itemWithTitle:@"Next Session"].keyEquivalent isEqual:@"\uF701"]);
         assert([menu itemWithTitle:@"Move Up"].keyEquivalentModifierMask == (NSEventModifierFlagControl | NSEventModifierFlagCommand));
         commands.hasResponder = NO;

@@ -11,11 +11,10 @@ test("phone Details shows only the selected session's context and preserves prom
   const recovered = "Compare the two terminal renderers.\nKeep the <canvas> fallback.";
   await page.addInitScript(prompt => {
     localStorage.setItem("host", "demo");
-    localStorage.setItem("mergeRightLinks", "true");
     const sessions = [
       { id: "a", project: "Moomux", name: "Terminal renderers", branch: "terminal/render-trial",
          agent: "codex", dangerous: true, prompt: "Use the stored brief.",
-         ticket: "https://example.test/ticket/1", pr: "https://example.test/pr/2" },
+         ticket: "https://linear.app/demo/issue/APP-1", pr: "https://github.com/demo/app/pull/2" },
       { id: "b", project: "Moomux", name: "Older session", ticket: "DEMO-42" },
     ];
     const views = { a: { state: "parked", prompt, pr: {state: "OPEN"} }, b: { state: "parked", quip: "Waiting for review" } };
@@ -68,7 +67,7 @@ test("phone Details shows only the selected session's context and preserves prom
   assert.ok(tops.every((top, i) => !i || top > tops[i - 1]), "Details groups follow Swift's reading order");
   for (const name of ["Ticket", "Pull Request", "Open in MergeRight"]) await page.getByRole("link", {name, exact: true}).click();
   assert.deepEqual(await page.evaluate(() => opened), [
-    ["https://example.test/ticket/1", false], ["https://example.test/pr/2", false], ["https://example.test/pr/2", true],
+    ["https://linear.app/demo/issue/APP-1", true], ["https://github.com/demo/app/pull/2", true], ["https://github.com/demo/app/pull/2", true],
   ]);
   assert.ok(await page.getByText("⚠ Permissions skipped", { exact: true }).isVisible());
   assert.equal(await text.evaluate(el => getComputedStyle(el).userSelect), "text");

@@ -21,6 +21,7 @@ for (const mac of [true, false]) {
       localStorage.setItem("host", "fixture.invalid");
       window.moomuxDesktop = mac;
       window.trace = [];
+      window.probes = [];
       window.__TAURI__ = {core: {Channel:class {}, async invoke(cmd, args) {
         if (cmd === "take_pairing_links") return [];
         if (cmd === "watch") {
@@ -117,13 +118,15 @@ for (const mac of [true, false]) {
     if (process.env.POPULATED_REVIEW_DIR) await writeFile(`${process.env.POPULATED_REVIEW_DIR}/${platform}.json`,JSON.stringify(await logs(),null,2));
     if (!mac) {
       const merge = manage.getByRole("button", {name:"Open in MergeRight"});
-      const task = "https://app.asana.com/0/123/456";
+      const task = "https://linear.app/demo/issue/ENG-456";
       const github = "https://github.com/demo/repo/pull/17/files";
       await page.evaluate(() => { window.probes = []; window.mergeInstalled = true; });
       await update("1",{ticket:task,pr:github});
       await menu("1");
-      assert.ok(await merge.isHidden());
-      assert.deepEqual(await page.evaluate(() => probes), []);
+      await merge.waitFor();
+      await ticketButton.click();
+      assert.equal(await page.evaluate(() => lastMergePreference), true);
+      await menu("1");
       await manage.getByRole("button",{name:"Close",exact:true}).click();
       await page.locator("#back").click();
       const options = page.getByRole("button",{name:"List options"});
@@ -131,7 +134,7 @@ for (const mac of [true, false]) {
       const preference = page.getByLabel("Open PRs in MergeRight");
       await options.click();
       await settings.click();
-      await preference.check();
+      await page.getByLabel("Open tickets in MergeRight").uncheck();
       assert.ok(await preference.isChecked());
       if (process.env.PHONE_PR_EVIDENCE) await page.screenshot({path:`${process.env.PHONE_PR_EVIDENCE}/options.png`});
       await page.getByRole("dialog",{name:"Settings"}).getByRole("button",{name:"Done"}).click();
@@ -160,6 +163,7 @@ for (const mac of [true, false]) {
       await options.click();
       await settings.click();
       assert.ok(await preference.isChecked());
+      assert.equal(await page.getByLabel("Open tickets in MergeRight").isChecked(), false);
     }
   });
 }

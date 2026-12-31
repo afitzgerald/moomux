@@ -1,4 +1,5 @@
 import { decodeTerminalText } from "./terminal-file.js";
+import { preferMergeRight } from "./mergeright-link.js";
 
 // Treat OSC 8 targets and detected paths as terminal output, not as trusted URLs.
 export function terminalLinkTarget(value) {
@@ -39,7 +40,7 @@ export function activateMacTerminalLink(text, read, browse) {
   // Opened by the system with no prompt, as the Swift app does; the packaged
   // WKWebView ignores window.open. MergeRight is preferred when the setting is on.
   if (link?.url) {
-    const mergeRight = localStorage.getItem("mergeRightLinks") === "true";
+    const mergeRight = preferMergeRight(link.url);
     window.__TAURI__.core.invoke("open_mac_terminal_url", { url: link.url, mergeRight }).catch(console.error);
   }
 }

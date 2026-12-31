@@ -6,22 +6,20 @@ BOOL MoomuxIsWebTag(NSURL *url) {
         url.host.length && url.user == nil && url.password == nil;
 }
 
-static BOOL numberAt(NSArray<NSString *> *parts, NSUInteger i) {
-    if (i >= parts.count || !parts[i].length) return NO;
-    NSCharacterSet *notDigit = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"].invertedSet;
-    return [parts[i] rangeOfCharacterFromSet:notDigit].location == NSNotFound;
-}
-
+// Match ui/mergeright-link.js. Keep encoded separators encoded.
 static BOOL mergeRightTarget(NSURLComponents *parts) {
-    // Keep encoded separators encoded: only literal path segments identify
-    // a PR or task. Splitting an absolute URL path leaves an initial "".
-    NSArray<NSString *> *p = [parts.percentEncodedPath componentsSeparatedByString:@"/"];
-    if ([parts.host.lowercaseString isEqual:@"github.com"])
-        return p.count >= 5 && p[1].length && p[2].length && [p[3] isEqual:@"pull"] && numberAt(p, 4);
-    if (![parts.host.lowercaseString isEqual:@"app.asana.com"]) return NO;
-    NSUInteger task = [p indexOfObject:@"task"];
-    return (task != NSNotFound && numberAt(p, task + 1)) ||
-        (p.count >= 4 && [p[1] isEqual:@"0"] && numberAt(p, 2) && numberAt(p, 3));
+    NSString *path = parts.percentEncodedPath;
+    if ([parts.host.lowercaseString isEqual:@"github.com"]) {
+        NSRange pr = [path rangeOfString:@"^/[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+/pull/[0-9]+(?=/|$)"
+                                options:NSRegularExpressionSearch];
+        if (pr.location == NSNotFound) return NO;
+        parts.percentEncodedPath = [path substringWithRange:pr];
+        return YES;
+    }
+    if (![parts.host.lowercaseString isEqual:@"linear.app"]) return NO;
+    NSString *issue = @"^/[^/]+/issue/(?:[a-zA-Z][a-zA-Z0-9]*-[0-9]+|"
+                       "[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})(?:/[^/]+)?/?$";
+    return [path rangeOfString:issue options:NSRegularExpressionSearch].location != NSNotFound;
 }
 
 BOOL MoomuxBundledOrigin(NSString *scheme, NSString *host) {
@@ -40,7 +38,7 @@ NSURL *MoomuxMergeRightURL(NSURL *url) {
         NSURLComponents *mr = [NSURLComponents new];
         mr.scheme = @"mergeright";
         mr.host = @"open";
-        mr.queryItems = @[[NSURLQueryItem queryItemWithName:@"url" value:url.absoluteString]];
+        mr.queryItems = @[[NSURLQueryItem queryItemWithName:@"url" value:parts.string]];
         // A form-query decoder must also round-trip literal plus signs.
         mr.percentEncodedQuery = [mr.percentEncodedQuery stringByReplacingOccurrencesOfString:@"+" withString:@"%2B"];
         return mr.URL;

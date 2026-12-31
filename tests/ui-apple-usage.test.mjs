@@ -527,6 +527,9 @@ for (const mac of [true, false]) {
       await page.locator("#settings").click();
       await page.getByRole("button", { name: "General", exact: true }).click();
       assert.match(await page.locator("#usage-settings").innerText(), /Claude, Codex, and Antigravity/);
+      await page.locator("#settings-sheet").getByRole("button", { name: "Done" }).click();
+      await summary.click();
+      await detail.waitFor();
     } else {
       const agyTokens = detail.getByRole("button", { name: "Antigravity" });
       assert.equal(await agyTokens.getAttribute("aria-expanded"), "false");

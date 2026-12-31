@@ -132,6 +132,9 @@ test("remote plain projects, recent sorting and protected focus limit menu capab
   for (const command of ["diff","review","up","down"]) assert.ok(!(command in current.actions), command);
   assert.deepEqual(current.actions.merge, ["https://github.com/test/repo/pull/1"]);
   await page.evaluate(() => tick("unknown"));
+  // An unrecognized agent can still have a live tmux session.
+  assert.equal(await page.evaluate(() => "kill" in menu.actions), true);
+  await page.evaluate(() => tick("parked"));
   assert.equal(await page.evaluate(() => "kill" in menu.actions), false);
   await page.locator("#search").focus();
   assert.equal(await page.evaluate(rev => moomuxSessionCommand("merge", rev), current.revision), false);

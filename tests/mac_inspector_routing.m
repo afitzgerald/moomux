@@ -46,10 +46,12 @@ static void checkPhone(NSString *input, BOOL enabled, BOOL installed, BOOL opens
 int main(void) {
     @autoreleasepool {
         NSArray *mr = @[@"mergeright"], *asana = @[@"asanadesktop"], *both = @[@"mergeright", @"asanadesktop"];
-        NSString *pr = @"https://github.com/demo/repo/pull/12/files?view=x%20y&x=a+b#comment";
+        NSString *pr = @"https://github.com/demo/repo/pull/12?view=x%20y&x=a+b#comment";
+        NSURL *files = MoomuxMergeRightURL([NSURL URLWithString:@"https://github.com/demo/repo/pull/12/files?view=x%20y&x=a+b#comment"]);
+        if (![files isEqual:MoomuxMergeRightURL([NSURL URLWithString:pr])]) abort();
         NSString *task = @"https://app.asana.com/1/12/project/34/task/56?focus=true&x=a+b#notes";
         checkPhone(pr, YES, YES, YES, mr);
-        checkPhone(task, YES, YES, YES, mr);
+        checkPhone(task, YES, YES, YES, @[@"https"]);
         checkPhone(pr, NO, YES, YES, @[@"https"]);
         checkPhone(task, YES, NO, NO, @[@"https"]);
         checkPhone(pr, YES, YES, NO, @[@"mergeright", @"https"]);
@@ -60,12 +62,11 @@ int main(void) {
         check(pr, NO, NO, both, @[], MoomuxTagNeedsSheet, @[]);
         check(pr, YES, NO, @[], @[], MoomuxTagNeedsSheet, @[]);
         check(pr, YES, NO, both, mr, MoomuxTagNeedsSheet, mr);
-        check(task, YES, NO, both, @[], MoomuxTagOpened, mr);
-        check(task, YES, NO, both, mr, MoomuxTagOpened, both);
+        check(task, YES, NO, both, @[], MoomuxTagOpened, asana);
         check(task, YES, NO, asana, @[], MoomuxTagOpened, asana);
         check(task, NO, NO, both, @[], MoomuxTagOpened, asana);
         check(task, YES, NO, @[], @[], MoomuxTagNeedsSheet, @[]);
-        check(@"https://app.asana.com/0/123/456", YES, NO, both, @[], MoomuxTagOpened, mr);
+        check(@"https://app.asana.com/0/123/456", YES, NO, both, @[], MoomuxTagOpened, asana);
         check(@"https://app.asana.com/0/inbox/123", YES, NO, both, @[], MoomuxTagOpened, asana);
         {   // Terminal links never need a sheet: fall back to the browser.
             NSMutableArray *seen = [NSMutableArray new];
@@ -77,6 +78,12 @@ int main(void) {
         }
         NSArray *linear = @[@"linear"];
         NSString *issue = @"https://linear.app/team/issue/ENG-1/title?x=a+b#c";
+        checkPhone(issue, YES, YES, YES, mr);
+        checkPhone(issue, YES, YES, NO, @[@"mergeright", @"https"]);
+        check(issue, YES, NO, mr, @[], MoomuxTagOpened, mr);
+        check(issue, YES, NO, linear, @[], MoomuxTagOpened, linear);
+        check(@"https://linear.app/team/issue/not-an-id", YES, NO, mr, @[], MoomuxTagNeedsSheet, @[]);
+        check(@"https://linear.app/team/issue/ENG-1/title/extra", YES, NO, mr, @[], MoomuxTagNeedsSheet, @[]);
         check(issue, NO, NO, linear, @[], MoomuxTagOpened, linear);
         check(issue, NO, NO, @[], @[], MoomuxTagNeedsSheet, @[]);
         check(issue, NO, YES, @[], @[], MoomuxTagOpened, @[@"https"]);

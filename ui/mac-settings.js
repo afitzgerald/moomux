@@ -1,7 +1,6 @@
 import { shallowReactive } from "vue";
 
 export const autofocusNewSession = () => localStorage.getItem("autoFocusNewSession") !== "false";
-export const mergeRightLinks = () => localStorage.getItem("mergeRightLinks") === "true";
 export const usesExternalDiffShortcut = () => localStorage.getItem("externalDiffShortcut") === "true";
 
 // What app.js supplies to the Settings components (they load before app.js runs).
