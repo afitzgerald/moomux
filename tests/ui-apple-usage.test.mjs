@@ -223,14 +223,15 @@ for (const [name, ua, desktop] of [
         await page.screenshot({ path: `${process.env.QUOTA_RESET_CAPTURE}/${browserName}-${screen}-${colorScheme[0]}.png` });
       }
     };
-    assert.match(await summary.innerText(), /5h 100%/);
+    assert.match(await summary.innerText(), /5h \u26A0/);
+    assert.doesNotMatch(await summary.innerText(), /100%/);
     await summary.click();
     await usage.waitFor({ state: "visible" });
     assert.match(await fiveHour.innerText(), /100% used.*Resets in 2m/s);
     await page.clock.fastForward("01:00");
     assert.match(await fiveHour.innerText(), /100% used.*Resets in 1m/s);
     await page.clock.fastForward(59999);
-    assert.match(await summary.innerText(), /5h 100%/);
+    assert.match(await summary.innerText(), /5h \u26A0/);
     await page.clock.runFor(1);
     assert.equal(await fiveHour.innerText(), "5-hour\nAwaiting update");
     assert.match(await summary.innerText(), /5h Awaiting update/);
@@ -273,6 +274,18 @@ for (const [name, ua, desktop] of [
     assert.doesNotMatch(await summary.innerText(), /Awaiting update/);
     assert.match(await summary.getAttribute("aria-description"), /5h 0%/);
     assert.match(await usage.innerText(), /Fable\nAwaiting update/);
+
+    // A used-up week shows only its mark: no percentage, and no 5-hour reading beside it.
+    await page.keyboard.press("Escape");
+    const later = { resets_at: "2026-10-02T13:59:59Z" };
+    await page.evaluate(usage => window.publishQuota(usage), { status: "ok",
+      windows: [{ ...session, ...later, percent: 12 }, { ...weekly, percent: 100 }] });
+    await summary.getByText(/Week \u26A0/).first().waitFor();
+    assert.doesNotMatch(await summary.innerText(), /5h|100%/);
+    if (process.env.QUOTA_MAXED_CAPTURE) {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await summary.screenshot({ path: `${process.env.QUOTA_MAXED_CAPTURE}/${engine === "chromium" ? "ch" : "wk"}-${name}.png` });
+    }
   });
 
   test(`${name} shows pacing 30 minutes after a weekly-only Codex reset`, async t => {
@@ -391,7 +404,7 @@ for (const [name, ua, desktop] of [
     await publishClaude([firstMinutes, weekly]);
     assert.equal(await claude.locator(".quota-warn,.quota-critical").count(), 0);
     await publishClaude([{ ...firstMinutes, percent: 100 }, weekly]);
-    assert.match(await claude.locator(".quota-critical").innerText(), /5h 100%/);
+    assert.match(await claude.locator(".quota-critical").innerText(), /5h \u26A0/);
     await publishClaude([session, weekly], "stale");
     assert.equal(await claude.locator(".quota-warn,.quota-critical").count(), 0);
     assert.equal(await usage.getByText(/50m before reset/).count(), 0);

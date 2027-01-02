@@ -4,6 +4,8 @@ import { store } from "./store.js";
 
 export const quotaWarningOptions = [["pace", "Pace exceeded"], ["threshold", "Fixed thresholds"]];
 export const awaitingUpdateText = "Awaiting update";
+// The summary shows this in place of a used-up window's percentage.
+export const maxedMark = "\u26A0\uFE0E";
 
 export const install = "brew install afitzgerald/agent-usage/agent-usage && brew services start agent-usage";
 const setupAdvice = new Map([
@@ -97,7 +99,8 @@ function reading(block, agent, free, now, warning) {
       else if (w.percent >= 100) level = "critical";
       else if (pace?.exceeded) level = "warn";
     }
-    rows.push({ ...w, label, level, percent, resetAt, reset, pace, awaitingUpdate });
+    const maxed = !awaitingUpdate && w.percent >= 100;
+    rows.push({ ...w, label, level, percent, resetAt, reset, pace, awaitingUpdate, maxed });
     if (!resets.has(reset)) resets.set(reset, []);
     resets.get(reset).push(text);
   }
@@ -109,7 +112,10 @@ function reading(block, agent, free, now, warning) {
     old ? "agent-usage isn't updating — these numbers are old" : "";
   const tokenSummary = validTokens ? `Local tokens (${tokens.window_days} days): ` +
     ["input", "output", "cache_read", "cache_write"].map(k => `${k.replace("_", " ")} ${tokens[k].toLocaleString()}`).join(", ") : "";
-  return { agent, signedOut, old, rows, inline: rows.filter(w => w.headline || w.level !== "ok"),
+  // A used-up week blocks everything, so the summary drops the 5-hour windows.
+  const weekMaxed = rows.some(w => w.kind === "weekly_all" && w.maxed);
+  const inline = rows.filter(w => (w.headline || w.level !== "ok") && !(weekMaxed && windowMinutes(w) === 5 * 60));
+  return { agent, signedOut, old, rows, inline,
     description: [...lines, problem].filter(Boolean).join("; "), problem, resetLines, tokenSummary, tokens: validTokens ? tokens : null,
     resetSummary: block.status === "ok" && inventory?.count > 0 ? inventory.summary : "" };
 }

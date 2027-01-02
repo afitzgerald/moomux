@@ -11,9 +11,9 @@
               <span v-if="a.signedOut || !a.inline.length">{{ a.signedOut ? "Signed out" : "Tokens" }}</span>
               <template v-if="!a.signedOut">
                 <span v-for="w in a.inline" :key="w.label" class="quota-window"
-                  :class="w.awaitingUpdate ? 'quota-awaiting-update' : `quota-${a.old ? 'old' : w.level}`"
+                  :class="w.awaitingUpdate ? 'quota-awaiting-update' : [`quota-${a.old ? 'old' : w.level}`, { 'quota-maxed': w.maxed }]"
                   :style="w.awaitingUpdate ? null : { '--quota': `${Math.max(0, Math.min(100, w.percent))}%` }">
-                  <span class="quota-label">{{ w.label }}</span> <span class="quota-value">{{ w.awaitingUpdate ? awaitingUpdateText : `${w.percent}%` }}</span>
+                  <span class="quota-label">{{ w.label }}</span> <span class="quota-value">{{ w.awaitingUpdate ? awaitingUpdateText : w.maxed ? maxedMark : `${w.percent}%` }}</span>
                 </span>
               </template>
               <small v-if="a.old && !a.signedOut">Last known</small>
@@ -22,7 +22,7 @@
               <span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>
               <span v-if="a.signedOut" title="Signed out">⚠</span>
               <template v-else-if="headline(a)">
-                <span :class="`quota-${a.old ? 'old' : headline(a).level}`">{{ headline(a).kind === "session" ? "5h " : "" }}{{ headline(a).percent }}%</span>
+                <span :class="[`quota-${a.old ? 'old' : headline(a).level}`, { 'quota-maxed': headline(a).maxed }]">{{ headline(a).maxed ? `${headline(a).label} ${maxedMark}` : `${headline(a).kind === "session" ? "5h " : ""}${headline(a).percent}%` }}</span>
                 <small v-if="a.old" title="Last known">◷</small>
                 <small v-else-if="a.inline.some(w => !w.headline)" class="quota-warn">!</small>
               </template>
@@ -104,7 +104,7 @@ import QuotaUsageRow from "./QuotaUsageRow.vue";
 import { computed, nextTick, onMounted, onUnmounted, reactive, useTemplateRef, watch, watchEffect } from "vue";
 import { desktop } from "../platform.js";
 import { store } from "../store.js";
-import { agents, awaitingUpdateText, now, quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
+import { agents, awaitingUpdateText, maxedMark, now, quotaWarningOptions, setFreeQuota, setQuotaWarning, usageAdvice } from "../usage.js";
 import { anchorPopover, layout } from "../mac-toolbar.js";
 
 const mac = desktop;
