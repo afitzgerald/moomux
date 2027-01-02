@@ -5,7 +5,7 @@
       <summary aria-label="Agent usage" ref="summary" :aria-description="description" :aria-haspopup="mac ? null : 'dialog'"
         @click="onSummary">
         <span id="usage-line">
-          <template v-for="a in agents" :key="a.agent">
+          <template v-for="a in pills" :key="a.agent">
             <span v-if="mac" class="mac-quota-agent" :title="a.agent" :data-rank="rank(a)">
               <span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>
               <span v-if="a.signedOut || !a.inline.length">{{ a.signedOut ? "Signed out" : "Tokens" }}</span>
@@ -108,6 +108,12 @@ import { agents, awaitingUpdateText, maxedMark, now, quotaWarningOptions, setFre
 import { anchorPopover, layout } from "../mac-toolbar.js";
 
 const mac = desktop;
+// An agent with token counts and no limit to show gets no pill; the detail still lists its counts.
+// When that is all there is, its pill stays as the way in.
+const pills = computed(() => {
+  const limited = agents.value.filter(a => a.signedOut || a.inline.length || !a.tokens || !mac && a.resetSummary);
+  return limited.length ? limited : agents.value;
+});
 // The toolbar hides the pill with the least used quota first (rank 0 is the most used).
 const used = a => Math.max(0, ...a.rows.filter(w => !w.awaitingUpdate).map(w => store.freeQuota ? 100 - w.percent : w.percent));
 const rank = a => agents.value.filter(b => used(b) > used(a) || used(b) === used(a) && agents.value.indexOf(b) < agents.value.indexOf(a)).length;

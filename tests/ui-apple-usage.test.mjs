@@ -282,6 +282,9 @@ for (const [name, ua, desktop] of [
       windows: [{ ...session, ...later, percent: 12 }, { ...weekly, percent: 100 }] });
     await summary.getByText(/W \u26A0/).first().waitFor();
     assert.doesNotMatch(await summary.innerText(), /5h|100%/);
+    // Codex has only token counts here, so it gets no pill beside Claude's.
+    assert.equal(await summary.locator(".agent-brand").count(), 1);
+    assert.doesNotMatch(await summary.innerText(), /Tokens|#/);
     if (process.env.QUOTA_MAXED_CAPTURE) {
       await page.emulateMedia({ colorScheme: "dark" });
       await summary.screenshot({ path: `${process.env.QUOTA_MAXED_CAPTURE}/${engine === "chromium" ? "ch" : "wk"}-${name}.png` });
