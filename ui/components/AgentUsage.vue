@@ -13,7 +13,7 @@
                 <span v-for="w in a.inline" :key="w.label" class="quota-window"
                   :class="w.awaitingUpdate ? 'quota-awaiting-update' : [`quota-${a.old ? 'old' : w.level}`, { 'quota-maxed': w.maxed }]"
                   :style="w.awaitingUpdate ? null : { '--quota': `${Math.max(0, Math.min(100, w.percent))}%` }">
-                  <span class="quota-label">{{ w.label }}</span> <span class="quota-value">{{ w.awaitingUpdate ? awaitingUpdateText : w.maxed ? maxedMark : `${w.percent}%` }}</span>
+                  <span class="quota-label">{{ w.short }}</span> <span class="quota-value">{{ w.awaitingUpdate ? awaitingUpdateText : w.maxed ? maxedMark : `${w.percent}%` }}</span>
                 </span>
               </template>
               <small v-if="a.old && !a.signedOut">Last known</small>
@@ -22,7 +22,7 @@
               <span :class="`agent-brand brand-${a.agent.toLowerCase()}`" aria-hidden="true"></span>
               <span v-if="a.signedOut" title="Signed out">⚠</span>
               <template v-else-if="headline(a)">
-                <span :class="[`quota-${a.old ? 'old' : headline(a).level}`, { 'quota-maxed': headline(a).maxed }]">{{ headline(a).maxed ? `${headline(a).label} ${maxedMark}` : `${headline(a).kind === "session" ? "5h " : ""}${headline(a).percent}%` }}</span>
+                <span :class="[`quota-${a.old ? 'old' : headline(a).level}`, { 'quota-maxed': headline(a).maxed }]">{{ headline(a).maxed ? `${headline(a).short} ${maxedMark}` : `${headline(a).kind === "session" ? "5h " : ""}${headline(a).percent}%` }}</span>
                 <small v-if="a.old" title="Last known">◷</small>
                 <small v-else-if="a.inline.some(w => !w.headline)" class="quota-warn">!</small>
               </template>
@@ -155,7 +155,7 @@ function headline(a) {
   return session && session.level !== "ok" ? session :
     current.find(w => w.kind === "weekly_all") ?? session ?? current[0];
 }
-const awaitingHeadlines = a => a.inline.filter(w => w.headline && w.awaitingUpdate).map(w => w.label || "Quota").join(", ");
+const awaitingHeadlines = a => a.inline.filter(w => w.headline && w.awaitingUpdate).map(w => w.short || "Quota").join(", ");
 // Scoped weekly rows nest under the weekly row.
 const blocks = a => a.rows.filter(w => !(w.kind === "weekly_scoped" && a.rows.some(row => row.kind === "weekly_all")));
 const resetText = w => w.reset.replace(/^r/, "R");

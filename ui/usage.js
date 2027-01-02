@@ -100,7 +100,9 @@ function reading(block, agent, free, now, warning) {
       else if (pace?.exceeded) level = "warn";
     }
     const maxed = !awaitingUpdate && w.percent >= 100;
-    rows.push({ ...w, label, level, percent, resetAt, reset, pace, awaitingUpdate, maxed });
+    // The summary has little room, so the account week is "W" there.
+    const short = w.kind === "weekly_all" ? "W" : label;
+    rows.push({ ...w, label, short, level, percent, resetAt, reset, pace, awaitingUpdate, maxed });
     if (!resets.has(reset)) resets.set(reset, []);
     resets.get(reset).push(text);
   }

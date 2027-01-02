@@ -175,9 +175,9 @@ for (const mac of [true, false]) {
       assert.match(await settings.innerText(), /Connect to fixture.example/);
       await settings.getByRole("button", { name: "Done" }).click();
     }
-    assert.match(await summary.innerText(), mac ? /5h Awaiting update.*Week 47%/s : /47%/);
+    assert.match(await summary.innerText(), mac ? /5h Awaiting update.*W 47%/s : /47%/);
     await page.reload();
-    assert.match(await summary.innerText(), mac ? /Week 47%/ : /47%|5h 18%/);
+    assert.match(await summary.innerText(), mac ? /W 47%/ : /47%|5h 18%/);
   });
 }
 
@@ -280,7 +280,7 @@ for (const [name, ua, desktop] of [
     const later = { resets_at: "2026-10-02T13:59:59Z" };
     await page.evaluate(usage => window.publishQuota(usage), { status: "ok",
       windows: [{ ...session, ...later, percent: 12 }, { ...weekly, percent: 100 }] });
-    await summary.getByText(/Week \u26A0/).first().waitFor();
+    await summary.getByText(/W \u26A0/).first().waitFor();
     assert.doesNotMatch(await summary.innerText(), /5h|100%/);
     if (process.env.QUOTA_MAXED_CAPTURE) {
       await page.emulateMedia({ colorScheme: "dark" });
@@ -426,7 +426,7 @@ for (const [name, ua, desktop] of [
     await capture("settings");
     await warnings.selectOption("threshold");
     await page.reload();
-    assert.match(await claude.locator(".quota-critical").innerText(), desktop ? /Week 95%/ : /95%/);
+    assert.match(await claude.locator(".quota-critical").innerText(), desktop ? /W 95%/ : /95%/);
     assert.equal(await claude.locator(".quota-warn").count(), 0);
     await quotaSummary.click();
     await usage.waitFor({ state: "visible" });
