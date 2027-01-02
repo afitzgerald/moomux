@@ -8,7 +8,7 @@
 .quota-critical { color: var(--session-danger, light-dark(#bd3535, #ff8585)); font-weight: 650 }
 .quota-old { color: var(--muted) }
 /* A shape as well as the colour (Differentiate Without Color). The percentage is already read out, so the mark is silent. */
-.quota-window:is(.quota-warn, .quota-critical) .quota-value::before, .quota-agent > :is(.quota-warn, .quota-critical):not(small)::before { content: "\26A0\FE0E\00A0" / "" }
+.quota-window:is(.quota-warn, .quota-critical):not(.quota-maxed) .quota-value::before, .quota-agent > :is(.quota-warn, .quota-critical):not(small, .quota-maxed)::before { content: "\26A0\FE0E\00A0" / "" }
 #usage-detail h3 { margin: 8px 0 3px; font-size: 1em }
 #usage-detail p { margin: 3px 0 }
 #usage-command { user-select: all; overflow-wrap: anywhere }
